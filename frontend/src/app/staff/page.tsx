@@ -1,4 +1,4 @@
-import { ArrowUpRight, BriefcaseBusiness, CloudOff, FileSearch, Inbox, LayoutDashboard, ShieldCheck, Sparkles, UserRoundCheck, UsersRound } from "lucide-react";
+import { ArrowUpRight, BriefcaseBusiness, CloudOff, FileSearch, Inbox, LayoutDashboard, Gauge, Milestone, ShieldCheck, UserRoundCheck, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
@@ -100,9 +100,9 @@ async function StaffWorkspace() {
 
       <Stagger delay={0.55}>
         <Item className="mt-5 flex items-start gap-4 rounded-3xl border border-dashed border-slate-300 bg-surface p-5 backdrop-blur-md">
-          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><Sparkles className="size-[18px]" /></span>
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><Milestone className="size-[18px]" /></span>
           <div><p className="text-sm font-medium text-slate-800">Coming next</p><p className="mt-1 text-sm leading-6 text-slate-500">Candidate submissions, screening results and DISC records will be added in later steps.</p>
-            <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-500"><span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1"><FileSearch aria-hidden className="size-3.5" />Candidate submissions</span><span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1"><UserRoundCheck aria-hidden className="size-3.5" />Screening results</span><span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1"><Sparkles aria-hidden className="size-3.5" />DISC records</span></div>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-500"><span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1"><FileSearch aria-hidden className="size-3.5" />Candidate submissions</span><span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1"><UserRoundCheck aria-hidden className="size-3.5" />Screening results</span><span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1"><Gauge aria-hidden className="size-3.5" />DISC records</span></div>
           </div>
         </Item>
       </Stagger>

@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Archive, BriefcaseBusiness, Check, ChevronRight, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Sparkles, Trash2 } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, Bot, BriefcaseBusiness, Calculator, Check, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { AppHeader } from "@/components/app-frame";
+import { ScorecardGenerator } from "@/components/scorecard-generator";
 import { UserMenu } from "@/components/user-menu";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
@@ -61,11 +62,11 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
     <main id="main" className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       {active !== null ? <VacancyEditor key={active} id={active} user={user} onBack={() => open(null)} /> : <>
         <Reveal className="flex flex-wrap items-end justify-between gap-5">
-          <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Manual setup · Internal only</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. AI scorecard generation and HR review follow in the next phase.</p></div>
+          <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Manual setup · Internal only</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review its assumptions and route the draft to HR for approval.</p></div>
           <button onClick={() => setCreateOpen(true)} className={buttonClass()}><Plus aria-hidden />New vacancy</button>
         </Reveal>
         <Reveal delay={0.1} className="mt-7 grid gap-3 sm:grid-cols-3">
-          {[["01", "Define the role", "JD, seniority and responsibilities"], ["02", "AI prepares the scorecard", "Generation planned · no manual entry"], ["03", "HR reviews & approves", "Validated scorecard + immutable version"]].map(([n, title, detail], index) => <div key={n} className={cn(interactiveCardClass, "flex items-start gap-3 p-4")}><span className={cn("grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br font-mono text-xs font-semibold text-white shadow-md", stepTones[index])}>{n}</span><div><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{detail}</p></div></div>)}
+          {[["01", "Define the role", "JD, seniority and responsibilities"], ["02", "AI prepares the scorecard", "AI proposal · review before applying"], ["03", "HR reviews & approves", "Validated scorecard + immutable version"]].map(([n, title, detail], index) => <div key={n} className={cn(interactiveCardClass, "flex items-start gap-3 p-4")}><span className={cn("grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br font-mono text-xs font-semibold text-white shadow-md", stepTones[index])}>{n}</span><div><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{detail}</p></div></div>)}
         </Reveal>
         <div className="mt-7 flex flex-wrap items-center gap-3">
           <div className="relative min-w-48 flex-1"><Search aria-hidden className="absolute left-3 top-3.5 size-4 text-slate-400" /><input aria-label="Search vacancies" placeholder="Search assigned vacancies…" value={query} onChange={e => { setQuery(e.target.value); setOffset(0); }} className={cn(inputClass, "h-11 rounded-full pl-10")} /></div>
@@ -163,11 +164,18 @@ function VacancyEditor({ id, user, onBack }: { id: number; user: Identity; onBac
             <label className={labelClass}>Responsibilities<textarea aria-label="Responsibilities" value={brief.responsibilities} maxLength={20000} rows={5} onChange={e => change({ responsibilities: e.target.value })} placeholder="What will this person own and deliver?" className={cn(textareaClass, "mt-2")} /></label>
             <p className="text-xs leading-5 text-slate-500">Junior and senior roles should use different responsibilities, criteria and evidence anchors.</p>
           </fieldset>}
-          {tab === "scorecard" && <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardReview version={version} dirty={dirty} /></div>}
+          {tab === "scorecard" && <div className="space-y-3">
+            {version && <>
+              <StepLabel step={1} label={locked ? "AI proposal history" : "Draft with AI"} />
+              <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardGenerator key={version.id} vacancyId={id} version={version} dirty={dirty} locked={locked} onApplied={record => { accept(record, version.id); setNotice("AI proposal applied. HR approval is still required."); }} /></div>
+              <StepLabel step={2} label="Saved scorecard" className="pt-5" />
+            </>}
+            <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardReview version={version} dirty={dirty} /></div>
+          </div>}
           {tab === "preview" && <div className={cn(cardClass, "space-y-6 p-5 sm:p-7")}>
             <div><Badge tone="brand">{dirty ? "Unsaved preview" : `Version ${version?.version}`}</Badge><h2 className="mt-4 text-2xl font-semibold">{brief.title}</h2><p className="mt-2 flex flex-wrap gap-3 text-sm text-slate-500"><span className="inline-flex items-center gap-1"><MapPin aria-hidden className="size-4" />{brief.location || "Location needed"}</span><span>{brief.seniority || "Level needed"}</span><span>{brief.employment_type.replaceAll("_", " ") || "Type needed"}</span></p></div>
             {([ ["Job description", brief.jd], ["Responsibilities", brief.responsibilities] ] as const).map(([title, value]) => <section key={title}><h3 className="text-sm font-semibold">{title}</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">{value || "Not yet provided"}</p></section>)}
-            <ScorecardReview version={version} dirty={dirty} />
+            <div className="border-t border-slate-200/70 pt-6"><ScorecardReview version={version} dirty={dirty} /></div>
             <Alert tone="info">This is an internal vacancy preview. It does not publish a public job or run candidate screening.</Alert>
           </div>}
         </motion.div>
@@ -178,10 +186,10 @@ function VacancyEditor({ id, user, onBack }: { id: number; user: Identity; onBac
           <h2 className="flex items-center gap-2 text-sm font-semibold"><ClipboardList aria-hidden className="size-4 text-brand-600" />Vacancy readiness</h2>
           <div className="mt-5 space-y-4">
             <div className="flex items-start gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><FileText aria-hidden className="size-4" /></span><div><p className="text-sm font-medium">Role brief</p><p aria-live="polite" className="mt-1 text-xs text-slate-500">{dirty ? "Unsaved changes" : version?.role_brief_errors.length ? "Draft saved · details can be completed later" : "Saved and complete"}</p></div></div>
-            <div className="flex items-start gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><Sparkles aria-hidden className="size-4" /></span><div><p className="text-sm font-medium">Scorecard</p><p className="mt-1 text-xs text-slate-500">{dirty ? "Save role changes before review" : version?.scorecard_state === "ready" ? `${version.weight_total}% allocated · ready for review` : version?.scorecard_state === "needs_review" ? "Saved scorecard needs validation" : "Awaiting AI generation"}</p></div></div>
+            <div className="flex items-start gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><ClipboardCheck aria-hidden className="size-4" /></span><div><p className="text-sm font-medium">Scorecard</p><p className="mt-1 text-xs text-slate-500">{dirty ? "Save role changes before review" : version?.scorecard_state === "ready" ? `${version.weight_total}% allocated · ready for review` : version?.scorecard_state === "needs_review" ? "Saved scorecard needs validation" : "Awaiting AI generation"}</p></div></div>
           </div>
           {dirty && version?.criteria.length ? <p className="mt-4 text-xs leading-5 text-amber-700">Changing role details will retire this draft’s scorecard and require regeneration. Approved versions remain unchanged.</p> : null}
-          {!dirty && version && version.scorecard_state === "awaiting_generation" && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">Your role brief can be saved now. AI generation is planned; you do not need to enter weights or rating anchors.</p>}
+          {!dirty && version && version.scorecard_state === "awaiting_generation" && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">Your role brief can be saved now. Open the Scorecard tab to generate and review a proposal. No manual weight or anchor entry is required.</p>}
           {!dirty && version && version.scorecard_state !== "awaiting_generation" && version.approval_errors.length > 0 && <ul className="mt-4 space-y-2">{version.approval_errors.map(e => <li key={e} className="flex gap-2 text-xs leading-5 text-slate-500"><ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 text-amber-500" />{e}</li>)}</ul>}
           {!locked && user.roles.includes("hr") && version && <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: "This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.", confirmLabel: "Approve version" })) void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision }, "HR approval recorded. This version is now immutable."); }} className={buttonClass({ className: "mt-5 w-full" })}><ShieldCheck aria-hidden />Approve version</button>}
           {!locked && version?.scorecard_state === "awaiting_generation" && <p className="mt-3 text-xs leading-5 text-slate-500">Approval unlocks after a complete scorecard is available and validated.</p>}
@@ -200,23 +208,66 @@ function VacancyEditor({ id, user, onBack }: { id: number; user: Identity; onBac
 }
 
 
-/** Existing scorecards remain visible; new drafts wait for the future AI generation module. */
+/** Applied draft or approved scorecard, separate from unapplied AI proposals. */
 function ScorecardReview({ version, dirty }: { version?: Configuration; dirty: boolean }) {
+  const headingId = useId();
   const hasScorecard = Boolean(version?.criteria.length || version?.mandatory_rules.length);
-  return <section className="space-y-5" aria-label="Scorecard review">
-    <div className="flex items-start gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600"><Sparkles aria-hidden className="size-5" /></span><div><h2 className="text-lg font-semibold">AI-prepared scorecard</h2><p className="mt-1 text-sm leading-6 text-slate-500">AI will propose requirements, weights and evidence anchors from your saved role brief. HR reviews and approves.</p></div></div>
-    <div className="rounded-2xl border border-dashed border-brand-200 bg-brand-50/40 p-5">
-      <Badge tone="neutral">AI generation · planned</Badge>
-      <p className="mt-3 text-sm font-medium">{hasScorecard ? "Saved scorecard retained for review" : "No scorecard generated yet"}</p>
-      <p className="mt-2 text-sm leading-6 text-slate-500">Save your role brief independently. You do not need to fill criteria, percentages or rating anchors manually. Generation and conversational revisions will be added in a later phase.</p>
-      <button disabled type="button" aria-describedby="generation-note" className={buttonClass({ variant: "secondary", className: "mt-4" })}><Sparkles aria-hidden />Generate scorecard</button>
-      <p id="generation-note" className="mt-2 text-xs text-slate-500">Not available yet. No AI request is sent.</p>
-    </div>
+  const provenance = version?.generation_provenance;
+  const status = !hasScorecard ? { tone: "neutral" as const, label: "Not applied yet" } : version?.status === "approved" ? { tone: "success" as const, label: "Approved · read-only" } : { tone: "brand" as const, label: "Draft" };
+  return <section className="space-y-6" aria-labelledby={headingId}>
+    <header className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex min-w-0 items-start gap-3.5">
+        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-md"><ClipboardCheck className="size-5" /></span>
+        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2.5"><h2 id={headingId} className="text-lg font-semibold">Saved scorecard</h2><Badge tone={status.tone} dot>{status.label}</Badge></div><p className="mt-1 text-sm leading-6 text-slate-500">What is currently saved on this version. Proposals you have not applied stay in the AI drafting step.</p></div>
+      </div>
+    </header>
+
+    {!hasScorecard && <div className="rounded-2xl border border-dashed border-slate-300 px-5 py-8 text-center"><ClipboardCheck aria-hidden className="mx-auto size-8 text-slate-400" /><p className="mt-3 text-sm font-medium">No scorecard applied yet</p><p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-slate-500">Generate a proposal from the saved brief, review it, then choose “Apply proposal to draft”.</p></div>}
     {dirty && hasScorecard && <Alert tone="warning">This scorecard reflects the saved brief. Save changed role details before reviewing; changed context requires a new scorecard.</Alert>}
+
+    {hasScorecard && version && <dl className="grid grid-cols-3 gap-3">
+      {([["Mandatory rules", String(version.mandatory_rules.length)], ["Criteria", String(version.criteria.length)], ["Weight allocated", `${Number(version.weight_total)}%`]] as const).map(([label, value]) => <div key={label} className="rounded-2xl border border-slate-200/70 bg-slate-50 p-3.5"><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd></div>)}
+    </dl>}
+
+    {provenance && <details className="group rounded-2xl border border-slate-200/70 bg-slate-50">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 items-center gap-3"><span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100"><Bot className="size-4" /></span><span className="min-w-0"><span className="block text-sm font-semibold">Generated by AI · proposal #{provenance.job_id}</span><span className="block break-words text-xs text-slate-500">{provenance.provider} / {provenance.model} · source revision r{provenance.source_revision}</span></span></span>
+        <span className="flex items-center gap-2 text-xs text-slate-500">{provenance.proposal.assumptions.length} assumptions · {provenance.proposal.unsupported_requirements.length} not enforced<ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" /></span>
+      </summary>
+      <div className="grid gap-3 border-t border-slate-200/70 p-4 sm:grid-cols-2">
+        <NoteList title="Assumptions to confirm" notes={provenance.proposal.assumptions} tone="amber" />
+        <NoteList title="Not enforced · missing from the brief" notes={provenance.proposal.unsupported_requirements} tone="slate" />
+      </div>
+    </details>}
+
     {hasScorecard && version && <>
-      <div><h3 className="text-sm font-semibold">Saved mandatory rules ({version.mandatory_rules.length})</h3><ul className="mt-3 space-y-2">{version.mandatory_rules.map((r, i) => <li key={i} className="break-words rounded-xl bg-slate-50 p-3 text-sm"><strong>{r.name}</strong><p className="mt-1 text-slate-500">{r.requirement}</p></li>)}</ul></div>
-      <div><h3 className="text-sm font-semibold">Saved criteria · {version.weight_total}% allocated</h3><div className="mt-3 space-y-3">{version.criteria.map((c, i) => <details key={i} className="rounded-xl border border-slate-200 p-4"><summary className="cursor-pointer break-words text-sm font-semibold">{c.name}<span className="ml-2 font-mono text-brand-600">{c.weight}%</span></summary><p className="mt-3 text-sm text-slate-500">{c.description}</p><ol className="mt-3 space-y-2 text-sm">{c.anchors.map(a => <li key={a.rating} className="flex gap-3 rounded-lg bg-slate-50 p-3"><strong className="text-brand-600">{a.rating}</strong><span className="break-words">{a.description}</span></li>)}</ol></details>)}</div></div>
-      <p className="text-xs leading-5 text-slate-500">Points = weight × evidenced rating ÷ 4. Round half-up to two decimals per criterion, then sum. Missing evidence stays unknown. DISC is separate.</p>
+      <section aria-label="Mandatory rules">
+        <h3 className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck aria-hidden className="size-4 text-brand-600" />Mandatory rules<span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">{version.mandatory_rules.length}</span></h3>
+        {version.mandatory_rules.length ? <ol className="mt-3 grid gap-2">{version.mandatory_rules.map((r, i) => <li key={i} className="flex gap-3 rounded-xl border border-slate-200/70 bg-slate-50 p-3.5 text-sm"><span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700 ring-1 ring-brand-100">{i + 1}</span><div className="min-w-0"><p className="break-words font-medium">{r.name}</p><p className="mt-0.5 break-words text-slate-500">{r.requirement}</p></div></li>)}</ol> : <p className="mt-2 text-sm text-slate-500">No mandatory rules saved.</p>}
+      </section>
+      <section aria-label="Weighted criteria">
+        <h3 className="flex items-center gap-2 text-sm font-semibold"><ClipboardCheck aria-hidden className="size-4 text-brand-600" />Weighted criteria<span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">{Number(version.weight_total)}% allocated</span></h3>
+        <div className="mt-3 space-y-2">{version.criteria.map((c, i) => <details key={i} className="group rounded-xl border border-slate-200/70 bg-slate-50 transition-colors open:bg-surface">
+          <summary className="flex cursor-pointer list-none items-center gap-4 p-4 [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold">{c.name}</span><span aria-hidden className="mt-2 block h-1.5 overflow-hidden rounded-full bg-slate-200"><span className="block h-full rounded-full bg-gradient-to-r from-brand-400 to-brand-600" style={{ width: `${Math.min(100, Number(c.weight) || 0)}%` }} /></span></span>
+            <span className="font-mono text-sm font-semibold tabular-nums text-brand-600">{Number(c.weight)}%</span>
+            <ChevronDown aria-hidden className="size-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="border-t border-slate-200/70 px-4 pb-4 pt-3"><p className="break-words text-sm leading-6 text-slate-500">{c.description}</p><ol className="mt-3 space-y-2 text-sm">{c.anchors.map(a => <li key={a.rating} className="flex gap-3 rounded-lg bg-slate-50 p-3"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700">{a.rating}</span><span className="break-words">{a.description}</span></li>)}</ol></div>
+        </details>)}</div>
+      </section>
+      <p className="flex gap-2.5 rounded-xl bg-slate-50 p-3.5 text-xs leading-5 text-slate-500"><Calculator aria-hidden className="mt-0.5 size-4 shrink-0" />Points = weight × evidenced rating ÷ 4. Round half-up to two decimals per criterion, then sum. Missing evidence stays unknown. DISC is separate.</p>
     </>}
   </section>;
+}
+
+function NoteList({ title, notes, tone }: { title: string; notes: string[]; tone: "amber" | "slate" }) {
+  return <div className={cn("rounded-xl border p-3.5", tone === "amber" ? "border-amber-200 bg-amber-50" : "border-slate-200/70 bg-surface")}>
+    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600">{title}</h4>
+    {notes.length ? <ul className="mt-2 space-y-1.5 text-sm leading-6">{notes.map((note, i) => <li key={i} className="flex gap-2"><span aria-hidden className={cn("mt-2.5 size-1.5 shrink-0 rounded-full", tone === "amber" ? "bg-amber-500" : "bg-slate-400")} /><span className="break-words">{note}</span></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">None flagged.</p>}
+  </div>;
+}
+
+function StepLabel({ step, label, className }: { step: number; label: string; className?: string }) {
+  return <p className={cn("flex items-center gap-2.5 px-1 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500", className)}><span aria-hidden className="grid size-6 place-items-center rounded-full bg-brand-50 font-mono text-[0.7rem] text-brand-700 ring-1 ring-brand-100">{step}</span>Step {step} · {label}</p>;
 }

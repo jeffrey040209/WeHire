@@ -2,7 +2,7 @@
   "info": {
     "name": "WeHire API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR. No AI screening is implemented. AI scorecard generation/revision/application APIs are now implemented in AI Scorecards; provider credentials remain server-side. Resume submission and private versioned file storage are implemented in Resumes; file selection and write opt-in are required."
+    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR. No AI screening is implemented. AI scorecard generation/revision/application APIs are now implemented in AI Scorecards; provider credentials remain server-side. Resume submission and private versioned file storage are implemented in Resumes; file selection and write opt-in are required. Candidate Vacancies now supports authenticated approved-role discovery and self-application; administrator application creation is removed."
   },
   "auth": {
     "type": "noauth"
@@ -241,6 +241,28 @@
       "value": "resume-upload-001",
       "type": "string",
       "description": "Reuse for the same file/name after uncertain network response; change for a new submission."
+    },
+    {
+      "key": "extraction_job_id",
+      "value": ""
+    },
+    {
+      "key": "allow_extraction_jobs",
+      "value": "false"
+    },
+    {
+      "key": "extraction_request_key",
+      "value": "resume-extract-001"
+    },
+    {
+      "key": "candidate_vacancy_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "allow_self_application",
+      "value": "false",
+      "type": "string"
     }
   ],
   "item": [
@@ -2113,76 +2135,6 @@
           ]
         },
         {
-          "name": "Create Application",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "Origin",
-                "value": "{{origin}}",
-                "type": "text"
-              }
-            ],
-            "url": "{{base_url}}/admin/applications",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"candidate_user_id\": 1,\n  \"vacancy_id\": 1\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "description": "Writes are skipped unless allow_admin_changes=true. Administrator session + automatic CSRF required. Set the target ID variables. For JSON requests, set admin_request_body privately to the desired JSON object; the displayed body shows the required shape. Passwords are original passwords, not hashes. DELETE soft-deletes and retains rows. Test only on intended development records."
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (String(pm.variables.get(\"allow_admin_changes\")) !== \"true\") {",
-                  "  pm.execution.skipRequest();",
-                  "  return;",
-                  "}",
-                  "const raw = pm.variables.get(\"admin_request_body\");",
-                  "if (!raw) { pm.execution.skipRequest(); throw new Error(\"Set admin_request_body to the JSON payload described in this request.\"); }",
-                  "const payload = JSON.parse(raw);",
-                  "pm.request.body.update(JSON.stringify(payload));",
-                  "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
-                  "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
-                  "  if (error || !response || response.code !== 200) {",
-                  "    pm.execution.skipRequest();",
-                  "    throw new Error(\"Sign in first. Could not obtain the current session CSRF token.\");",
-                  "  }",
-                  "  const token = response.json().csrf_token;",
-                  "  if (!/^[a-f0-9]{64}$/.test(token)) {",
-                  "    pm.execution.skipRequest();",
-                  "    throw new Error(\"Unexpected CSRF token response.\");",
-                  "  }",
-                  "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
-                  "});"
-                ]
-              }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Archive Application",
           "request": {
             "method": "DELETE",
@@ -3901,6 +3853,179 @@
       ]
     },
     {
+      "name": "Candidate Vacancies",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Use an existing administrator-provisioned candidate account. The pre-request script safely JSON-escapes credentials. Postman stores wehire_session in its cookie jar; no bearer token is used.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{candidate_email}}\",\n  \"password\": \"{{candidate_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!String(pm.variables.get(\"candidate_email\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set candidate_email in collection/environment variables before sending this request.\");",
+                  "}",
+                  "if (!String(pm.variables.get(\"candidate_password\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set candidate_password in collection/environment variables before sending this request.\");",
+                  "}",
+                  "",
+                  "pm.request.body.update(JSON.stringify({",
+                  "  email: pm.variables.get(\"candidate_email\"),",
+                  "  password: pm.variables.get(\"candidate_password\")",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Numeric identity and expected role\", function () {",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.id).to.be.above(0);",
+                  "    pm.expect(data.roles).to.eql([\"candidate\"]);",
+                  "  });",
+                  "  pm.test(\"HttpOnly session cookie issued\", function () {",
+                  "    const cookie = pm.response.headers.get(\"Set-Cookie\") || \"\";",
+                  "    pm.expect(cookie).to.include(\"wehire_session=\");",
+                  "    pm.expect(cookie.toLowerCase()).to.include(\"httponly\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vacancies",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/candidate/vacancies",
+            "header": [],
+            "description": "Authenticated candidate only. Approved public-facing fields; internal scorecards and other applicants excluded."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "if(pm.response.code===200 && pm.response.json().items.length) pm.collectionVariables.set(\"candidate_vacancy_id\",pm.response.json().items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vacancy",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/candidate/vacancies/{{candidate_vacancy_id}}",
+            "header": [],
+            "description": "Authenticated candidate only. Approved public-facing fields; internal scorecards and other applicants excluded."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Apply",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/candidate/vacancies/{{candidate_vacancy_id}}/apply",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Authenticated candidate only. Approved public-facing fields; internal scorecards and other applicants excluded.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(String(pm.variables.get(\"allow_self_application\"))!==\"true\"){pm.execution.skipRequest();return;}",
+                  "pm.sendRequest({url:String(pm.variables.get(\"base_url\")).replace(/\\/$/,\"\")+\"/auth/csrf\",method:\"GET\"},function(error,response){",
+                  " if(error||!response||response.code!==200){pm.execution.skipRequest();throw new Error(\"Sign in as a candidate first\");}",
+                  " pm.request.headers.upsert({key:\"X-CSRF-Token\",value:response.json().csrf_token});",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "if([200,201].includes(pm.response.code)){const id=pm.response.json().application_id;for(const key of [\"resume_application_id\",\"candidate_application_id\"]){pm.collectionVariables.set(key,id);if(pm.environment.has(key))pm.environment.set(key,id);}}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Resumes",
       "description": "Use a candidate-owned existing application for an approved vacancy. Candidate upload/list/download; assigned staff read separately. Writes require explicit opt-in and a locally selected test file.",
       "item": [
@@ -4327,6 +4452,128 @@
             }
           ],
           "response": []
+        }
+      ]
+    },
+    {
+      "name": "Resume evidence",
+      "item": [
+        {
+          "name": "Extract resume",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{extraction_request_key}}"
+              }
+            ],
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/resumes/{{resume_document_id}}/extraction-jobs",
+            "description": "Sign in as assigned staff first. Candidate accounts cannot access internal evidence."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (String(pm.variables.get(\"allow_extraction_jobs\")) !== \"true\") { pm.execution.skipRequest(); return; }",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_application_id\")))) { pm.execution.skipRequest(); return; }",
+                  "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
+                  "  if (error || !response || response.code !== 200) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Sign in first. Could not obtain the current session CSRF token.\");",
+                  "  }",
+                  "  const token = response.json().csrf_token;",
+                  "  if (!/^[a-f0-9]{64}$/.test(token)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Unexpected CSRF token response.\");",
+                  "  }",
+                  "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Queued\", () => pm.response.to.have.status(202));",
+                  "if (pm.response.code === 202) { const id=pm.response.json().id; pm.collectionVariables.set(\"extraction_job_id\",id); if(pm.environment.has(\"extraction_job_id\")) pm.environment.set(\"extraction_job_id\",id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Extraction history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/resumes/{{resume_document_id}}/extraction-jobs",
+            "description": "Sign in as assigned staff first. Candidate accounts cannot access internal evidence."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Read evidence\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Extraction status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/resumes/{{resume_document_id}}/extraction-jobs/{{extraction_job_id}}",
+            "description": "Sign in as assigned staff first. Candidate accounts cannot access internal evidence."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Read evidence\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resume evidence",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/resumes/{{resume_document_id}}/evidence",
+            "description": "Sign in as assigned staff first. Candidate accounts cannot access internal evidence."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Read evidence\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

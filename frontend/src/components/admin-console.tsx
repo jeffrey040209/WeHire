@@ -25,7 +25,7 @@ import { roleLabel } from "@/lib/roles";
 type Section = "users" | "vacancies" | "assignments" | "applications";
 type Row = { id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
 type Page = { items: Row[]; total: number };
-type Mode = "user" | "password" | "roles" | "vacancy" | "edit-vacancy" | "assignment" | "application";
+type Mode = "user" | "password" | "roles" | "vacancy" | "edit-vacancy" | "assignment";
 type FormState = { mode: Mode; row?: Row };
 const sections: Section[] = ["users", "vacancies", "assignments", "applications"];
 const labels: Record<Section, string> = { users: "Team & accounts", vacancies: "Vacancies", assignments: "Staff assignments", applications: "Applications" };
@@ -33,7 +33,7 @@ const descriptions: Record<Section, string> = {
   users: "Create accounts and control roles, administrator access and account status.",
   vacancies: "Create access records here. Use the vacancy studio for full job descriptions, scorecards and assigned-HR approval.",
   assignments: "Choose which vacancies each staff member can access.",
-  applications: "Link a candidate to a vacancy. Resume and DISC uploads come in later steps.",
+  applications: "Review candidate-submitted applications and retain or archive their records.",
 };
 const icons: Record<Section, ReactNode> = { users: <UsersRound />, vacancies: <BriefcaseBusiness />, assignments: <Link2 />, applications: <FileStack /> };
 const tones: Record<Section, string> = { users: "from-violet-400 to-purple-700", vacancies: "from-amber-400 to-orange-600", assignments: "from-sky-400 to-indigo-600", applications: "from-emerald-400 to-teal-600" };
@@ -81,8 +81,8 @@ function ManagementForm({ open, state, onClose, onSave }: { open: boolean; state
   const [error, setError] = useState("");
   const [role, setRole] = useState("hr");
   const [confirm, confirmDialog] = useConfirm();
-  const titles: Record<Mode, string> = { user: "Create account", password: "Set password", roles: "Manage roles", vacancy: "Create vacancy", "edit-vacancy": "Edit vacancy", assignment: "Assign staff to vacancy", application: "Create application" };
-  const dialogIcons: Record<Mode, ReactNode> = { user: <UserPlus />, password: <KeyRound />, roles: <UserCog />, vacancy: <BriefcaseBusiness />, "edit-vacancy": <Pencil />, assignment: <Link2 />, application: <FileStack /> };
+  const titles: Record<Mode, string> = { user: "Create account", password: "Set password", roles: "Manage roles", vacancy: "Create vacancy", "edit-vacancy": "Edit vacancy", assignment: "Assign staff to vacancy" };
+  const dialogIcons: Record<Mode, ReactNode> = { user: <UserPlus />, password: <KeyRound />, roles: <UserCog />, vacancy: <BriefcaseBusiness />, "edit-vacancy": <Pencil />, assignment: <Link2 /> };
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
@@ -102,7 +102,6 @@ function ManagementForm({ open, state, onClose, onSave }: { open: boolean; state
         case "vacancy": await adminRequest("/admin/vacancies", "POST", { title: value("title") }); break;
         case "edit-vacancy": await adminRequest(`/admin/vacancies/${state.row!.id}`, "PATCH", { title: value("title") }); break;
         case "assignment": await adminRequest("/admin/assignments", "POST", { user_id: Number(value("user_id")), vacancy_id: Number(value("vacancy_id")) }); break;
-        case "application": await adminRequest("/admin/applications", "POST", { candidate_user_id: Number(value("candidate_user_id")), vacancy_id: Number(value("vacancy_id")) }); break;
       }
       onSave();
       onClose();
@@ -141,8 +140,7 @@ function ManagementForm({ open, state, onClose, onSave }: { open: boolean; state
         </>}
         {["vacancy", "edit-vacancy"].includes(state.mode) && <TextField name="title" label="Vacancy title" icon={<BriefcaseBusiness />} required maxLength={200} defaultValue={state.row?.title ?? ""} hint="An access record only. Full job descriptions will be added later." />}
         {state.mode === "assignment" && <RecordPicker name="user_id" label="Staff member" resource="users" kind="staff" />}
-        {state.mode === "application" && <RecordPicker name="candidate_user_id" label="Candidate" resource="users" kind="candidate" />}
-        {["assignment", "application"].includes(state.mode) && <RecordPicker name="vacancy_id" label="Vacancy" resource="vacancies" />}
+        {state.mode === "assignment" && <RecordPicker name="vacancy_id" label="Vacancy" resource="vacancies" />}
         <FormMessage message={error} />
         <div className="flex flex-col-reverse gap-3 border-t border-slate-200/70 pt-5 sm:flex-row sm:justify-end">
           <button disabled={pending} type="button" onClick={onClose} className={buttonClass({ variant: "secondary" })}>Cancel</button>
@@ -221,8 +219,8 @@ export function AdminConsole({ user }: { user: Identity }) {
     catch (error) { setError(error instanceof Error ? error.message : "Unable to save changes."); }
     finally { setBusy(false); }
   }
-  const createMode: Record<Section, Mode> = { users: "user", vacancies: "vacancy", assignments: "assignment", applications: "application" };
-  const createLabel: Record<Section, string> = { users: "Create account", vacancies: "Create vacancy", assignments: "Assign staff", applications: "Create application" };
+  const createMode: Partial<Record<Section, Mode>> = { users: "user", vacancies: "vacancy", assignments: "assignment" };
+  const createLabel: Partial<Record<Section, string>> = { users: "Create account", vacancies: "Create vacancy", assignments: "Assign staff" };
 
   const archiveMessage = (row: Row) => section === "users" ? `Archive ${row.email}? Its sessions and related access will be revoked; stored rows are retained.` : section === "vacancies" ? `Archive ${row.title}? Linked assignments and applications will also be archived.` : section === "assignments" ? "Remove this staff member's vacancy access? The assignment record will be retained." : "Archive this application? Its stored record will be retained.";
   const archive = (row: Row) => void change(archiveMessage(row), `/admin/${section}/${row.id}`, "DELETE", undefined, { title: section === "assignments" ? "Remove access?" : "Archive record?", confirmLabel: section === "assignments" ? "Remove access" : "Archive", tone: "danger", icon: section === "assignments" ? <UserMinus /> : <Archive /> });
@@ -302,7 +300,7 @@ export function AdminConsole({ user }: { user: Identity }) {
               <p className="mt-2 text-sm leading-6 text-slate-500">{descriptions[section]}</p>
             </motion.div>
           </AnimatePresence>
-          <div className="flex flex-wrap gap-2">{section === "vacancies" && <Link href="/staff/vacancies" className={buttonClass({ variant: "secondary", size: "lg" })}><BriefcaseBusiness aria-hidden />Vacancy studio</Link>}<button disabled={busy} onClick={() => setForm({ mode: createMode[section] })} className={buttonClass({ size: "lg", className: "w-full sm:w-auto" })}><Plus aria-hidden />{createLabel[section]}</button></div>
+          <div className="flex flex-wrap gap-2">{section === "vacancies" && <Link href="/staff/vacancies" className={buttonClass({ variant: "secondary", size: "lg" })}><BriefcaseBusiness aria-hidden />Vacancy studio</Link>}{createMode[section] && <button disabled={busy} onClick={() => setForm({ mode: createMode[section]! })} className={buttonClass({ size: "lg", className: "w-full sm:w-auto" })}><Plus aria-hidden />{createLabel[section]}</button>}</div>
         </div>
 
         <ul aria-label="Record counts" className="mt-8 grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -344,10 +342,10 @@ export function AdminConsole({ user }: { user: Identity }) {
           </div> : !rows.length ? <motion.div key={`empty-${section}`} initial={{ opacity: 0, y: 24, scale: 0.94 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={popTransition(0.1)} className="px-6 py-16 text-center">
             <span aria-hidden className="mx-auto grid size-14 place-items-center rounded-2xl bg-slate-100 text-slate-400 [&_svg]:size-6">{icons[section]}</span>
             <p className="mt-5 font-medium text-slate-700">No records found</p>
-            <p className="mt-2 text-sm text-slate-500">Create a record or adjust your filters.</p>
+            <p className="mt-2 text-sm text-slate-500">{section === "applications" ? "Candidate applications will appear here when they apply. You can also adjust your filters." : "Create a record or adjust your filters."}</p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               {filtered && <button disabled={busy} onClick={() => { setQuery(""); setArchived(false); setPage(0); }} className={buttonClass({ variant: "secondary" })}><X aria-hidden />Clear filters</button>}
-              <div className="flex flex-wrap gap-2">{section === "vacancies" && <Link href="/staff/vacancies" className={buttonClass({ variant: "secondary", size: "lg" })}><BriefcaseBusiness aria-hidden />Vacancy studio</Link>}<button disabled={busy} onClick={() => setForm({ mode: createMode[section] })} className={buttonClass({ variant: "soft" })}><Plus aria-hidden />{createLabel[section]}</button></div>
+              <div className="flex flex-wrap gap-2">{section === "vacancies" && <Link href="/staff/vacancies" className={buttonClass({ variant: "secondary", size: "lg" })}><BriefcaseBusiness aria-hidden />Vacancy studio</Link>}{createMode[section] && <button disabled={busy} onClick={() => setForm({ mode: createMode[section]! })} className={buttonClass({ variant: "soft" })}><Plus aria-hidden />{createLabel[section]}</button>}</div>
             </div>
           </motion.div> : <motion.div key={`${section}-${page}`} initial={{ opacity: 0, y: 20, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={popTransition()} className={cn("transition-opacity", loading && "opacity-60")}>
             {/* Desktop table */}

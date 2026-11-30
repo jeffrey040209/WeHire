@@ -96,9 +96,7 @@ the original password, not its stored hash. Review the target environment first.
 `Register` and `Repeat` both expect the same generic `202` acknowledgement. The
 other requests check invalid passwords, forbidden role/admin fields and the
 absence of a public staff signup endpoint. No ID or session cookie is returned;
-sign in separately using the candidate flow. Before running candidate application
-permission requests, an administrator must link that account to its application
-and configure the corresponding numeric application IDs.
+sign in separately using the candidate flow. Use Candidate Vacancies to browse an approved role and self-apply before testing application permissions; Apply saves the owned application ID for resume requests.
 
 Registration has separate email/IP limits (default 3 per email and 10 per IP per
 hour). Wait for Retry-After on 429 rather than resetting counters. Email syntax
@@ -161,15 +159,23 @@ variables or endpoints are required; the status requests also validate the accou
 
 ## Resume submission (Step 8)
 
-The **Resumes** folder uses an existing authenticated candidate account linked by an administrator
-to an approved vacancy/application. Set `resume_application_id`; choose a local PDF/DOCX in
+The **Resumes** folder uses a candidate account and an owned application created/reused through Candidate Vacancies → Apply. Set `resume_application_id`; choose a local PDF/DOCX in
 Upload Resume → Body → file and enable `allow_resume_uploads=true`. Use `resume_request_key`
 consistently for retrying the SAME file/name. Upload returns `resume_document_id`; list/download
-requests are private. Staff Resumes/Staff Download require assigned staff login. No public job
-browsing, automatic application creation, extraction or screening occurs. Reset write opt-in
+requests are private. Staff Resumes/Staff Download require assigned staff login. Vacancy browsing is authenticated; applying creates/reuses ownership. Uploading does not trigger extraction or screening. Reset write opt-in
 after testing. Never commit real resumes, local file paths or populated credentials.
 
 Resume Text and Staff Text return readable PDF/DOCX text through the same ownership/assignment
 checks. The API no longer returns/stores resume hashes. Retry keys are stored plainly and the
 server compares file bytes and submitted names directly. Scanned PDFs are flagged `needs_ocr`;
 text-preview failures do not discard validated original files.
+
+
+## Resume evidence (Step 9)
+
+Sign in as assigned staff (the Resumes folder includes Staff Login). Set `resume_application_id` and `resume_document_id` to an authorised latest résumé. The Resume evidence folder contains enqueue, history, status and evidence requests. Set `allow_extraction_jobs=true` only when ready to enqueue; `extraction_request_key` must remain stable for a retry and change for a new extraction. The enqueue pre-request script fetches the current CSRF token without exporting it. Save the returned `extraction_job_id`, then poll status until succeeded/failed. Evidence includes actual PDF page or DOCX structural references and quotations; it remains internal. Candidate sessions cannot access these endpoints. No scoring or DISC processing runs.
+
+
+## Candidate vacancies
+
+Sign in as a candidate, then run Vacancies and Vacancy to choose an active approved role (`candidate_vacancy_id`). Set `allow_self_application=true` and run Apply; CSRF is fetched automatically and the returned application ID populates `resume_application_id` and `candidate_application_id`. Repeated application reuses ownership; archived applications return 409. All IDs are server-validated; never provide candidate owner IDs. Admin application creation has been removed; review/archive requests remain.

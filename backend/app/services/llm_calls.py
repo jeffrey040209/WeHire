@@ -41,7 +41,11 @@ class Recorder:
     def __init__(self, sessions, lease):
         self.sessions,self.lease=sessions,lease
 
-    def start(self, snapshot, number, parent_id=None):
+    def start(self, snapshot, number, parent_id=None, *, agent_name="scorecard_drafting", purpose=None):
+        if agent_name not in {"scorecard_drafting", "evidence_extraction", "resume_ocr"}:
+            raise CallLoggingError("llm_call_conflict")
+        if purpose not in {None, "extraction", "transcription", "repair"}:
+            raise CallLoggingError("llm_call_conflict")
         from app.services.jobs import owned
         from app.workers.handlers import LeaseLost
         try:
@@ -61,8 +65,8 @@ class Recorder:
                     if parent is None or parent.job_id!=job.id or parent.attempt!=self.lease.attempt or parent.call_number!=number-1:
                         raise CallLoggingError("llm_call_conflict")
                 identifier=store.insert_once(db,{"job_id":job.id,"attempt":self.lease.attempt,
-                    "agent_name":"scorecard_drafting","call_number":number,
-                    "call_purpose":"repair" if number>1 else "revision" if snapshot.parent_job_id else "generation",
+                    "agent_name":agent_name,"call_number":number,
+                    "call_purpose":purpose or ("repair" if number>1 else "revision" if snapshot.parent_job_id else "generation"),
                     "parent_call_id":parent_id,"configuration_id":snapshot.configuration_id,"source_revision":snapshot.source_revision,
                     "provider":snapshot.provider,"requested_model":snapshot.model,"prompt_version":snapshot.prompt_version,
                     "schema_version":snapshot.schema_version,"status":"started","validation_status":"pending","started_at":clock(db)})

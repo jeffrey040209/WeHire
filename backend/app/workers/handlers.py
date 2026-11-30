@@ -47,6 +47,12 @@ class TaskDefinition:
 
 from app.schemas.scorecard import GenerationSnapshot, GenerationResult
 
-TASKS = {"demo.double": TaskDefinition(DemoPayload, DemoResult, double),
+def extract_resume(context, payload):
+    from app.services.evidence import process
+    return process(context, payload)
+
+from app.schemas.evidence import ExtractionSnapshot, ExtractionResult
+
+TASKS = {"resume.extract": TaskDefinition(ExtractionSnapshot, ExtractionResult, extract_resume), "demo.double": TaskDefinition(DemoPayload, DemoResult, double),
          "scorecard.generate": TaskDefinition(GenerationSnapshot, GenerationResult, scorecard),
          "scorecard.revise": TaskDefinition(GenerationSnapshot, GenerationResult, scorecard)}

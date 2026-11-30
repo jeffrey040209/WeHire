@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     resume_max_pages: int = Field(default=200, ge=1, le=500)
     resume_validation_timeout_seconds: int = Field(default=10, ge=6, le=30)
 
+    resume_vision_enabled: bool = False
+    resume_ocr_max_pages: int = Field(default=5, ge=1, le=20)
+
     dashscope_api_key: SecretStr | None = None
     dashscope_base_url: str = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
     scorecard_model: str = Field(default="deepseek-v4.1-flash", min_length=1, max_length=100)

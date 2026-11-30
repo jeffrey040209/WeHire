@@ -52,11 +52,6 @@ class AssignmentInput(BaseModel):
     vacancy_id: int = Field(gt=0)
 
 
-class ApplicationInput(BaseModel):
-    candidate_user_id: int = Field(gt=0)
-    vacancy_id: int = Field(gt=0)
-
-
 def commit(db):
     try:
         db.commit()
@@ -314,18 +309,6 @@ def applications(include_archived: bool = False, limit: int = Query(default=25, 
         vacancy = get_record(db, Vacancy, record.vacancy_id, archived=True)
         items.append({"id": record.id, "candidate_user_id": user.id, "email": user.email, "vacancy_id": vacancy.id, "vacancy_title": vacancy.title, **dates(record)})
     return envelope(items, total)
-
-
-@router.post("/applications", status_code=201)
-def create_application(payload: ApplicationInput, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> dict:
-    user = get_record(db, User, payload.candidate_user_id)
-    get_record(db, Vacancy, payload.vacancy_id)
-    if not user.is_active or role_names(db, user.id) != frozenset({"candidate"}):
-        raise HTTPException(409, "Choose an active candidate account")
-    record = Application(candidate_user_id=user.id, vacancy_id=payload.vacancy_id)
-    db.add(record)
-    commit(db)
-    return {"id": record.id, "candidate_user_id": record.candidate_user_id, "vacancy_id": record.vacancy_id}
 
 
 @router.delete("/applications/{application_id}", status_code=204)

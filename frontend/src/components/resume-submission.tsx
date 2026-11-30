@@ -33,8 +33,8 @@ function transfer(path:string,file:File,key:string,token:string,progress:(value:
   });
 }
 
-export function ResumeSubmission({user}:{user:Identity}){
-  const [bindings,setBindings]=useState<Binding[]>([]);const [application,setApplication]=useState("");
+export function ResumeSubmission({user,initialApplicationId}:{user:Identity;initialApplicationId?:string}){
+  const [bindings,setBindings]=useState<Binding[]>([]);const [application,setApplication]=useState(initialApplicationId??"");
   const [maxBytes,setMaxBytes]=useState(10485760);const [versions,setVersions]=useState<Resume[]>([]);
   const [file,setFile]=useState<File|null>(null);const [progress,setProgress]=useState(0);
   const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(true);const [historyLoading,setHistoryLoading]=useState(false);
@@ -43,13 +43,15 @@ export function ResumeSubmission({user}:{user:Identity}){
   const pendingKey=useRef<string|null>(null);const input=useRef<HTMLInputElement>(null);
   const selected=bindings.find(b=>String(b.application_id)===application);
   const loadContexts=useCallback(async()=>{
-    setLoading(true);try{const data=await request<{items:Binding[];max_bytes:number}>("/candidate/resume-contexts");setBindings(data.items);setMaxBytes(data.max_bytes);setApplication(current=>data.items.some(b=>String(b.application_id)===current)?current:data.items[0]?String(data.items[0].application_id):"");setError("");}
+    setLoading(true);try{const data=await request<{items:Binding[];max_bytes:number}>("/candidate/resume-contexts");setBindings(data.items);setMaxBytes(data.max_bytes);setApplication(current=>initialApplicationId?(data.items.some(b=>String(b.application_id)===initialApplicationId)?initialApplicationId:""):data.items.some(b=>String(b.application_id)===current)?current:data.items[0]?String(data.items[0].application_id):"");setError(initialApplicationId&&!data.items.some(b=>String(b.application_id)===initialApplicationId)?"This application is unavailable. Select a vacancy to continue.":"");}
     catch(e){setError((e as Error).message);}finally{setLoading(false);}
-  },[]);
+  },[initialApplicationId]);
   useEffect(()=>{const timer=setTimeout(()=>void loadContexts(),0);return()=>clearTimeout(timer);},[loadContexts]);
   useEffect(()=>{
-    if(!application)return;
-    let active=true;const timer=setTimeout(()=>{setHistoryLoading(true);request<{items:Resume[]}>(`/applications/${application}/resumes`)
+    let active=true;const timer=setTimeout(()=>{
+      setVersions([]);setPreview(null);setFile(null);setProgress(0);pendingKey.current=null;
+      if(!application){setHistoryLoading(false);return;}
+      setHistoryLoading(true);request<{items:Resume[]}>(`/applications/${application}/resumes`)
       .then(data=>{if(active)setVersions(data.items);}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setHistoryLoading(false);});},0);
     return()=>{active=false;clearTimeout(timer);};
   },[application]);
@@ -89,14 +91,14 @@ export function ResumeSubmission({user}:{user:Identity}){
   return <div data-theme="candidate" className="min-h-dvh text-slate-900">
     <AppHeader caption="Resume submission" account={<UserMenu user={user}/>}/>
     <main id="main" className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
-      <Link href="/candidate" className={buttonClass({variant:"ghost",size:"sm"})}><ArrowLeft aria-hidden/>Your input pages</Link>
-      <Reveal className="feature-panel relative mt-5 overflow-hidden rounded-[2rem] p-7 text-white shadow-lift sm:p-9"><div aria-hidden className="grid-fade absolute inset-0"/><div className="relative"><Badge tone="neutral" className="bg-white/15 text-white">Candidate · Resume</Badge><h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Your experience starts here.</h1><p className="mt-3 max-w-xl text-sm leading-7 text-white/80">Submit your resume securely for the role HR has linked to your account. You can replace it later while retaining your earlier submissions.</p></div></Reveal>
+      <div className="flex flex-wrap items-center gap-2"><Link href="/candidate" className={buttonClass({variant:"ghost",size:"sm"})}><ArrowLeft aria-hidden/>Your input pages</Link><Link href="/candidate/vacancies" className={buttonClass({variant:"secondary",size:"sm"})}>Explore vacancies</Link></div>
+      <Reveal className="feature-panel relative mt-5 overflow-hidden rounded-[2rem] p-7 text-white shadow-lift sm:p-9"><div aria-hidden className="grid-fade absolute inset-0"/><div className="relative"><Badge tone="neutral" className="bg-white/15 text-white">Candidate · Resume</Badge><h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Your experience starts here.</h1><p className="mt-3 max-w-xl text-sm leading-7 text-white/80">Submit your resume securely for the vacancy you selected. You can replace it later while retaining your earlier submissions.</p></div></Reveal>
       {error&&<Alert className="mt-5">{error}</Alert>}
       {notice&&<Alert tone="success" className="mt-5">{notice}</Alert>}
-      {loading?<div role="status" className="flex items-center gap-3 py-14"><Spinner/>Loading your submission options…</div>:!bindings.length?<section className={cn(cardClass,"mt-6 p-8 text-center")}><LockKeyhole aria-hidden className="mx-auto size-10 text-brand-500"/><h2 className="mt-4 text-lg font-semibold">No resume submission available yet</h2><p className="mx-auto mt-2 max-w-lg text-sm leading-7 text-slate-500">HR needs to link your account to an approved vacancy before you can upload a resume.</p><button type="button" onClick={()=>void loadContexts()} className={buttonClass({variant:"secondary",className:"mt-5"})}>Refresh</button></section>:<div className="mt-6 grid gap-5 lg:grid-cols-[1.2fr_1fr]">
+      {loading?<div role="status" className="flex items-center gap-3 py-14"><Spinner/>Loading your submission options…</div>:!bindings.length?<section className={cn(cardClass,"mt-6 p-8 text-center")}><LockKeyhole aria-hidden className="mx-auto size-10 text-brand-500"/><h2 className="mt-4 text-lg font-semibold">Choose a vacancy to get started</h2><p className="mx-auto mt-2 max-w-lg text-sm leading-7 text-slate-500">Explore approved vacancies, choose a role and continue directly to resume upload.</p><Link href="/candidate/vacancies" className={buttonClass({className:"mt-5"})}>Explore vacancies</Link></section>:<div className="mt-6 grid gap-5 lg:grid-cols-[1.2fr_1fr]">
         <section className={cn(cardClass,"p-5 sm:p-7")}>
           <h2 className="text-lg font-semibold">Upload your resume</h2><p className="mt-1 text-sm leading-6 text-slate-500">PDF or DOCX · maximum {(maxBytes/1048576).toFixed(0)} MB · no password protection</p>
-          <label className="mt-6 block text-sm font-medium" htmlFor="resume-application">Role for this submission</label><select id="resume-application" disabled={busy} value={application} onChange={e=>{setApplication(e.target.value);setVersions([]);setPreview(null);choose(null);}} className={cn(inputClass,"mt-2 h-12 select-chevron appearance-none pr-10")}>{bindings.map(b=><option key={b.application_id} value={b.application_id}>{b.role_title}</option>)}</select>
+          <label className="mt-6 block text-sm font-medium" htmlFor="resume-application">Role for this submission</label><select id="resume-application" disabled={busy} value={application} onChange={e=>{setApplication(e.target.value);setVersions([]);setPreview(null);choose(null);}} className={cn(inputClass,"mt-2 h-12 select-chevron appearance-none pr-10")}><option value="" disabled>Choose your application</option>{bindings.map(b=><option key={b.application_id} value={b.application_id}>{b.role_title}</option>)}</select>
           {!selected?.can_submit&&<Alert tone="info" className="mt-4">New uploads are closed for this application. Your saved resumes remain available below.</Alert>}
           <form onSubmit={e=>{e.preventDefault();void submit();}}>
             <label htmlFor="resume-file" className={cn("mt-5 flex min-h-48 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-brand-200 bg-brand-50/40 p-6 text-center transition hover:border-brand-400 focus-within:ring-4 focus-within:ring-brand-100",busy||!selected?.can_submit?"pointer-events-none opacity-50":"")}>

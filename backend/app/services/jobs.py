@@ -72,7 +72,16 @@ FAILURE_MESSAGES = {
     "provider_configuration": "Check the server-side Alibaba credentials, region and model configuration",
     "provider_request": "Alibaba rejected the model request; check the configured model/endpoint",
     "provider_temporary": "Alibaba is temporarily unavailable or rate limited",
-    "invalid_model_output": "AI output failed scorecard validation after bounded repair attempts",
+    "invalid_model_output": "AI output failed schema/source validation after bounded repair attempts",
+    "document_unavailable": "The original resume is no longer accessible",
+    "parse_failed": "The original resume could not be parsed safely",
+    "source_limit": "Resume text exceeds the bounded extraction limit; upload a shorter resume",
+    "ocr_unavailable": "Vision OCR is disabled or unavailable for the configured model",
+    "ocr_page_limit": "The resume exceeds the configured scanned-page processing limit",
+    "render_failed": "A scanned PDF page could not be rendered safely",
+    "unreadable_scan": "At least one page is blank or unreadable; request a readable resume",
+    "no_source_text": "No readable resume source text was found",
+
 }
 
 
@@ -206,7 +215,7 @@ def heartbeat(db, lease, *, stopping=False):
 
 
 def complete(db, lease, data):
-    if lease.task_type in {"scorecard.generate", "scorecard.revise"}:
+    if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract"}:
         # Global order is vacancy -> job (enqueue/apply use the same order).
         # Re-evaluate the lease using database time AFTER acquiring both locks.
         from app.models import Vacancy
@@ -214,6 +223,10 @@ def complete(db, lease, data):
         candidate = store.get(db, lease.job_id)
         if candidate is not None:
             db.scalar(select(Vacancy).where(Vacancy.id == candidate.vacancy_id).with_for_update())
+    if lease.task_type == "resume.extract":
+        from app.crud.documents import application
+        candidate = store.get(db, lease.job_id)
+        if candidate is not None:application(db,candidate.application_id,lock=True)
     job, current = owned(db, lease)
     if job is None:
         return False
@@ -227,6 +240,9 @@ def complete(db, lease, data):
     validated = definition.result_schema.model_validate(data).model_dump(mode="json")
     if job.task_type in {"scorecard.generate", "scorecard.revise"}:
         from app.services.scorecards import finish
+        validated = finish(db, job, validated)
+    if job.task_type == "resume.extract":
+        from app.services.evidence import finish
         validated = finish(db, job, validated)
     if store.result(db, job.id) is None:
         store.add_result(db, job.id, validated)

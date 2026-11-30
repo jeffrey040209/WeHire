@@ -7,7 +7,9 @@ import {ResumeSubmission} from "@/components/resume-submission";
 import {SERVER_API_URL} from "@/lib/server-api";
 import type {Identity} from "@/lib/api";
 
-async function Content(){
+type Search=Promise<{[key:string]:string|string[]|undefined}>;
+
+async function Content({searchParams}:{searchParams:Search}){
   const token=(await cookies()).get("wehire_session")?.value;
   if(!token)redirect("/sign-in");
   let response:Response;
@@ -17,7 +19,8 @@ async function Content(){
   if(!response.ok)redirect("/access-denied");
   const user:Identity=await response.json();
   if(user.roles.length!==1||user.roles[0]!=="candidate")redirect("/access-denied");
-  return <ResumeSubmission user={user}/>;
+  const selected=(await searchParams).application_id;
+  return <ResumeSubmission user={user} initialApplicationId={typeof selected==="string"?selected:undefined}/>;
 }
 
-export default function ResumePage(){return <Suspense fallback={<PageSkeleton theme="candidate" label="Loading resume submission…"/>}><Content/></Suspense>;}
+export default function ResumePage({searchParams}:{searchParams:Search}){return <Suspense fallback={<PageSkeleton theme="candidate" label="Loading resume submission…"/>}><Content searchParams={searchParams}/></Suspense>;}

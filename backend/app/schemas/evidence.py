@@ -1,0 +1,137 @@
+"""Verbatim, source-supported facts. No ranking, inferred tenure or personality fields."""
+import re
+import unicodedata
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+PARSER_VERSION = "source-parser-v1"
+PROMPT_VERSION = "evidence-v1"
+SCHEMA_VERSION = "evidence-v1"
+
+class Contract(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+class SourceSegment(Contract):
+    key: str = Field(pattern=r"^s[0-9]{6}$")
+    location: str = Field(min_length=1, max_length=1000)
+    page: int | None = Field(default=None, gt=0)
+    method: Literal["parser", "vision_ocr"] = "parser"
+    text: str = Field(min_length=1, max_length=1000000)
+
+class ParsedDocument(Contract):
+    parser_version: Literal["source-parser-v1"] = PARSER_VERSION
+    segments: list[SourceSegment] = Field(max_length=10000)
+    empty_pages: list[int] = Field(default_factory=list, max_length=500)
+    truncated: bool = False
+    status: Literal["extracted", "partial_text", "needs_ocr", "no_text", "extraction_failed"]
+
+class Citation(Contract):
+    segment_key: str = Field(pattern=r"^s[0-9]{6}$")
+    quote: str = Field(min_length=2, max_length=4000)
+
+class Fact(Contract):
+    citations: list[Citation] = Field(min_length=1, max_length=8)
+
+class Skill(Fact):
+    name: str = Field(min_length=1, max_length=200)
+
+class Employment(Fact):
+    employer: str | None = Field(default=None, min_length=1, max_length=300)
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    start_date: str | None = Field(default=None, min_length=1, max_length=100)
+    end_date: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = Field(default=None, min_length=1, max_length=3000)
+
+class Project(Fact):
+    name: str | None = Field(default=None, min_length=1, max_length=300)
+    description: str | None = Field(default=None, min_length=1, max_length=3000)
+    technologies: list[str] = Field(default_factory=list, max_length=50)
+
+class Education(Fact):
+    institution: str | None = Field(default=None, min_length=1, max_length=300)
+    qualification: str | None = Field(default=None, min_length=1, max_length=300)
+    field: str | None = Field(default=None, min_length=1, max_length=300)
+    start_date: str | None = Field(default=None, min_length=1, max_length=100)
+    end_date: str | None = Field(default=None, min_length=1, max_length=100)
+
+class Evidence(Contract):
+    skills: list[Skill] = Field(max_length=100)
+    employment: list[Employment] = Field(max_length=100)
+    projects: list[Project] = Field(max_length=100)
+    education: list[Education] = Field(max_length=100)
+
+class ExtractionSnapshot(Contract):
+    document_id: int = Field(gt=0)
+    document_version: int = Field(gt=0)
+    application_id: int = Field(gt=0)
+    configuration_id: int = Field(gt=0)
+    source_revision: int = Field(gt=0)
+    file_type: Literal["pdf", "docx"]
+    parser_version: Literal["source-parser-v1"] = PARSER_VERSION
+    prompt_version: Literal["evidence-v1"] = PROMPT_VERSION
+    schema_version: Literal["evidence-v1"] = SCHEMA_VERSION
+    provider: Literal["alibaba"] = "alibaba"
+    model: str = Field(min_length=1, max_length=100)
+    base_url: str = Field(max_length=500)
+    repair_attempts: int = Field(ge=0, le=2)
+    timeout_seconds: int = Field(ge=1, le=60)
+    max_bytes: int = Field(gt=0, le=26214400)
+    max_pages: int = Field(gt=0, le=500)
+    max_uncompressed: int = Field(gt=0, le=52428800)
+    max_chars: int = Field(gt=0, le=1000000)
+    parse_timeout: int = Field(ge=6, le=30)
+    vision_enabled: bool = False
+    ocr_max_pages: int = Field(default=5, ge=1, le=20)
+
+class ExtractionResult(Contract):
+    document_id: int
+    document_version: int
+    application_id: int
+    configuration_id: int
+    source_revision: int
+    parser_version: Literal["source-parser-v1"] = PARSER_VERSION
+    prompt_version: Literal["evidence-v1"] = PROMPT_VERSION
+    schema_version: Literal["evidence-v1"] = SCHEMA_VERSION
+    provider: Literal["alibaba"] = "alibaba"
+    model: str
+    segments: list[SourceSegment] = Field(min_length=1, max_length=10000)
+    evidence: Evidence
+    model_calls: int = Field(gt=0)
+    superseded_at_completion: bool = False
+
+    @model_validator(mode="after")
+    def supported(self):
+        validate_support(self.evidence, self.segments)
+        return self
+
+def normal(value):
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", value)).strip()
+
+def validate_support(evidence, segments):
+    sources = {s.key: s for s in segments}
+    if len(sources) != len(segments):
+        raise ValueError("Duplicate source identifiers")
+    seen = set()
+    for kind in ("skills", "employment", "projects", "education"):
+        for fact in getattr(evidence, kind):
+            quotes = []
+            for ref in fact.citations:
+                source = sources.get(ref.segment_key)
+                if source is None or normal(ref.quote) not in normal(source.text):
+                    raise ValueError("Unsupported source quotation")
+                quotes.append(normal(ref.quote).casefold())
+            values = fact.model_dump(exclude={"citations"})
+            nonempty = False
+            for value in values.values():
+                for field in value if isinstance(value, list) else [value]:
+                    if field is not None:
+                        nonempty = True
+                        # Require each field verbatim within ONE cited quotation.
+                        if not isinstance(field, str) or not normal(field) or not any(re.search(r"(?<!\w)"+re.escape(normal(field).casefold())+r"(?!\w)", q) for q in quotes):
+                            raise ValueError("Unsupported fact field")
+            if not nonempty:
+                raise ValueError("Empty fact")
+            identity = (kind, str(values))
+            if identity in seen:
+                raise ValueError("Duplicate fact")
+            seen.add(identity)

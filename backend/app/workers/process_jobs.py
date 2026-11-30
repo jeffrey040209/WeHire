@@ -20,6 +20,7 @@ from app.core.security import aware
 from app.crud import jobs as store
 from app.db.session import dispose_engine, session_scope
 from app.services import jobs, audit
+from app.services.document_processing import ProcessingError
 from app.services.llm_calls import Recorder, CallLoggingError
 from app.workers.handlers import TASKS, LeaseLost, PermanentTaskError, TaskTimedOut, TransientTaskError, WorkerStopping
 
@@ -45,6 +46,7 @@ class Context:
     shutdown: Shutdown
     grace: int
     llm_recorder: object | None = None
+    data_sessions: object | None = None
 
     def check(self):
         if self.lost.is_set():
@@ -113,6 +115,7 @@ class Worker:
         remaining = max(0, (aware(lease.deadline) - datetime.now(UTC)).total_seconds())
         context = Context(lease.attempt, time.monotonic() + remaining, lost, self.shutdown, self.settings.worker_shutdown_grace_seconds)
         context.llm_recorder = Recorder(self.sessions, lease)
+        context.data_sessions = self.sessions
         try:
             definition = TASKS.get(lease.task_type)
             if definition is None or (lease.task_type == "demo.double" and not jobs.demo_allowed(self.settings)):
@@ -127,6 +130,8 @@ class Worker:
         except LeaseLost:
             log.info("Lease lost for job %s; stale execution discarded", lease.job_id)
         except CallLoggingError as error:
+            self.fail(lease, error.code, retry=False)
+        except ProcessingError as error:
             self.fail(lease, error.code, retry=False)
         except ProviderError as error:
             self.fail(lease, error.code, retry=error.retry)

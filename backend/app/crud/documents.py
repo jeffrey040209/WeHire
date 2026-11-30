@@ -45,7 +45,7 @@ def add(db,application_id,config_id,user_id,filename,file_type,media_type,data,t
     record=Document(application_id=application_id,configuration_id=config_id,version=version,
         original_filename=filename,file_type=file_type,media_type=media_type,size_bytes=len(data),
         uploaded_by=user_id,validation_version="resume-v1",security_status="validated_unscanned",
-        text_status=text["status"],text_truncated=text["truncated"],extraction_version="resume-text-v1")
+        text_status=text["status"],text_truncated=text["truncated"],extraction_version="source-parser-v1")
     db.add(record);db.flush()
     db.add(DocumentContent(document_id=record.id,file_bytes=data,extracted_text=text["text"]));db.flush()
     return record

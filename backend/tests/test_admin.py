@@ -123,9 +123,12 @@ def test_metadata_crud_and_soft_deletion(administrator):
     assert h.client.delete(f"/admin/assignments/{assignment['id']}", headers=h.headers).status_code == 204
     restored = h.client.post("/admin/assignments", headers=h.headers, json={"user_id":h.users["manager"].id,"vacancy_id":identifier}).json()
     assert restored["id"] == assignment["id"]
-    application = h.client.post("/admin/applications", headers=h.headers, json={"candidate_user_id":h.users["bob"].id,"vacancy_id":identifier}).json()
+    # Retain pre-existing ownership records; administrators no longer create applications.
+    assert h.client.post("/admin/applications", headers=h.headers, json={"candidate_user_id":h.users["bob"].id,"vacancy_id":identifier}).status_code == 405
+    retained = Application(candidate_user_id=h.users["bob"].id,vacancy_id=identifier)
+    h.db.add(retained);h.db.commit()
+    application = {"id":retained.id}
     assert isinstance(application["id"],int)
-    assert h.client.post("/admin/applications", headers=h.headers, json={"candidate_user_id":h.users["manager"].id,"vacancy_id":identifier}).status_code == 409
     assert h.client.delete(f"/admin/vacancies/{identifier}", headers=h.headers).status_code == 204
     assert h.db.scalar(select(Application).where(Application.id==application["id"])) is None
     assert h.db.scalar(select(Application).where(Application.id==application["id"]).execution_options(include_deleted=True)) is not None

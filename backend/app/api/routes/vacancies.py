@@ -51,7 +51,7 @@ def create_draft(vacancy_id: RecordId, payload: CloneInput, auth: AuthContext = 
 def update_draft(vacancy_id: RecordId, version_id: RecordId, payload: UpdateRoleBriefInput,
                  auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):
     vacancy = locked(vacancy_id, db, auth)
-    return call(service.save_brief, db, vacancy, call(service.get_version, db, vacancy, version_id), payload)
+    return call(service.save_brief, db, vacancy, call(service.get_version, db, vacancy, version_id), payload, actor_id=auth.user.id)
 
 
 @router.post("/{vacancy_id}/versions/{version_id}/approve")
@@ -67,9 +67,9 @@ def approve(vacancy_id: RecordId, version_id: RecordId, payload: RevisionInput,
 def discard(vacancy_id: RecordId, version_id: RecordId, payload: RevisionInput,
             auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):
     vacancy = locked(vacancy_id, db, auth)
-    return call(service.discard, db, vacancy, call(service.get_version, db, vacancy, version_id), payload.revision)
+    return call(service.discard, db, vacancy, call(service.get_version, db, vacancy, version_id), payload.revision, actor_id=auth.user.id)
 
 
 @router.post("/{vacancy_id}/archive")
 def archive(vacancy_id: RecordId, auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):
-    return call(service.archive, db, locked(vacancy_id, db, auth))
+    return call(service.archive, db, locked(vacancy_id, db, auth), actor_id=auth.user.id)

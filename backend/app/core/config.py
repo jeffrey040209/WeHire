@@ -1,7 +1,8 @@
 from functools import lru_cache
+from typing import Literal
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,10 +26,34 @@ class Settings(BaseSettings):
     auth_register_email_limit: int = Field(default=3, ge=1, le=100)
     auth_register_ip_limit: int = Field(default=10, ge=1, le=1000)
 
+    app_env: Literal["development", "test", "production"] = "development"
+    demo_jobs_enabled: bool = False
+    job_max_attempts: int = Field(default=3, ge=1, le=10)
+    job_retry_base_seconds: int = Field(default=2, ge=1, le=300)
+    job_retry_max_seconds: int = Field(default=60, ge=1, le=3600)
+    job_max_runtime_seconds: int = Field(default=120, ge=5, le=3600)
+    worker_poll_seconds: float = Field(default=1, ge=0.1, le=60)
+    worker_heartbeat_seconds: float = Field(default=5, ge=0.1, le=60)
+    worker_lease_seconds: int = Field(default=30, ge=2, le=600)
+    worker_health_seconds: int = Field(default=20, ge=2, le=600)
+    worker_shutdown_grace_seconds: int = Field(default=10, ge=0, le=10)
+    worker_health_file: str = "/tmp/wehire-worker-health.json"
+
+    @model_validator(mode="after")
+    def valid_worker_timing(self):
+        if self.worker_lease_seconds <= 2 * self.worker_heartbeat_seconds:
+            raise ValueError("Worker lease must exceed twice the heartbeat interval")
+        if self.worker_health_seconds <= 2 * max(self.worker_heartbeat_seconds, self.worker_poll_seconds):
+            raise ValueError("Worker health timeout must exceed twice the heartbeat/poll interval")
+        if self.job_retry_max_seconds < self.job_retry_base_seconds:
+            raise ValueError("Retry maximum must be at least the retry base")
+        return self
+
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[3] / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
 

@@ -11,7 +11,7 @@ source-linked evidence and explanations that recruiters can review.
 
 ## Current implementation
 
-This repository currently contains the **development scaffold, PostgreSQL foundation, custom authentication/access controls and role-brief entry and scorecard review/approval foundations**:
+This repository currently contains the **development scaffold, PostgreSQL foundation, custom authentication/access controls and role-brief entry, scorecard review/approval foundations and PostgreSQL background jobs/auditing**:
 
 - FastAPI backend with environment-based settings, CORS and a tested health endpoint.
 - Next.js frontend with TypeScript, Tailwind CSS and the App Router.
@@ -23,6 +23,7 @@ This repository currently contains the **development scaffold, PostgreSQL founda
   sessions, CSRF checks and database-backed login throttling.
 - Candidate self-registration with a server-assigned candidate role and a protected
   account-confirmation page; email verification remains planned.
+- PostgreSQL background jobs, a separate worker with fenced leases/retries and reference-only job/vacancy audit records.
 - Staff sign-in/sign-out, a protected assigned-vacancy workspace, and server-side
   candidate ownership/staff assignment checks.
 - One-time administrator setup and a protected console for accounts, roles,
@@ -164,21 +165,21 @@ JobStreet integration, candidate job browsing/tracking, scheduling and invitatio
 | API | Python 3.12+, FastAPI, Uvicorn | Authenticated endpoints, uploads, workflow requests and result retrieval. | Health, authentication, admin/access and scoped vacancy/version/approval endpoints implemented. |
 | Configuration | pydantic-settings | Backend environment configuration and validation. | Implemented for shared root configuration, database and authentication settings. |
 | Request and result validation | Pydantic | Typed API schemas and structured agent results. | Dedicated manual vacancy/scorecard input schemas implemented; processing-result schemas planned. |
-| Main database | PostgreSQL | Relational records, versions, permissions, processing jobs and audit events. | Identity, sessions, access records and manual vacancy/scorecard version tables implemented; screening tables planned. |
+| Main database | PostgreSQL | Relational records, versions, permissions, processing jobs and audit events. | Identity/access, vacancy versions, background jobs/results, worker presence and audit tables implemented; screening tables planned. |
 | Original file storage | PostgreSQL `BYTEA` | Store actual PDF, DOCX, PNG and JPG bytes in a separate content table. | Selected; integration planned. |
 | Flexible structured fields | PostgreSQL `JSONB` | Versioned extraction details, warnings and agent result payloads. | Planned; IDs, relationships and core scores remain typed columns/tables. |
 | Database access | SQLAlchemy with Psycopg 3 | Database models, transactions, connection pooling and PostgreSQL access. | Implemented; sessions require explicit commit. |
-| Schema migrations | Alembic | Reproducible changes to tables, constraints, indexes and extensions. | Baseline, identity/admin and forward vacancy/scorecard migrations implemented. |
+| Schema migrations | Alembic | Reproducible changes to tables, constraints, indexes and extensions. | Baseline, identity/admin, vacancy/scorecard and background-job/audit migrations implemented. |
 | Project RAG | pgvector extension and Python integration | Similarity search over permission-scoped project passages. | Proposed; extension and Python dependency not installed. |
 | Agent orchestration | LangGraph | Stateful nodes, conditional routing, parallel checks and human review pauses. | Proposed; not installed. |
 | Model and tool integrations | Provider SDKs; optional LangChain integrations | Structured model calls, embeddings and approved external research tools. | Providers and models to select; not configured. |
 | Text document parsing | `pypdf` and `python-docx` | Extract readable text and source locations from PDF and DOCX uploads. | Proposed; scanned PDFs need an additional OCR/vision path. |
 | Image and scanned-document processing | Pillow plus an OCR engine or vision-capable model | Validate images and read scanned resumes or DISC screenshots. | Proposed; OCR/vision provider to select and evaluate. |
 | Authentication | WeHire-managed accounts, hashlib SHA-256, opaque cookie sessions | Password verification, session expiry/revocation and record permissions. | Implemented, including administrator-managed passwords; self-service recovery and MFA planned. |
-| Background processing | Python worker with persistent PostgreSQL job records | File extraction, embeddings, research and screening outside upload requests. | Proposed; queue implementation planned. |
-| Testing | pytest, HTTPX, FastAPI TestClient | API checks and future ownership, scoring and workflow tests. | Health, authentication, permissions, administration, setup, manual scorecards, immutability and PostgreSQL checks implemented; recruitment-processing tests planned. |
+| Background processing | Python worker with PostgreSQL jobs, leases and audit records | Safe background execution, retries and recovery; no broker or LLM auditor. | Infrastructure and development demo implemented. AI/extraction/screening handlers remain planned. |
+| Testing | pytest, HTTPX, FastAPI TestClient | API checks and future ownership, scoring and workflow tests. | Health, authentication, permissions, administration, setup, scorecard foundations, job concurrency/recovery, audit immutability and PostgreSQL checks implemented; recruitment-processing tests planned. |
 | Frontend checks | ESLint, TypeScript and Next.js build | Linting, type validation and production build checks. | Configured in scaffold. |
-| Local development environment | Docker Compose, PostgreSQL 17, Python 3.12/uv and Node 24 images | Frontend/backend/database with isolated dependencies, health checks and source reload. | Implemented; host-based frontend/backend development remains supported. |
+| Local development environment | Docker Compose, PostgreSQL 17, Python 3.12/uv and Node 24 images | Frontend/backend/database/worker with isolated dependencies, health checks and application source reload. | Implemented; host-based frontend/backend development remains supported. |
 | Backend dependency management | uv, pyproject.toml and uv.lock | Runtime/dev dependency declarations, locked resolution and local environments. | Migrated from pip requirements; dev tools are grouped separately. |
 
 These choices describe the target architecture. Do not assume adding a library
@@ -201,7 +202,7 @@ The vector index contains project passage embeddings, not the original files.
 | DISC fields and explanation | Separate `disc_reports` records with document reference, reported fields, source regions, uncertainty and AI version. | DISC Interpretation Agent; preserve human corrections separately. | Never included in screening scores, ranking, queues or salary calculations. |
 | Project RAG passages | `project_chunks` with text, document/version reference, project scope and a pgvector embedding. | Embedding model and permission-filtered similarity search. | Backend enforces project access before returning context to a model. |
 | Salary evidence and proposal | `salary_research` records with ranges, source URLs/dates, basis, assumptions and approval state. | Approved research tools, Salary Research Agent and deterministic calculations. | HR/manager access; private source files never sent to public search. |
-| Workflow and audit history | `workflow_runs`, `processing_jobs` and `audit_events` with scoped result references. | LangGraph, backend worker and audit service. | Restricted staff access; avoid copying file bytes or full private documents into logs. |
+| Workflow and audit history | `processing_jobs`, `job_results`, `worker_presences` and `audit_events`; LangGraph workflow records remain planned. | LangGraph, backend worker and audit service. | Restricted staff access; avoid copying file bytes or full private documents into logs. |
 
 Use foreign keys to link these records, including company/project scope where
 applicable. A `document_contents` row belongs to one document version. Keep file
@@ -312,8 +313,7 @@ Follow these steps as the development checklist for the designed system. They
 describe the target delivery sequence. The scaffold and PostgreSQL connection,
 session and migration foundation, identity/access, and manual vacancy/scorecard setup are implemented.
 The numbered sections here describe the broader product workflow; delivery Step 4
-(manual setup) is documented below. Project, upload, processing-job and audit services
-remain planned. Each step identifies its
+(manual setup) is documented below. Background jobs and job/vacancy audit records are implemented. Project, upload and AI-processing services remain planned. Each step identifies its
 tech stack, work, responsible component, saved output and completion check.
 Technologies named in these steps are planned unless the stack table above marks
 them as installed. No additional dependencies are installed by this document.
@@ -800,20 +800,21 @@ backend/
   alembic.ini         # No database credentials stored here
   app/
     db/               # Shared model base and lazy engine/session helpers
-    models/           # Identity/access and versioned manual vacancy models
-    api/routes/       # Health, authentication and minimal access APIs
+    models/           # Identity/access, vacancy versions and workflow/audit records
+    api/routes/       # Health, authentication, scoped vacancy and job APIs
     core/             # Shared settings, identity and permission dependencies
     main.py           # FastAPI application
-    schemas/          # Strict vacancy/scorecard API input contracts
-    crud/             # Domain persistence operations (vacancies)
-    services/         # Identity rules and manual vacancy lifecycle/approval
+    schemas/          # Strict role-brief and allowlisted job/task contracts
+    crud/             # Domain persistence operations (vacancies/jobs)
+    services/         # Identity, vacancy rules, job transitions and audit recording
+    workers/          # Task registry, worker process and health checks
   tests/              # Backend tests
   pyproject.toml      # Runtime/dev dependencies and tool settings
   uv.lock             # Resolved dependency versions
 frontend/             # Next.js App Router, TypeScript, Tailwind, src/, npm
   src/app/
 output/               # Workflow and UI prototype PDFs
-compose.yaml          # Development PostgreSQL, backend and frontend services
+compose.yaml          # Development PostgreSQL, backend, frontend and worker services
 .env.example          # Shared Compose, backend and public frontend settings
 .env                  # Local values; ignored by Git
 README.md             # Product direction and local development guide
@@ -856,7 +857,9 @@ docker compose up --build
 This starts all three services with attached logs. For background startup:
 
 ```bash
-docker compose up --build -d --wait
+docker compose up --build -d
+docker compose run --rm backend uv run --locked alembic upgrade head
+docker compose up -d --wait
 docker compose ps
 ```
 
@@ -870,8 +873,8 @@ Backend readiness checks call `/health` without querying PostgreSQL. Frontend
 readiness checks load `/sign-in`. A healthy container does not mean the schema
 has been migrated. After migration, open <http://localhost:3012>; API docs are at
 <http://localhost:8012/docs>. Use the existing administrator setup/account flow.
-These are development images, not production deployment images. No worker or AI
-service is added in this step.
+These are development images, not production deployment images. Step 6 adds the worker
+using the backend image; no AI service or broker is added.
 
 ### Container networking and configuration
 
@@ -927,7 +930,7 @@ apply migrations automatically.
 ### Logs, checks and shutdown
 
 ```bash
-docker compose logs -f backend frontend
+docker compose logs -f backend frontend worker
 docker compose exec backend uv run --locked pytest -q
 docker compose exec frontend npm run lint
 docker compose run --rm --no-deps frontend npm run build
@@ -964,6 +967,174 @@ Troubleshooting:
   when dependencies or Dockerfiles change.
 - **Image/package downloads fail:** check Docker registry/network access. Build
   contexts exclude secrets, host dependencies and generated build artefacts.
+
+## Background processing and auditing (delivery Step 6)
+
+**Implemented:** a PostgreSQL-backed queue, a separate Python worker, fenced leases,
+bounded retries, immutable saved results and deterministic audit records. No Celery,
+Redis, RabbitMQ, LLM auditor, AI generation or screening task is introduced.
+There is no new frontend page in this step. Existing candidate interfaces remain
+limited to Resume Submission, DISC Result Upload and Clarification Response.
+
+### Start and migrate explicitly
+
+Run from the repository root using the existing shared `.env`:
+
+```bash
+docker compose config --quiet
+docker compose up --build -d
+docker compose run --rm backend uv run --locked alembic upgrade head
+docker compose up -d --wait
+docker compose ps
+docker compose logs -f worker
+```
+
+The worker uses the **same backend image** and database, with only workflow/database
+settings forwarded; it does not receive setup keys or authentication secrets.
+Migrations are not automatic. Before migration `0005_background_jobs`, the worker
+retries with a safe message and is not healthy. Apply migrations before expecting
+`up --wait` to pass. `/health` remains a public, database-independent backend check.
+
+For host-based worker development, run `uv run --locked python -m app.workers.process_jobs`
+from `backend/`. Stop it with Ctrl+C. Worker source is mounted in Docker but does
+not auto-reload; restart it after code changes. Dependencies still require an image rebuild.
+
+### Demonstrate a background task
+
+Set `APP_ENV=development` and explicitly opt in with `DEMO_JOBS_ENABLED=true` in root
+`.env`, then recreate backend/worker with `docker compose up -d backend worker`.
+The default is **disabled**; `APP_ENV=production` blocks demo submission/execution even
+if the flag is true. Other task types are rejected.
+
+1. Sign in as HR/hiring manager assigned to an existing vacancy. Normal cookie,
+   exact Origin and CSRF checks apply; administrator status does not bypass assignment.
+2. Send `POST /staff/jobs` with `Idempotency-Key: example-demo-request-001` and this body:
+
+```json
+{
+  "vacancy_id": 1,
+  "task_type": "demo.double",
+  "payload": {"value": 21, "delay_seconds": 2, "transient_failures": 1}
+}
+```
+
+Replace the example vacancy ID with an assigned record. Optional `application_id`
+must reference an active application belonging to that same vacancy. No client
+owner, role, state, attempt count or arbitrary payload fields are accepted.
+
+3. The API returns 202 with the numeric job `id`, state and `replayed` flag.
+   Poll `GET /staff/jobs/{id}` to see attempts, safe failure codes, timestamps,
+   result and the most recent 50 audit events. The example retries once, then
+   returns `{"doubled":42,"handler_version":"demo-v1"}`.
+4. Resending the same request/key returns the same job. A new independent task needs
+   a new key. Reusing the key for different inputs returns 409. Postman contains a
+   **Jobs** folder; writes are skipped unless `allow_job_changes=true`.
+
+The demo accepts integers only: value −1,000,000 to 1,000,000, delay 0–30 seconds,
+up to two simulated transient failures, and an optional `permanent_failure` boolean.
+It cannot execute commands, call URLs, run AI or read candidate files.
+Both job endpoints are staff-only; candidates cannot enqueue or inspect demo jobs,
+including jobs linked to their own applications. Existing candidate ownership checks
+remain intact. No candidate job tracking interface is added.
+
+### Queue guarantees and recovery
+
+```text
+queued → running → succeeded
+             ├── temporary failure / abandoned lease → queued (backoff)
+             └── permanent failure / attempts exhausted → failed
+```
+
+- Idempotency is scoped to **requesting user + vacancy + key**, including archived
+  jobs. A hash of the canonical validated request detects payload conflicts.
+- PostgreSQL `FOR UPDATE SKIP LOCKED` claims jobs atomically. One worker process
+  executes one task at a time; scale worker containers for parallel jobs.
+- Each attempt gets a random lease token (only its hash is stored) and worker ID.
+  Heartbeats renew the lease up to an absolute execution deadline. Slow work runs
+  after the claiming session closes; heartbeats use separate short transactions.
+- Heartbeat, failure and completion lock/recheck the job using a fresh database
+  clock. Expired/replaced workers cannot update a newer attempt, even if they finish later.
+- Abandoned attempts are retried with bounded exponential backoff, or fail after
+  `JOB_MAX_ATTEMPTS`. Permanent failures do not retry. Access is rechecked before
+  execution and completion; revoked scopes cannot produce a saved result.
+- A unique result per job plus one transaction for result, succeeded status and
+  audit event prevents duplicate saved results. A crash before commit rolls back
+  all three; an acknowledged/lost response after commit does not repeat the result.
+- This is **at-least-once execution**, not a promise that external calls happen once.
+  Future external providers may be called again after a crash. Their handlers must
+  use provider idempotency where supported and commit application-side effects with
+  the job result. No external provider is called by the current demo.
+
+### Worker health, shutdown and settings
+
+Health requires this worker's local process to be alive and its database heartbeat
+fresh. Missing schema/database, a dead process, stale heartbeat or stopping/stopped
+state fails `python -m app.workers.healthcheck`; it is more than a process-name check.
+Docker restarts unexpected exits. After database restoration, the worker retries
+and resumes; no database is reset.
+
+SIGTERM/Ctrl+C stops new claims. The current cooperative handler may finish within
+the configured grace period; otherwise it releases/requeues its valid lease with
+`worker_shutdown`. Hard termination leaves recovery to lease expiry. Queue SQL uses bounded statement/lock timeouts. Docker gives
+the worker 30 seconds to stop; configurable handler grace is capped at 10 seconds. Future handlers must respect cancellation/deadlines.
+
+| Root setting | Default | Purpose |
+| --- | --- | --- |
+| `APP_ENV`, `DEMO_JOBS_ENABLED` | `development`, `false` | Explicit development/test demo gate. |
+| `JOB_MAX_ATTEMPTS` | 3 | Total attempts, including the first. |
+| `JOB_RETRY_BASE_SECONDS`, `JOB_RETRY_MAX_SECONDS` | 2, 60 | Exponential backoff base/cap. |
+| `JOB_MAX_RUNTIME_SECONDS` | 120 | Absolute per-attempt execution budget. |
+| `WORKER_POLL_SECONDS` | 1 | Idle queue polling interval. |
+| `WORKER_HEARTBEAT_SECONDS` | 5 | Active task lease renewal interval. |
+| `WORKER_LEASE_SECONDS` | 30 | Lease duration; must exceed twice the heartbeat interval. |
+| `WORKER_HEALTH_SECONDS` | 20 | Maximum heartbeat age; must exceed twice heartbeat/poll intervals. |
+| `WORKER_SHUTDOWN_GRACE_SECONDS` | 10 | Cooperative completion window, bounded below Docker stop grace. |
+
+For multiple host worker processes, set a different server-only `WORKER_HEALTH_FILE`
+path per process (default `/tmp/wehire-worker-health.json`). Container instances have
+separate filesystems, so they do not need separate settings.
+
+```bash
+docker compose up -d --scale worker=2
+docker compose restart worker
+docker compose stop worker
+```
+
+Do not remove volumes. Queued jobs/results survive worker/container restarts.
+
+### Audit coverage and module boundaries
+
+Audit events are reference-only: verified actor ID, vacancy/application/configuration
+IDs, job/worker IDs, state changes, attempt, safe reason code and timestamps. No raw
+passwords, session/lease tokens, idempotency keys, resume contents, prompts or exception
+messages are copied. Results/audit rows are append-only, with PostgreSQL triggers
+also blocking direct UPDATE/DELETE. Their `deleted_at` columns are reserved; this
+step provides no deletion/restore API for them.
+
+Coverage includes job enqueue/replay, attempts, retries, lease recovery and completion;
+worker starts/stops; and vacancy creation, brief saves, draft creation/discard, HR
+approval and operational archive. Human vacancy audit events commit with the action.
+This is not a claim that every pre-existing authentication/admin action is now audited.
+No LLM makes queue or security decisions or changes scores.
+
+| File/module | Responsibility |
+| --- | --- |
+| `models/workflow.py` | Jobs, worker presence, unique immutable results and audit records. |
+| `schemas/jobs.py` | Strict development task inputs/results. |
+| `crud/jobs.py` | Database clock, scoped lookup, atomic insert/claim and persistence. |
+| `services/jobs.py` | Idempotency, permissions, retries, fencing and transactional state changes. |
+| `services/audit.py` | Allowlisted audit taxonomy; no arbitrary payload/exception logging. |
+| `api/routes/jobs.py` | Staff enqueue/status APIs, registered explicitly in `main.py`. |
+| `workers/handlers.py` | Code-owned task registry and harmless demonstration handler. |
+| `workers/process_jobs.py`, `workers/healthcheck.py` | Worker execution, heartbeats, shutdown and health checks. |
+| `alembic/versions/0005_background_jobs.py` | Forward-only schema and append-only triggers; preserves existing records. |
+
+Backend tests cover concurrent producers/claims, retries, stale leases, transactional
+rollback, real subprocess crashes/shutdown, access isolation and audit integrity.
+Use a **new empty PostgreSQL test database** through `TEST_DATABASE_URL`; the fixture
+refuses non-empty databases. SQLite-only checks do not prove PostgreSQL locking.
+The worker is foundation for later AI scorecard generation, extraction, screening
+and separate DISC interpretation; those handlers remain planned.
 
 ## Run the backend on the host (alternative)
 
@@ -1346,8 +1517,8 @@ not mark the account deleted.
 Re-granting a role or re-assigning a vacancy explicitly restores its existing
 link row instead of duplicating it. Candidate/staff account separation is enforced
 against historical roles too. Emails and application/assignment uniqueness remain
-reserved across archived rows. General restore UI and a full event audit trail are
-future work; trusted maintenance code may use
+reserved across archived rows. Job/vacancy audit records are implemented; general
+restore UI and broader authentication/admin audit coverage remain future work; trusted maintenance code may use
 `.execution_options(include_deleted=True)` to inspect retained rows. Normal APIs never accept this option. Only administrator list endpoints expose
 a restricted `include_archived` option for authorised inspection.
 

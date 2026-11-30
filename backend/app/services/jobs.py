@@ -1,0 +1,222 @@
+"""Idempotent enqueue and fenced state transitions. No slow work inside transactions."""
+from dataclasses import dataclass, field
+from datetime import timedelta
+import hashlib
+import hmac
+import json
+import secrets
+
+from app.core.config import get_settings
+from app.core.datetime_display import display_datetime
+from app.core.security import aware, role_names
+from app.crud import jobs as store
+from app.services import audit
+from app.workers.handlers import TASKS
+
+
+class JobError(Exception):
+    def __init__(self, status, detail):
+        self.status, self.detail = status, detail
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def demo_allowed(settings):
+    return settings.app_env in {"development", "test"} and settings.demo_jobs_enabled
+
+
+def scope_valid(db, job):
+    user = store.user(db, job.requested_by_id)
+    if user is None or not role_names(db, user.id).intersection({"hr", "hiring_manager"}):
+        return False
+    vacancy = store.scoped_vacancy(db, user.id, job.vacancy_id)
+    return vacancy is not None and vacancy.status != "archived" and (
+        job.application_id is None or store.application(db, job.application_id, job.vacancy_id) is not None)
+
+
+def enqueue(db, auth, request, idempotency_key):
+    settings = get_settings()
+    if not demo_allowed(settings):
+        raise JobError(404, "Development jobs are disabled")
+    vacancy = store.scoped_vacancy(db, auth.user.id, request.vacancy_id)
+    if vacancy is None:
+        raise JobError(404, "Vacancy not found")
+    if vacancy.status == "archived":
+        raise JobError(409, "Archived vacancies cannot receive jobs")
+    if request.application_id is not None and store.application(db, request.application_id, vacancy.id) is None:
+        raise JobError(404, "Application not found")
+    fingerprint = digest(json.dumps(request.model_dump(), sort_keys=True, separators=(",", ":")))
+    job, created = store.insert_once(db, {
+        "requested_by_id": auth.user.id, "vacancy_id": vacancy.id, "application_id": request.application_id,
+        "task_type": request.task_type, "payload": request.payload.model_dump(), "payload_hash": fingerprint,
+        "idempotency_hash": digest(idempotency_key), "max_attempts": settings.job_max_attempts,
+        "status": "queued", "attempts": 0, "available_at": store.clock(db),
+    })
+    if job.deleted_at is not None or job.payload_hash != fingerprint:
+        raise JobError(409, "Idempotency key is reserved for a different or archived request")
+    audit.job_event(db, job, "job.enqueued" if created else "job.enqueue_replayed")
+    db.commit()
+    return {"id": job.id, "status": job.status, "replayed": not created}
+
+
+FAILURE_MESSAGES = {
+    "demo_transient": "Temporary demonstration failure", "demo_failed": "Demonstration failed",
+    "handler_unavailable": "Task handler is unavailable", "invalid_payload": "Task data failed validation",
+    "lease_expired": "Worker lease expired", "scope_revoked": "Required access is no longer available",
+    "task_timeout": "Task execution deadline exceeded", "worker_shutdown": "Worker shut down before completion",
+    "execution_failed": "Task execution failed",
+}
+
+
+def status(db, auth, identifier):
+    job = store.get(db, identifier)
+    if job is None or store.scoped_vacancy(db, auth.user.id, job.vacancy_id) is None or (
+        job.application_id is not None and store.application(db, job.application_id, job.vacancy_id) is None):
+        raise JobError(404, "Job not found")
+    result = store.result(db, job.id)
+    return {"id": job.id, "task_type": job.task_type, "vacancy_id": job.vacancy_id,
+        "application_id": job.application_id, "status": job.status, "attempts": job.attempts,
+        "max_attempts": job.max_attempts, "failure_code": job.failure_code,
+        "failure_reason": FAILURE_MESSAGES.get(job.failure_code),
+        "result": result.data if result is not None and job.status == "succeeded" else None,
+        **{k: display_datetime(getattr(job, k)) for k in ["available_at", "started_at", "completed_at", "created_at", "updated_at"]},
+        "timezone": "Asia/Kuala_Lumpur", "audit_events": [
+            {"id": event.id, "action": event.action, "actor_user_id": event.actor_user_id,
+             "worker_id": event.worker_id, "from_state": event.from_state, "to_state": event.to_state,
+             "attempt": event.attempt, "reason_code": event.reason_code, "created_at": display_datetime(event.created_at)}
+            for event in store.events(db, job.id)]}
+
+
+@dataclass(frozen=True)
+class Lease:
+    job_id: int
+    worker_id: int
+    attempt: int
+    task_type: str
+    payload: dict = field(repr=False)
+    token: str = field(repr=False)
+    deadline: object = field(repr=False)
+
+
+def clear_lease(job):
+    job.lease_token_hash = job.lease_expires_at = job.run_deadline_at = None
+
+
+def owned(db, lease):
+    job = store.get(db, lease.job_id, lock=True)
+    current = store.clock(db)  # after lock acquisition
+    valid = job is not None and job.status == "running" and job.worker_id == lease.worker_id and (
+        job.attempts == lease.attempt and job.lease_token_hash is not None and
+        hmac.compare_digest(job.lease_token_hash, digest(lease.token)) and
+        aware(job.lease_expires_at) > current and aware(job.run_deadline_at) > current)
+    return job if valid else None, current
+
+
+def retry_or_fail(db, job, code, current, *, retry=True):
+    if code not in FAILURE_MESSAGES:
+        code = "execution_failed"
+    before = job.status
+    job.failure_code = code
+    clear_lease(job)
+    if retry and job.attempts < job.max_attempts:
+        settings = get_settings()
+        delay = min(settings.job_retry_base_seconds * 2 ** max(job.attempts - 1, 0), settings.job_retry_max_seconds)
+        job.status, job.available_at = "queued", current + timedelta(seconds=delay)
+        action = "job.retry_scheduled"
+    else:
+        job.status, job.completed_at = "failed", current
+        action = "job.failed"
+    audit.job_event(db, job, action, from_state=before, reason_code=code)
+
+
+def succeed_existing(db, job, current):
+    before = job.status
+    job.status, job.completed_at, job.failure_code = "succeeded", current, None
+    clear_lease(job)
+    audit.job_event(db, job, "job.succeeded", from_state=before)
+
+
+def recover(db):
+    recovered = 0
+    for job in store.expired(db):
+        current = store.clock(db)
+        if aware(job.lease_expires_at) > current:
+            continue
+        audit.job_event(db, job, "job.lease_expired", from_state="running", reason_code="lease_expired")
+        if store.result(db, job.id) is not None:
+            succeed_existing(db, job, current)
+        else:
+            code = "task_timeout" if aware(job.run_deadline_at) <= current else "lease_expired"
+            retry_or_fail(db, job, code, current)
+        recovered += 1
+    db.flush()
+    return recovered
+
+
+def claim(db, worker_id):
+    worker = store.worker(db, worker_id)
+    if worker is None or worker.status != "running":
+        return None
+    job = store.next_due(db)
+    if job is None:
+        return None
+    current = store.clock(db)
+    if store.result(db, job.id) is not None:
+        succeed_existing(db, job, current)
+        db.flush()
+        return None
+    if not scope_valid(db, job):
+        retry_or_fail(db, job, "scope_revoked", current, retry=False)
+        db.flush()
+        return None
+    token = secrets.token_urlsafe(32)
+    job.attempts += 1
+    job.status, job.worker_id, job.lease_token_hash = "running", worker_id, digest(token)
+    settings = get_settings()
+    job.run_deadline_at = current + timedelta(seconds=settings.job_max_runtime_seconds)
+    job.lease_expires_at = min(current + timedelta(seconds=settings.worker_lease_seconds), job.run_deadline_at)
+    job.started_at = job.started_at or current
+    job.completed_at = None
+    audit.job_event(db, job, "job.started", from_state="queued")
+    db.flush()
+    return Lease(job.id, worker_id, job.attempts, job.task_type, dict(job.payload), token, job.run_deadline_at)
+
+
+def heartbeat(db, lease, *, stopping=False):
+    job, current = owned(db, lease)
+    if job is None:
+        return False
+    if not store.touch_worker(db, lease.worker_id, stopping=stopping):
+        return False
+    job.lease_expires_at = min(current + timedelta(seconds=get_settings().worker_lease_seconds), aware(job.run_deadline_at))
+    return True
+
+
+def complete(db, lease, data):
+    job, current = owned(db, lease)
+    if job is None:
+        return False
+    if not scope_valid(db, job):
+        retry_or_fail(db, job, "scope_revoked", current, retry=False)
+        return False
+    definition = TASKS.get(job.task_type)
+    if definition is None:
+        retry_or_fail(db, job, "handler_unavailable", current, retry=False)
+        return False
+    validated = definition.result_schema.model_validate(data).model_dump()
+    if store.result(db, job.id) is None:
+        store.add_result(db, job.id, validated)
+    succeed_existing(db, job, current)
+    # Caller commits result, terminal status and audit event in the SAME transaction.
+    db.flush()
+    return True
+
+
+def fail(db, lease, code, *, retry=True):
+    job, current = owned(db, lease)
+    if job is None:
+        return False
+    retry_or_fail(db, job, code, current, retry=retry)
+    return True

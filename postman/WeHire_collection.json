@@ -169,6 +169,24 @@
       "value": "1",
       "type": "string",
       "description": "Current optimistic-lock revision; refreshed from successful write responses."
+    },
+    {
+      "key": "allow_job_changes",
+      "value": "false",
+      "type": "string",
+      "description": "Enable reviewed staff-only development demo enqueue requests."
+    },
+    {
+      "key": "job_id",
+      "value": "",
+      "type": "string",
+      "description": "Numeric ID returned by Enqueue."
+    },
+    {
+      "key": "job_request_key",
+      "value": "postman-demo-request-001",
+      "type": "string",
+      "description": "Reuse for retries of the same request; use a new key for a new task."
     }
   ],
   "item": [
@@ -3178,6 +3196,304 @@
                 "exec": [
                   "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });",
                   "pm.test(\"Private response is not cached\", function () { pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Jobs",
+      "description": "Development-only staff demo. Start/migrate worker first, set DEMO_JOBS_ENABLED=true on server and allow_job_changes=true in Postman. Choose a real assigned vacancy_id. Queue result is asynchronous; poll Status. Default runs skip writes. Reusing a key with different payload returns 409.",
+      "item": [
+        {
+          "name": "Staff Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Use an existing administrator-provisioned staff account. The pre-request script safely JSON-escapes credentials. Postman stores wehire_session in its cookie jar; no bearer token is used.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{staff_email}}\",\n  \"password\": \"{{staff_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!String(pm.variables.get(\"staff_email\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set staff_email in collection/environment variables before sending this request.\");",
+                  "}",
+                  "if (!String(pm.variables.get(\"staff_password\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set staff_password in collection/environment variables before sending this request.\");",
+                  "}",
+                  "",
+                  "pm.request.body.update(JSON.stringify({",
+                  "  email: pm.variables.get(\"staff_email\"),",
+                  "  password: pm.variables.get(\"staff_password\")",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Numeric identity and expected role\", function () {",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.id).to.be.above(0);",
+                  "    pm.expect(data.roles.some(role => [\"hr\", \"hiring_manager\"].includes(role))).to.eql(true);",
+                  "  });",
+                  "  pm.test(\"HttpOnly session cookie issued\", function () {",
+                  "    const cookie = pm.response.headers.get(\"Set-Cookie\") || \"\";",
+                  "    pm.expect(cookie).to.include(\"wehire_session=\");",
+                  "    pm.expect(cookie.toLowerCase()).to.include(\"httponly\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enqueue",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{job_request_key}}"
+              }
+            ],
+            "url": "{{base_url}}/staff/jobs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vacancy_id\": {{vacancy_id}},\n  \"task_type\": \"demo.double\",\n  \"payload\": {\n    \"value\": 21,\n    \"delay_seconds\": 2,\n    \"transient_failures\": 1\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Requires APP_ENV=development/test, DEMO_JOBS_ENABLED=true, assigned staff, CSRF and allow_job_changes=true. A worker completes the task asynchronously. No AI calls."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (String(pm.variables.get(\"allow_job_changes\")) !== \"true\") { pm.execution.skipRequest(); return; }",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"vacancy_id\")))) { pm.execution.skipRequest(); throw new Error(\"Set an assigned vacancy_id.\"); }",
+                  "if (!/^[A-Za-z0-9._:-]{8,128}$/.test(String(pm.variables.get(\"job_request_key\")))) { pm.execution.skipRequest(); throw new Error(\"Set a valid job_request_key.\"); }",
+                  "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
+                  "  if (error || !response || response.code !== 200) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Sign in first. Could not obtain the current session CSRF token.\");",
+                  "  }",
+                  "  const token = response.json().csrf_token;",
+                  "  if (!/^[a-f0-9]{64}$/.test(token)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Unexpected CSRF token response.\");",
+                  "  }",
+                  "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", function () { pm.response.to.have.status(202); });",
+                  "if (pm.response.code === 202) { const id = pm.response.json().id; pm.collectionVariables.set(\"job_id\", id); if (pm.environment.has(\"job_id\")) pm.environment.set(\"job_id\", id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replay",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{job_request_key}}"
+              }
+            ],
+            "url": "{{base_url}}/staff/jobs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vacancy_id\": {{vacancy_id}},\n  \"task_type\": \"demo.double\",\n  \"payload\": {\n    \"value\": 21,\n    \"delay_seconds\": 2,\n    \"transient_failures\": 1\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Requires APP_ENV=development/test, DEMO_JOBS_ENABLED=true, assigned staff, CSRF and allow_job_changes=true. A worker completes the task asynchronously. No AI calls."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (String(pm.variables.get(\"allow_job_changes\")) !== \"true\") { pm.execution.skipRequest(); return; }",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"vacancy_id\")))) { pm.execution.skipRequest(); throw new Error(\"Set an assigned vacancy_id.\"); }",
+                  "if (!/^[A-Za-z0-9._:-]{8,128}$/.test(String(pm.variables.get(\"job_request_key\")))) { pm.execution.skipRequest(); throw new Error(\"Set a valid job_request_key.\"); }",
+                  "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
+                  "  if (error || !response || response.code !== 200) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Sign in first. Could not obtain the current session CSRF token.\");",
+                  "  }",
+                  "  const token = response.json().csrf_token;",
+                  "  if (!/^[a-f0-9]{64}$/.test(token)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Unexpected CSRF token response.\");",
+                  "  }",
+                  "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", function () { pm.response.to.have.status(202); });",
+                  "if (pm.response.code === 202) { const id = pm.response.json().id; pm.collectionVariables.set(\"job_id\", id); if (pm.environment.has(\"job_id\")) pm.environment.set(\"job_id\", id); }",
+                  "if (pm.response.code === 202) pm.test(\"Same job reused\", function () { pm.expect(pm.response.json().replayed).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Status",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/staff/jobs/{{job_id}}",
+            "header": [],
+            "description": "Assigned staff only. Poll to inspect queued/running/succeeded/failed state and safe audit references. Never exposes lease hashes or raw payloads."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"job_id\")))) { pm.execution.skipRequest(); return; }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Known job state\", function () { pm.expect([\"queued\",\"running\",\"succeeded\",\"failed\"]).to.include(pm.response.json().status); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{base_url}}/auth/logout",
+            "description": "Fetches /auth/csrf using the Postman session cookie, injects X-CSRF-Token, then revokes the session. Keep the cookie jar enabled."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
+                  "  if (error || !response || response.code !== 200) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Sign in first. Could not obtain the current session CSRF token.\");",
+                  "  }",
+                  "  const token = response.json().csrf_token;",
+                  "  if (!/^[a-f0-9]{64}$/.test(token)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Unexpected CSRF token response.\");",
+                  "  }",
+                  "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", function () { pm.response.to.have.status(204); });",
+                  "pm.test(\"Logout has no response body\", function () { pm.expect(pm.response.text()).to.eql(\"\"); });"
                 ]
               }
             }

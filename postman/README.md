@@ -125,3 +125,18 @@ draft discard/recreation and archive. It signs in using `staff_email`/`staff_pas
 - A full opted-in run creates/saves a brief, confirms approval is blocked, discards/recreates its
   draft, then archives it. Default runs skip writes; review IDs before sending individual requests.
 - No API in this folder generates AI content, runs screening or affects DISC scores.
+
+
+## Background jobs (Step 6)
+
+Use **Jobs → Staff Login → Enqueue → Replay → Status → Logout**. On the server,
+enable `DEMO_JOBS_ENABLED=true` with `APP_ENV=development` and start the migrated worker.
+Set Postman's `allow_job_changes=true`, an assigned `vacancy_id` and a new
+`job_request_key`. Enqueue stores numeric `job_id`; Replay uses the same key/body.
+Poll Status until terminal. The example transiently fails once before returning 42.
+
+Default collection runs skip writes. The demo is staff-only, including for jobs linked
+to candidate applications. Changing a payload with a reused key returns 409; no arbitrary
+task types, owners, status fields, commands or URLs are accepted. Audit references and
+safe failure codes are returned only to authorised staff. This is queue infrastructure,
+not AI generation or candidate tracking.

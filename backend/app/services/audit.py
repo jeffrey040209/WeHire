@@ -1,0 +1,26 @@
+"""Deterministic, append-only audit references. No prompts, payloads or exception text."""
+from app.models import AuditEvent
+
+ACTIONS = frozenset({"worker.started", "worker.stopped", "job.enqueued", "job.enqueue_replayed", "job.started", "job.retry_scheduled",
+    "job.succeeded", "job.failed", "job.lease_expired", "vacancy.created", "vacancy.brief_saved",
+    "vacancy.draft_created", "vacancy.approved", "vacancy.draft_discarded", "vacancy.archived"})
+STATES = frozenset({"queued", "running", "succeeded", "failed"})
+REASONS = frozenset({"demo_transient", "demo_failed", "handler_unavailable", "invalid_payload",
+    "lease_expired", "scope_revoked", "task_timeout", "worker_shutdown", "execution_failed"})
+
+
+def record(db, action, *, actor_id=None, vacancy_id=None, application_id=None, configuration_id=None,
+           job_id=None, worker_id=None, from_state=None, to_state=None, attempt=None, reason_code=None):
+    if action not in ACTIONS or (reason_code is not None and reason_code not in REASONS):
+        raise ValueError("Unsupported audit event")
+    if any(s is not None and s not in STATES for s in [from_state, to_state]):
+        raise ValueError("Unsupported audit state")
+    db.add(AuditEvent(action=action, actor_user_id=actor_id, vacancy_id=vacancy_id,
+        application_id=application_id, configuration_id=configuration_id, job_id=job_id,
+        worker_id=worker_id, from_state=from_state, to_state=to_state, attempt=attempt, reason_code=reason_code))
+
+
+def job_event(db, job, action, *, from_state=None, reason_code=None):
+    record(db, action, actor_id=job.requested_by_id, vacancy_id=job.vacancy_id,
+        application_id=job.application_id, job_id=job.id, worker_id=job.worker_id,
+        from_state=from_state, to_state=job.status, attempt=job.attempts, reason_code=reason_code)

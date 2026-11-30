@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.datetime_display import display_datetime
 from app.core.security import now
 from app.crud import vacancies as store
+from app.services import audit
 from app.schemas.vacancy import ConfigurationInput, UpdateRoleBriefInput
 
 FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type", "missing_evidence_policy")
@@ -114,6 +115,7 @@ def vacancy_view(db, vacancy, *, full=True):
 def create(db, payload, actor_id):
     vacancy = store.create(db, payload.title, actor_id)
     record = store.new_configuration(db, vacancy, actor_id, payload.model_dump(include=set(FIELDS)))
+    audit.record(db, "vacancy.created", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
     commit(db)
     return vacancy_view(db, vacancy)
 
@@ -143,7 +145,7 @@ def replace_draft(db, vacancy, record, payload):
     return vacancy_view(db, vacancy)
 
 
-def save_brief(db, vacancy, record, payload):
+def save_brief(db, vacancy, record, payload, *, actor_id=None):
     """Save human role details without requiring or accepting any scorecard fields.
 
     Changed role context invalidates only this draft's scorecard; archived content and
@@ -154,6 +156,7 @@ def save_brief(db, vacancy, record, payload):
     values = payload.model_dump(include=set(BRIEF_FIELDS))
     changed = any(getattr(record, key) != value for key, value in values.items())
     store.save_brief(db, vacancy, record, values, invalidate_scorecard=changed)
+    audit.record(db, "vacancy.brief_saved", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
     commit(db)
     return vacancy_view(db, vacancy)
 
@@ -172,7 +175,8 @@ def start_draft(db, vacancy, actor_id, source_version_id=None):
 
 
 def clone(db, vacancy, actor_id, source_version_id=None):
-    start_draft(db, vacancy, actor_id, source_version_id)
+    record = start_draft(db, vacancy, actor_id, source_version_id)
+    audit.record(db, "vacancy.draft_created", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
     commit(db)
     return vacancy_view(db, vacancy)
 
@@ -186,7 +190,7 @@ def rename_title(db, vacancy_id, actor_id, title):
         draft = start_draft(db, vacancy, actor_id)
     values = {field: getattr(draft, field) for field in BRIEF_FIELDS}
     values["title"] = title
-    save_brief(db, vacancy, draft, UpdateRoleBriefInput(**values, revision=draft.revision))
+    save_brief(db, vacancy, draft, UpdateRoleBriefInput(**values, revision=draft.revision), actor_id=actor_id)
     return vacancy
 
 
@@ -197,20 +201,23 @@ def approve(db, vacancy, record, revision, actor_id):
     if errors:
         raise VacancyError(422, "; ".join(errors))
     store.mark_approved(vacancy, record, actor_id, now())
+    audit.record(db, "vacancy.approved", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
     commit(db)
     return vacancy_view(db, vacancy)
 
 
-def discard(db, vacancy, record, revision):
+def discard(db, vacancy, record, revision, *, actor_id=None):
     editable(vacancy)
     ensure_draft(record, revision)
     store.discard(db, record)
+    audit.record(db, "vacancy.draft_discarded", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
     commit(db)
     return vacancy_view(db, vacancy)
 
 
-def archive(db, vacancy):
+def archive(db, vacancy, *, actor_id=None):
     # Operational archive retains assignments and immutable version history for authorised staff.
     store.archive(vacancy)
+    audit.record(db, "vacancy.archived", actor_id=actor_id, vacancy_id=vacancy.id)
     commit(db)
     return vacancy_view(db, vacancy)

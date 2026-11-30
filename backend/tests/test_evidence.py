@@ -125,3 +125,38 @@ def test_evidence_apis_permissions_idempotency_and_csrf(harness,monkeypatch):
     h.login('carol')
     assert h.client.get(base+'/evidence').status_code==403
     assert h.client.get(f'/staff/jobs/{identifier}').status_code==403
+
+
+def test_repair_receives_rejected_output_and_safe_error():
+    context=SimpleNamespace(check=lambda:None)
+    segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text="Python developer")]
+    bad=output();bad["skills"][0]["name"]="Kubernetes"
+    provider=Provider(json.dumps(bad),json.dumps(output()))
+    evidence,calls=extract(context,snapshot(),segments,provider=provider)
+    repair=json.loads(provider.messages[1][2]["content"])
+    assert calls==2 and evidence.skills[0].name=="Python"
+    assert repair["previous_output"]==json.dumps(bad)
+    assert repair["validation_errors"]==[{"type":"Unsupported fact field"}]
+
+
+def test_validation_diagnostics_do_not_log_input_or_extra_names(caplog):
+    context=SimpleNamespace(check=lambda:None)
+    segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text="Python developer")]
+    bad=output();bad["PRIVATE_EXTRA_FIELD"]="PRIVATE_VALUE"
+    provider=Provider(json.dumps(bad),json.dumps(output()))
+    extract(context,snapshot(),segments,provider=provider)
+    feedback=json.loads(provider.messages[1][2]["content"])["validation_errors"]
+    assert feedback==[{"type":"extra_forbidden","path":["unknown_field"]}]
+    assert "PRIVATE_EXTRA_FIELD" not in caplog.text and "PRIVATE_VALUE" not in caplog.text
+    assert "extra_forbidden" in caplog.text
+
+
+def test_exhausted_repairs_log_safe_reason_and_stay_failed(caplog):
+    context=SimpleNamespace(check=lambda:None)
+    segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text="Python developer")]
+    bad=output();bad["skills"][0]["citations"][0]["quote"]="NOT_IN_SOURCE"
+    with pytest.raises(ProviderError) as failure:
+        extract(context,snapshot(),segments,provider=Provider(json.dumps(bad),json.dumps(bad)))
+    assert failure.value.code=="invalid_model_output"
+    assert caplog.text.count("Evidence validation rejected:")==2
+    assert "Unsupported source quotation" in caplog.text and "NOT_IN_SOURCE" not in caplog.text

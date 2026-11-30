@@ -10,7 +10,7 @@ loadEnvConfig(resolve(__dirname, ".."), process.env.NODE_ENV === "development", 
 const nextConfig: NextConfig = {
   // Loopback browsers may use either hostname when the dev server binds inside Docker;
   // trycloudflare.com covers sharing the dev server through a Cloudflare quick tunnel.
-  allowedDevOrigins: ["localhost", "127.0.0.1", "*.trycloudflare.com"],
+  allowedDevOrigins: ["localhost", "127.0.0.1", "*.trycloudflare.com", "reseller-dispersed-swell.ngrok-free.dev"],
   // The browser calls /api/* on the site's own origin and Next.js forwards it to FastAPI,
   // so one public URL serves both and the host-only session cookie works through a tunnel.
   // `||` (not `??`): the shared .env may define INTERNAL_API_URL as an empty value.

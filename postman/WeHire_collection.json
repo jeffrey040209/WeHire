@@ -4477,7 +4477,7 @@
               }
             ],
             "url": "{{base_url}}/staff/applications/{{resume_application_id}}/resumes/{{resume_document_id}}/extraction-jobs",
-            "description": "Sign in as assigned staff first. Candidate accounts cannot access internal evidence."
+            "description": "Sign in as assigned staff on the same base_url first. Set allow_extraction_jobs=true, resume_application_id, resume_document_id, origin and extraction_request_key in the active environment or collection. Body: none. CSRF is fetched automatically using the session cookie. Missing settings stop the request with an explicit Postman Console error. A 202 response queues work; use Extraction status, then Resume evidence. Candidate accounts cannot access internal evidence."
           },
           "event": [
             {
@@ -4485,20 +4485,42 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "if (String(pm.variables.get(\"allow_extraction_jobs\")) !== \"true\") { pm.execution.skipRequest(); return; }",
-                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_application_id\")))) { pm.execution.skipRequest(); return; }",
-                  "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "function fail(message) {",
+                  "  console.error(\"Resume extraction: \" + message);",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(message);",
+                  "}",
+                  "if (String(pm.variables.get(\"allow_extraction_jobs\")) !== \"true\") {",
+                  "  fail(\"Set allow_extraction_jobs=true in the active environment (or collection if no environment override exists), then resend. Extraction can call the LLM provider.\");",
+                  "}",
+                  "for (const name of [\"resume_application_id\", \"resume_document_id\"]) {",
+                  "  if (!/^[1-9]\\d*$/.test(String(pm.variables.get(name)))) {",
+                  "    fail(\"Set \" + name + \" to a positive integer. Staff Resumes uses the application ID; each returned item's id is the document ID.\");",
+                  "  }",
+                  "}",
+                  "const target = String(pm.variables.get(\"base_url\") || \"\").replace(/\\/$/, \"\");",
+                  "if (!/^https?:\\/\\//.test(target) || target.includes(\"{{\")) {",
+                  "  fail(\"Set base_url to the API address, including /api when using the frontend proxy.\");",
+                  "}",
+                  "const origin = String(pm.variables.get(\"origin\") || \"\");",
+                  "if (!/^https?:\\/\\/[^/]+$/.test(origin)) {",
+                  "  fail(\"Set origin to the allowed frontend origin, including the scheme and no path or trailing slash.\");",
+                  "}",
+                  "if (!/^[A-Za-z0-9._:-]{8,128}$/.test(String(pm.variables.get(\"extraction_request_key\") || \"\"))) {",
+                  "  fail(\"Set extraction_request_key to 8\u2013128 letters, digits, dots, underscores, colons or hyphens. Reuse it for retries; change it for a new extraction.\");",
+                  "}",
                   "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
                   "  if (error || !response || response.code !== 200) {",
-                  "    pm.execution.skipRequest();",
-                  "    throw new Error(\"Sign in first. Could not obtain the current session CSRF token.\");",
+                  "    fail(\"Could not obtain CSRF token. Sign in as assigned staff on the same base_url, with Postman cookies enabled, then retry.\");",
                   "  }",
-                  "  const token = response.json().csrf_token;",
+                  "  let token;",
+                  "  try { token = response.json().csrf_token; }",
+                  "  catch (_) { fail(\"CSRF endpoint returned non-JSON. Check base_url and the tunnel/proxy response.\"); }",
                   "  if (!/^[a-f0-9]{64}$/.test(token)) {",
-                  "    pm.execution.skipRequest();",
-                  "    throw new Error(\"Unexpected CSRF token response.\");",
+                  "    fail(\"Unexpected CSRF token response. Check base_url and sign in again.\");",
                   "  }",
                   "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
+                  "  pm.request.headers.upsert({ key: \"Origin\", value: origin });",
                   "});"
                 ]
               }

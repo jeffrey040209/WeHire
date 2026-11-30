@@ -1,9 +1,11 @@
 """Same-provider vision OCR, with explicit provenance and bounded repair/call accounting."""
 import json
+from types import SimpleNamespace
 from pydantic import Field, model_validator
 from app.schemas.evidence import Contract
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
 from app.prompts.resume_ocr import SYSTEM_PROMPT, REPAIR_PROMPT
+from app.services.document_processing import ProcessingError
 
 class Transcription(Contract):
     text: str | None = Field(default=None, max_length=20000)
@@ -18,11 +20,9 @@ class Transcription(Contract):
 
 def transcribe(context, snapshot, image, page, first_call, *, provider=None):
     if not snapshot.vision_enabled:
-        from app.services.document_processing import ProcessingError
         raise ProcessingError("ocr_unavailable")
     provider=provider or AlibabaProvider()
     # The OCR prompt/schema have their own provenance, separate from extraction.
-    from types import SimpleNamespace
     call_snapshot=SimpleNamespace(**{**snapshot.model_dump(),"prompt_version":"resume-ocr-v1","schema_version":"resume-ocr-v1"})
     messages=[{"role":"system","content":SYSTEM_PROMPT},{"role":"user","content":[
         {"type":"text","text":json.dumps({"page":page,"schema":Transcription.model_json_schema()})},

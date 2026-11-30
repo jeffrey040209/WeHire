@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
 from app.core.security import (
-    COOKIE_NAME, DUMMY_HASH, AuthContext, consume_login_limits, csrf_token, get_current_auth,
+    COOKIE_NAME, DUMMY_HASH, AuthContext, client_ip, consume_login_limits, csrf_token, get_current_auth,
     hash_token, normalize_email, now, password_hasher, require_csrf, require_trusted_origin,
     is_administrator, role_names, verify_password, limit_registration_email, limit_registration_ip,
 )
@@ -36,7 +36,7 @@ def login(payload: LoginInput, request: Request, response: Response,
         email = normalize_email(payload.email) if len(payload.email) <= 254 else "invalid"
     except EmailNotValidError:
         email = "invalid"
-    consume_login_limits(db, email, request.client.host if request.client else "unknown")
+    consume_login_limits(db, email, client_ip(request))
     password = payload.password.get_secret_value()
     user = db.scalar(select(User).where(User.email == email))
     valid = verify_password(user.password_hash if user else DUMMY_HASH, password if len(password) <= 1024 else "")

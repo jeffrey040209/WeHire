@@ -112,7 +112,7 @@ export default function SetupPage() {
 
         {view === "error" && <Alert tone="danger" title="Setup check failed" action={<ServerCrash aria-hidden className="size-5 shrink-0 opacity-60" />}>Unable to check setup. Verify that the backend is running and its database migrations have been applied.</Alert>}
 
-        {view === "available" && <form onSubmit={submit} className="space-y-5" aria-busy={pending}>
+        {view === "available" && <form method="post" onSubmit={submit} className="space-y-5" aria-busy={pending}>
           <p className="flex gap-3 rounded-xl bg-brand-50/70 p-3.5 text-sm leading-6 text-slate-600 ring-1 ring-brand-100"><ShieldCheck aria-hidden className="mt-0.5 size-[18px] shrink-0 text-brand-600" />Use the private setup key supplied by your system administrator. This creates one administrator account; it is not public registration.</p>
           <PasswordField name="token" label="Setup key" icon={<KeyRound />} required minLength={32} autoComplete="off" disabled={pending} />
           <TextField name="email" type="email" label="Administrator email" icon={<Mail />} required maxLength={254} autoComplete="username" disabled={pending} />

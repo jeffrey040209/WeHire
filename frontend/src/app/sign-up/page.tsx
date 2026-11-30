@@ -72,7 +72,7 @@ export default function CandidateSignUp() {
       </motion.div> : <motion.div key="form" exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
         <h2 className="mt-5 text-[1.75rem] font-semibold leading-tight tracking-tight text-slate-900">Create your candidate account</h2>
         <p className="mt-1.5 text-sm leading-6 text-slate-500">Already registered? <Link href="/sign-in" className="rounded font-semibold text-brand-700 underline-offset-4 hover:underline">Sign in</Link></p>
-        <form onSubmit={submit} className="mt-7 space-y-5" aria-busy={pending}>
+        <form method="post" onSubmit={submit} className="mt-7 space-y-5" aria-busy={pending}>
           <TextField name="email" type="email" label="Email" icon={<Mail />} required maxLength={254} autoComplete="username" placeholder="you@example.com" disabled={pending} />
           <PasswordField name="password" label="Password" icon={<KeyRound />} required minLength={6} maxLength={128} autoComplete="new-password" showRequirement onValueChange={setPassword} disabled={pending} />
           <PasswordField

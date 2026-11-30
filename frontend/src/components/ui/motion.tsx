@@ -90,19 +90,31 @@ export function RollingNumber({ value, className, delay = 250 }: { value: number
 /** Keeps several rolling numbers in one line (e.g. "1–25 of 80") moving together. */
 export { NumberFlowGroup as RollingGroup };
 
-/** Feeds the pointer position to `.spotlight` cards so their glow follows the cursor. */
+/**
+ * Feeds the pointer position to `.spotlight` cards so their glow follows the cursor.
+ * The position lives in a constructed stylesheet, never in a card's inline style: writing to
+ * server-rendered cards before a streamed section hydrates causes a hydration mismatch.
+ * Only the hovered card shows its glow, so all cards can share one position.
+ */
 export function SpotlightTracker() {
   useEffect(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(".spotlight {}");
+    const rule = sheet.cssRules[0] as CSSStyleRule;
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     const move = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
       const card = (event.target as Element | null)?.closest?.<HTMLElement>(".spotlight");
       if (!card) return;
       const rect = card.getBoundingClientRect();
-      card.style.setProperty("--mx", `${event.clientX - rect.left}px`);
-      card.style.setProperty("--my", `${event.clientY - rect.top}px`);
+      rule.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+      rule.style.setProperty("--my", `${event.clientY - rect.top}px`);
     };
     document.addEventListener("pointermove", move, { passive: true });
-    return () => document.removeEventListener("pointermove", move);
+    return () => {
+      document.removeEventListener("pointermove", move);
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(item => item !== sheet);
+    };
   }, []);
   return null;
 }

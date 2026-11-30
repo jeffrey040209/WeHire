@@ -29,7 +29,7 @@ This repository currently contains the **development scaffold, PostgreSQL founda
 - One-time administrator setup and a protected console for accounts, roles,
   vacancy records, assignments and applications; the provisioning CLI is removed.
 
-Role-brief forms, Alibaba AI scorecard proposals, plain-language revisions, explicit proposal application, version history and assigned-HR approval are implemented. No manual scorecard entry is required or accepted by the vacancy APIs.
+Role-brief forms, Alibaba AI scorecard proposals, plain-language revisions, explicit proposal application, version history and approval by assigned staff (HR or hiring manager) are implemented. No manual scorecard entry is required or accepted by the vacancy APIs.
 Resume submission, source-supported evidence extraction and original-file storage are implemented. Multi-agent workflows, screening
 execution, project/DISC uploads and DISC interpretation are **planned, not implemented**. The sections below describe the intended product and architecture.
 
@@ -40,6 +40,34 @@ Eligibility/matching schemas, project/DISC storage and orchestration libraries r
 
 
 
+## Share via Cloudflare tunnel
+
+The browser calls the API on the site's own origin (`NEXT_PUBLIC_API_URL=/api`), and
+`frontend/next.config.ts` forwards `/api/*` to FastAPI. That way one public URL serves
+both the site and the API, and the host-only session cookie keeps working. To let someone
+try the local Docker stack:
+
+1. Start a quick tunnel and keep the terminal open:
+   `cloudflared tunnel --url http://localhost:3012`. It prints a
+   `https://<random>.trycloudflare.com` URL.
+2. In the root `.env`, add that exact URL to `CORS_ORIGINS` (keep `http://localhost:3012`),
+   for example `CORS_ORIGINS='["http://localhost:3012","https://<random>.trycloudflare.com"]'`,
+   and set `AUTH_COOKIE_SECURE=true`. Never wildcard `*.trycloudflare.com`: anyone's tunnel
+   would then be a trusted origin.
+3. Apply the settings:
+   `docker compose up -d backend frontend`, then
+   `docker compose exec frontend rm -rf .next/dev/cache && docker compose restart frontend`.
+4. Test the URL in an incognito window (sign in, vacancies, admin), then share it. Give
+   visitors their own accounts rather than an administrator login.
+5. Press Ctrl+C in the cloudflared terminal to stop sharing. The URL changes on every
+   restart, so repeat steps 2 and 3 for a new tunnel.
+
+Sign-in and registration rate limits use the visitor's real address. The backend honours
+`CF-Connecting-IP` (then the right-most `X-Forwarded-For` entry) only from peers listed in
+`TRUSTED_PROXIES`. Compose sets this to `["frontend"]`; requests from any other peer use the
+socket address. With `AUTH_COOKIE_SECURE=true`, Safari will not sign in over plain
+`http://localhost`; Chrome and Firefox will.
+
 ## Resume submission and secure storage (delivery Step 8)
 
 **Implemented:** candidates open **Resume Submission** from `/candidate`, or directly visit
@@ -48,7 +76,7 @@ DISC Result Upload and Clarification Response remain separate, planned input pag
 
 ### Submission setup and behaviour
 
-1. HR/hiring managers create a vacancy and assigned HR approves a complete scorecard as before.
+1. HR/hiring managers create a vacancy and any assigned HR or hiring manager approves a complete scorecard.
 2. The signed-in candidate explores `/candidate/vacancies`, opens an approved role and selects **Apply / Upload resume**.
 3. The backend creates or reuses their application for that vacancy using session identity, then opens `/candidate/resume?application_id=...`. Candidates cannot supply another owner or restore an archived application. Only their own upload contexts are offered; HR linking is no longer required.
 4. Choose one PDF/DOCX and submit. The page shows transfer progress, validation errors and an
@@ -361,7 +389,7 @@ and an allowed Origin. Use positive integer IDs; `version_id` is the configurati
 | `GET /staff/vacancies/{vacancy_id}/versions/{version_id}/scorecard-jobs` | Latest 20 scoped jobs, statuses, safe failure reasons, immutable proposals and current staleness/application status. No raw prompts, credentials or lease tokens. |
 | `GET /staff/jobs/{job_id}` | Existing scoped generic job progress/result/audit API. |
 | `POST /staff/vacancies/{vacancy_id}/versions/{version_id}/scorecard-jobs/{job_id}/apply` | Apply a valid current proposal with `{ "revision": 1, "review_confirmed": true }`. Creates one immutable receipt and increments the draft revision. |
-| `POST /staff/vacancies/{vacancy_id}/versions/{version_id}/approve` | Existing assigned-HR-only approval with the current revision. AI cannot call this operation. |
+| `POST /staff/vacancies/{vacancy_id}/versions/{version_id}/approve` | Approval by any assigned HR or hiring manager with the current revision. AI cannot call this operation. |
 
 1. Enqueue locks the vacancy, rechecks assignment/draft revision, and snapshots the saved brief,
    source configuration/revision, provider/model, endpoint, prompt/schema versions and revision request.
@@ -378,7 +406,7 @@ and an allowed Origin. Use positive integer IDs; `version_id` is the configurati
    `scorecard_applications` stores an append-only unique job/configuration/revision/actor receipt.
    Retries cannot create duplicate receipts or versions. Applying two proposals for the same source
    revision makes the other stale. Changed briefs, discarded drafts and approved versions block application.
-6. Assigned HR approves the applied draft separately. Existing immutable approved configurations and
+6. An assigned HR or hiring manager approves the applied draft separately. Existing immutable approved configurations and
    prior generated proposals remain retained. DISC never affects screening weights or totals.
 
 ### Step 7 files and checks
@@ -417,7 +445,7 @@ This is an internal workspace; it neither publishes jobs nor runs screening.
    requirements. Initial generation works without project RAG. JD generation remains planned.
 4. Review the read-only proposal and its notes. Request changes in plain language, or acknowledge
    the review and choose **Apply proposal to draft**. Applying records a receipt and updates the
-   draft; it does not approve it. Only assigned HR can subsequently approve the saved version.
+   draft; it does not approve it. Only assigned staff (HR or hiring manager) can subsequently approve the saved version.
 5. The backend rejects invalid output (duplicate names, missing descriptions/anchors, negative or
    over-precision weights, or totals other than exactly 100). Bounded repairs run inside the job;
    transient provider errors use bounded worker retries. Source snapshots, safe model provenance,
@@ -426,7 +454,7 @@ This is an internal workspace; it neither publishes jobs nor runs screening.
    soft deletion, returning it to **Awaiting AI generation**. A no-op save preserves existing
    scorecard contents. Earlier approved versions are never modified. This prevents approval
    of a scorecard based on outdated role context.
-7. **Assigned HR only** may approve a complete brief and valid saved scorecard. Exactly 100%
+7. **Assigned staff only** (HR or hiring manager) may approve a complete brief and valid saved scorecard. Exactly 100%
    non-negative weights and anchors 0–4 remain required. A role-only draft cannot be approved
    as screening-ready. Hiring managers and unassigned administrators cannot bypass approval.
 8. Approved snapshots remain immutable, including PostgreSQL trigger protection. Create a
@@ -478,7 +506,7 @@ does not bypass scope. No candidate-facing vacancy endpoints were added.
 | `GET /staff/vacancies/{id}` | Detail, preview/readiness and retained active configuration versions. |
 | `POST /staff/vacancies/{id}/drafts` | Clone a chosen same-vacancy `source_version_id`, or latest retained configuration; blank setup if none. |
 | `PUT /staff/vacancies/{id}/versions/{version_id}` | Save role details using current `revision`, independently of scorecards. Changed context retires draft scorecard contents. |
-| `POST /staff/vacancies/{id}/versions/{version_id}/approve` | Assigned HR validates and approves using current `revision`. |
+| `POST /staff/vacancies/{id}/versions/{version_id}/approve` | Assigned HR or hiring manager validates and approves using current `revision`. |
 | `DELETE /staff/vacancies/{id}/versions/{version_id}` | Discard a draft using a JSON body containing current `revision`. |
 | `POST /staff/vacancies/{id}/archive` | Operational archive, preserving scoped read access to history. |
 
@@ -493,8 +521,8 @@ uv run --locked alembic upgrade head
 uv run --locked uvicorn app.main:app --reload --port 8012 --no-proxy-headers
 ```
 
-From `frontend/`, run `npm run dev` (port 3012). An administrator must assign HR to a
-manager-created vacancy before that HR can approve. Existing unassigned legacy vacancies
+From `frontend/`, run `npm run dev` (port 3012). Staff can approve only vacancies
+assigned to them; an administrator manages assignments. Existing unassigned legacy vacancies
 also need an explicit assignment. Forward migrations retain existing data; this migration
 intentionally refuses destructive downgrade. Production migration/deployment is not performed.
 

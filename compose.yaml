@@ -58,6 +58,8 @@ services:
       CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:3012"]}'
       BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:-}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      # The Next.js /api rewrite is the only trusted proxy; its forwarded client IP feeds rate limits.
+      TRUSTED_PROXIES: '${TRUSTED_PROXIES:-["frontend"]}'
       AUTH_SESSION_SECONDS: ${AUTH_SESSION_SECONDS:-28800}
       AUTH_LOGIN_WINDOW_SECONDS: ${AUTH_LOGIN_WINDOW_SECONDS:-300}
       AUTH_LOGIN_ACCOUNT_LIMIT: ${AUTH_LOGIN_ACCOUNT_LIMIT:-5}
@@ -110,7 +112,8 @@ services:
     init: true
     environment:
       # Only public browser configuration and the server-only API address are forwarded.
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8012}
+      # Same-origin /api (rewritten to INTERNAL_API_URL) works on localhost and through a tunnel.
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
       INTERNAL_API_URL: http://backend:8012
       NEXT_TELEMETRY_DISABLED: "1"
     ports:

@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.security import consume_login_limits, normalize_email, now, password_hasher, require_trusted_origin
+from app.core.security import client_ip, consume_login_limits, normalize_email, now, password_hasher, require_trusted_origin
 from app.db.session import get_db_session
 from app.models import Administrator, AdminSetup, User
 from app.services.identity import add_role
@@ -42,7 +42,7 @@ def status(db: Session = Depends(get_db_session)) -> dict:
 
 @router.post("/admin", status_code=201, dependencies=[Depends(require_trusted_origin)])
 def create_first_admin(payload: SetupInput, request: Request, db: Session = Depends(get_db_session)) -> dict:
-    consume_login_limits(db, "initial-administrator-setup", request.client.host if request.client else "unknown")
+    consume_login_limits(db, "initial-administrator-setup", client_ip(request))
     expected = configured_token()
     if len(expected) < 32 or not hmac.compare_digest(expected.encode(), payload.token.get_secret_value().encode()):
         raise HTTPException(403, "Initial setup is unavailable or the setup key is invalid")

@@ -1,4 +1,6 @@
 from functools import lru_cache
+import ipaddress
+import re
 from typing import Literal
 from pathlib import Path
 
@@ -13,6 +15,10 @@ class Settings(BaseSettings):
     database_host: str | None = Field(default=None, min_length=1, max_length=253)
     database_port: int | None = Field(default=None, ge=1, le=65535)
     cors_origins: list[str] = ["http://localhost:3012"]
+    # Direct peers (IP, CIDR or hostname such as the Compose "frontend" service) whose
+    # CF-Connecting-IP / X-Forwarded-For headers identify the real client for rate limits.
+    # Empty: forwarded headers are ignored and the socket peer address is used.
+    trusted_proxies: list[str] = Field(default_factory=list, max_length=20)
 
     bootstrap_token: SecretStr | None = None
 
@@ -53,6 +59,16 @@ class Settings(BaseSettings):
     worker_health_seconds: int = Field(default=20, ge=2, le=600)
     worker_shutdown_grace_seconds: int = Field(default=10, ge=0, le=10)
     worker_health_file: str = "/tmp/wehire-worker-health.json"
+
+    @model_validator(mode="after")
+    def valid_trusted_proxies(self):
+        for entry in self.trusted_proxies:
+            try:
+                ipaddress.ip_network(entry, strict=False)
+            except ValueError:
+                if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?", entry):
+                    raise ValueError("Trusted proxies must be IP addresses, CIDR ranges or hostnames") from None
+        return self
 
     @model_validator(mode="after")
     def valid_worker_timing(self):

@@ -275,7 +275,7 @@
       linear-gradient(to bottom, rgb(255 255 255 / 0.03) 1px, transparent 1px);
   }
 
-  /* Cursor-following glow for interactive glass cards (positions set by SpotlightTracker). */
+  /* Cursor-following glow for interactive glass cards (--mx/--my set by SpotlightTracker in a constructed stylesheet). */
   .spotlight {
     position: relative;
     isolation: isolate;

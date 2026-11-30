@@ -53,7 +53,7 @@ export default function SignIn() {
     <h2 className="mt-5 text-[1.75rem] font-semibold leading-tight tracking-tight text-slate-900">Welcome back</h2>
     <p className="mt-1.5 text-sm leading-6 text-slate-500">Sign in with your WeHire account.</p>
 
-    <form onSubmit={submit} className="mt-7 space-y-5" aria-busy={pending}>
+    <form method="post" onSubmit={submit} className="mt-7 space-y-5" aria-busy={pending}>
       <TextField id="email" name="email" type="email" label="Email" icon={<Mail />} autoComplete="username" required maxLength={254} placeholder="you@company.com" disabled={pending} />
       <PasswordField id="password" name="password" label="Password" icon={<KeyRound />} autoComplete="current-password" required maxLength={1024} disabled={pending} />
       <FormMessage message={error} />

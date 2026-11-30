@@ -3,7 +3,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import hashlib
 import hmac
+import ipaddress
 import secrets
+import socket
+import time
 
 from email_validator import validate_email
 from fastapi import Depends, HTTPException, Request
@@ -90,6 +93,65 @@ def require_csrf(request: Request, auth: AuthContext = Depends(get_current_auth)
     return auth
 
 
+_PROXY_DNS_SECONDS = 30
+_proxy_dns: dict[str, tuple[float, frozenset]] = {}
+
+
+def _resolve_proxy(host: str) -> frozenset:
+    """Addresses of a trusted proxy hostname, briefly cached (container IPs can change)."""
+    cached = _proxy_dns.get(host)
+    if cached and cached[0] > time.monotonic():
+        return cached[1]
+    addresses = set()
+    try:
+        for info in socket.getaddrinfo(host, None):
+            try:
+                addresses.add(ipaddress.ip_address(info[4][0]))
+            except ValueError:
+                continue
+    except OSError:
+        pass
+    found = frozenset(addresses)
+    _proxy_dns[host] = (time.monotonic() + _PROXY_DNS_SECONDS, found)
+    return found
+
+
+def _trusted_proxy(peer: str, proxies: list[str]) -> bool:
+    try:
+        address = ipaddress.ip_address(peer)
+    except ValueError:
+        return False
+    for entry in proxies:
+        try:
+            if address in ipaddress.ip_network(entry, strict=False):
+                return True
+        except ValueError:
+            if address in _resolve_proxy(entry):
+                return True
+    return False
+
+
+def client_ip(request: Request) -> str:
+    """Client address for rate limits.
+
+    Forwarded headers are honoured only when the direct peer is a configured trusted proxy
+    (the Next.js /api rewrite). Cloudflare overwrites CF-Connecting-IP with the visitor's
+    address; the right-most X-Forwarded-For entry is the fallback. Anything else, or a
+    malformed value, falls back to the socket peer, so clients cannot pick their own bucket.
+    """
+    peer = request.client.host if request.client else "unknown"
+    proxies = get_settings().trusted_proxies
+    if not proxies or not _trusted_proxy(peer, proxies):
+        return peer
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1]
+    for candidate in (request.headers.get("cf-connecting-ip", ""), forwarded):
+        try:
+            return str(ipaddress.ip_address(candidate.strip()))
+        except ValueError:
+            continue
+    return peer
+
+
 def _consume_rate_limits(db: Session, buckets: list[tuple[str, int]], seconds: int, message: str) -> None:
     """Atomic fixed-window counters shared by all backend processes."""
     current = now()
@@ -128,7 +190,7 @@ def consume_login_limits(db: Session, email: str, ip: str) -> None:
 def limit_registration_ip(request: Request, db: Session = Depends(get_db_session)) -> None:
     # A dependency also counts valid-JSON requests whose fields fail validation.
     settings = get_settings()
-    ip = request.client.host if request.client else "unknown"
+    ip = client_ip(request)
     _consume_rate_limits(db, [(f"register:ip:{ip}", settings.auth_register_ip_limit)],
                         settings.auth_register_window_seconds, "Too many registration attempts. Try again later.")
 

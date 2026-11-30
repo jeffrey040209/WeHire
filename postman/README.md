@@ -158,3 +158,18 @@ Each provider request, repair and retry has its own call row. Totals sum only re
 unknown values remain null. Only input_tokens, output_tokens and total_tokens are tracked.
 Historical jobs may show `no_calls_recorded`. Access remains assigned-staff-only. No new
 variables or endpoints are required; the status requests also validate the accounting response.
+
+## Resume submission (Step 8)
+
+The **Resumes** folder uses an existing authenticated candidate account linked by an administrator
+to an approved vacancy/application. Set `resume_application_id`; choose a local PDF/DOCX in
+Upload Resume → Body → file and enable `allow_resume_uploads=true`. Use `resume_request_key`
+consistently for retrying the SAME file/name. Upload returns `resume_document_id`; list/download
+requests are private. Staff Resumes/Staff Download require assigned staff login. No public job
+browsing, automatic application creation, extraction or screening occurs. Reset write opt-in
+after testing. Never commit real resumes, local file paths or populated credentials.
+
+Resume Text and Staff Text return readable PDF/DOCX text through the same ownership/assignment
+checks. The API no longer returns/stores resume hashes. Retry keys are stored plainly and the
+server compares file bytes and submitted names directly. Scanned PDFs are flagged `needs_ocr`;
+text-preview failures do not discard validated original files.

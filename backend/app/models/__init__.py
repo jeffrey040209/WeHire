@@ -3,9 +3,10 @@ from app.models.identity import (
     Administrator, AdminSetup, Application, AuthSession, LoginRateLimit, Role, User, UserRole, Vacancy, VacancyAssignment,
 )
 from app.models.vacancy import VacancyLifecycle, EligibilityRule, RatingAnchor, ScreeningCriterion, VacancyConfiguration
+from app.models.document import Document,DocumentContent,ResumeUploadReceipt
 from app.models.llm import LLMCall
 from app.models.scorecard import ScorecardApplication
 from app.models.workflow import AuditEvent, JobResult, ProcessingJob, WorkerPresence
 from app.db import soft_delete as _soft_delete  # noqa: F401 -- register Session listeners
 
-__all__ = ["LLMCall", "ScorecardApplication", "AuditEvent", "JobResult", "ProcessingJob", "WorkerPresence", "VacancyLifecycle", "EligibilityRule", "RatingAnchor", "ScreeningCriterion", "VacancyConfiguration", "Administrator", "AdminSetup", "Application", "AuthSession", "LoginRateLimit", "Role", "User", "UserRole", "Vacancy", "VacancyAssignment"]
+__all__ = ["Document","DocumentContent","ResumeUploadReceipt","LLMCall", "ScorecardApplication", "AuditEvent", "JobResult", "ProcessingJob", "WorkerPresence", "VacancyLifecycle", "EligibilityRule", "RatingAnchor", "ScreeningCriterion", "VacancyConfiguration", "Administrator", "AdminSetup", "Application", "AuthSession", "LoginRateLimit", "Role", "User", "UserRole", "Vacancy", "VacancyAssignment"]

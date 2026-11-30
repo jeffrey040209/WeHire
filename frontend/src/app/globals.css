@@ -10,8 +10,9 @@
  * existing utility (text-slate-500, bg-brand-50, text-red-700 …) adapts automatically:
  *   - 50–200 become translucent tints (glass-friendly backgrounds and hairlines)
  *   - 600–900 become light tones (readable text on dark glass)
- * Solid fills that carry white text use --color-accent / --color-accent-deep, which keep
- * WCAG AA contrast with white in both modes.
+ * Solid fills that carry white text use --color-accent / --color-accent-deep (light mode).
+ * Dark mode uses a lighter lavender accent; buttons there are tinted glass (see .btn-accent)
+ * so white text keeps WCAG AA contrast.
  *
  * Accent themes: workspace (purple, default) and data-theme="candidate" (indigo).
  */
@@ -87,17 +88,17 @@
   --color-slate-100: rgb(255 255 255 / 0.065);
   --color-slate-200: rgb(255 255 255 / 0.11);
   --color-slate-300: rgb(255 255 255 / 0.2);
-  --color-slate-400: #8f8692;
-  --color-slate-500: #a69ea9;
+  --color-slate-400: #a0979f;
+  --color-slate-500: #b1a9b4;
   --color-slate-600: #c0b9c3;
   --color-slate-700: #d5cfd8;
   --color-slate-800: #e8e3ea;
   --color-slate-900: #f5f2f6;
   --color-slate-950: #ffffff;
 
-  --color-brand-50: rgb(139 92 246 / 0.12);
-  --color-brand-100: rgb(139 92 246 / 0.2);
-  --color-brand-200: rgb(139 92 246 / 0.34);
+  --color-brand-50: rgb(183 160 252 / 0.12);
+  --color-brand-100: rgb(183 160 252 / 0.19);
+  --color-brand-200: rgb(183 160 252 / 0.3);
   --color-brand-300: #ddd6fe;
   --color-brand-400: #c4b5fd;
   --color-brand-500: #a78bfa;
@@ -106,9 +107,9 @@
   --color-brand-800: #ede9fe;
   --color-brand-900: #f5f3ff;
   --color-brand-950: #ffffff;
-  --color-accent: #8b5cf6;
-  --color-accent-deep: #6d4fc2;
-  --color-accent-glow: rgb(167 139 250 / 0.28);
+  --color-accent: #a78bfa;
+  --color-accent-deep: #8b7ad6;
+  --color-accent-glow: rgb(196 181 253 / 0.26);
 
   /* Status scales: tinted glass backgrounds and light text. */
   --color-red-50: oklch(63.7% 0.237 25.331 / 0.12);
@@ -130,10 +131,10 @@
   --color-sky-200: oklch(68.5% 0.169 237.323 / 0.32);
   --color-sky-700: oklch(82.8% 0.111 230.318);
 
-  --color-canvas: #0b0a0e;
-  --color-surface: rgb(255 255 255 / 0.045);
-  --color-surface-solid: rgb(24 20 28 / 0.97);
-  --color-field: rgb(255 255 255 / 0.05);
+  --color-canvas: #1a1824;
+  --color-surface: rgb(255 255 255 / 0.05);
+  --color-surface-solid: rgb(36 32 46 / 0.97);
+  --color-field: rgb(255 255 255 / 0.055);
 
   --shadow-card: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 18px 40px -20px rgb(0 0 0 / 0.7);
   --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 28px 56px -20px rgb(0 0 0 / 0.85);
@@ -264,10 +265,10 @@
     background-size: 56px 56px;
     mask-image: radial-gradient(ellipse at 50% 0%, black 10%, transparent 70%);
   }
-  [data-mode="dark"] .ambient .orb-1 { background: rgb(124 98 200 / 0.26); }
-  [data-mode="dark"] .ambient .orb-2 { background: rgb(110 80 150 / 0.18); }
-  [data-mode="dark"] .ambient .orb-3 { background: rgb(80 90 180 / 0.22); }
-  [data-mode="dark"] .ambient .orb-4 { background: rgb(14 70 100 / 0.2); }
+  [data-mode="dark"] .ambient .orb-1 { background: rgb(176 150 255 / 0.25); }
+  [data-mode="dark"] .ambient .orb-2 { background: rgb(200 160 230 / 0.12); }
+  [data-mode="dark"] .ambient .orb-3 { background: rgb(140 150 250 / 0.2); }
+  [data-mode="dark"] .ambient .orb-4 { background: rgb(90 170 210 / 0.12); }
   [data-mode="dark"] .ambient::after {
     background-image:
       linear-gradient(to right, rgb(255 255 255 / 0.03) 1px, transparent 1px),
@@ -333,7 +334,7 @@
    */
   [data-mode="dark"] .btn-accent {
     background-color: rgb(22 18 30 / 0.55);
-    background-image: linear-gradient(135deg, rgb(167 139 250 / 0.55), rgb(139 92 246 / 0.38));
+    background-image: linear-gradient(135deg, rgb(183 160 252 / 0.5), rgb(157 123 247 / 0.36));
     -webkit-backdrop-filter: blur(14px) saturate(150%);
     backdrop-filter: blur(14px) saturate(150%);
   }
@@ -342,9 +343,9 @@
   }
   [data-mode="dark"] .feature-panel {
     background:
-      radial-gradient(70% 60% at 90% 0%, rgb(167 139 250 / 0.3), transparent 70%),
-      radial-gradient(60% 70% at 0% 100%, rgb(139 92 246 / 0.2), transparent 70%),
-      linear-gradient(150deg, rgb(52 40 84 / 0.55), rgb(24 20 36 / 0.45) 60%, rgb(16 14 22 / 0.4));
+      radial-gradient(70% 60% at 90% 0%, rgb(196 181 253 / 0.28), transparent 70%),
+      radial-gradient(60% 70% at 0% 100%, rgb(167 139 250 / 0.18), transparent 70%),
+      linear-gradient(150deg, rgb(74 62 112 / 0.5), rgb(42 36 60 / 0.42) 60%, rgb(30 27 40 / 0.38));
     -webkit-backdrop-filter: blur(24px) saturate(140%);
     backdrop-filter: blur(24px) saturate(140%);
   }

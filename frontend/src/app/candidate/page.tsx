@@ -1,4 +1,5 @@
 import { BadgeCheck, CloudOff, FileText, Image as ImageIcon, LockKeyhole, MessageSquareReply } from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -6,7 +7,7 @@ import { AppHeader, PageSkeleton, StatePanel } from "@/components/app-frame";
 import { Badge } from "@/components/ui/feedback";
 import { HeroTrail } from "@/components/ui/hero-trail";
 import { Item, Stagger } from "@/components/ui/motion";
-import { cardClass, cn } from "@/components/ui/styles";
+import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 import { Avatar, UserMenu } from "@/components/user-menu";
 import type { Identity } from "@/lib/api";
 import { SERVER_API_URL } from "@/lib/server-api";
@@ -53,7 +54,7 @@ async function CandidateAccount() {
       <Stagger as="section" aria-labelledby="ready-heading" className={cn(cardClass, "mt-5 p-6 sm:p-8")} delay={0.25}>
         <Item className="flex items-start gap-4">
           <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-100"><BadgeCheck className="size-5" /></span>
-          <div><h2 id="ready-heading" className="text-lg font-semibold">Your account is ready</h2><p className="mt-1.5 text-sm leading-7 text-slate-500">The input pages below will be available in a later update. Your account does not provide access to other candidates’ information.</p></div>
+          <div><h2 id="ready-heading" className="text-lg font-semibold">Your account is ready</h2><p className="mt-1.5 text-sm leading-7 text-slate-500">Resume submission is available for vacancies HR has linked to your account. DISC upload and clarification responses will follow in later updates. Your account does not provide access to other candidates’ information.</p></div>
         </Item>
         <Stagger as="ul" className="mt-6 grid gap-3" delay={0.4} gap={0.08}>
           {capabilities.map(({ label, text, icon }, index) => <Item as="li" key={label} lift className="spotlight flex flex-col gap-3 rounded-2xl border border-slate-200/70 bg-slate-50 p-4 transition-shadow hover:shadow-card sm:flex-row sm:items-center sm:justify-between">
@@ -61,7 +62,7 @@ async function CandidateAccount() {
               <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-md [&_svg]:size-[18px] ${tones[index]}`}>{icon}</span>
               <div><p className="text-sm font-medium text-slate-900"><span className="mr-2 font-mono text-xs text-slate-400">0{index + 1}</span>{label}</p><p className="mt-0.5 text-sm leading-6 text-slate-500">{text}</p></div>
             </div>
-            <Badge tone="neutral" className="w-fit sm:shrink-0"><LockKeyhole aria-hidden className="size-3" />Not available yet</Badge>
+            {index===0?<Link href="/candidate/resume" className={buttonClass({size:"sm",className:"shrink-0"})}>Open resume submission</Link>:<Badge tone="neutral" className="w-fit sm:shrink-0"><LockKeyhole aria-hidden className="size-3" />Not available yet</Badge>}
           </Item>)}
         </Stagger>
       </Stagger>

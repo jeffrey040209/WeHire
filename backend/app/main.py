@@ -7,6 +7,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.documents import router as documents_router
 from app.api.routes.scorecards import router as scorecards_router
 from app.api.routes.jobs import router as jobs_router
 from app.api.routes.health import router as health_router
@@ -45,11 +46,12 @@ app.include_router(admin_router)
 app.include_router(vacancies_router)
 app.include_router(jobs_router)
 app.include_router(scorecards_router)
+app.include_router(documents_router)
 
 
 @app.exception_handler(RequestValidationError)
 async def safe_validation_error(request: Request, exc: RequestValidationError):
-    if request.url.path.startswith(("/auth/", "/admin/", "/setup/", "/staff/vacancies", "/staff/jobs")):
+    if request.url.path.startswith(("/auth/", "/admin/", "/setup/", "/staff/vacancies", "/staff/jobs", "/applications/", "/candidate/", "/staff/applications/")):
         return JSONResponse({"detail": "Invalid request data"}, status_code=422)
     return await request_validation_exception_handler(request, exc)
 
@@ -57,7 +59,7 @@ async def safe_validation_error(request: Request, exc: RequestValidationError):
 @app.middleware("http")
 async def private_response_headers(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path.startswith(("/auth/", "/staff/", "/applications/", "/admin/", "/setup/")):
+    if request.url.path.startswith(("/auth/", "/staff/", "/applications/", "/candidate/", "/admin/", "/setup/")):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
     response.headers["X-Content-Type-Options"] = "nosniff"

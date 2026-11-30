@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     auth_register_email_limit: int = Field(default=3, ge=1, le=100)
     auth_register_ip_limit: int = Field(default=10, ge=1, le=1000)
 
+    resume_max_bytes: int = Field(default=10485760, ge=1024, le=26214400)
+    resume_docx_max_uncompressed_bytes: int = Field(default=20971520, ge=1024, le=52428800)
+    resume_text_max_chars: int = Field(default=200000, ge=1000, le=1000000)
+    resume_max_pages: int = Field(default=200, ge=1, le=500)
+    resume_validation_timeout_seconds: int = Field(default=10, ge=6, le=30)
+
     dashscope_api_key: SecretStr | None = None
     dashscope_base_url: str = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
     scorecard_model: str = Field(default="deepseek-v4.1-flash", min_length=1, max_length=100)

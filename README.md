@@ -30,14 +30,170 @@ This repository currently contains the **development scaffold, PostgreSQL founda
   vacancy records, assignments and applications; the provisioning CLI is removed.
 
 Role-brief forms, Alibaba AI scorecard proposals, plain-language revisions, explicit proposal application, version history and assigned-HR approval are implemented. No manual scorecard entry is required or accepted by the vacancy APIs.
-Candidate uploads, multi-agent workflows, screening execution, file storage and DISC
-interpretation are **planned, not implemented**. The sections below describe the intended product and architecture.
+Resume submission and original-file storage are implemented. Multi-agent workflows, screening
+execution, project/DISC uploads and DISC interpretation are **planned, not implemented**. The sections below describe the intended product and architecture.
 
 **Selected database: PostgreSQL.** The planned design stores application records
 and original uploaded files in PostgreSQL, using `BYTEA` for binary content and
 pgvector for project-document embeddings. Connection/session infrastructure, identity/access records and versioned manual vacancy configurations are implemented.
-Remaining candidate-processing schemas, file storage and orchestration libraries remain planned. Alibaba scorecard calls use the implemented HTTPX adapter.
+Remaining candidate-processing schemas, project/DISC storage and orchestration libraries remain planned. Alibaba scorecard calls use the implemented HTTPX adapter.
 
+
+
+## Resume submission and secure storage (delivery Step 8)
+
+**Implemented:** candidates open **Resume Submission** from `/candidate`, or directly visit
+`/candidate/resume`. This is a private input page, not a job board or application-tracking portal.
+DISC Result Upload and Clarification Response remain separate, planned input pages.
+
+### Submission setup and behaviour
+
+1. HR/hiring managers create a vacancy and assigned HR approves a complete scorecard as before.
+2. An administrator uses the existing **Applications** console to link an existing candidate
+   account to that vacancy. Existing identity, vacancy and application records are reused.
+3. The signed-in candidate sees only their own authorised submission contexts. Draft-only
+   vacancies are not offered. The role selector contains private application bindings, not
+   publicly browsable opportunities. If none exists, the page explains that HR must link an
+   account to an approved vacancy. No applicant-supplied owner ID is accepted.
+4. Choose one PDF/DOCX and submit. The page shows transfer progress, validation errors and an
+   inline acknowledgement. Uploading also reads bounded plain text for a private preview; it does not enqueue AI evidence extraction, scoring or an LLM call.
+5. A changed file creates a new version, retaining the original bytes and metadata of earlier
+   versions. Each document pins the approved configuration in effect for that upload. Repeating
+   the latest bytes under the same approved configuration creates no duplicate document; the
+   original saved filename is retained even if a different filename was supplied.
+6. Network retries use the same `Idempotency-Key` and identical file/name. The backend returns
+   the original saved document. Reusing that key with different content or a different filename
+   returns 409. Keys are scoped to the application and stored as plain retry identifiers. A new key for identical
+   latest bytes creates only a receipt, not another binary/version.
+7. Archived vacancies reject NEW uploads; owning candidates and assigned staff can still read
+   retained files. A replay may confirm a previously accepted request after archive. Soft-deleting
+   an application, candidate or vacancy revokes the corresponding access while retaining originals.
+
+### Storage and API
+
+| Table | Stored data |
+| --- | --- |
+| `documents` | Application, approved configuration, version, sanitised original basename, detected format/MIME type, size, uploader, validation/security/text status and timestamps. No file checksum is stored. |
+| `document_contents` | Original `file_bytes` in PostgreSQL **BYTEA** plus readable `extracted_text` in **TEXT**, one-to-one with document metadata. Binary/text content is excluded from metadata lists and retrieved through separate authorised endpoints. |
+| `resume_upload_receipts` | Plain `idempotency_key`, `submitted_filename`, application/document references and uploader. Retries compare that name, file type and original bytes directly; no payload or key hash is stored. |
+
+Metadata, bytes, receipt and reference-only submission/version audit events commit atomically.
+Concurrent requests lock the vacancy then application; version numbers and receipt keys have
+unique constraints. Earlier version numbers are not reused. Binary content and receipts have
+append-only PostgreSQL guards. Integer IDs and final timestamp columns follow project conventions.
+No file deletion endpoint is introduced. The same file bytes are returned on authorised download.
+
+| API | Access / result |
+| --- | --- |
+| `GET /candidate/resume-contexts` | Candidate-only own approved bindings, or existing file contexts, plus configured file limit. |
+| `GET /applications/{application_id}/resumes` | Owning candidate's metadata/version list and upload availability. |
+| `POST /applications/{application_id}/resumes` | Owning candidate; approved active vacancy required for new uploads. Multipart field **file**, `Idempotency-Key` (8–128 allowed characters), valid session, CSRF and trusted Origin. Returns 201 for a new version; 200 for a replay/duplicate. |
+| `GET /applications/{application_id}/resumes/{document_id}/download` | Owning candidate only, attachment-only original bytes. |
+| `GET /staff/applications/{application_id}/resumes` | HR/hiring manager with current vacancy assignment. Administrators have no implicit bypass. |
+| `GET /staff/applications/{application_id}/resumes/{document_id}/download` | Same assigned-staff restriction. |
+
+All lookups bind the document to the authorised application. Downloads use attachment headers,
+safe encoded filenames, `no-store`, `nosniff` and a sandbox policy; there are no public storage URLs.
+The input page exposes no internal scores, screening status, recruiter notes or other candidates.
+
+### Readable resume text and hash-free storage
+
+All resume-related hashes are removed: `documents.sha256`, receipt `payload_hash` and receipt
+`idempotency_hash` are not in the pending schema. Authentication/session hashes and background-job
+idempotency remain unchanged. The upload key remains a retry identifier, not an authentication
+credential. Replays compare `submitted_filename`, file type and the original bytes exactly;
+latest-file duplicate detection compares size, configuration and actual bytes without hashing.
+
+After structural validation, a second bounded subprocess reads plain PDF text with pypdf or
+DOCX paragraph/header/footer text with defusedxml. It performs no OCR or LLM calls, infers no
+skills and assigns no scores. It does not replace the later source-supported Evidence Extraction
+Agent. Reading order/formatting may differ from the original. Unsafe display controls are removed.
+
+`document_contents.extracted_text` is readable PostgreSQL TEXT. It can be inspected in DBeaver
+or with **View extracted text** beside each submitted resume. The original BYTEA is unchanged.
+Document metadata records `text_status` (`extracted`, `partial_text`, `needs_ocr`, `no_text` or
+`extraction_failed`), `text_truncated` and `extraction_version=resume-text-v1`.
+The text cap is `RESUME_TEXT_MAX_CHARS` (200,000 characters by default); the original is retained
+even if extraction times out, fails or is truncated. A PDF page without selectable text is only
+flagged as potentially needing OCR; no missing text is invented.
+
+| Text API | Access |
+| --- | --- |
+| `GET /applications/{application_id}/resumes/{document_id}/text` | Owning candidate; no-store JSON containing readable text and extraction status. |
+| `GET /staff/applications/{application_id}/resumes/{document_id}/text` | Assigned HR/hiring manager only. |
+
+The UI renders this as escaped text, never HTML. Extracted personal data is not copied into audit
+or LLM logs. Text is generated for new versions at upload time; existing immutable originals are
+not silently rewritten. A later evidence-processing step can provide reviewed reprocessing.
+Migration `0008_resume_documents` was revised before being applied to the development database;
+run it explicitly using the commands below. No existing development files were removed.
+
+### Validation and actual security coverage
+
+Default original size is **10 MiB** (maximum configurable 25 MiB). The server bounds the complete
+multipart body to the configured file limit plus 64 KiB overhead, even for streamed requests,
+then accepts exactly one file and no extra form fields. A bounded read independently enforces
+the file limit. Browser MIME types are ignored: the server checks signatures and actual structure,
+requires matching `.pdf`/`.docx` extension and rejects empty/malformed files. Filenames are reduced
+to a control-character-free basename; they are never used as filesystem paths.
+
+- PDF: strict structural parsing; reject encryption/password protection, excessive pages,
+  excessive object/depth complexity and detected active actions/JavaScript/forms/attachments.
+  Scanned/image PDFs can be stored. PDFs without readable text are marked `needs_ocr`; OCR remains planned.
+- DOCX: valid OOXML package and main document; reject traversal paths, duplicate entries,
+  encrypted/symlink/unsupported archive members, embedded executables/macros/OLE/ActiveX,
+  unsafe external relationships and unsupported field instructions. Plain HTTP(S)/mailto
+  hyperlinks are permitted but never fetched. XML DTDs/entities are rejected. Archive limits:
+  200 entries, 20 MiB expanded by default, maximum 100:1 expansion per entry.
+- Parsing runs in a separate subprocess with no application secrets passed in its environment,
+  a 5-second CPU limit, wall timeout (10 seconds by default), disabled file writes via file-size
+  limit and a 512 MiB address-space limit on Linux. Local macOS has CPU/wall bounds; memory
+  bounding is Linux-specific. Use the Linux Docker runtime on Windows.
+
+**No antivirus/malware-scanning service is installed.** Accepted files are labelled
+`validated_unscanned`, not certified clean. Structural checks do not detect every malicious
+document or viewer exploit; originals remain untrusted. Antivirus/CDR integration, deployment
+quotas/rate limits and retention/backup operations require a later reviewed implementation.
+There is no AI evidence extraction/OCR, screening, DISC processing, JobStreet integration, public job browsing,
+scheduling or invitations in this step.
+
+### Setup, files and validation
+
+Shared root `.env` / `.env.example` settings (forwarded to backend only):
+
+```dotenv
+RESUME_MAX_BYTES=10485760
+RESUME_DOCX_MAX_UNCOMPRESSED_BYTES=20971520
+RESUME_MAX_PAGES=200
+RESUME_VALIDATION_TIMEOUT_SECONDS=10
+RESUME_TEXT_MAX_CHARS=200000
+```
+
+```bash
+docker compose build backend frontend
+docker compose run --rm backend uv run --locked alembic upgrade head
+docker compose up -d --force-recreate backend worker frontend
+```
+
+Migration `0008_resume_documents` creates the storage tables without rebuilding existing
+identity/application data. Migrations remain explicit. Local backend: `uv sync --locked`;
+new runtime libraries are `python-multipart`, `pypdf` (validation only) and `defusedxml`.
+The candidate page reuses Next.js, React, Tailwind/motion styling and an XHR transfer-progress
+callback. Postman **Resumes** includes candidate/staff list/download and multipart upload;
+set explicit application IDs and choose a local fixture file. Writes are disabled unless
+`allow_resume_uploads=true`.
+
+| Area | Main files |
+| --- | --- |
+| Persistence | `models/document.py`, `crud/documents.py`, `0008_resume_documents.py`. |
+| Contracts/services | `schemas/document.py`, `services/documents.py`, bounded `services/resume_validation.py` and `services/resume_text.py`. |
+| HTTP | `api/routes/documents.py`, explicit `main.py` registration, existing authentication and CSRF dependencies. |
+| Candidate UI | `components/resume-submission.tsx`, `/candidate/resume/page.tsx`, candidate-home entry link. |
+| Tests | Real PDF/DOCX fixtures, API ownership/download/version tests and PostgreSQL concurrency tests. |
+
+Run `uv run --locked pytest` from backend using a **new empty** `TEST_DATABASE_URL` for
+migrations/schema/concurrency checks. Run frontend `npm run lint` / `npm run build` and browser
+checks against an isolated account/database. Tests never need live LLM access or real resumes.
 
 
 ## LLM call logging and reported token usage
@@ -360,7 +516,8 @@ Without `TEST_DATABASE_URL`, PostgreSQL migration/concurrency/trigger checks are
 The PostgreSQL test fixture refuses a non-empty database. See `postman/README.md` for the
 **Vacancies** folder, which includes the manual setup APIs and skips writes by default.
 
-**Still planned:** candidate submission/clarification forms, resume extraction, screening,
+**Implemented:** candidate resume submission and versioned original-file storage.
+**Still planned:** clarification and DISC forms, AI evidence extraction/OCR, screening,
 JD generation, project RAG, salary research and separate DISC interpretation. Candidate
 interaction remains limited to Resume Submission, DISC Result Upload and Clarification Response.
 JobStreet integration, candidate job browsing/tracking, scheduling and invitations remain excluded.
@@ -369,20 +526,20 @@ JobStreet integration, candidate job browsing/tracking, scheduling and invitatio
 
 | Layer | Technology | Purpose in WeHire | Status |
 | --- | --- | --- | --- |
-| Frontend | Next.js App Router, React, TypeScript | Three candidate input forms, HR dashboard and hiring-manager workspace. | Candidate sign-up/account confirmation, staff sign-in/out, protected admin/staff workspaces and setup implemented; role-brief workspace and read-only scorecard review implemented; AI scorecard proposal generation/revision/application implemented; candidate input forms and processing planned. |
+| Frontend | Next.js App Router, React, TypeScript | Three candidate input forms, HR dashboard and hiring-manager workspace. | Candidate sign-up/account confirmation, staff sign-in/out, protected admin/staff workspaces and setup implemented; role-brief workspace and read-only scorecard review implemented; AI scorecard proposal generation/revision/application implemented; resume submission/upload/download implemented; DISC/clarification forms and processing planned. |
 | Styling | Tailwind CSS | Separate candidate and HR themes and responsive components. | Installed; redesigned identity/admin pages and manual vacancy workspace implemented. |
 | API | Python 3.12+, FastAPI, Uvicorn | Authenticated endpoints, uploads, workflow requests and result retrieval. | Health, authentication, admin/access, scoped vacancy/version/approval and AI scorecard generation/revision/application endpoints implemented. |
 | Configuration | pydantic-settings | Backend environment configuration and validation. | Implemented for shared root configuration, database and authentication settings. |
 | Request and result validation | Pydantic | Typed API schemas and structured agent results. | Role-brief inputs and structured AI scorecard/result contracts implemented; candidate-processing schemas planned. |
 | Main database | PostgreSQL | Relational records, versions, permissions, processing jobs and audit events. | Identity/access, vacancy versions, background jobs/results, worker presence and audit tables implemented; screening tables planned. |
-| Original file storage | PostgreSQL `BYTEA` | Store actual PDF, DOCX, PNG and JPG bytes in a separate content table. | Selected; integration planned. |
+| Original file storage | PostgreSQL `BYTEA` | Store actual PDF, DOCX, PNG and JPG bytes in a separate content table. | Implemented for original PDF/DOCX resumes; project/DISC file integration remains planned. |
 | Flexible structured fields | PostgreSQL `JSONB` | Versioned extraction details, warnings and agent result payloads. | Implemented for job snapshots and scorecard proposals; candidate extraction remains planned; IDs, relationships and core scores remain typed columns/tables. |
 | Database access | SQLAlchemy with Psycopg 3 | Database models, transactions, connection pooling and PostgreSQL access. | Implemented; sessions require explicit commit. |
 | Schema migrations | Alembic | Reproducible changes to tables, constraints, indexes and extensions. | Baseline, identity/admin, vacancy/scorecard and background-job/audit migrations implemented. |
 | Project RAG | pgvector extension and Python integration | Similarity search over permission-scoped project passages. | Proposed; extension and Python dependency not installed. |
 | Agent orchestration | LangGraph | Stateful nodes, conditional routing, parallel checks and human review pauses. | Proposed; not installed. |
 | Model and tool integrations | Provider SDKs; optional LangChain integrations | Structured model calls, embeddings and approved external research tools. | Alibaba Model Studio scorecard adapter implemented using HTTPX; model/region/key are server-configurable. Embedding/research providers remain to select. |
-| Text document parsing | `pypdf` and `python-docx` | Extract readable text and source locations from PDF and DOCX uploads. | Proposed; scanned PDFs need an additional OCR/vision path. |
+| Text document parsing | `pypdf` and `python-docx` | Extract readable text and source locations from PDF and DOCX uploads. | pypdf installed for bounded structural validation. Basic PDF/DOCX text previews implemented; structured evidence extraction remains planned; scanned PDFs need a later OCR/vision path. |
 | Image and scanned-document processing | Pillow plus an OCR engine or vision-capable model | Validate images and read scanned resumes or DISC screenshots. | Proposed; OCR/vision provider to select and evaluate. |
 | Authentication | WeHire-managed accounts, hashlib SHA-256, opaque cookie sessions | Password verification, session expiry/revocation and record permissions. | Implemented, including administrator-managed passwords; self-service recovery and MFA planned. |
 | Background processing | Python worker with PostgreSQL jobs, leases and audit records | Safe background execution, retries and recovery; no broker or LLM auditor. | Infrastructure, development demo and Alibaba scorecard generation/revision handlers implemented. Extraction/screening handlers remain planned. |
@@ -522,7 +679,7 @@ Follow these steps as the development checklist for the designed system. They
 describe the target delivery sequence. The scaffold and PostgreSQL connection,
 session and migration foundation, identity/access, and manual vacancy/scorecard setup are implemented.
 The numbered sections here describe the broader product workflow; delivery Step 4
-(manual setup) is documented below. Background jobs and job/vacancy audit records are implemented. Scorecard drafting is implemented; project, upload and candidate AI-processing services remain planned. Each step identifies its
+(manual setup) is documented below. Background jobs and job/vacancy audit records are implemented. Scorecard drafting and resume upload/storage are implemented; project/DISC uploads and candidate AI-processing services remain planned. Each step identifies its
 tech stack, work, responsible component, saved output and completion check.
 Technologies named in these steps are planned unless the stack table above marks
 them as installed. No additional dependencies are installed by this document.
@@ -1624,7 +1781,7 @@ The protected administration console provides:
 | Team & accounts | Create accounts, grant/revoke roles, enable/disable users, set passwords, explicitly grant/remove administrator access and archive accounts. |
 | Vacancies | Create title-only drafts with automatic creator assignment; assigned staff use the recruitment studio for full JD/scorecard setup. Admin title changes follow versioning; they do not overwrite approved snapshots. |
 | Staff assignments | Search staff/vacancies, assign staff and remove assigned access. |
-| Applications | Search candidate/vacancy records, link a candidate to a vacancy and archive an application. Actual submission forms and processing remain future work. |
+| Applications | Search candidate/vacancy records, link a candidate to a vacancy and archive an application. Resume submission/storage is implemented; extraction, screening and other candidate forms remain future work. |
 
 Lists support pagination and archived-record inspection; users and vacancies can
 be searched. Password changes and account disabling revoke sessions. Candidate
@@ -1657,10 +1814,10 @@ status and administrator-access changes.
   cannot create multiple accounts. The endpoint returns no user ID, password/hash
   or session token and does not set a login cookie.
 - Candidates sign in separately using `/sign-in` and then open `/candidate`.
-  This page confirms their own authenticated account only. Resume Submission,
-  DISC Result Upload and Clarification Response are explicitly shown as future
-  input pages; no forms, application tracking, job browsing or AI processing are
-  introduced. Existing API permission checks continue to enforce application
+  This page confirms their own authenticated account and links to Resume Submission.
+  DISC Result Upload and Clarification Response remain planned input pages.
+  Resume uploads use existing owned application bindings; no application tracking,
+  job browsing or AI processing is introduced by submission. Existing API permission checks continue to enforce application
   ownership. Administrators can associate the candidate with a vacancy through
   the existing Applications screen when preparing access records.
 - Staff accounts are created in **Admin → Team & accounts → Create account**.
@@ -1822,8 +1979,8 @@ The frontend reads the shared root `.env`; no `frontend/.env.local` is needed.
 The frontend opens the protected staff workspace (redirecting unauthenticated users
 to `/sign-in`) and calls the authentication/access APIs. Administrators can open
 `/admin`; first-time setup is at `/setup`. Candidate sign-up is at `/sign-up`,
-and signed-in candidates use the limited `/candidate` confirmation page. Candidate forms remain
-planned; no job browsing or tracking pages are provided.
+and signed-in candidates use `/candidate` to open `/candidate/resume`. Resume submission
+is implemented; DISC and clarification forms remain planned. No job browsing or tracking pages are provided.
 
 Validate a production build:
 

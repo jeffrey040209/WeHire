@@ -2,7 +2,7 @@
   "info": {
     "name": "WeHire API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR. No AI screening is implemented. AI scorecard generation/revision/application APIs are now implemented in AI Scorecards; provider credentials remain server-side."
+    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR. No AI screening is implemented. AI scorecard generation/revision/application APIs are now implemented in AI Scorecards; provider credentials remain server-side. Resume submission and private versioned file storage are implemented in Resumes; file selection and write opt-in are required."
   },
   "auth": {
     "type": "noauth"
@@ -217,6 +217,30 @@
       "value": "1",
       "type": "string",
       "description": "Current assigned vacancy/configuration ID or draft revision. Refresh before mutations."
+    },
+    {
+      "key": "allow_resume_uploads",
+      "value": "false",
+      "type": "string",
+      "description": "Explicit opt-in for resume writes."
+    },
+    {
+      "key": "resume_application_id",
+      "value": "",
+      "type": "string",
+      "description": "Existing candidate-owned application linked to an approved vacancy."
+    },
+    {
+      "key": "resume_document_id",
+      "value": "",
+      "type": "string",
+      "description": "Document ID returned by upload/list."
+    },
+    {
+      "key": "resume_request_key",
+      "value": "resume-upload-001",
+      "type": "string",
+      "description": "Reuse for the same file/name after uncertain network response; change for a new submission."
     }
   ],
   "item": [
@@ -3873,6 +3897,436 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "Resumes",
+      "description": "Use a candidate-owned existing application for an approved vacancy. Candidate upload/list/download; assigned staff read separately. Writes require explicit opt-in and a locally selected test file.",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Use an existing administrator-provisioned candidate account. The pre-request script safely JSON-escapes credentials. Postman stores wehire_session in its cookie jar; no bearer token is used.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{candidate_email}}\",\n  \"password\": \"{{candidate_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!String(pm.variables.get(\"candidate_email\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set candidate_email in collection/environment variables before sending this request.\");",
+                  "}",
+                  "if (!String(pm.variables.get(\"candidate_password\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set candidate_password in collection/environment variables before sending this request.\");",
+                  "}",
+                  "",
+                  "pm.request.body.update(JSON.stringify({",
+                  "  email: pm.variables.get(\"candidate_email\"),",
+                  "  password: pm.variables.get(\"candidate_password\")",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Numeric identity and expected role\", function () {",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.id).to.be.above(0);",
+                  "    pm.expect(data.roles).to.eql([\"candidate\"]);",
+                  "  });",
+                  "  pm.test(\"HttpOnly session cookie issued\", function () {",
+                  "    const cookie = pm.response.headers.get(\"Set-Cookie\") || \"\";",
+                  "    pm.expect(cookie).to.include(\"wehire_session=\");",
+                  "    pm.expect(cookie.toLowerCase()).to.include(\"httponly\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Submission Roles",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/candidate/resume-contexts",
+            "header": [],
+            "description": "Private resume endpoint. Existing ownership/assigned-staff permission checks apply. No extraction or screening is triggered."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "My Resumes",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/applications/{{resume_application_id}}/resumes",
+            "header": [],
+            "description": "Private resume endpoint. Existing ownership/assigned-staff permission checks apply. No extraction or screening is triggered."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_application_id\")))) { pm.execution.skipRequest(); return; }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Upload Resume",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/applications/{{resume_application_id}}/resumes",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{resume_request_key}}"
+              }
+            ],
+            "description": "Private resume endpoint. Existing ownership/assigned-staff permission checks apply. No extraction or screening is triggered.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "Choose a local PDF/DOCX. Do not commit personal files or local paths."
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (String(pm.variables.get(\"allow_resume_uploads\")) !== \"true\") { pm.execution.skipRequest(); return; }",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_application_id\")))) { pm.execution.skipRequest(); return; }",
+                  "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
+                  "  if (error || !response || response.code !== 200) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Sign in first. Could not obtain the current session CSRF token.\");",
+                  "  }",
+                  "  const token = response.json().csrf_token;",
+                  "  if (!/^[a-f0-9]{64}$/.test(token)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Unexpected CSRF token response.\");",
+                  "  }",
+                  "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "if ([200,201].includes(pm.response.code)) { const id=pm.response.json().document.id; pm.collectionVariables.set(\"resume_document_id\",id); if(pm.environment.has(\"resume_document_id\")) pm.environment.set(\"resume_document_id\",id); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Download Resume",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/applications/{{resume_application_id}}/resumes/{{resume_document_id}}/download",
+            "header": [],
+            "description": "Private resume endpoint. Existing ownership/assigned-staff permission checks apply. No extraction or screening is triggered."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_application_id\")))) { pm.execution.skipRequest(); return; }",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_document_id\")))) { pm.execution.skipRequest(); return; }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"Private attachment\",()=>{pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\"attachment;\");pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Resume Text",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/applications/{{resume_application_id}}/resumes/{{resume_document_id}}/text",
+            "header": [],
+            "description": "Private parser-extracted text and extraction status. No LLM output, scores or hashes."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_application_id\")))) { pm.execution.skipRequest(); return; }",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_document_id\")))) { pm.execution.skipRequest(); return; }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Text preview shape\",()=>{ const d=pm.response.json();pm.expect(d).to.have.property(\"extracted_text\");pm.expect(d).to.have.property(\"text_status\");pm.expect(d).not.to.have.property(\"sha256\"); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Staff Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Use an existing administrator-provisioned staff account. The pre-request script safely JSON-escapes credentials. Postman stores wehire_session in its cookie jar; no bearer token is used.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{staff_email}}\",\n  \"password\": \"{{staff_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!String(pm.variables.get(\"staff_email\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set staff_email in collection/environment variables before sending this request.\");",
+                  "}",
+                  "if (!String(pm.variables.get(\"staff_password\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set staff_password in collection/environment variables before sending this request.\");",
+                  "}",
+                  "",
+                  "pm.request.body.update(JSON.stringify({",
+                  "  email: pm.variables.get(\"staff_email\"),",
+                  "  password: pm.variables.get(\"staff_password\")",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Numeric identity and expected role\", function () {",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.id).to.be.above(0);",
+                  "    pm.expect(data.roles.some(role => [\"hr\", \"hiring_manager\"].includes(role))).to.eql(true);",
+                  "  });",
+                  "  pm.test(\"HttpOnly session cookie issued\", function () {",
+                  "    const cookie = pm.response.headers.get(\"Set-Cookie\") || \"\";",
+                  "    pm.expect(cookie).to.include(\"wehire_session=\");",
+                  "    pm.expect(cookie.toLowerCase()).to.include(\"httponly\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Staff Resumes",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/resumes",
+            "header": [],
+            "description": "Private resume endpoint. Existing ownership/assigned-staff permission checks apply. No extraction or screening is triggered."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_application_id\")))) { pm.execution.skipRequest(); return; }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Staff Download",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/resumes/{{resume_document_id}}/download",
+            "header": [],
+            "description": "Private resume endpoint. Existing ownership/assigned-staff permission checks apply. No extraction or screening is triggered."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_application_id\")))) { pm.execution.skipRequest(); return; }",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_document_id\")))) { pm.execution.skipRequest(); return; }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"Private attachment\",()=>{pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\"attachment;\");pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Staff Text",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/resumes/{{resume_document_id}}/text",
+            "header": [],
+            "description": "Private parser-extracted text and extraction status. No LLM output, scores or hashes."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_application_id\")))) { pm.execution.skipRequest(); return; }",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_document_id\")))) { pm.execution.skipRequest(); return; }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Text preview shape\",()=>{ const d=pm.response.json();pm.expect(d).to.have.property(\"extracted_text\");pm.expect(d).to.have.property(\"text_status\");pm.expect(d).not.to.have.property(\"sha256\"); });"
+                ]
+              }
+            }
+          ],
+          "response": []
         }
       ]
     }

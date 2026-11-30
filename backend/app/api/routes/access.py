@@ -33,5 +33,5 @@ def staff_application_access(application: Application = Depends(staff_applicatio
 
 @router.get("/applications/{application_id}/access/{capability}")
 def candidate_access(capability: CandidateCapability, application: Application = Depends(owned_application)) -> dict:
-    # This proves permission only. No uploads, responses, scores or DISC processing yet.
+    # Permission probe only. Resume submission eligibility/file checks are enforced by the resume routes.
     return {"application_id": application.id, "capability": capability.value, "allowed": True}

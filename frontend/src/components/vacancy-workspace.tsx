@@ -60,7 +60,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
       ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
     <main id="main" className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-      {active !== null ? <VacancyEditor key={active} id={active} user={user} onBack={() => open(null)} /> : <>
+      {active !== null ? <VacancyEditor key={active} id={active} onBack={() => open(null)} /> : <>
         <Reveal className="flex flex-wrap items-end justify-between gap-5">
           <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Manual setup · Internal only</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review its assumptions and route the draft to HR for approval.</p></div>
           <button onClick={() => setCreateOpen(true)} className={buttonClass()}><Plus aria-hidden />New vacancy</button>
@@ -89,7 +89,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
   </div>;
 }
 
-function VacancyEditor({ id, user, onBack }: { id: number; user: Identity; onBack: () => void }) {
+function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
   const [vacancy, setVacancy] = useState<Vacancy | null>(null);
   const [versionId, setVersionId] = useState<number | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
@@ -191,9 +191,9 @@ function VacancyEditor({ id, user, onBack }: { id: number; user: Identity; onBac
           {dirty && version?.criteria.length ? <p className="mt-4 text-xs leading-5 text-amber-700">Changing role details will retire this draft’s scorecard and require regeneration. Approved versions remain unchanged.</p> : null}
           {!dirty && version && version.scorecard_state === "awaiting_generation" && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">Your role brief can be saved now. Open the Scorecard tab to generate and review a proposal. No manual weight or anchor entry is required.</p>}
           {!dirty && version && version.scorecard_state !== "awaiting_generation" && version.approval_errors.length > 0 && <ul className="mt-4 space-y-2">{version.approval_errors.map(e => <li key={e} className="flex gap-2 text-xs leading-5 text-slate-500"><ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 text-amber-500" />{e}</li>)}</ul>}
-          {!locked && user.roles.includes("hr") && version && <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: "This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.", confirmLabel: "Approve version" })) void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision }, "HR approval recorded. This version is now immutable."); }} className={buttonClass({ className: "mt-5 w-full" })}><ShieldCheck aria-hidden />Approve version</button>}
+          {!locked && version && <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: "This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.", confirmLabel: "Approve version" })) void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision }, "HR approval recorded. This version is now immutable."); }} className={buttonClass({ className: "mt-5 w-full" })}><ShieldCheck aria-hidden />Approve version</button>}
           {!locked && version?.scorecard_state === "awaiting_generation" && <p className="mt-3 text-xs leading-5 text-slate-500">Approval unlocks after a complete scorecard is available and validated.</p>}
-          {!user.roles.includes("hr") && !locked && <p className="mt-4 text-xs leading-5 text-slate-500">Assigned HR approves the completed configuration. An administrator can assign the HR reviewer.</p>}
+          {!locked && <p className="mt-4 text-xs leading-5 text-slate-500">Any assigned HR or hiring manager can approve the completed configuration. Approval publishes the vacancy to candidates.</p>}
         </section>
         <section className={cn(cardClass, "p-5")}><h2 className="flex items-center gap-2 text-sm font-semibold"><History aria-hidden className="size-4 text-brand-600" />Version history</h2><div className="mt-4 space-y-2">{vacancy.versions?.map(v => <button disabled={busy} key={v.id} onClick={() => void switchVersion(v.id)} className={cn("flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left transition", versionId === v.id ? "border-brand-200 bg-brand-50" : "border-slate-100 hover:bg-slate-50")}><div><p className="text-xs font-semibold">Version {v.version}</p><p className="mt-1 text-[11px] text-slate-500">{v.status === "approved" ? <><Check aria-hidden className="mr-1 inline size-3" />Approved</> : "Draft"}</p></div>{versionId === v.id && <Eye aria-hidden className="size-4 text-brand-600" />}</button>)}</div>{version?.approved_at && <p className="mt-4 text-xs leading-5 text-slate-500">Approved by user #{version.approved_by}<br /><time>{version.approved_at}</time><br />Asia/Kuala_Lumpur</p>}</section>
         {vacancy.status !== "archived" && <section className="space-y-2 px-1">

@@ -1,7 +1,7 @@
 """HTTP transport for scoped, internal manual vacancy configuration."""
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 
 from app.api.errors import vacancy_call as call
@@ -57,8 +57,8 @@ def update_draft(vacancy_id: RecordId, version_id: RecordId, payload: UpdateRole
 @router.post("/{vacancy_id}/versions/{version_id}/approve")
 def approve(vacancy_id: RecordId, version_id: RecordId, payload: RevisionInput,
             auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):
-    if "hr" not in auth.roles:
-        raise HTTPException(403, "Assigned HR approval required")
+    # Any staff member (HR or hiring manager) ASSIGNED to the vacancy may approve;
+    # `locked` returns 404 for unassigned users and the service still validates completeness.
     vacancy = locked(vacancy_id, db, auth)
     return call(service.approve, db, vacancy, call(service.get_version, db, vacancy, version_id), payload.revision, auth.user.id)
 

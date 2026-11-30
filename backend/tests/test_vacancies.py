@@ -156,14 +156,22 @@ def test_permissions_csrf_origin_and_cross_version_scope(harness):
     assert h.client.get(BASE).status_code == 401
 
 
-def test_only_assigned_hr_approves_retained_valid_scorecard(harness):
+def test_only_assigned_staff_approve_retained_valid_scorecard(harness):
     h = harness
     vacancy, version, manager = created(h, who="manager", with_scorecard=True)
-    assert approve(h, vacancy, version, manager).status_code == 403
     hr = headers(h)
+    # Unassigned staff cannot see or approve the vacancy, whatever their role.
     assert approve(h, vacancy, version, hr).status_code == 404
     h.db.add(VacancyAssignment(user_id=h.users["hr"].id, vacancy_id=vacancy["id"])); h.db.commit()
     assert approve(h, vacancy, version, hr).status_code == 200
+
+
+def test_assigned_hiring_manager_can_approve(harness):
+    h = harness
+    vacancy, version, manager = created(h, who="manager", with_scorecard=True)
+    result = approve(h, vacancy, version, manager)
+    assert result.status_code == 200
+    assert result.json()["versions"][0]["approved_by"] == h.users["manager"].id
 
 
 def test_admin_rename_invalidates_draft_not_approved_history(harness):

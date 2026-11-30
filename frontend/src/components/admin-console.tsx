@@ -31,7 +31,7 @@ const sections: Section[] = ["users", "vacancies", "assignments", "applications"
 const labels: Record<Section, string> = { users: "Team & accounts", vacancies: "Vacancies", assignments: "Staff assignments", applications: "Applications" };
 const descriptions: Record<Section, string> = {
   users: "Create accounts and control roles, administrator access and account status.",
-  vacancies: "Create access records here. Use the vacancy studio for full job descriptions, scorecards and assigned-HR approval.",
+  vacancies: "Create access records here. Use the vacancy studio for full job descriptions, scorecards and approval by assigned staff.",
   assignments: "Choose which vacancies each staff member can access.",
   applications: "Review candidate-submitted applications and retain or archive their records.",
 };
@@ -111,7 +111,7 @@ function ManagementForm({ open, state, onClose, onSave }: { open: boolean; state
 
   return <>
     <Dialog open={open} onClose={onClose} dismissible={!pending} title={titles[state.mode]} description={state.row?.email} icon={dialogIcons[state.mode]}>
-      <form onSubmit={submit} className="space-y-4" aria-busy={pending}>
+      <form method="post" onSubmit={submit} className="space-y-4" aria-busy={pending}>
         {state.mode === "user" && <>
           <TextField name="email" type="email" label="Email" icon={<Mail />} required maxLength={254} autoComplete="off" />
           <label className="block"><span className={fieldLabel}>Role</span><select name="role" value={role} onChange={event => setRole(event.target.value)} className={selectClass}><option value="hr">HR</option><option value="hiring_manager">Hiring manager</option><option value="candidate">Candidate</option></select></label>

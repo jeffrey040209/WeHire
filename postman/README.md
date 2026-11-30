@@ -113,9 +113,9 @@ draft discard/recreation and archive. It signs in using `staff_email`/`staff_pas
 
 - Public create/update bodies contain role details only. Update also needs `revision`.
   `criteria`, `mandatory_rules`, policies, owners and approval fields are rejected.
-- No scorecard entry is required to save a brief. AI generation is planned and has no endpoint yet.
+- No scorecard entry is required to save a brief. AI generation/revision/application endpoints are in the AI Scorecards folder.
 - Detail returns `role_brief_errors`, `scorecard_errors`, `scorecard_state` and
-  `scorecard_generation_available=false`. Saving is independent of final approval readiness.
+  `scorecard_generation_available=true`. Saving is independent of final approval readiness.
 - **Approval Pending** expects 422 for a newly created role-only draft with an assigned HR session.
   Existing complete saved scorecards still support HR approval; managers cannot approve.
 - Changed role details soft-delete only the draft scorecard's items; approved versions stay unchanged.
@@ -140,3 +140,21 @@ to candidate applications. Changing a payload with a reused key returns 409; no 
 task types, owners, status fields, commands or URLs are accepted. Audit references and
 safe failure codes are returned only to authorised staff. This is queue infrastructure,
 not AI generation or candidate tracking.
+
+## AI Scorecards (Step 7)
+
+Sign in as assigned staff. Set `vacancy_id`, configuration `version_id`, current `revision`,
+and a stable `scorecard_request_key`. Enable `allow_ai_scorecard_changes=true` only for intended
+writes. Generate returns a background job, not a completed scorecard. Poll Proposals or Status;
+read the proposal and review notes. Revise requires the completed `scorecard_job_id`, an instruction
+and a NEW request key. Apply only after review; it updates `revision`. Existing HR Approve remains
+a separate action. Never store Alibaba credentials in Postman; configure the private server `.env`.
+Model calls can incur charges. Default collection runs skip AI writes.
+
+## LLM accounting
+
+Jobs → Status and AI Scorecards → Status now return `llm_calls` and `llm_usage`.
+Each provider request, repair and retry has its own call row. Totals sum only reported usage;
+unknown values remain null. Only input_tokens, output_tokens and total_tokens are tracked.
+Historical jobs may show `no_calls_recorded`. Access remains assigned-staff-only. No new
+variables or endpoints are required; the status requests also validate the accounting response.

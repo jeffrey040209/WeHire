@@ -88,10 +88,19 @@ def version_view(db, record):
         for anchor in criterion["anchors"]:
             anchor["points"] = str(points(criterion["weight"], anchor["rating"]))
         criterion["weight"] = str(criterion["weight"])
-    return {"id": record.id, "version": record.version, "revision": record.revision, "status": record.status,
+    from app.crud import scorecards, jobs
+    receipt = scorecards.latest_receipt(db, record.id)
+    provenance = None
+    if receipt:
+        job = jobs.get(db, receipt.job_id)
+        result = jobs.result(db, receipt.job_id)
+        if job and result and all(getattr(record, k) == v for k, v in job.payload["brief"].items()):
+            provenance = {**result.data, "job_id": job.id, "applied_by": receipt.applied_by,
+                          "applied_revision": receipt.applied_revision}
+    return {"generation_provenance": provenance, "id": record.id, "version": record.version, "revision": record.revision, "status": record.status,
         **data, "weight_total": str(total), "approval_errors": brief_checks + scorecard_checks,
         "role_brief_errors": brief_checks, "scorecard_errors": scorecard_checks,
-        "scorecard_state": scorecard_state, "scorecard_generation_available": False,
+        "scorecard_state": scorecard_state, "scorecard_generation_available": True,
         "rating_to_points": "weight × rating / 4; round half-up to 2 decimal places per criterion; sum rounded points",
         "unknown_evidence": "Eligibility: unknown. Criteria: no rating or points until clarification/human review; do not convert to zero or renormalise weights. An incomplete score must not be ranked as a completed score.",
         "created_by": record.created_by, "approved_by": record.approved_by,

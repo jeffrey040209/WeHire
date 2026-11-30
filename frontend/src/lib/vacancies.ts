@@ -12,6 +12,7 @@ export type Configuration = Brief & {
   weight_total: string; approval_errors: string[]; role_brief_errors: string[]; scorecard_errors: string[];
   scorecard_state: "awaiting_generation" | "needs_review" | "ready";
   scorecard_generation_available: boolean;
+  generation_provenance?: { provider: string; model: string; assumptions?: string[]; proposal: { assumptions: string[]; unsupported_requirements: string[] }; source_revision: number; job_id: number } | null;
   approved_by: number | null; approved_at: string | null;
   created_at: string; updated_at: string; unknown_evidence: string; rating_to_points: string;
 };

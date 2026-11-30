@@ -66,7 +66,13 @@ FAILURE_MESSAGES = {
     "handler_unavailable": "Task handler is unavailable", "invalid_payload": "Task data failed validation",
     "lease_expired": "Worker lease expired", "scope_revoked": "Required access is no longer available",
     "task_timeout": "Task execution deadline exceeded", "worker_shutdown": "Worker shut down before completion",
+    "llm_logging_failed": "LLM call accounting could not be persisted",
+    "llm_call_conflict": "LLM call identity was already reserved",
     "execution_failed": "Task execution failed",
+    "provider_configuration": "Check the server-side Alibaba credentials, region and model configuration",
+    "provider_request": "Alibaba rejected the model request; check the configured model/endpoint",
+    "provider_temporary": "Alibaba is temporarily unavailable or rate limited",
+    "invalid_model_output": "AI output failed scorecard validation after bounded repair attempts",
 }
 
 
@@ -76,7 +82,8 @@ def status(db, auth, identifier):
         job.application_id is not None and store.application(db, job.application_id, job.vacancy_id) is None):
         raise JobError(404, "Job not found")
     result = store.result(db, job.id)
-    return {"id": job.id, "task_type": job.task_type, "vacancy_id": job.vacancy_id,
+    from app.services.llm_calls import summary
+    return {**summary(db, job.id),"id": job.id, "task_type": job.task_type, "vacancy_id": job.vacancy_id,
         "application_id": job.application_id, "status": job.status, "attempts": job.attempts,
         "max_attempts": job.max_attempts, "failure_code": job.failure_code,
         "failure_reason": FAILURE_MESSAGES.get(job.failure_code),
@@ -118,6 +125,8 @@ def retry_or_fail(db, job, code, current, *, retry=True):
     if code not in FAILURE_MESSAGES:
         code = "execution_failed"
     before = job.status
+    from app.services.llm_calls import interrupt_open
+    interrupt_open(db, job.id, job.attempts)
     job.failure_code = code
     clear_lease(job)
     if retry and job.attempts < job.max_attempts:
@@ -132,6 +141,8 @@ def retry_or_fail(db, job, code, current, *, retry=True):
 
 
 def succeed_existing(db, job, current):
+    from app.services.llm_calls import interrupt_open
+    interrupt_open(db, job.id, job.attempts)
     before = job.status
     job.status, job.completed_at, job.failure_code = "succeeded", current, None
     clear_lease(job)
@@ -195,6 +206,14 @@ def heartbeat(db, lease, *, stopping=False):
 
 
 def complete(db, lease, data):
+    if lease.task_type in {"scorecard.generate", "scorecard.revise"}:
+        # Global order is vacancy -> job (enqueue/apply use the same order).
+        # Re-evaluate the lease using database time AFTER acquiring both locks.
+        from app.models import Vacancy
+        from sqlalchemy import select
+        candidate = store.get(db, lease.job_id)
+        if candidate is not None:
+            db.scalar(select(Vacancy).where(Vacancy.id == candidate.vacancy_id).with_for_update())
     job, current = owned(db, lease)
     if job is None:
         return False
@@ -205,7 +224,10 @@ def complete(db, lease, data):
     if definition is None:
         retry_or_fail(db, job, "handler_unavailable", current, retry=False)
         return False
-    validated = definition.result_schema.model_validate(data).model_dump()
+    validated = definition.result_schema.model_validate(data).model_dump(mode="json")
+    if job.task_type in {"scorecard.generate", "scorecard.revise"}:
+        from app.services.scorecards import finish
+        validated = finish(db, job, validated)
     if store.result(db, job.id) is None:
         store.add_result(db, job.id, validated)
     succeed_existing(db, job, current)

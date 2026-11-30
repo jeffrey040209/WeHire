@@ -2,7 +2,7 @@
   "info": {
     "name": "WeHire API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR. No AI screening is implemented."
+    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR. No AI screening is implemented. AI scorecard generation/revision/application APIs are now implemented in AI Scorecards; provider credentials remain server-side."
   },
   "auth": {
     "type": "noauth"
@@ -187,6 +187,36 @@
       "value": "postman-demo-request-001",
       "type": "string",
       "description": "Reuse for retries of the same request; use a new key for a new task."
+    },
+    {
+      "key": "allow_ai_scorecard_changes",
+      "value": "false",
+      "type": "string",
+      "description": "Opt in to generation/revision/application writes; model calls may incur charges."
+    },
+    {
+      "key": "scorecard_job_id",
+      "value": "1",
+      "type": "string",
+      "description": "Job ID returned by Generate or Revise; never a candidate ID."
+    },
+    {
+      "key": "scorecard_request_key",
+      "value": "scorecard-request-001",
+      "type": "string",
+      "description": "Stable key for the SAME request. Change for new input, not after a timeout."
+    },
+    {
+      "key": "scorecard_revision_instruction",
+      "value": "Emphasise supervised project work appropriate to a junior role.",
+      "type": "string",
+      "description": "Plain-language revision request."
+    },
+    {
+      "key": "revision",
+      "value": "1",
+      "type": "string",
+      "description": "Current assigned vacancy/configuration ID or draft revision. Refresh before mutations."
     }
   ],
   "item": [
@@ -3425,7 +3455,7 @@
             "method": "GET",
             "url": "{{base_url}}/staff/jobs/{{job_id}}",
             "header": [],
-            "description": "Assigned staff only. Poll to inspect queued/running/succeeded/failed state and safe audit references. Never exposes lease hashes or raw payloads."
+            "description": "Assigned staff only. Poll to inspect queued/running/succeeded/failed state and safe audit references. Never exposes lease hashes or raw payloads. Includes scoped llm_calls and provider-reported llm_usage; unknown values remain null; only input_tokens, output_tokens and total_tokens are tracked."
           },
           "response": [],
           "event": [
@@ -3444,7 +3474,19 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
-                  "if (pm.response.code === 200) pm.test(\"Known job state\", function () { pm.expect([\"queued\",\"running\",\"succeeded\",\"failed\"]).to.include(pm.response.json().status); });"
+                  "if (pm.response.code === 200) pm.test(\"Known job state\", function () { pm.expect([\"queued\",\"running\",\"succeeded\",\"failed\"]).to.include(pm.response.json().status); });",
+                  "if (pm.response.code === 200) pm.test(\"LLM accounting summary\", function () {",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.llm_calls).to.be.an(\"array\");",
+                  "  pm.expect(data.llm_usage.call_count).to.eql(data.llm_calls.length);",
+                  "  pm.expect([\"no_calls_recorded\", \"partial\", \"reported\"]).to.include(data.llm_usage.coverage);",
+                  "  pm.expect(data.llm_usage.billing_complete).to.eql(false);",
+                  "  for (const call of data.llm_calls) {",
+                  "    pm.expect(call).not.to.have.property(\"prompt\");",
+                  "    pm.expect(call).not.to.have.property(\"response_text\");",
+                  "    pm.expect(call).not.to.have.property(\"api_key\");",
+                  "  }",
+                  "});"
                 ]
               }
             }
@@ -3494,6 +3536,339 @@
                 "exec": [
                   "pm.test(\"HTTP 204\", function () { pm.response.to.have.status(204); });",
                   "pm.test(\"Logout has no response body\", function () { pm.expect(pm.response.text()).to.eql(\"\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AI Scorecards",
+      "description": "Generate \u2192 poll Proposals/Status \u2192 review \u2192 optionally Revise \u2192 explicitly Apply \u2192 existing HR Approve. Source changes require fresh generation. Writes disabled by default.",
+      "item": [
+        {
+          "name": "Staff Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Use an existing administrator-provisioned staff account. The pre-request script safely JSON-escapes credentials. Postman stores wehire_session in its cookie jar; no bearer token is used.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{staff_email}}\",\n  \"password\": \"{{staff_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!String(pm.variables.get(\"staff_email\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set staff_email in collection/environment variables before sending this request.\");",
+                  "}",
+                  "if (!String(pm.variables.get(\"staff_password\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set staff_password in collection/environment variables before sending this request.\");",
+                  "}",
+                  "",
+                  "pm.request.body.update(JSON.stringify({",
+                  "  email: pm.variables.get(\"staff_email\"),",
+                  "  password: pm.variables.get(\"staff_password\")",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Numeric identity and expected role\", function () {",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.id).to.be.above(0);",
+                  "    pm.expect(data.roles.some(role => [\"hr\", \"hiring_manager\"].includes(role))).to.eql(true);",
+                  "  });",
+                  "  pm.test(\"HttpOnly session cookie issued\", function () {",
+                  "    const cookie = pm.response.headers.get(\"Set-Cookie\") || \"\";",
+                  "    pm.expect(cookie).to.include(\"wehire_session=\");",
+                  "    pm.expect(cookie.toLowerCase()).to.include(\"httponly\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Generate",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/scorecard-jobs",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{scorecard_request_key}}"
+              }
+            ],
+            "description": "Assigned staff only. AI proposals never approve a vacancy. DISC is separate.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\": {{revision}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (String(pm.variables.get(\"allow_ai_scorecard_changes\")) !== \"true\") { pm.execution.skipRequest(); return; }",
+                  "for (const key of [\"vacancy_id\", \"version_id\", \"revision\"]) { if (!/^[1-9]\\d*$/.test(String(pm.variables.get(key)))) { pm.execution.skipRequest(); throw new Error(\"Set valid target IDs and revision.\"); } }",
+                  "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
+                  "  if (error || !response || response.code !== 200) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Sign in first. Could not obtain the current session CSRF token.\");",
+                  "  }",
+                  "  const token = response.json().csrf_token;",
+                  "  if (!/^[a-f0-9]{64}$/.test(token)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Unexpected CSRF token response.\");",
+                  "  }",
+                  "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "if (pm.response.code===202) { const id=pm.response.json().id; pm.collectionVariables.set(\"scorecard_job_id\",id); if(pm.environment.has(\"scorecard_job_id\")) pm.environment.set(\"scorecard_job_id\",id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Proposals",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/scorecard-jobs",
+            "header": [],
+            "description": "Assigned staff only. AI proposals never approve a vacancy. DISC is separate."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Status",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/staff/jobs/{{scorecard_job_id}}",
+            "header": [],
+            "description": "Assigned staff only. AI proposals never approve a vacancy. DISC is separate. Includes scoped llm_calls and provider-reported llm_usage; unknown values remain null; only input_tokens, output_tokens and total_tokens are tracked."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.test(\"LLM accounting summary\", function () {",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.llm_calls).to.be.an(\"array\");",
+                  "  pm.expect(data.llm_usage.call_count).to.eql(data.llm_calls.length);",
+                  "  pm.expect([\"no_calls_recorded\", \"partial\", \"reported\"]).to.include(data.llm_usage.coverage);",
+                  "  pm.expect(data.llm_usage.billing_complete).to.eql(false);",
+                  "  for (const call of data.llm_calls) {",
+                  "    pm.expect(call).not.to.have.property(\"prompt\");",
+                  "    pm.expect(call).not.to.have.property(\"response_text\");",
+                  "    pm.expect(call).not.to.have.property(\"api_key\");",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revise",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/scorecard-jobs",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{scorecard_request_key}}"
+              }
+            ],
+            "description": "Assigned staff only. AI proposals never approve a vacancy. DISC is separate.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (String(pm.variables.get(\"allow_ai_scorecard_changes\")) !== \"true\") { pm.execution.skipRequest(); return; }",
+                  "for (const key of [\"vacancy_id\", \"version_id\", \"revision\"]) { if (!/^[1-9]\\d*$/.test(String(pm.variables.get(key)))) { pm.execution.skipRequest(); throw new Error(\"Set valid target IDs and revision.\"); } }",
+                  "pm.request.body.update(JSON.stringify({revision:Number(pm.variables.get(\"revision\")),parent_job_id:Number(pm.variables.get(\"scorecard_job_id\")),instruction:String(pm.variables.get(\"scorecard_revision_instruction\"))}));",
+                  "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
+                  "  if (error || !response || response.code !== 200) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Sign in first. Could not obtain the current session CSRF token.\");",
+                  "  }",
+                  "  const token = response.json().csrf_token;",
+                  "  if (!/^[a-f0-9]{64}$/.test(token)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Unexpected CSRF token response.\");",
+                  "  }",
+                  "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "if (pm.response.code===202) { const id=pm.response.json().id; pm.collectionVariables.set(\"scorecard_job_id\",id); if(pm.environment.has(\"scorecard_job_id\")) pm.environment.set(\"scorecard_job_id\",id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Apply",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/scorecard-jobs/{{scorecard_job_id}}/apply",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              }
+            ],
+            "description": "Assigned staff only. AI proposals never approve a vacancy. DISC is separate.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\": {{revision}}, \"review_confirmed\": true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (String(pm.variables.get(\"allow_ai_scorecard_changes\")) !== \"true\") { pm.execution.skipRequest(); return; }",
+                  "for (const key of [\"vacancy_id\", \"version_id\", \"revision\"]) { if (!/^[1-9]\\d*$/.test(String(pm.variables.get(key)))) { pm.execution.skipRequest(); throw new Error(\"Set valid target IDs and revision.\"); } }",
+                  "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
+                  "  if (error || !response || response.code !== 200) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Sign in first. Could not obtain the current session CSRF token.\");",
+                  "  }",
+                  "  const token = response.json().csrf_token;",
+                  "  if (!/^[a-f0-9]{64}$/.test(token)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Unexpected CSRF token response.\");",
+                  "  }",
+                  "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) { const v=pm.response.json().versions.find(v=>v.id===Number(pm.variables.get(\"version_id\"))); if(v) { pm.collectionVariables.set(\"revision\",v.revision); if(pm.environment.has(\"revision\")) pm.environment.set(\"revision\",v.revision); } }"
                 ]
               }
             }

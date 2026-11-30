@@ -7,6 +7,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.scorecards import router as scorecards_router
 from app.api.routes.jobs import router as jobs_router
 from app.api.routes.health import router as health_router
 from app.api.routes.auth import router as auth_router
@@ -43,6 +44,7 @@ app.include_router(setup_router)
 app.include_router(admin_router)
 app.include_router(vacancies_router)
 app.include_router(jobs_router)
+app.include_router(scorecards_router)
 
 
 @app.exception_handler(RequestValidationError)

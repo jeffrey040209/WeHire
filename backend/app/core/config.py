@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     auth_register_email_limit: int = Field(default=3, ge=1, le=100)
     auth_register_ip_limit: int = Field(default=10, ge=1, le=1000)
 
+    dashscope_api_key: SecretStr | None = None
+    dashscope_base_url: str = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+    scorecard_model: str = Field(default="deepseek-v4.1-flash", min_length=1, max_length=100)
+    scorecard_repair_attempts: int = Field(default=1, ge=0, le=2)
+    scorecard_timeout_seconds: int = Field(default=45, ge=1, le=60)
+
     app_env: Literal["development", "test", "production"] = "development"
     demo_jobs_enabled: bool = False
     job_max_attempts: int = Field(default=3, ge=1, le=10)

@@ -1,0 +1,133 @@
+"""Independent per-call transactions. No payloads, prompts, credentials or lease authority in outcomes."""
+import re
+from sqlalchemy.exc import SQLAlchemyError
+from app.core.datetime_display import display_datetime
+from app.core.security import aware
+from app.crud import llm_calls as store
+from app.crud.jobs import clock
+
+TOKEN_FIELDS=("input_tokens","output_tokens","total_tokens")
+SAFE_ERRORS=frozenset({"provider_configuration","provider_temporary","provider_request","invalid_model_output",
+                      "call_interrupted","call_execution_failed"})
+
+
+class CallLoggingError(Exception):
+    """Safe worker-facing failure. Never include a DB exception or request data."""
+    def __init__(self, code="llm_logging_failed"):
+        self.code=code
+        super().__init__(code)
+
+
+def nonnegative_integer(value):
+    return value if type(value) is int and 0 <= value <= 9223372036854775807 else None
+
+
+def safe_identifier(value):
+    return value if isinstance(value,str) and re.fullmatch(r"[A-Za-z0-9._:/-]{1,200}",value) else None
+
+
+def response_metadata(data, header_request_id=None):
+    # Explicit scalar allowlist: never store arbitrary provider response fields.
+    data=data if isinstance(data,dict) else {}
+    usage=data.get("usage");usage=usage if isinstance(usage,dict) else {}
+    return {"provider_request_id":safe_identifier(data.get("id")) or safe_identifier(data.get("request_id")) or safe_identifier(header_request_id),
+        "returned_model":safe_identifier(data.get("model")),
+        "input_tokens":nonnegative_integer(usage.get("prompt_tokens")),
+        "output_tokens":nonnegative_integer(usage.get("completion_tokens")),
+        "total_tokens":nonnegative_integer(usage.get("total_tokens"))}
+
+
+class Recorder:
+    def __init__(self, sessions, lease):
+        self.sessions,self.lease=sessions,lease
+
+    def start(self, snapshot, number, parent_id=None):
+        from app.services.jobs import owned
+        from app.workers.handlers import LeaseLost
+        try:
+            with self.sessions() as db:
+                # Match configuration workflows: vacancy -> job -> accounting row.
+                # Inserting FK references while holding only the job lock could
+                # otherwise deadlock with concurrent proposal application.
+                from app.models import ProcessingJob, Vacancy
+                from sqlalchemy import select
+                vacancy_id=db.scalar(select(ProcessingJob.vacancy_id).where(ProcessingJob.id==self.lease.job_id))
+                if vacancy_id is not None:
+                    db.scalar(select(Vacancy).where(Vacancy.id==vacancy_id).with_for_update())
+                job,_=owned(db,self.lease)
+                if job is None: raise LeaseLost()
+                if parent_id is not None:
+                    parent=store.get(db,parent_id)
+                    if parent is None or parent.job_id!=job.id or parent.attempt!=self.lease.attempt or parent.call_number!=number-1:
+                        raise CallLoggingError("llm_call_conflict")
+                identifier=store.insert_once(db,{"job_id":job.id,"attempt":self.lease.attempt,
+                    "agent_name":"scorecard_drafting","call_number":number,
+                    "call_purpose":"repair" if number>1 else "revision" if snapshot.parent_job_id else "generation",
+                    "parent_call_id":parent_id,"configuration_id":snapshot.configuration_id,"source_revision":snapshot.source_revision,
+                    "provider":snapshot.provider,"requested_model":snapshot.model,"prompt_version":snapshot.prompt_version,
+                    "schema_version":snapshot.schema_version,"status":"started","validation_status":"pending","started_at":clock(db)})
+                if identifier is None: raise CallLoggingError("llm_call_conflict")
+                db.commit()
+                return identifier
+        except SQLAlchemyError:
+            raise CallLoggingError() from None
+
+    def response(self, identifier, data, header_request_id=None):
+        self._write(identifier,response_metadata(data,header_request_id),response=True)
+
+    def finish(self, identifier, status, validation, error_code, duration_ms):
+        self._write(identifier,{"status":status,"validation_status":validation,
+            "error_code":error_code if error_code in SAFE_ERRORS else "call_execution_failed" if error_code else None,
+            "duration_ms":nonnegative_integer(duration_ms)},response=False)
+
+    def _write(self, identifier, values, *, response):
+        # Intentionally NO lease check: a billable response may arrive after lease expiry.
+        try:
+            with self.sessions() as db:
+                record=store.get(db,identifier,lock=True)
+                if record is None or record.job_id!=self.lease.job_id or record.attempt!=self.lease.attempt:
+                    raise CallLoggingError("llm_call_conflict")
+                if record.status in {"completed","failed"} or (response and record.response_received_at is not None):
+                    return  # Idempotent duplicate callback; immutable first observation wins.
+                current=clock(db)
+                for key,value in values.items():setattr(record,key,value)
+                if response:
+                    record.response_received_at=current
+                    if record.status != "interrupted":record.status="received"
+                else:record.completed_at=current
+                db.commit()
+        except SQLAlchemyError:
+            raise CallLoggingError() from None
+
+
+def interrupt_open(db, job_id, attempt):
+    # Runs inside short job recovery/failure transactions; never discards known usage.
+    for record in store.open_for_attempt(db,job_id,attempt):
+        current=clock(db)
+        record.status,record.validation_status,record.error_code="interrupted","not_run","call_interrupted"
+        record.completed_at=current
+        record.duration_ms=max(0,int((current-aware(record.started_at)).total_seconds()*1000))
+
+
+def consistent(record):
+    if all(getattr(record,k) is not None for k in ("input_tokens","output_tokens","total_tokens")):
+        if record.input_tokens+record.output_tokens!=record.total_tokens:return False
+    return True if all(getattr(record,k) is not None for k in ("input_tokens","output_tokens","total_tokens")) else None
+
+
+def summary(db, job_id):
+    rows=store.for_job(db,job_id)
+    counts={key:sum(getattr(r,key) is None for r in rows) for key in TOKEN_FIELDS}
+    totals={key:sum(values) if (values:=[getattr(r,key) for r in rows if getattr(r,key) is not None]) else None for key in TOKEN_FIELDS}
+    fields=("id","job_id","attempt","agent_name","call_number","call_purpose","parent_call_id","configuration_id",
+        "source_revision","provider","requested_model","returned_model","provider_request_id","prompt_version","schema_version",
+        "status","validation_status","error_code","duration_ms",*TOKEN_FIELDS)
+    return {"llm_calls":[{**{key:getattr(r,key) for key in fields},"usage_consistent":consistent(r),
+        **{key:display_datetime(getattr(r,key)) for key in ("started_at","response_received_at","completed_at","created_at","updated_at")}}
+        for r in rows],"llm_usage":{"call_count":len(rows),"reported_totals":totals,
+        "unknown_usage_calls":sum(any(getattr(r,k) is None for k in ("input_tokens","output_tokens","total_tokens")) for r in rows),
+        "unknown_by_field":counts,"in_progress_calls":sum(r.status in {"started","received"} for r in rows),
+        "interrupted_calls":sum(r.status=="interrupted" for r in rows),
+        "inconsistent_usage_calls":sum(consistent(r) is False for r in rows),
+        "coverage":"no_calls_recorded" if not rows else "partial" if any(counts[k] for k in ("input_tokens","output_tokens","total_tokens")) else "reported",
+        "billing_complete":False}}

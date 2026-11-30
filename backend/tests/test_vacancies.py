@@ -60,7 +60,7 @@ def test_role_brief_saves_without_any_scorecard(harness):
     vacancy, version, head = created(h, {"title": "AI Engineer"})
     assert version["criteria"] == [] and version["mandatory_rules"] == []
     assert version["scorecard_state"] == "awaiting_generation"
-    assert version["scorecard_generation_available"] is False
+    assert version["scorecard_generation_available"] is True
     assert version["role_brief_errors"]
     response = h.client.put(f"{BASE}/{vacancy['id']}/versions/{version['id']}", headers=head, json={**brief(), "revision": 1})
     assert response.status_code == 200, response.text

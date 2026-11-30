@@ -29,15 +29,225 @@ This repository currently contains the **development scaffold, PostgreSQL founda
 - One-time administrator setup and a protected console for accounts, roles,
   vacancy records, assignments and applications; the provisioning CLI is removed.
 
-Role-brief forms, read-only scorecard review, version history and assigned-HR approval foundations are implemented. AI scorecard generation is planned; no manual scorecard entry is required or accepted by the vacancy APIs.
-Candidate uploads, agent workflows, screening execution, file storage and DISC
+Role-brief forms, Alibaba AI scorecard proposals, plain-language revisions, explicit proposal application, version history and assigned-HR approval are implemented. No manual scorecard entry is required or accepted by the vacancy APIs.
+Candidate uploads, multi-agent workflows, screening execution, file storage and DISC
 interpretation are **planned, not implemented**. The sections below describe the intended product and architecture.
 
 **Selected database: PostgreSQL.** The planned design stores application records
 and original uploaded files in PostgreSQL, using `BYTEA` for binary content and
 pgvector for project-document embeddings. Connection/session infrastructure, identity/access records and versioned manual vacancy configurations are implemented.
-Remaining recruitment schemas, file storage and AI libraries remain planned.
+Remaining candidate-processing schemas, file storage and orchestration libraries remain planned. Alibaba scorecard calls use the implemented HTTPX adapter.
 
+
+
+## LLM call logging and reported token usage
+
+**Implemented:** one `llm_calls` row per locally identified provider request attempt. Token
+usage belongs to that row; no separate usage-event table is created. The existing
+`audit_events` table continues to record workflow actions. There is no cost calculation or
+new dashboard, and no additional `.env` variables are required.
+
+| Recorded fields | Meaning |
+| --- | --- |
+| Integer `id`; unique `(job_id, attempt, agent_name, call_number)` | Stable local request identity. A duplicate reservation does not issue another provider request. |
+| `call_purpose`, `parent_call_id` | Initial generation, plain-language revision or repair. Repairs link to the immediately preceding call in the same job attempt; worker retries start a new attempt. |
+| `configuration_id`, `source_revision`, `job_id` | References to authorised input and output records. The saved proposal is retrieved through the job's existing `job_results`, not copied into the log. |
+| Provider, requested/returned model, provider request ID, prompt/schema versions | Safe provenance; returned fields remain null if absent or malformed. |
+| Status, validation status, safe error code, duration and timestamps | Distinguishes a received but invalid answer from a failed provider request or interrupted execution. |
+| `input_tokens`, `output_tokens`, `total_tokens` | Actual Alibaba `prompt_tokens`, `completion_tokens`, `total_tokens`; absent/invalid values stay **NULL**, never estimated or silently zeroed. |
+
+The adapter reads the provider's [documented response usage fields](https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions).
+Only bounded identifier strings and non-negative integer usage fields are retained. Raw prompts,
+response text, reasoning content, headers, credentials, arbitrary provider fields and private
+candidate data are excluded from `llm_calls`.
+
+### Lifecycle and durability
+
+```text
+start accounting row → commit/close → provider request
+    → record safe response metadata/usage → commit/close
+    → validate → completed (passed or failed)
+               or provider failure / interrupted execution
+```
+
+Accounting uses short independent transactions, not the proposal-completion transaction. No
+accounting transaction is held open during a network call. A recorded response and its usage
+survive failed validation, a lost lease or rollback of proposal completion. A valid lease is
+required to reserve a NEW request; a lease is deliberately not required to record the outcome
+of an already-started request. This never authorises saving stale job results.
+
+If a worker disappears, normal job lease recovery marks open calls `interrupted`. Any known
+usage remains intact. An interrupted row may accept a late response and final outcome; completed
+or failed rows, recorded response metadata and source identity are protected against rewriting.
+ORM checks plus PostgreSQL triggers prohibit physical/soft deletion of these accounting rows.
+Creation/update/deletion timestamps remain the final columns, with `deleted_at` retained but
+not exposed as an archival operation. No deletion endpoint is added.
+
+Logging failure before the request prevents the provider call. A logging failure after a response
+fails the job safely without deliberately repeating an expensive request. Database outages, a
+crash before response recording, timeouts and incomplete/oversized responses can leave consumption
+unknown. A started row records request intent; it does not prove the provider received or billed
+the request. Crashes can still lead to another actual request on a later job attempt.
+**These records do not guarantee complete or exactly-once billing accuracy.** Historical jobs are
+not backfilled with invented consumption.
+
+### Scoped API and aggregation
+
+Existing `GET /staff/jobs/{job_id}` and scorecard proposal-list responses include:
+
+```json
+{
+  "llm_calls": [],
+  "llm_usage": {
+    "call_count": 0,
+    "reported_totals": {
+      "input_tokens": null,
+      "output_tokens": null,
+      "total_tokens": null
+    },
+    "unknown_usage_calls": 0,
+    "unknown_by_field": {},
+    "in_progress_calls": 0,
+    "interrupted_calls": 0,
+    "inconsistent_usage_calls": 0,
+    "coverage": "no_calls_recorded",
+    "billing_complete": false
+  }
+}
+```
+
+Each total sums only known provider values across initial calls, repairs and worker retries,
+including invalid answers and failed jobs. If no value is reported for a field, its total is
+null. A reported zero is preserved. `unknown_usage_calls` counts rows missing any main token
+field; `unknown_by_field` reports missing counts separately for the three token fields.
+Coverage is `no_calls_recorded`, `partial` or `reported` (all three main values present).
+Reported totals are never recomputed: inconsistent provider totals are preserved
+and flagged. `usage_consistent` is null when main values are incomplete and no inconsistency
+can be established. Only the three main provider counters are stored; optional token breakdowns are ignored.
+
+Only assigned staff can read this information through existing permission checks. Candidates
+cannot inspect staff job logs. Timestamps use the existing Asia/Kuala_Lumpur display format.
+
+### Setup and validation
+
+```bash
+docker compose up --build -d postgres backend
+docker compose run --rm backend uv run --locked alembic upgrade head
+docker compose up -d --force-recreate backend worker
+```
+
+Migration `0007_llm_calls` is forward-only and preserves existing data. Run it explicitly;
+application startup does not migrate automatically. For local dependencies, use
+`cd backend && uv sync --locked`. Run `uv run --locked pytest` with a **separate new empty**
+`TEST_DATABASE_URL` for migration and PostgreSQL checks; no existing database is reset.
+New tests use HTTPX MockTransport and synthetic responses, not paid/live Alibaba requests.
+
+| Files | Responsibility |
+| --- | --- |
+| `models/llm.py`, `0007_llm_calls.py` | Table, constraints, retention and immutability guards. |
+| `crud/llm_calls.py`, `services/llm_calls.py` | Stable reservation, independent persistence, interrupted-call recovery and summaries. |
+| `agents/scorecard_drafting.py`, `workers/process_jobs.py` | Per-request observation and worker-owned job context. |
+| `services/jobs.py`, `services/audit.py` | Scoped summaries, recovery integration and safe failure codes. |
+| `tests/test_llm_calls*.py`, existing scorecard tests | Mocked usage, repairs/retries, failures, stale leases, rollback, isolation and retention checks. |
+
+
+## AI scorecard generation (delivery Step 7)
+
+**Implemented scope:** a single Scorecard Drafting Agent with Alibaba Cloud Model Studio,
+not a multi-agent/LangGraph workflow. The existing PostgreSQL worker executes two code-owned
+tasks: `scorecard.generate` and `scorecard.revise`. No Celery, RAG, JD generation, salary research,
+resume screening, DISC processing, scheduling or invitations are added.
+
+### Configuration and startup
+
+Use the shared **root** `.env`. Copy these names from `.env.example` and configure a private
+Model Studio API key, model and matching region/endpoint. Never prefix credentials with
+`NEXT_PUBLIC_`, place them in Postman, or commit `.env`.
+
+```dotenv
+DASHSCOPE_API_KEY=
+DASHSCOPE_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
+SCORECARD_MODEL=deepseek-v4.1-flash
+SCORECARD_REPAIR_ATTEMPTS=1
+SCORECARD_TIMEOUT_SECONDS=45
+```
+
+The selected model is `deepseek-v4.1-flash` in **Singapore**. The adapter explicitly disables
+thinking for scorecard drafting and validates JSON output server-side. Live account access remains
+unverified. See [Alibaba DeepSeek API](https://docs.modelstudio.console.alibabacloud.com/en/model-studio/deepseek-api).
+Keys are region-specific; Alibaba also supports workspace-specific
+HTTPS `*.maas.aliyuncs.com/compatible-mode/v1` endpoints. Standard DashScope domains are allowlisted;
+arbitrary endpoints and redirects are rejected. See [Alibaba endpoint configuration](https://www.alibabacloud.com/help/en/model-studio/base-url)
+and [structured output](https://www.alibabacloud.com/help/en/model-studio/qwen-structured-output).
+The adapter uses JSON Object mode plus independent Pydantic/domain validation; provider JSON mode
+alone does not guarantee scorecard correctness. Credentials are forwarded only to backend/worker,
+never the frontend. Missing credentials yield a safe 503; no live calls are made by automated tests.
+
+```bash
+docker compose up --build -d postgres backend
+docker compose run --rm backend uv run --locked alembic upgrade head
+docker compose up -d --wait worker frontend
+```
+
+After changing `.env`, recreate backend/worker services to load their new configuration.
+No automatic migration or approval runs on startup. Local backend dependencies: `cd backend && uv sync --locked`.
+The per-request timeout is bounded; `JOB_MAX_RUNTIME_SECONDS` bounds a whole attempt, including repairs.
+Default at most two model calls per attempt (one initial + one repair), three job attempts; transient
+network/429/5xx failures retry with existing backoff. Authentication/configuration failures and exhausted
+output repairs fail without repeated job attempts. Slow calls may outlive shutdown grace until timeout;
+lease fencing prevents them saving stale results. External provider calls may repeat after a crash and
+may incur repeated charges; the database guarantees one saved result per job, not exactly-once API calls.
+
+### API and data flow
+
+All endpoints require an active, assigned HR/hiring-manager session. Mutations also require CSRF
+and an allowed Origin. Use positive integer IDs; `version_id` is the configuration record ID.
+
+| API | Purpose |
+| --- | --- |
+| `POST /staff/vacancies/{vacancy_id}/versions/{version_id}/scorecard-jobs` | Enqueue initial generation with `{ "revision": 1 }` and an `Idempotency-Key` header (8–128 allowed characters). Add `parent_job_id` and `instruction` for a plain-language revision. Reuse the same key/body after an uncertain network response; a different body needs a new key. |
+| `GET /staff/vacancies/{vacancy_id}/versions/{version_id}/scorecard-jobs` | Latest 20 scoped jobs, statuses, safe failure reasons, immutable proposals and current staleness/application status. No raw prompts, credentials or lease tokens. |
+| `GET /staff/jobs/{job_id}` | Existing scoped generic job progress/result/audit API. |
+| `POST /staff/vacancies/{vacancy_id}/versions/{version_id}/scorecard-jobs/{job_id}/apply` | Apply a valid current proposal with `{ "revision": 1, "review_confirmed": true }`. Creates one immutable receipt and increments the draft revision. |
+| `POST /staff/vacancies/{vacancy_id}/versions/{version_id}/approve` | Existing assigned-HR-only approval with the current revision. AI cannot call this operation. |
+
+1. Enqueue locks the vacancy, rechecks assignment/draft revision, and snapshots the saved brief,
+   source configuration/revision, provider/model, endpoint, prompt/schema versions and revision request.
+   No candidate records are sent to the model. Job snapshots are immutable in ORM and PostgreSQL.
+2. The worker claims a leased job, commits/closes the transaction, then performs the provider call.
+   Junior/senior context is explicit in the prompt; inferred expectations are flagged for human review.
+   Semantic job relevance still requires HR judgement; structural validation cannot certify it.
+3. Under a current lease, completion locks the vacancy before the job, rechecks scope/source and
+   saves the validated proposal in `job_results`, job success and reference-only audit events in
+   one transaction. A changed source is recorded as stale; it is never automatically applied.
+4. The review screen exposes assumptions and unsupported suggestions. Unsupported requirements
+   are review notes, not mandatory rules. Missing candidate evidence remains **unknown**, not zero/failure.
+5. Explicit application rechecks current staff access and source revision under the vacancy lock.
+   `scorecard_applications` stores an append-only unique job/configuration/revision/actor receipt.
+   Retries cannot create duplicate receipts or versions. Applying two proposals for the same source
+   revision makes the other stale. Changed briefs, discarded drafts and approved versions block application.
+6. Assigned HR approves the applied draft separately. Existing immutable approved configurations and
+   prior generated proposals remain retained. DISC never affects screening weights or totals.
+
+### Step 7 files and checks
+
+LLM system and repair instructions live in `backend/app/prompts/scorecard_drafting.py`.
+The agent imports these definitions and supplies role context/schema separately. Prompt text
+and the existing `scorecard-v1` provenance are unchanged by this extraction.
+
+| Area | Files |
+| --- | --- |
+| Model contracts and provider | `schemas/scorecard.py`, `agents/scorecard_drafting.py`, `prompts/scorecard_drafting.py`; runtime `httpx` in `pyproject.toml`/`uv.lock`. |
+| Persistence and lifecycle | `models/scorecard.py`, `crud/scorecards.py`, `services/scorecards.py`, `0006_ai_scorecards.py`; existing job, vacancy and audit modules extended. |
+| HTTP and worker | `api/routes/scorecards.py`, explicit `main.py` registration, worker allowlist and safe provider failure codes. |
+| UI | `components/scorecard-generator.tsx`, vacancy workspace/types and CSRF request helper. |
+
+Run `uv run --locked pytest` from `backend/` with **a new empty** `TEST_DATABASE_URL` for
+PostgreSQL concurrency/migration checks. Without it, PostgreSQL checks are explicitly skipped.
+Automated provider checks use synthetic responses and HTTPX MockTransport, not live Alibaba calls.
+Run `npm run lint` and `npm run build` from `frontend/`. The **AI Scorecards** Postman folder
+requires `allow_ai_scorecard_changes=true` before sending writes; review targets and potential
+provider charges first. Existing demo handlers remain development-only and independently gated.
 
 ## Role brief and AI scorecard foundation (delivery Step 4, revised)
 
@@ -49,18 +259,17 @@ This is an internal workspace; it neither publishes jobs nor runs screening.
 2. Enter the role title, JD, responsibilities, seniority, location and employment type.
    **Save role brief** works without any scorecard. Partial briefs may be saved with a valid
    title; incomplete details block final approval, not saving.
-3. The **Scorecard** tab is a review view, with no criterion, weight, mandatory-rule or anchor
-   input fields. New drafts show **Awaiting AI generation** and a disabled **Generate scorecard**
-   button with an explanation. Generation is not implemented and sends no model request.
-4. In delivery **Step 7**, AI will propose mandatory rules, weighted criteria and five evidence
-   anchors (0–4) per criterion from the saved brief. The backend will validate the proposal;
-   HR will review it and request changes in plain language rather than filling blank fields.
-   Initial generation will not require project RAG. Later, short-brief drafting will also
-   generate JD/responsibilities with authorised project context where available.
-5. Existing saved scorecards remain visible for review; they are not relabelled as newly
-   AI-generated. Public vacancy create/update APIs accept **role details only** and reject
-   scorecard, ownership, policy and approval fields. Internal structured scorecard schemas
-   and persistence are retained for the future generation service.
+3. Open **Scorecard → Generate scorecard** after saving seniority and a description or
+   responsibilities. The PostgreSQL worker calls Alibaba Model Studio and returns a structured
+   proposal: mandatory rules, weighted criteria, five anchors (0–4), assumptions and unsupported
+   requirements. Initial generation works without project RAG. JD generation remains planned.
+4. Review the read-only proposal and its notes. Request changes in plain language, or acknowledge
+   the review and choose **Apply proposal to draft**. Applying records a receipt and updates the
+   draft; it does not approve it. Only assigned HR can subsequently approve the saved version.
+5. The backend rejects invalid output (duplicate names, missing descriptions/anchors, negative or
+   over-precision weights, or totals other than exactly 100). Bounded repairs run inside the job;
+   transient provider errors use bounded worker retries. Source snapshots, safe model provenance,
+   job results and application receipts are retained. Existing legacy scorecards remain reviewable.
 6. Saving changed role details retires this draft's old rules/criteria/anchors through
    soft deletion, returning it to **Awaiting AI generation**. A no-op save preserves existing
    scorecard contents. Earlier approved versions are never modified. This prevents approval
@@ -75,8 +284,8 @@ This is an internal workspace; it neither publishes jobs nor runs screening.
    access. Administrator **soft deletion** additionally revokes assignment/application access;
    configuration history remains stored. Neither action physically deletes records.
 
-Existing vacancy IDs, titles, assignments and application links are retained. No new migration
-or environment variable is needed for this revision. Candidate interactions remain limited to
+Existing vacancy IDs, titles, assignments and application links are retained. Step 7 adds forward
+migration `0006_ai_scorecards` and server-only Alibaba settings; run the explicit migration command below. Candidate interactions remain limited to
 Resume Submission, DISC Result Upload and Clarification Response.
 
 **Scoring contract (future screening):** points = `weight × evidenced rating / 4`, using
@@ -90,7 +299,7 @@ review; never silently assign zero or renormalise weights. DISC never contribute
 | --- | --- |
 | `models/identity.py` | Stable existing vacancy IDs/access relationships; lifecycle relationship. |
 | `models/vacancy.py` | `vacancy_lifecycles` (1:1 status extension), `vacancy_configurations` (1:many versions), `eligibility_rules`, `screening_criteria`, `rating_anchors`. |
-| `schemas/vacancy.py` | Role-brief-only public inputs; separate internal scorecard schemas for future generation. |
+| `schemas/vacancy.py` | Role-brief-only public inputs; separate internal scorecard schemas for generation. |
 | `crud/vacancies.py` | Domain SQL reads/writes, scoped lookup and row locking; no HTTP handling or commits. |
 | `services/vacancies.py` | Independent brief saves, stale-scorecard retirement, approval/lifecycle rules and transaction completion. |
 | `api/routes/vacancies.py` | HTTP contracts, staff/HR/CSRF dependencies and error mapping; explicitly registered in `main.py`. |
@@ -152,7 +361,7 @@ The PostgreSQL test fixture refuses a non-empty database. See `postman/README.md
 **Vacancies** folder, which includes the manual setup APIs and skips writes by default.
 
 **Still planned:** candidate submission/clarification forms, resume extraction, screening,
-AI vacancy generation, project RAG, salary research and separate DISC interpretation. Candidate
+JD generation, project RAG, salary research and separate DISC interpretation. Candidate
 interaction remains limited to Resume Submission, DISC Result Upload and Clarification Response.
 JobStreet integration, candidate job browsing/tracking, scheduling and invitations remain excluded.
 
@@ -160,23 +369,23 @@ JobStreet integration, candidate job browsing/tracking, scheduling and invitatio
 
 | Layer | Technology | Purpose in WeHire | Status |
 | --- | --- | --- | --- |
-| Frontend | Next.js App Router, React, TypeScript | Three candidate input forms, HR dashboard and hiring-manager workspace. | Candidate sign-up/account confirmation, staff sign-in/out, protected admin/staff workspaces and setup implemented; role-brief workspace and read-only scorecard review implemented; generation planned; candidate input forms and processing planned. |
+| Frontend | Next.js App Router, React, TypeScript | Three candidate input forms, HR dashboard and hiring-manager workspace. | Candidate sign-up/account confirmation, staff sign-in/out, protected admin/staff workspaces and setup implemented; role-brief workspace and read-only scorecard review implemented; AI scorecard proposal generation/revision/application implemented; candidate input forms and processing planned. |
 | Styling | Tailwind CSS | Separate candidate and HR themes and responsive components. | Installed; redesigned identity/admin pages and manual vacancy workspace implemented. |
-| API | Python 3.12+, FastAPI, Uvicorn | Authenticated endpoints, uploads, workflow requests and result retrieval. | Health, authentication, admin/access and scoped vacancy/version/approval endpoints implemented. |
+| API | Python 3.12+, FastAPI, Uvicorn | Authenticated endpoints, uploads, workflow requests and result retrieval. | Health, authentication, admin/access, scoped vacancy/version/approval and AI scorecard generation/revision/application endpoints implemented. |
 | Configuration | pydantic-settings | Backend environment configuration and validation. | Implemented for shared root configuration, database and authentication settings. |
-| Request and result validation | Pydantic | Typed API schemas and structured agent results. | Dedicated manual vacancy/scorecard input schemas implemented; processing-result schemas planned. |
+| Request and result validation | Pydantic | Typed API schemas and structured agent results. | Role-brief inputs and structured AI scorecard/result contracts implemented; candidate-processing schemas planned. |
 | Main database | PostgreSQL | Relational records, versions, permissions, processing jobs and audit events. | Identity/access, vacancy versions, background jobs/results, worker presence and audit tables implemented; screening tables planned. |
 | Original file storage | PostgreSQL `BYTEA` | Store actual PDF, DOCX, PNG and JPG bytes in a separate content table. | Selected; integration planned. |
-| Flexible structured fields | PostgreSQL `JSONB` | Versioned extraction details, warnings and agent result payloads. | Planned; IDs, relationships and core scores remain typed columns/tables. |
+| Flexible structured fields | PostgreSQL `JSONB` | Versioned extraction details, warnings and agent result payloads. | Implemented for job snapshots and scorecard proposals; candidate extraction remains planned; IDs, relationships and core scores remain typed columns/tables. |
 | Database access | SQLAlchemy with Psycopg 3 | Database models, transactions, connection pooling and PostgreSQL access. | Implemented; sessions require explicit commit. |
 | Schema migrations | Alembic | Reproducible changes to tables, constraints, indexes and extensions. | Baseline, identity/admin, vacancy/scorecard and background-job/audit migrations implemented. |
 | Project RAG | pgvector extension and Python integration | Similarity search over permission-scoped project passages. | Proposed; extension and Python dependency not installed. |
 | Agent orchestration | LangGraph | Stateful nodes, conditional routing, parallel checks and human review pauses. | Proposed; not installed. |
-| Model and tool integrations | Provider SDKs; optional LangChain integrations | Structured model calls, embeddings and approved external research tools. | Providers and models to select; not configured. |
+| Model and tool integrations | Provider SDKs; optional LangChain integrations | Structured model calls, embeddings and approved external research tools. | Alibaba Model Studio scorecard adapter implemented using HTTPX; model/region/key are server-configurable. Embedding/research providers remain to select. |
 | Text document parsing | `pypdf` and `python-docx` | Extract readable text and source locations from PDF and DOCX uploads. | Proposed; scanned PDFs need an additional OCR/vision path. |
 | Image and scanned-document processing | Pillow plus an OCR engine or vision-capable model | Validate images and read scanned resumes or DISC screenshots. | Proposed; OCR/vision provider to select and evaluate. |
 | Authentication | WeHire-managed accounts, hashlib SHA-256, opaque cookie sessions | Password verification, session expiry/revocation and record permissions. | Implemented, including administrator-managed passwords; self-service recovery and MFA planned. |
-| Background processing | Python worker with PostgreSQL jobs, leases and audit records | Safe background execution, retries and recovery; no broker or LLM auditor. | Infrastructure and development demo implemented. AI/extraction/screening handlers remain planned. |
+| Background processing | Python worker with PostgreSQL jobs, leases and audit records | Safe background execution, retries and recovery; no broker or LLM auditor. | Infrastructure, development demo and Alibaba scorecard generation/revision handlers implemented. Extraction/screening handlers remain planned. |
 | Testing | pytest, HTTPX, FastAPI TestClient | API checks and future ownership, scoring and workflow tests. | Health, authentication, permissions, administration, setup, scorecard foundations, job concurrency/recovery, audit immutability and PostgreSQL checks implemented; recruitment-processing tests planned. |
 | Frontend checks | ESLint, TypeScript and Next.js build | Linting, type validation and production build checks. | Configured in scaffold. |
 | Local development environment | Docker Compose, PostgreSQL 17, Python 3.12/uv and Node 24 images | Frontend/backend/database/worker with isolated dependencies, health checks and application source reload. | Implemented; host-based frontend/backend development remains supported. |
@@ -202,7 +411,7 @@ The vector index contains project passage embeddings, not the original files.
 | DISC fields and explanation | Separate `disc_reports` records with document reference, reported fields, source regions, uncertainty and AI version. | DISC Interpretation Agent; preserve human corrections separately. | Never included in screening scores, ranking, queues or salary calculations. |
 | Project RAG passages | `project_chunks` with text, document/version reference, project scope and a pgvector embedding. | Embedding model and permission-filtered similarity search. | Backend enforces project access before returning context to a model. |
 | Salary evidence and proposal | `salary_research` records with ranges, source URLs/dates, basis, assumptions and approval state. | Approved research tools, Salary Research Agent and deterministic calculations. | HR/manager access; private source files never sent to public search. |
-| Workflow and audit history | `processing_jobs`, `job_results`, `worker_presences` and `audit_events`; LangGraph workflow records remain planned. | LangGraph, backend worker and audit service. | Restricted staff access; avoid copying file bytes or full private documents into logs. |
+| Workflow and audit history | `processing_jobs`, `job_results`, `worker_presences`, `audit_events` and `llm_calls`; LangGraph workflow records remain planned. | LangGraph, backend worker and audit service. | Restricted staff access; avoid copying file bytes or full private documents into logs. |
 
 Use foreign keys to link these records, including company/project scope where
 applicable. A `document_contents` row belongs to one document version. Keep file
@@ -313,7 +522,7 @@ Follow these steps as the development checklist for the designed system. They
 describe the target delivery sequence. The scaffold and PostgreSQL connection,
 session and migration foundation, identity/access, and manual vacancy/scorecard setup are implemented.
 The numbered sections here describe the broader product workflow; delivery Step 4
-(manual setup) is documented below. Background jobs and job/vacancy audit records are implemented. Project, upload and AI-processing services remain planned. Each step identifies its
+(manual setup) is documented below. Background jobs and job/vacancy audit records are implemented. Scorecard drafting is implemented; project, upload and candidate AI-processing services remain planned. Each step identifies its
 tech stack, work, responsible component, saved output and completion check.
 Technologies named in these steps are planned unless the stack table above marks
 them as installed. No additional dependencies are installed by this document.
@@ -559,7 +768,7 @@ built, and verify them throughout rather than waiting until the final step.
 
 - [ ] HR can approve and activate a manual or project-grounded AI vacancy for internal screening.
 - [ ] Salary research is sourced, level-specific and approved before internal vacancy activation.
-- [ ] AI generates scorecards from role briefs for HR review and approval. Storage, validation and immutable approval foundations are implemented; generation remains planned.
+- [x] AI generates scorecard proposals from saved role briefs, supports plain-language revisions and explicit review/application; assigned HR approves separately.
 - [ ] Candidates can submit resumes and answer HR-approved clarification requests through scoped input pages.
 - [ ] HR can review evidence, rankings and explanations and save a screening outcome.
 - [ ] Candidates can upload DISC screenshots as separate optional application records.
@@ -972,7 +1181,7 @@ Troubleshooting:
 
 **Implemented:** a PostgreSQL-backed queue, a separate Python worker, fenced leases,
 bounded retries, immutable saved results and deterministic audit records. No Celery,
-Redis, RabbitMQ, LLM auditor, AI generation or screening task is introduced.
+Redis, RabbitMQ, LLM auditor or screening task is introduced by Step 6. Step 7 adds the scorecard handlers described above.
 There is no new frontend page in this step. Existing candidate interfaces remain
 limited to Resume Submission, DISC Result Upload and Clarification Response.
 
@@ -1133,8 +1342,7 @@ Backend tests cover concurrent producers/claims, retries, stale leases, transact
 rollback, real subprocess crashes/shutdown, access isolation and audit integrity.
 Use a **new empty PostgreSQL test database** through `TEST_DATABASE_URL`; the fixture
 refuses non-empty databases. SQLite-only checks do not prove PostgreSQL locking.
-The worker is foundation for later AI scorecard generation, extraction, screening
-and separate DISC interpretation; those handlers remain planned.
+The worker now runs AI scorecard generation/revision. Extraction, screening and separate DISC interpretation handlers remain planned.
 
 ## Run the backend on the host (alternative)
 

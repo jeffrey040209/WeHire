@@ -12,6 +12,11 @@ class PermanentTaskError(Exception):
     pass
 
 
+def scorecard(context, payload):
+    from app.agents.scorecard_drafting import draft
+    return draft(context, payload)
+
+
 class LeaseLost(Exception):
     pass
 
@@ -40,4 +45,8 @@ class TaskDefinition:
     execute: Callable
 
 
-TASKS = {"demo.double": TaskDefinition(DemoPayload, DemoResult, double)}
+from app.schemas.scorecard import GenerationSnapshot, GenerationResult
+
+TASKS = {"demo.double": TaskDefinition(DemoPayload, DemoResult, double),
+         "scorecard.generate": TaskDefinition(GenerationSnapshot, GenerationResult, scorecard),
+         "scorecard.revise": TaskDefinition(GenerationSnapshot, GenerationResult, scorecard)}

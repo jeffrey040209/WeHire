@@ -74,6 +74,12 @@ class AuditEvent(SoftDeleteMixin, Base):
 
 @event.listens_for(Session, "before_flush")
 def immutable_workflow_records(db, flush_context, instances):
+    for record in db.dirty:
+        if isinstance(record, ProcessingJob) and inspect(record).persistent:
+            source_fields = ("payload", "payload_hash", "task_type", "requested_by_id", "vacancy_id",
+                             "application_id", "idempotency_hash", "max_attempts")
+            if any(inspect(record).attrs[key].history.has_changes() for key in source_fields):
+                raise ValueError("Job input snapshots are immutable")
     # PostgreSQL triggers also cover bulk SQL; this covers normal ORM use in tests.
     for record in list(db.dirty) + list(db.deleted):
         if isinstance(record, (AuditEvent, JobResult)) and inspect(record).persistent and (record in db.deleted or db.is_modified(record)):

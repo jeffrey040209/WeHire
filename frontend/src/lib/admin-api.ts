@@ -1,7 +1,7 @@
 import { API_URL } from "@/lib/api";
 
-export async function adminRequest<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-  const headers: Record<string, string> = {};
+export async function adminRequest<T>(path: string, method = "GET", body?: unknown, extraHeaders: Record<string, string> = {}): Promise<T> {
+  const headers: Record<string, string> = { ...extraHeaders };
   if (method !== "GET") {
     const csrf = await fetch(`${API_URL}/auth/csrf`, { credentials: "include", cache: "no-store" });
     if (csrf.status === 401) { window.location.replace("/sign-in"); throw new Error("Please sign in again."); }

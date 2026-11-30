@@ -14,11 +14,13 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.agents.scorecard_drafting import ProviderError
 from app.core.config import get_settings
 from app.core.security import aware
 from app.crud import jobs as store
 from app.db.session import dispose_engine, session_scope
 from app.services import jobs, audit
+from app.services.llm_calls import Recorder, CallLoggingError
 from app.workers.handlers import TASKS, LeaseLost, PermanentTaskError, TaskTimedOut, TransientTaskError, WorkerStopping
 
 log = logging.getLogger("wehire.worker")
@@ -42,6 +44,7 @@ class Context:
     lost: Event
     shutdown: Shutdown
     grace: int
+    llm_recorder: object | None = None
 
     def check(self):
         if self.lost.is_set():
@@ -109,9 +112,10 @@ class Worker:
         thread.start()
         remaining = max(0, (aware(lease.deadline) - datetime.now(UTC)).total_seconds())
         context = Context(lease.attempt, time.monotonic() + remaining, lost, self.shutdown, self.settings.worker_shutdown_grace_seconds)
+        context.llm_recorder = Recorder(self.sessions, lease)
         try:
             definition = TASKS.get(lease.task_type)
-            if definition is None or not jobs.demo_allowed(self.settings):
+            if definition is None or (lease.task_type == "demo.double" and not jobs.demo_allowed(self.settings)):
                 self.fail(lease, "handler_unavailable", retry=False)
                 return
             payload = definition.payload_schema.model_validate(lease.payload)
@@ -122,6 +126,10 @@ class Worker:
                 db.commit()
         except LeaseLost:
             log.info("Lease lost for job %s; stale execution discarded", lease.job_id)
+        except CallLoggingError as error:
+            self.fail(lease, error.code, retry=False)
+        except ProviderError as error:
+            self.fail(lease, error.code, retry=error.retry)
         except TransientTaskError:
             self.fail(lease, "demo_transient")
         except PermanentTaskError:

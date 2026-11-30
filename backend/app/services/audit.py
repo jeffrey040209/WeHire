@@ -3,10 +3,10 @@ from app.models import AuditEvent
 
 ACTIONS = frozenset({"worker.started", "worker.stopped", "job.enqueued", "job.enqueue_replayed", "job.started", "job.retry_scheduled",
     "job.succeeded", "job.failed", "job.lease_expired", "vacancy.created", "vacancy.brief_saved",
-    "vacancy.draft_created", "vacancy.approved", "vacancy.draft_discarded", "vacancy.archived"})
+    "vacancy.draft_created", "vacancy.approved", "vacancy.draft_discarded", "vacancy.archived", "scorecard.proposal_saved", "scorecard.applied"})
 STATES = frozenset({"queued", "running", "succeeded", "failed"})
 REASONS = frozenset({"demo_transient", "demo_failed", "handler_unavailable", "invalid_payload",
-    "lease_expired", "scope_revoked", "task_timeout", "worker_shutdown", "execution_failed"})
+    "lease_expired", "scope_revoked", "task_timeout", "worker_shutdown", "execution_failed", "llm_logging_failed", "llm_call_conflict", "provider_configuration", "provider_request", "provider_temporary", "invalid_model_output"})
 
 
 def record(db, action, *, actor_id=None, vacancy_id=None, application_id=None, configuration_id=None,

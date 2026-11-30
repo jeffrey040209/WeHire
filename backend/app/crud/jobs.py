@@ -7,6 +7,12 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from app.models import Application, AuditEvent, JobResult, ProcessingJob, User, Vacancy, VacancyAssignment, WorkerPresence
 
 
+def by_key(db, user_id, vacancy_id, key_hash):
+    return db.scalar(select(ProcessingJob).where(ProcessingJob.requested_by_id == user_id,
+        ProcessingJob.vacancy_id == vacancy_id, ProcessingJob.idempotency_hash == key_hash)
+        .execution_options(include_deleted=True))
+
+
 def clock(db):
     # A fresh DB clock AFTER row acquisition avoids clock skew and lock-wait races.
     return db.scalar(select(func.clock_timestamp())) if db.bind.dialect.name == "postgresql" else datetime.now(UTC)
@@ -23,7 +29,7 @@ def application(db, identifier, vacancy_id):
 
 def get(db, identifier, *, lock=False):
     query = select(ProcessingJob).where(ProcessingJob.id == identifier)
-    return db.scalar(query.with_for_update() if lock else query)
+    return db.scalar(query.with_for_update().execution_options(populate_existing=True) if lock else query)
 
 
 def insert_once(db, values):

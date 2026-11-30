@@ -2,8 +2,11 @@
 from io import BytesIO
 import json
 import re
+import resource
 import sys
 import zipfile
+from defusedxml.ElementTree import fromstring
+from pypdf import PdfReader
 from app.schemas.evidence import ParsedDocument, SourceSegment
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -31,7 +34,6 @@ def parse(data, limits):
     if len(data) > limits["max_bytes"]:
         raise ValueError("File limit")
     if limits["kind"] == "pdf":
-        from pypdf import PdfReader
         reader = PdfReader(BytesIO(data), strict=True)
         if reader.is_encrypted or not 0 < len(reader.pages) <= limits["max_pages"]:
             raise ValueError("PDF limit")
@@ -41,7 +43,6 @@ def parse(data, limits):
                 empty.append(number)
             append(text, f"pdf/page/{number}", number)
     else:
-        from defusedxml.ElementTree import fromstring
         with zipfile.ZipFile(BytesIO(data)) as archive:
             names = archive.namelist()
             selected = sorted(n for n in names if re.fullmatch(r"word/header[0-9]+\.xml", n)) + ["word/document.xml"] + sorted(n for n in names if re.fullmatch(r"word/footer[0-9]+\.xml", n))
@@ -68,7 +69,7 @@ def parse(data, limits):
     return ParsedDocument(segments=segments, empty_pages=empty, truncated=truncated, status=status)
 
 def main():
-    import resource
+    # Limits are applied before any untrusted input is read.
     resource.setrlimit(resource.RLIMIT_CPU, (5, 5))
     resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
     if sys.platform.startswith("linux"):

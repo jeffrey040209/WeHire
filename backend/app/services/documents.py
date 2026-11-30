@@ -9,7 +9,8 @@ from app.core.datetime_display import display_datetime
 from app.crud import documents as store
 from app.models import Application,Vacancy,VacancyAssignment
 from app.schemas.document import DocumentView
-from app.services import audit
+from app.services import audit, evidence
+from app.services.document_processing import preview
 
 MEDIA={"pdf":"application/pdf","docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
 ERRORS={"encrypted_file":"Password-protected PDFs are not accepted. Upload an unencrypted copy.",
@@ -84,7 +85,6 @@ def validate(data,name):
 
 
 def extract_text(data,kind):
-    from app.services.document_processing import preview
     return preview(data,kind,get_settings())
 
 
@@ -92,8 +92,7 @@ def text_view(db,app_id,doc_id,user_id,*,staff=False):
     owned(db,app_id,user_id,staff=staff)
     record=store.document(db,app_id,doc_id)
     if record is None:raise DocumentError(404,"Resume not found")
-    from app.services.evidence import latest_text
-    processed=latest_text(db,record.id)
+    processed=evidence.latest_text(db,record.id)
     if processed is not None:return processed
     return {"document_id":record.id,"extracted_text":store.text(db,record.id),"text_status":record.text_status,
         "text_truncated":record.text_truncated,"extraction_version":record.extraction_version}

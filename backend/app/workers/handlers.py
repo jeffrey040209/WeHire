@@ -1,7 +1,13 @@
 """Code-owned task registry. Request bodies cannot select imports or execute code."""
 from dataclasses import dataclass
 from typing import Callable
+
+# Module-qualified: evidence -> jobs -> handlers is a cycle; resolve the task at call time.
+from app.agents import scorecard_drafting
+from app.schemas.evidence import ExtractionSnapshot, ExtractionResult
 from app.schemas.jobs import DemoPayload, DemoResult
+from app.schemas.scorecard import GenerationSnapshot, GenerationResult
+from app.services import evidence
 
 
 class TransientTaskError(Exception):
@@ -13,8 +19,7 @@ class PermanentTaskError(Exception):
 
 
 def scorecard(context, payload):
-    from app.agents.scorecard_drafting import draft
-    return draft(context, payload)
+    return scorecard_drafting.draft(context, payload)
 
 
 class LeaseLost(Exception):
@@ -45,13 +50,9 @@ class TaskDefinition:
     execute: Callable
 
 
-from app.schemas.scorecard import GenerationSnapshot, GenerationResult
-
 def extract_resume(context, payload):
-    from app.services.evidence import process
-    return process(context, payload)
+    return evidence.process(context, payload)
 
-from app.schemas.evidence import ExtractionSnapshot, ExtractionResult
 
 TASKS = {"resume.extract": TaskDefinition(ExtractionSnapshot, ExtractionResult, extract_resume), "demo.double": TaskDefinition(DemoPayload, DemoResult, double),
          "scorecard.generate": TaskDefinition(GenerationSnapshot, GenerationResult, scorecard),

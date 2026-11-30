@@ -1,4 +1,5 @@
 """Bounded original-file processing. Parsing never inherits application secrets."""
+import base64
 import json
 import os
 from pathlib import Path
@@ -23,7 +24,6 @@ def parse_original(data, limits, timeout):
         return ParsedDocument(segments=[], status="extraction_failed")
 
 def render_page(data, snapshot, page):
-    import base64
     limits={"max_bytes":snapshot.max_bytes,"max_pages":snapshot.max_pages,"page":page}
     try:
         result=subprocess.run([sys.executable,"-m","app.services.resume_render",json.dumps(limits)],

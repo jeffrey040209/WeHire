@@ -1,11 +1,12 @@
 """Assigned-staff extraction, immutable sources and fenced, atomic completion."""
 import json
 from sqlalchemy import select
+from app.agents import evidence_extraction, resume_ocr
 from app.agents.model_client import configured
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import documents as documents_store, evidence as store, jobs as job_store
-from app.models import Document, Vacancy
+from app.models import Document, Vacancy, VacancyConfiguration
 from app.schemas.evidence import ExtractionResult, ExtractionSnapshot, SourceSegment
 from app.services import audit, documents, jobs
 from app.services.document_processing import ProcessingError, parse_original, render_page
@@ -45,7 +46,6 @@ def enqueue(db, auth, application_id, document_id, key):
         raise jobs.JobError(409,"This resume version has been superseded; extract the latest version")
     settings=get_settings()
     if not configured(settings):raise jobs.JobError(503,"Configure the server-side Alibaba model and credentials")
-    from app.models import VacancyConfiguration
     config=db.get(VacancyConfiguration,document.configuration_id)
     if config is None or config.status!="approved":raise jobs.JobError(409,"The pinned approved configuration is unavailable")
     snapshot=ExtractionSnapshot(document_id=document.id,document_version=document.version,application_id=application.id,
@@ -110,12 +110,11 @@ def process(context,snapshot):
     if parsed.empty_pages:
         if not snapshot.vision_enabled:raise ProcessingError("ocr_unavailable")
         if len(parsed.empty_pages)>snapshot.ocr_max_pages:raise ProcessingError("ocr_page_limit")
-        from app.agents.resume_ocr import transcribe
         for page in parsed.empty_pages:
             context.check()
             image=render_page(data,snapshot,page)
             context.check()
-            text,count=transcribe(context,snapshot,image,page,calls+1)
+            text,count=resume_ocr.transcribe(context,snapshot,image,page,calls+1)
             calls+=count
             # Never silently drop an unreadable page in a multi-page resume.
             if not text.readable:raise ProcessingError("unreadable_scan")
@@ -123,8 +122,7 @@ def process(context,snapshot):
                 method="vision_ocr",text=text.text))
     if not segments:raise ProcessingError("no_source_text")
     if sum(len(s.text)+2 for s in segments)>snapshot.max_chars+2:raise ProcessingError("source_limit")
-    from app.agents.evidence_extraction import extract
-    extracted,count=extract(context,snapshot,segments,first_call=calls+1)
+    extracted,count=evidence_extraction.extract(context,snapshot,segments,first_call=calls+1)
     context.check()
     return ExtractionResult(**snapshot.model_dump(include={"document_id","document_version","application_id","configuration_id",
         "source_revision","parser_version","prompt_version","schema_version","provider","model"}),

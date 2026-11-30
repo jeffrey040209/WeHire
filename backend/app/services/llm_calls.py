@@ -1,10 +1,15 @@
 """Independent per-call transactions. No payloads, prompts, credentials or lease authority in outcomes."""
 import re
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from app.core.datetime_display import display_datetime
 from app.core.security import aware
 from app.crud import llm_calls as store
 from app.crud.jobs import clock
+from app.models import ProcessingJob, Vacancy
+# Module-qualified: jobs imports this module, and the registry imports jobs back.
+from app.services import jobs
+from app.workers import handlers
 
 TOKEN_FIELDS=("input_tokens","output_tokens","total_tokens")
 SAFE_ERRORS=frozenset({"provider_configuration","provider_temporary","provider_request","invalid_model_output",
@@ -46,20 +51,16 @@ class Recorder:
             raise CallLoggingError("llm_call_conflict")
         if purpose not in {None, "extraction", "transcription", "repair"}:
             raise CallLoggingError("llm_call_conflict")
-        from app.services.jobs import owned
-        from app.workers.handlers import LeaseLost
         try:
             with self.sessions() as db:
                 # Match configuration workflows: vacancy -> job -> accounting row.
                 # Inserting FK references while holding only the job lock could
                 # otherwise deadlock with concurrent proposal application.
-                from app.models import ProcessingJob, Vacancy
-                from sqlalchemy import select
                 vacancy_id=db.scalar(select(ProcessingJob.vacancy_id).where(ProcessingJob.id==self.lease.job_id))
                 if vacancy_id is not None:
                     db.scalar(select(Vacancy).where(Vacancy.id==vacancy_id).with_for_update())
-                job,_=owned(db,self.lease)
-                if job is None: raise LeaseLost()
+                job,_=jobs.owned(db,self.lease)
+                if job is None: raise handlers.LeaseLost()
                 if parent_id is not None:
                     parent=store.get(db,parent_id)
                     if parent is None or parent.job_id!=job.id or parent.attempt!=self.lease.attempt or parent.call_number!=number-1:

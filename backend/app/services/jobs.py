@@ -6,12 +6,16 @@ import hmac
 import json
 import secrets
 
+from sqlalchemy import select
+
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.core.security import aware, role_names
-from app.crud import jobs as store
-from app.services import audit
-from app.workers.handlers import TASKS
+from app.crud import documents as document_store, jobs as store
+from app.models import Vacancy
+# Module-qualified: these modules import jobs back (directly or via the task registry).
+from app.services import audit, evidence, llm_calls, scorecards
+from app.workers import handlers
 
 
 class JobError(Exception):
@@ -91,8 +95,7 @@ def status(db, auth, identifier):
         job.application_id is not None and store.application(db, job.application_id, job.vacancy_id) is None):
         raise JobError(404, "Job not found")
     result = store.result(db, job.id)
-    from app.services.llm_calls import summary
-    return {**summary(db, job.id),"id": job.id, "task_type": job.task_type, "vacancy_id": job.vacancy_id,
+    return {**llm_calls.summary(db, job.id),"id": job.id, "task_type": job.task_type, "vacancy_id": job.vacancy_id,
         "application_id": job.application_id, "status": job.status, "attempts": job.attempts,
         "max_attempts": job.max_attempts, "failure_code": job.failure_code,
         "failure_reason": FAILURE_MESSAGES.get(job.failure_code),
@@ -134,8 +137,7 @@ def retry_or_fail(db, job, code, current, *, retry=True):
     if code not in FAILURE_MESSAGES:
         code = "execution_failed"
     before = job.status
-    from app.services.llm_calls import interrupt_open
-    interrupt_open(db, job.id, job.attempts)
+    llm_calls.interrupt_open(db, job.id, job.attempts)
     job.failure_code = code
     clear_lease(job)
     if retry and job.attempts < job.max_attempts:
@@ -150,8 +152,7 @@ def retry_or_fail(db, job, code, current, *, retry=True):
 
 
 def succeed_existing(db, job, current):
-    from app.services.llm_calls import interrupt_open
-    interrupt_open(db, job.id, job.attempts)
+    llm_calls.interrupt_open(db, job.id, job.attempts)
     before = job.status
     job.status, job.completed_at, job.failure_code = "succeeded", current, None
     clear_lease(job)
@@ -218,32 +219,27 @@ def complete(db, lease, data):
     if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract"}:
         # Global order is vacancy -> job (enqueue/apply use the same order).
         # Re-evaluate the lease using database time AFTER acquiring both locks.
-        from app.models import Vacancy
-        from sqlalchemy import select
         candidate = store.get(db, lease.job_id)
         if candidate is not None:
             db.scalar(select(Vacancy).where(Vacancy.id == candidate.vacancy_id).with_for_update())
     if lease.task_type == "resume.extract":
-        from app.crud.documents import application
         candidate = store.get(db, lease.job_id)
-        if candidate is not None:application(db,candidate.application_id,lock=True)
+        if candidate is not None:document_store.application(db,candidate.application_id,lock=True)
     job, current = owned(db, lease)
     if job is None:
         return False
     if not scope_valid(db, job):
         retry_or_fail(db, job, "scope_revoked", current, retry=False)
         return False
-    definition = TASKS.get(job.task_type)
+    definition = handlers.TASKS.get(job.task_type)
     if definition is None:
         retry_or_fail(db, job, "handler_unavailable", current, retry=False)
         return False
     validated = definition.result_schema.model_validate(data).model_dump(mode="json")
     if job.task_type in {"scorecard.generate", "scorecard.revise"}:
-        from app.services.scorecards import finish
-        validated = finish(db, job, validated)
+        validated = scorecards.finish(db, job, validated)
     if job.task_type == "resume.extract":
-        from app.services.evidence import finish
-        validated = finish(db, job, validated)
+        validated = evidence.finish(db, job, validated)
     if store.result(db, job.id) is None:
         store.add_result(db, job.id, validated)
     succeed_existing(db, job, current)

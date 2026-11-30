@@ -1,7 +1,10 @@
 """Untrusted-file validation subprocess. No extraction, execution or network access."""
 from io import BytesIO
-import json,posixpath,re,stat,sys,zipfile
+import json,posixpath,re,resource,stat,sys,zipfile
 from urllib.parse import urlsplit
+from defusedxml.ElementTree import fromstring
+from pypdf import PdfReader
+from pypdf.generic import DictionaryObject,ArrayObject,IndirectObject
 
 
 class InvalidFile(Exception):
@@ -13,8 +16,6 @@ def safe_url(value):
 
 
 def pdf(data,max_pages):
-    from pypdf import PdfReader
-    from pypdf.generic import DictionaryObject,ArrayObject,IndirectObject
     if not re.match(rb"%PDF-(?:1\.[0-9]|2\.0)",data) or not data.rstrip().endswith(b"%%EOF"):
         raise InvalidFile("invalid_file")
     reader=PdfReader(BytesIO(data),strict=True)
@@ -44,7 +45,6 @@ def pdf(data,max_pages):
 
 
 def docx(data,max_uncompressed):
-    from defusedxml.ElementTree import fromstring
     with zipfile.ZipFile(BytesIO(data)) as archive:
         infos=archive.infolist();names=[i.filename for i in infos]
         if len(infos)>200 or len(set(n.casefold() for n in names))!=len(names):raise InvalidFile("unsafe_archive")
@@ -94,7 +94,7 @@ def docx(data,max_uncompressed):
 
 
 def main():
-    import resource
+    # Limits are applied before any untrusted input is read.
     resource.setrlimit(resource.RLIMIT_CPU,(5,5))
     resource.setrlimit(resource.RLIMIT_FSIZE,(0,0))
     if sys.platform.startswith("linux"):resource.setrlimit(resource.RLIMIT_AS,(512*1024*1024,512*1024*1024))

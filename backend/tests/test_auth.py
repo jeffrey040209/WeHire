@@ -248,6 +248,30 @@ def test_forwarded_header_does_not_bypass_client_ip_limit(harness):
 
 
 
+def _proxied_login(index, client_ip, **headers):
+    proxy = TestClient(app, client=("172.18.0.5", 50000))
+    return proxy.post("/auth/login", headers={"Origin": ORIGIN, "CF-Connecting-IP": client_ip, **headers},
+                      json={"email": f"visitor{index}@example.com", "password": "wrong"})
+
+
+def test_trusted_proxy_rate_limits_each_cloudflare_visitor_separately(harness):
+    h = harness
+    h.settings.trusted_proxies = ["172.18.0.0/16"]
+    h.settings.auth_login_ip_limit = 1
+    assert _proxied_login(1, "203.0.113.1").status_code == 401
+    # Another visitor behind the same proxy has an independent IP bucket.
+    assert _proxied_login(2, "203.0.113.2").status_code == 401
+    assert _proxied_login(3, "203.0.113.1").status_code == 429
+
+
+def test_untrusted_peer_cannot_spoof_forwarded_client_ip(harness):
+    h = harness
+    h.settings.trusted_proxies = ["10.9.0.0/16"]  # the proxy peer 172.18.0.5 is not trusted
+    h.settings.auth_login_ip_limit = 1
+    assert _proxied_login(1, "203.0.113.1", **{"X-Forwarded-For": "203.0.113.1"}).status_code == 401
+    assert _proxied_login(2, "203.0.113.2", **{"X-Forwarded-For": "203.0.113.2"}).status_code == 429
+
+
 def test_soft_deleted_users_cannot_sign_in_or_use_existing_sessions(harness):
     from app.db.soft_delete import soft_delete
     h = harness

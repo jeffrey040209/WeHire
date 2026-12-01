@@ -9,6 +9,20 @@ vacancy configuration and candidate decisions.
 The goal is to reduce time spent reading and organising applications, with
 source-linked evidence and explanations that recruiters can review.
 
+## Recruitment approval policy
+
+Both **assigned HR and assigned hiring managers** may approve all recruitment
+items that require human approval: vacancy configurations, scorecards,
+mandatory-rule questionnaires, and future vacancy drafts, salary proposals and
+candidate outcomes. Neither role needs a separate HR-only approval step.
+Vacancy assignments, validation, immutable approved records and audit history
+still apply. AI cannot approve on their behalf. Administrator-only account,
+role and permission management remains administrator-only.
+
+**Implemented:** vacancy/scorecard approval and mandatory-questionnaire publication
+support both assigned roles. Questionnaire publication requires explicit review confirmation;
+the backend checks staff role and vacancy assignment, and records the publishing user.
+
 ## Current implementation
 
 This repository currently contains the **development scaffold, PostgreSQL foundation, custom authentication/access controls and role-brief entry, scorecard review/approval foundations and PostgreSQL background jobs/auditing**:
@@ -656,14 +670,14 @@ flowchart TD
     B0 --> B2[AI proposes scorecard for HR review]
     B -->|AI assisted| A1[Retrieve authorised project context and research market salary]
     A1 --> B1[Generate editable level specific vacancy draft]
-    B2 --> C[HR reviews and approves the completed configuration]
+    B2 --> C[Assigned HR or hiring manager reviews and approves the completed configuration]
     B1 --> C
     C --> D[Activate internal vacancy and screening configuration]
     D --> D1[Candidate browses approved vacancies and self-applies]
     D1 --> E[Candidate submits resume through their owned application]
     E --> F[Validate files and extract source-linked evidence]
     C --> C1[Clarification Agent drafts mandatory-rule questions]
-    C1 --> C2[Assigned HR reviews and publishes immutable questionnaire]
+    C1 --> C2[Assigned HR or hiring manager approves publication]
     D1 --> C3[Candidate answers published questions]
     C2 --> C3
     C3 --> G[Deterministically map answers to mandatory-rule eligibility]
@@ -777,7 +791,7 @@ built, and verify them throughout rather than waiting until the final step.
   Next.js for the evidence and salary review screen. Research provider is not selected yet.
 - **Build:** approved external source lookup, comparable-role filtering,
   normalisation of pay basis and comparison with the internal band and budget.
-- **Responsible:** Salary Research Agent, calculation service and HR approver.
+- **Responsible:** Salary Research Agent, calculation service and assigned HR or hiring-manager approver.
 - **Output:** a proposed range with source URLs, dates, assumptions, limitations
   and approval status; manual compensation entry remains available.
 - **Complete when:** weak evidence stays pending, band conflicts are flagged, and
@@ -837,8 +851,8 @@ built, and verify them throughout rather than waiting until the final step.
 
 - **Part 1 implemented:** the Clarification Agent uses the existing LangChain/Alibaba adapter and
   PostgreSQL worker to draft one to five atomic questions, or one review flag, for each approved mandatory rule.
-  Assigned HR/hiring managers generate and request plain-language revisions; only assigned HR
-  can approve/publish an immutable questionnaire. The vacancy's approved configuration stays unchanged.
+  Assigned HR/hiring managers generate and request plain-language revisions. The required policy
+  allows either assigned role to approve/publish an immutable questionnaire (implemented). The vacancy's approved configuration stays unchanged.
 - **Dynamic input:** immutable job snapshots contain the exact approved configuration/revision,
   rule IDs/names/requirements, role context, previous draft and revision instruction if applicable.
   The Pydantic schema and synthetic example are supplied as separate user data, never authoritative
@@ -945,7 +959,7 @@ eligibility are implemented in Step 10 part 2. This reserved number preserves re
 - **Responsible:** HR Recruitment Assistant and dashboard services.
 - **Output:** source-linked staff answers and reviewable proposals within assigned
   record permissions, with appropriate human confirmation.
-- **Complete when:** HR comparisons use only authorised records and approved
+- **Complete when:** staff comparisons use only authorised records and approved
   criteria, and the candidate input pages cannot retrieve internal assistant data.
 
 ### Step 18 Verify the complete workflow
@@ -965,9 +979,9 @@ eligibility are implemented in Step 10 part 2. This reserved number preserves re
 
 ### Final deliverables and acceptance checklist
 
-- [ ] HR can approve and activate a manual or project-grounded AI vacancy for internal screening.
+- [ ] Assigned HR or hiring managers can approve and activate a manual or project-grounded AI vacancy for internal screening.
 - [ ] Salary research is sourced, level-specific and approved before internal vacancy activation.
-- [x] AI generates scorecard proposals from saved role briefs, supports plain-language revisions and explicit review/application; assigned HR approves separately.
+- [x] AI generates scorecard proposals from saved role briefs, supports plain-language revisions and explicit review/application; assigned HR or hiring manager approves separately.
 - [x] Candidates can submit resumes and answer published mandatory-rule questions through scoped input pages.
 - [ ] HR can review evidence, rankings and explanations and save a screening outcome.
 - [ ] Candidates can upload DISC screenshots as separate optional application records.
@@ -1040,8 +1054,8 @@ is a vacancy-planning estimate, not an individual candidate's pay decision.
   rates, dates or assumptions. Backend code performs numerical calculations.
 - **Recommend:** show a proposed minimum and maximum, supporting benchmarks,
   confidence or data limitations, and comparison with the approved internal band.
-  Sparse, stale or conflicting evidence requires HR review rather than a fabricated range.
-- **Approve:** HR checks internal equity, the role's approved budget and company
+  Sparse, stale or conflicting evidence requires assigned HR or hiring-manager review rather than a fabricated range.
+- **Approve:** assigned HR or hiring managers check internal equity, the role's approved budget and company
   compensation policy. Differences between market evidence and the internal band
   are flagged; a new or changed band requires approval before internal vacancy activation.
 
@@ -1127,13 +1141,13 @@ optional descriptive context rather than a predictor of job performance.
 | --- | --- | --- |
 | Orchestrator | Coordinate tasks, track workflow state and assign review queues. | Follow approved routing rules; cannot independently activate vacancies or reject applications. |
 | Vacancy Drafting Agent | Retrieve authorised project context and propose a level-specific JD, requirements, questions and scorecard. | Cite sources, flag assumptions and exclude confidential content; HR and managers approve internal activation. |
-| Salary Research Agent | Research comparable market pay for the role, location, seniority and experience; propose a sourced range. | Cannot change company bands or publish pay independently; HR approves budget and internal equity alignment. |
+| Salary Research Agent | Research comparable market pay for the role, location, seniority and experience; propose a sourced range. | Cannot change company bands or publish pay independently; Assigned HR or hiring managers approve budget and internal equity alignment. |
 | Project knowledge service | Validate and index approved project documents; retrieve permission-scoped passages and source references. | Backend enforces access, document versions and deletion; retrieved text cannot grant permissions. |
 | Intake service | Validate uploads, register applications and enforce file ownership. | Deterministic backend checks; no LLM required. |
 | Evidence Extraction Agent | Extract job-relevant facts with document and page references. | Missing information stays unknown; no invented candidate facts. |
 | Matching Agent | Rate evidence against an approved rubric and explain each rating. | Backend calculates weighted totals; scores are not hiring probabilities. |
 | Quality Validation Agent | Check source support, contradictions and adherence to criteria. | Request a rerun or manual review; does not certify fairness by itself. |
-| Clarification Agent (implemented) | Draft atomic questions per rule with an explicit all/any policy, or a review flag; revise wording on staff request. | Assigned HR publishes immutable questionnaires. No post-screening questions, candidate messaging or answer evaluation. |
+| Clarification Agent (implemented) | Draft atomic questions per rule with an explicit all/any policy, or a review flag; revise wording on staff request. | Assigned HR or hiring manager publishes immutable questionnaires. No post-screening questions, candidate messaging or answer evaluation. |
 | Eligibility Agent (implemented) | Deterministically map candidate-reported mandatory answers to met / not met / unknown. | No LLM, automatic rejection, weighted points or ranking. |
 | DISC Interpretation Agent | Read candidate-uploaded DISC result screenshots and explain the visible report with source references and uncertainty. | Separate associated record only; cannot validate the assessment, invent results or influence screening scores, ranking or automated decisions. |
 | HR Recruitment Assistant | Summarise evidence, explain scores and compare selected applicants. | Respect assigned vacancies and record permissions; obtain required action confirmation. |
@@ -2270,7 +2284,7 @@ Validation for this interface: full backend suite on a new test PostgreSQL datab
 
 ## Step 10 part 1 — staff mandatory-question questionnaires
 
-**Implemented:** staff generation, revision, saved drafts, HR publication, stale-source checks,
+**Implemented:** staff generation, revision, saved drafts, assigned HR/hiring-manager publication, stale-source checks,
 worker recovery/idempotency and per-call token accounting. Part 2 now adds candidate answers
 and deterministic eligibility review. **Not implemented:** post-screening follow-up conversations or LangGraph.
 The existing scorecard `clarify_then_manual_review` compatibility value does not enable an automated
@@ -2294,7 +2308,7 @@ variables or dependencies are required; existing server-side Alibaba/model setti
 
 Open **Vacancies → an approved version → Mandatory questions**. Generate, wait for completion,
 select a saved draft, inspect every condition question, All / Any policy and flag, request revisions if needed, then use the assigned
-HR account's review checkbox and **Approve and publish**. Revised drafts are separate history entries;
+HR or hiring manager account's review checkbox and **Approve and publish**. Revised drafts are separate history entries;
 select the new entry after it completes. No candidate communication occurs in this task.
 
 All endpoints use `/staff/vacancies/{vacancy_id}/versions/{configuration_id}`:
@@ -2304,7 +2318,7 @@ All endpoints use `/staff/vacancies/{vacancy_id}/versions/{configuration_id}`:
 | `GET /questionnaires` | Scoped rules, draft/publication history, permitted actions and job summaries. |
 | `POST /questionnaire-jobs` | Generate with `{}` or revise with `parent_questionnaire_id` and `instruction`; returns 202. |
 | `GET /questionnaire-jobs/{job_id}` | Status, safe errors, audit history and provider-reported token usage. |
-| `POST /questionnaires/{questionnaire_id}/publish` | Assigned HR only; requires `{"review_confirmed":true}`. |
+| `POST /questionnaires/{questionnaire_id}/publish` | Assigned HR or hiring manager; Requires `{"review_confirmed":true}`. |
 
 Mutations require the existing session, trusted Origin and X-CSRF-Token. Generation also requires a
 stable Idempotency-Key: reuse it for a retry of the same request, use a fresh key for a new action.
@@ -2410,7 +2424,7 @@ docker compose up -d --build backend frontend worker
 
 Local alternative from `backend/`: `uv run --locked alembic upgrade head`, then start the existing
 backend/frontend commands. The worker is unchanged; answer evaluation runs synchronously without
-background AI jobs. To test: apply to an approved vacancy, publish its questionnaire as HR, select
+background AI jobs. To test: apply to an approved vacancy, publish its questionnaire as assigned HR or hiring manager, select
 that application in Resume Submission, save/clear/update answers, then open the same application
 in Staff Resumes and inspect Mandatory requirement confirmations. No paid provider calls are
 needed to test answers against an already-published questionnaire.

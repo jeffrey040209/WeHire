@@ -1,4 +1,4 @@
-"""Immutable generated questionnaires and one-time, explicit HR publication."""
+"""Immutable generated questionnaires and one-time, explicit assigned-staff publication."""
 from datetime import datetime
 from sqlalchemy import Boolean,CheckConstraint,DateTime,ForeignKey,ForeignKeyConstraint,Identity,Index,Integer,String,Text,UniqueConstraint,event,inspect,text
 from sqlalchemy.orm import Mapped,Session,mapped_column

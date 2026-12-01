@@ -2,7 +2,7 @@
   "info": {
     "name": "WeHire API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR. No AI screening is implemented. AI scorecard generation/revision/application APIs are now implemented in AI Scorecards; provider credentials remain server-side. Resume submission and private versioned file storage are implemented in Resumes; file selection and write opt-in are required. Candidate Vacancies now supports authenticated approved-role discovery and self-application; administrator application creation is removed. Mandatory Questions supports staff drafting/revision and assigned-HR publication; candidate answers/eligibility remain planned. Generation is opt-in and may incur LLM charges. Request keys are injected automatically. Set new_idempotency_key=true only for an intentional new operation; successful sends retain their key for safe retries. Mandatory Answers implements application-bound candidate confirmations and deterministic All/Any eligibility with immutable answer history; staff review is assignment scoped."
+    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR or hiring manager. No AI screening is implemented. AI scorecard generation/revision/application APIs are now implemented in AI Scorecards; provider credentials remain server-side. Resume submission and private versioned file storage are implemented in Resumes; file selection and write opt-in are required. Candidate Vacancies now supports authenticated approved-role discovery and self-application; administrator application creation is removed. Mandatory Questions supports staff drafting/revision and assigned HR/hiring-manager publication; candidate answers/eligibility remain planned. Generation is opt-in and may incur LLM charges. Request keys are injected automatically. Set new_idempotency_key=true only for an intentional new operation; successful sends retain their key for safe retries. Mandatory Answers implements application-bound candidate confirmations and deterministic All/Any eligibility with immutable answer history; staff review is assignment scoped."
   },
   "auth": {
     "type": "noauth"
@@ -335,7 +335,7 @@
       "key": "eligibility_questionnaire_id",
       "value": "",
       "type": "string",
-      "description": "Set automatically by Questions after HR publication."
+      "description": "Set automatically by Questions after assigned HR/hiring-manager publication."
     },
     {
       "key": "eligibility_previous_submission_id",
@@ -2817,7 +2817,7 @@
             "method": "GET",
             "header": [],
             "url": "{{base_url}}/staff/vacancies?limit=25&offset=0",
-            "description": "Assigned staff only; approval requires assigned HR. Review target IDs and current revision. Writes require allow_vacancy_changes=true. No screening is executed."
+            "description": "Assigned staff only; approval requires assigned HR or hiring manager. Review target IDs and current revision. Writes require allow_vacancy_changes=true. No screening is executed."
           },
           "response": [],
           "event": [
@@ -2902,7 +2902,7 @@
             "method": "GET",
             "header": [],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}",
-            "description": "Assigned staff only; approval requires assigned HR. Review target IDs and current revision. Writes require allow_vacancy_changes=true. No screening is executed."
+            "description": "Assigned staff only; approval requires assigned HR or hiring manager. Review target IDs and current revision. Writes require allow_vacancy_changes=true. No screening is executed."
           },
           "response": [],
           "event": [
@@ -3009,7 +3009,7 @@
               }
             ],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/approve",
-            "description": "With an assigned HR session, a role-only draft returns 422 because the scorecard is not generated. This does not approve or activate the draft. Future valid generated scorecards can use this endpoint for HR approval.",
+            "description": "With an assigned HR or hiring-manager session, a role-only draft returns 422 because the scorecard is not generated. This does not approve or activate the draft. Future valid generated scorecards can use this endpoint for assigned HR or hiring-manager approval.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"revision\": {{draft_revision}}\n}",
@@ -3068,7 +3068,7 @@
               }
             ],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}",
-            "description": "Assigned staff only; approval requires assigned HR. Review target IDs and current revision. Writes require allow_vacancy_changes=true. No screening is executed.",
+            "description": "Assigned staff only; approval requires assigned HR or hiring manager. Review target IDs and current revision. Writes require allow_vacancy_changes=true. No screening is executed.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"revision\": {{draft_revision}}\n}",
@@ -3134,7 +3134,7 @@
               }
             ],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/drafts",
-            "description": "Assigned staff only; approval requires assigned HR. Review target IDs and current revision. Writes require allow_vacancy_changes=true. No screening is executed.",
+            "description": "Assigned staff only; approval requires assigned HR or hiring manager. Review target IDs and current revision. Writes require allow_vacancy_changes=true. No screening is executed.",
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -3194,7 +3194,7 @@
               }
             ],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/archive",
-            "description": "Assigned staff only; approval requires assigned HR. Review target IDs and current revision. Writes require allow_vacancy_changes=true. No screening is executed."
+            "description": "Assigned staff only; approval requires assigned HR or hiring manager. Review target IDs and current revision. Writes require allow_vacancy_changes=true. No screening is executed."
           },
           "response": [],
           "event": [
@@ -4861,7 +4861,7 @@
             "method": "GET",
             "header": [],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/questionnaires",
-            "description": "Assigned staff only; publication requires assigned HR. No candidate answers or follow-up conversations. Each saved item includes position and combination (all/any for questions, null for flags). Repeated rule_id values are expected for split requirements; item.id identifies the individual question."
+            "description": "Assigned staff only; publication requires assigned HR or hiring manager. No candidate answers or follow-up conversations. Each saved item includes position and combination (all/any for questions, null for flags). Repeated rule_id values are expected for split requirements; item.id identifies the individual question."
           }
         },
         {
@@ -4883,7 +4883,7 @@
               }
             ],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/questionnaire-jobs",
-            "description": "Assigned staff only; publication requires assigned HR. No candidate answers or follow-up conversations. Idempotency-Key is injected automatically and retained for retries. For an intentional new operation or changed payload/file, set new_idempotency_key=true before Send; it resets to false after preparing the request.",
+            "description": "Assigned staff only; publication requires assigned HR or hiring manager. No candidate answers or follow-up conversations. Idempotency-Key is injected automatically and retained for retries. For an intentional new operation or changed payload/file, set new_idempotency_key=true before Send; it resets to false after preparing the request.",
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -4952,7 +4952,7 @@
             "method": "GET",
             "header": [],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/questionnaire-jobs/{{questionnaire_job_id}}",
-            "description": "Assigned staff only; publication requires assigned HR. No candidate answers or follow-up conversations."
+            "description": "Assigned staff only; publication requires assigned HR or hiring manager. No candidate answers or follow-up conversations."
           }
         },
         {
@@ -4974,7 +4974,7 @@
               }
             ],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/questionnaire-jobs",
-            "description": "Assigned staff only; publication requires assigned HR. No candidate answers or follow-up conversations. Idempotency-Key is injected automatically and retained for retries. For an intentional new operation or changed payload/file, set new_idempotency_key=true before Send; it resets to false after preparing the request.",
+            "description": "Assigned staff only; publication requires assigned HR or hiring manager. No candidate answers or follow-up conversations. Idempotency-Key is injected automatically and retained for retries. For an intentional new operation or changed payload/file, set new_idempotency_key=true before Send; it resets to false after preparing the request.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"parent_questionnaire_id\": {{questionnaire_id}},\n  \"instruction\": \"{{questionnaire_revision}}\"\n}",
@@ -5053,7 +5053,7 @@
               }
             ],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/questionnaires/{{questionnaire_id}}/publish",
-            "description": "Assigned staff only; publication requires assigned HR. No candidate answers or follow-up conversations.",
+            "description": "Assigned staff only; publication requires assigned HR or hiring manager. No candidate answers or follow-up conversations.",
             "body": {
               "mode": "raw",
               "raw": "{\"review_confirmed\":true}",

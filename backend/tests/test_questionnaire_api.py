@@ -36,7 +36,8 @@ def save_draft(h,job_id):
     return saved["questionnaire_id"]
 
 
-def test_questionnaire_generation_revision_publish_and_history(harness,monkeypatch):
+@pytest.mark.parametrize("approver", ["hr", "manager"])
+def test_questionnaire_generation_revision_publish_and_history(harness,monkeypatch,approver):
     h=harness;vacancy,version,head,base=setup(h,monkeypatch)
     first=enqueue(h,base,head);assert first.status_code==202,first.text
     identifier=first.json()["id"]
@@ -54,21 +55,20 @@ def test_questionnaire_generation_revision_publish_and_history(harness,monkeypat
     assert snap["previous_draft"]["questions"][0]["rule_id"]==snapshot.rules[0].rule_id
     other=save_draft(h,revised.json()["id"])
     h.db.add(VacancyAssignment(user_id=h.users["manager"].id,vacancy_id=vacancy["id"]));h.db.commit()
-    manager=headers(h,"manager")
-    assert h.client.get(base+"/questionnaires").json()["can_publish"] is False
-    assert h.client.post(base+f"/questionnaires/{qid}/publish",headers=manager,json={"review_confirmed":True}).status_code==403
-    head=headers(h)
+    head=headers(h,approver)
+    assert h.client.get(base+"/questionnaires").json()["can_publish"] is True
     path=base+f"/questionnaires/{qid}/publish"
     assert h.client.post(path,headers={"Origin":ORIGIN},json={"review_confirmed":True}).status_code==403
     assert h.client.post(path,headers=head,json={"review_confirmed":False}).status_code==422
     published=h.client.post(path,headers=head,json={"review_confirmed":True})
     assert published.status_code==200,published.text
     assert published.json()["published_id"]==qid
+    assert next(q for q in published.json()["questionnaires"] if q["id"]==qid)["published_by"]==h.users[approver].id
     assert h.client.post(path,headers=head,json={"review_confirmed":True}).status_code==200
     assert h.client.post(base+f"/questionnaires/{other}/publish",headers=head,json={"review_confirmed":True}).status_code==409
     assert enqueue(h,base,head,"question-after-publication").status_code==409
     # A retry of the original enqueue still returns its original receipt after publication.
-    assert enqueue(h,base,head).json()["id"]==identifier
+    assert enqueue(h,base,headers(h)).json()["id"]==identifier
     assert h.db.scalar(select(func.count()).select_from(Questionnaire))==2
     assert h.db.scalar(select(func.count()).select_from(AuditEvent).where(AuditEvent.action=="questionnaire.published"))==1
     item=h.db.scalar(select(QuestionnaireItem).where(QuestionnaireItem.questionnaire_id==qid))
@@ -191,3 +191,24 @@ def test_split_rule_items_have_distinct_ids_and_publish_together(harness,monkeyp
     assert len(old["questions"])==2 and old["questions"][1]["combination"]=="all"
     assert h.client.post(base+f"/questionnaires/{qid}/publish",headers=head,json={"review_confirmed":True}).status_code==200
     assert len(h.client.get(base+"/questionnaires").json()["questionnaires"][0]["items"])==2
+
+
+def test_questionnaire_publication_requires_assigned_staff_even_for_admin(harness,monkeypatch):
+    h=harness;v,c,head,base=setup(h,monkeypatch)
+    qid=save_draft(h,enqueue(h,base,head).json()["id"])
+    path=base+f"/questionnaires/{qid}/publish"
+    for name in ("bob","carol"):
+        candidate=headers(h,name)
+        assert h.client.post(path,headers=candidate,json={"review_confirmed":True}).status_code==403
+    h.users["manager"].is_admin=True
+    h.db.commit()
+    manager=headers(h,"manager")
+    assert h.client.post(path,headers=manager,json={"review_confirmed":True}).status_code==404
+    assert h.client.get(base+"/questionnaires").status_code==404
+    # Assignment grants access; revocation must remove it again before publication.
+    assignment=VacancyAssignment(user_id=h.users["manager"].id,vacancy_id=v["id"])
+    h.db.add(assignment);h.db.commit()
+    assert h.client.get(base+"/questionnaires").json()["can_publish"] is True
+    assignment.deleted_at=job_store.clock(h.db);h.db.commit()
+    assert h.client.post(path,headers=manager,json={"review_confirmed":True}).status_code==404
+    assert h.db.scalar(select(Questionnaire).where(Questionnaire.id==qid)).status=="draft"

@@ -114,8 +114,9 @@ draft discard/recreation and archive. It signs in using `staff_email`/`staff_pas
 - No scorecard entry is required to save a brief. AI generation/revision/application endpoints are in the AI Scorecards folder.
 - Detail returns `role_brief_errors`, `scorecard_errors`, `scorecard_state` and
   `scorecard_generation_available=true`. Saving is independent of final approval readiness.
-- **Approval Pending** expects 422 for a newly created role-only draft with an assigned HR session.
-  Existing complete saved scorecards still support HR approval; managers cannot approve.
+- **Approval Pending** expects 422 for a newly created role-only draft with an assigned HR or hiring-manager session.
+  Complete saved scorecards and mandatory-rule questionnaires can be approved by either
+  assigned HR or assigned hiring managers; both roles require vacancy assignment and explicit review.
 - Changed role details soft-delete only the draft scorecard's items; approved versions stay unchanged.
 - Set `allow_vacancy_changes=true` only for reviewed development/test writes. Writes fetch CSRF automatically.
 - `vacancy_id` is the stable vacancy ID; `version_id` is the configuration row ID.

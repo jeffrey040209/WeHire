@@ -1,8 +1,9 @@
-"""Assigned-staff question generation and explicit HR-only immutable publication."""
+"""Assigned-staff question generation and explicit assigned-staff immutable publication."""
 import json
 from sqlalchemy.exc import IntegrityError
 from app.agents.model_client import configured
 from app.core.config import get_settings
+from app.core.permissions import STAFF_ROLES
 from app.core.datetime_display import display_datetime
 from app.crud import jobs as job_store,questionnaires as store,vacancies as vacancy_store
 from app.schemas.questionnaire import MandatoryRule,QuestionnaireDraft,QuestionnaireSnapshot,QuestionnaireResult,validate_coverage
@@ -62,7 +63,7 @@ def overview(db,auth,vacancy_id,configuration_id):
         records.append({**questionnaire_view(db,record),"stale":not current(db,job) if job else True})
     return {"configuration_id":configuration_id,"source_revision":configuration.revision,
         "source_active":active(db,vacancy,configuration),"rules":[item.model_dump() for item in rules(db,configuration_id)],
-        "generation_available":configured(get_settings()),"can_publish":"hr" in auth.roles,
+        "generation_available":configured(get_settings()),"can_publish":bool(auth.roles.intersection(STAFF_ROLES)),
         "published_id":publication.id if publication else None,"questionnaires":records,"jobs":history}
 
 def enqueue(db,auth,vacancy_id,configuration_id,request,key):
@@ -122,7 +123,7 @@ def finish(db,job,data):
 def publish(db,auth,vacancy_id,configuration_id,questionnaire_id,request):
     vacancy,configuration=source(db,auth,vacancy_id,configuration_id,lock=True)
     if request.review_confirmed is not True:raise jobs.JobError(422,"Explicit review confirmation is required")
-    if "hr" not in auth.roles:raise jobs.JobError(403,"Assigned HR approval is required")
+    if not auth.roles.intersection(STAFF_ROLES):raise jobs.JobError(403,"Assigned HR or hiring-manager approval is required")
     record=store.get(db,configuration_id,questionnaire_id,lock=True)
     if record is None:raise jobs.JobError(404,"Questionnaire not found")
     if record.status=="published":return overview(db,auth,vacancy_id,configuration_id)

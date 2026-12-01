@@ -14,7 +14,7 @@ from app.core.security import aware, role_names
 from app.crud import documents as document_store, jobs as store
 from app.models import Vacancy
 # Module-qualified: these modules import jobs back (directly or via the task registry).
-from app.services import audit, evidence, llm_calls, scorecards, questionnaires
+from app.services import audit, evidence, llm_calls, scorecards, questionnaires, matching
 from app.workers import handlers
 
 
@@ -92,7 +92,7 @@ FAILURE_MESSAGES = {
 def stored_result(job, result):
     if result is None or job.status != "succeeded":
         return None
-    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise"}:
+    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match"}:
         return handlers.TASKS[job.task_type].result_schema.model_validate(result.data).model_dump(mode="json")
     return result.data
 
@@ -224,13 +224,13 @@ def heartbeat(db, lease, *, stopping=False):
 
 
 def complete(db, lease, data):
-    if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise"}:
+    if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match"}:
         # Global order is vacancy -> job (enqueue/apply use the same order).
         # Re-evaluate the lease using database time AFTER acquiring both locks.
         candidate = store.get(db, lease.job_id)
         if candidate is not None:
             db.scalar(select(Vacancy).where(Vacancy.id == candidate.vacancy_id).with_for_update())
-    if lease.task_type == "resume.extract":
+    if lease.task_type in {"resume.extract", "resume.match"}:
         candidate = store.get(db, lease.job_id)
         if candidate is not None:document_store.application(db,candidate.application_id,lock=True)
     job, current = owned(db, lease)
@@ -250,6 +250,8 @@ def complete(db, lease, data):
         validated = evidence.finish(db, job, validated)
     if job.task_type in {"questionnaire.generate", "questionnaire.revise"}:
         validated = questionnaires.finish(db, job, validated)
+    if job.task_type == "resume.match":
+        validated = matching.finish(db, job, validated)
     if store.result(db, job.id) is None:
         store.add_result(db, job.id, validated)
     succeed_existing(db, job, current)

@@ -237,3 +237,15 @@ Concurrent updates based on an older snapshot return 409; reload before editing 
 Published flags/unanswered/Need to discuss remain unresolved for HR. Resume upload stays
 independent. A newer vacancy configuration never silently replaces an application's requirements.
 No automatic rejection, weighted ranking, semantic contradiction checks or post-screening follow-ups.
+
+## Resume matching (Step 11)
+
+Sign in as assigned HR or hiring manager. Use **Staff Resumes** to set the application/document
+IDs, then finish **Resume evidence** extraction and read its saved extraction `id`.
+Set `matching_extraction_id` to that ID and `allow_matching_jobs=true` only for an intentional
+model request. **Resume matching → Run matching** obtains CSRF and injects/retains its own
+`matching_request_key`; successful sends set `matching_job_id`. Poll **Matching status**, then
+read **Matching history**. Set `new_idempotency_key=true` for a NEW action or changed extraction;
+retry an uncertain response with the same key and body. Resume upload is not matching.
+Unknown ratings/points and `final_total` remain null for partial results. Mandatory confirmations
+and DISC never contribute points. These APIs do not rank, reject or make hiring decisions.

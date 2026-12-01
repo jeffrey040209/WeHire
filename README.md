@@ -44,13 +44,15 @@ This repository currently contains the **development scaffold, PostgreSQL founda
   vacancy records, assignments and applications; the provisioning CLI is removed.
 
 Role-brief forms, Alibaba AI scorecard proposals, plain-language revisions, explicit proposal application, version history and approval by assigned staff (HR or hiring manager) are implemented. No manual scorecard entry is required or accepted by the vacancy APIs.
-Resume submission, source-supported evidence extraction and original-file storage are implemented. Multi-agent workflows, screening
-execution, project/DISC uploads and DISC interpretation are **planned, not implemented**. The sections below describe the intended product and architecture.
+Resume submission, source-supported evidence extraction, original-file storage, mandatory-rule
+confirmations and evidence-based weighted matching are implemented. Staff can run matching and inspect
+partial/final rubric points, citations and history. Quality validation, ranking, hiring outcomes,
+LangGraph orchestration, project/DISC uploads and DISC interpretation remain **planned**. The sections below describe the intended product and architecture.
 
 **Selected database: PostgreSQL.** The planned design stores application records
 and original uploaded files in PostgreSQL, using `BYTEA` for binary content and
 pgvector for project-document embeddings. Connection/session infrastructure, identity/access records and versioned manual vacancy configurations are implemented.
-Deterministic eligibility and candidate answer schemas are implemented. Matching, project/DISC storage and orchestration remain planned. Alibaba calls use the shared LangChain adapter with bounded HTTPX transport.
+Deterministic eligibility and candidate answer schemas are implemented. Matching proposals and deterministic weighted calculations are implemented; project/DISC storage and orchestration remain planned. Alibaba calls use the shared LangChain adapter with bounded HTTPX transport.
 
 
 
@@ -555,7 +557,7 @@ The PostgreSQL test fixture refuses a non-empty database. See `postman/README.md
 **Vacancies** folder, which includes the manual setup APIs and skips writes by default.
 
 **Implemented:** candidate resume submission and versioned original-file storage.
-**Implemented:** mandatory-rule answers and deterministic eligibility. **Still planned:** DISC forms and interpretation, matching and later screening,
+**Implemented:** mandatory-rule answers and deterministic eligibility. **Still planned:** DISC forms and interpretation, quality validation and later screening,
 JD generation, project RAG, salary research and separate DISC interpretation. Candidate
 interaction remains limited to Resume Submission, DISC Result Upload and Clarification Response.
 Authenticated candidate vacancy browsing and self-application are implemented. JobStreet integration, application-status tracking, scheduling and invitations remain excluded.
@@ -569,7 +571,7 @@ Authenticated candidate vacancy browsing and self-application are implemented. J
 | API | Python 3.12+, FastAPI, Uvicorn | Authenticated endpoints, uploads, workflow requests and result retrieval. | Health, authentication, admin/access, scoped vacancy/version/approval and AI scorecard generation/revision/application endpoints implemented. |
 | Configuration | pydantic-settings | Backend environment configuration and validation. | Implemented for shared root configuration, database and authentication settings. |
 | Request and result validation | Pydantic | Typed API schemas and structured agent results. | Role-brief inputs and structured AI scorecard/result contracts implemented; candidate-processing schemas planned. |
-| Main database | PostgreSQL | Relational records, versions, permissions, processing jobs and audit events. | Identity/access, vacancy versions, background jobs/results, worker presence and audit tables implemented; screening tables planned. |
+| Main database | PostgreSQL | Relational records, versions, permissions, processing jobs and audit events. | Identity/access, vacancy versions, background jobs/results, worker presence, audit and screening-result tables implemented. |
 | Original file storage | PostgreSQL `BYTEA` | Store actual PDF, DOCX, PNG and JPG bytes in a separate content table. | Implemented for original PDF/DOCX resumes; project/DISC file integration remains planned. |
 | Flexible structured fields | PostgreSQL `JSONB` | Versioned extraction details, warnings and agent result payloads. | Implemented for job snapshots and scorecard proposals; source-supported candidate evidence is implemented; IDs, relationships and core scores remain typed columns/tables. |
 | Database access | SQLAlchemy with Psycopg 3 | Database models, transactions, connection pooling and PostgreSQL access. | Implemented; sessions require explicit commit. |
@@ -580,7 +582,7 @@ Authenticated candidate vacancy browsing and self-application are implemented. J
 | Text document parsing | `pypdf`, defusedxml, pypdfium2 and Pillow | Extract readable text and source locations from PDF and DOCX uploads. | pypdf installed for bounded structural validation. Shared source-mapped PDF/DOCX parser, structured evidence extraction and bounded same-model vision OCR implemented; see Step 9 limitations. |
 | Image and scanned-document processing | Pillow plus an OCR engine or vision-capable model | Validate images and read scanned resumes or DISC screenshots. | Proposed; OCR/vision provider to select and evaluate. |
 | Authentication | WeHire-managed accounts, hashlib SHA-256, opaque cookie sessions | Password verification, session expiry/revocation and record permissions. | Implemented, including administrator-managed passwords; self-service recovery and MFA planned. |
-| Background processing | Python worker with PostgreSQL jobs, leases and audit records | Safe background execution, retries and recovery; no broker or LLM auditor. | Infrastructure, development demo and Alibaba scorecard generation/revision handlers implemented. Resume extraction handler implemented; screening handlers remain planned. |
+| Background processing | Python worker with PostgreSQL jobs, leases and audit records | Safe background execution, retries and recovery; no broker or LLM auditor. | Infrastructure, development demo and Alibaba scorecard generation/revision handlers implemented. Resume extraction and matching handlers implemented; quality validation remains planned. |
 | Testing | pytest, HTTPX, FastAPI TestClient | API checks and future ownership, scoring and workflow tests. | Health, authentication, permissions, administration, setup, scorecard foundations, job concurrency/recovery, audit immutability and PostgreSQL checks implemented; recruitment-processing tests planned. |
 | Frontend checks | ESLint, TypeScript and Next.js build | Linting, type validation and production build checks. | Configured in scaffold. |
 | Local development environment | Docker Compose, PostgreSQL 17, Python 3.12/uv and Node 24 images | Frontend/backend/database/worker with isolated dependencies, health checks and application source reload. | Implemented; host-based frontend/backend development remains supported. |
@@ -720,7 +722,7 @@ Follow these steps as the development checklist for the designed system. They
 describe the target delivery sequence. The scaffold and PostgreSQL connection,
 session and migration foundation, identity/access, and manual vacancy/scorecard setup are implemented.
 The numbered sections here describe the broader product workflow; delivery Step 4
-(manual setup) is documented below. Background jobs and job/vacancy audit records are implemented. Scorecard drafting and resume upload/storage are implemented; source-supported evidence extraction is implemented; project/DISC uploads and later screening services remain planned. Each step identifies its
+(manual setup) is documented below. Background jobs and job/vacancy audit records are implemented. Scorecard drafting and resume upload/storage are implemented; source-supported evidence extraction is implemented; project/DISC uploads, quality validation and orchestration remain planned. Each step identifies its
 tech stack, work, responsible component, saved output and completion check.
 Technologies named in these steps are planned unless the stack table above marks
 them as installed. No additional dependencies are installed by this document.
@@ -878,17 +880,61 @@ built, and verify them throughout rather than waiting until the final step.
 - **Files:** `agents/clarification.py`, `prompts/clarification.py`, questionnaire models/schemas/CRUD/
   services/routes and the staff vacancy **Mandatory questions** tab. No LangGraph is introduced here.
 
-### Step 11 Calculate and explain the resume match
+### Step 11 Calculate and explain the resume match (implemented)
 
-- **Tech stack:** Matching Agent with structured LLM ratings; Python Decimal-based weighted calculations and
-  explicit unknown-evidence rules; PostgreSQL scorecard, criterion ratings and result versions.
-  The backend calculates totals; the model supplies supported ratings and explanations.
-- **Build:** criterion ratings against the approved level-specific rubric;
-  backend calculation of weighted points and same-vacancy ranking inputs.
-- **Responsible:** Matching Agent proposes ratings; backend calculates totals.
-- **Output:** criterion ratings, points, total, evidence links and information gaps.
-- **Complete when:** totals can be reproduced from the saved rubric, unknowns
-  follow the approved policy and DISC never changes the score or ranking.
+- **Tech stack:** existing LangChain/Alibaba provider and PostgreSQL worker, Matching Agent,
+  strict Pydantic contracts, Python Decimal and immutable PostgreSQL screening proposals.
+- **Input:** the application's pinned approved configuration, exact resume document/version and
+  explicitly selected successful evidence extraction. The immutable job snapshot contains criterion IDs,
+  descriptions, weights, all anchors 0–4, professional facts and authorised sources. A newer vacancy
+  approval does not switch the application. Mandatory answers and DISC are never matching inputs.
+- **Output:** one supported rating/explanation per criterion; unknown means null rating and null
+  points, never zero. Assessed ratings require evidence/source IDs and exact supporting quotations.
+  Faithful paraphrasing is allowed; quotation/reference checks do not establish semantic accuracy.
+- **Calculation:** backend `Decimal(weight) × rating ÷ 4`, rounded half-up to two decimals for each
+  criterion, then summed. The model cannot supply points. Partial results show earned points,
+  assessed weight and unresolved weight; `final_total` is null until EVERY criterion is assessed,
+  including zero-weight criteria. Unknown weights are not normalised away. Rounding each criterion
+  can produce a small aggregate rounding difference; totals are not silently adjusted or capped.
+- **Staff UI:** **Resumes → candidate → resume version → saved evidence → Resume matching**.
+  Select the extraction, run matching, monitor status/tokens, inspect history, anchors, source
+  quotations and calculations. Superseded documents/extractions are labelled historical. A failed
+  latest request does not replace earlier successful results. New matching requires an active
+  approved vacancy, the latest resume and a valid application configuration binding.
+- **Reliability:** leases, bounded repair/retry, independent call accounting, scoped idempotency,
+  unique job/result constraints and atomic screening/result/audit completion. Newer extraction or
+  resume inputs flag saved results as superseded; frozen inputs never change during retries.
+- **Boundary:** staff proposals only. No ranking, rejection, hiring decisions, Quality Validation,
+  LangGraph or follow-up questions. Eligibility and DISC remain entirely separate.
+
+Apply migrations explicitly, then restart the worker to load its updated task registry:
+
+```bash
+docker compose run --rm backend uv run --locked alembic upgrade head
+docker compose up -d --build backend worker frontend
+docker compose restart worker
+```
+
+Local alternative, from `backend/`: `uv run --locked alembic upgrade head` and restart the backend
+and `uv run --locked python -m app.workers.process_jobs`; start frontend with `npm run dev`.
+Migration `0014_resume_matching` adds append-only `screening_results`, provenance guards and
+integer IDs with timestamps last. No new environment variables or dependencies are required.
+Job type is `resume.match`; each actual request is recorded as agent `matching` in `llm_calls`.
+No application startup migration or automatic matching trigger is added.
+
+Assigned-staff API prefix: `/staff/applications/{application_id}/resumes/{document_id}`:
+
+| Method and suffix | Purpose |
+| --- | --- |
+| `POST /matching-jobs` | Enqueue with `{"extraction_id":123}` and a retained `Idempotency-Key`; CSRF required. |
+| `GET /matching-jobs/{job_id}` | Job status, reported token usage, superseded flag and saved `screening_result`. |
+| `GET /matching-results` | Up to 100 recent jobs/results, pinned rubric details, source context and history. |
+
+The saved result is in `screening_results`; `processing_jobs`, `job_results`, `llm_calls` and
+`audit_events` retain their respective workflow, output, usage and audit records. Snapshots contain
+private recruitment evidence and remain server-side. Candidates cannot access these staff APIs.
+Provider responses are mocked in automated checks; no paid calls are required to run tests.
+Live-provider anchor judgement and semantic accuracy still require human acceptance review.
 
 ### Step 12 Validate screening reliability
 
@@ -983,7 +1029,8 @@ eligibility are implemented in Step 10 part 2. This reserved number preserves re
 - [ ] Salary research is sourced, level-specific and approved before internal vacancy activation.
 - [x] AI generates scorecard proposals from saved role briefs, supports plain-language revisions and explicit review/application; assigned HR or hiring manager approves separately.
 - [x] Candidates can submit resumes and answer published mandatory-rule questions through scoped input pages.
-- [ ] HR can review evidence, rankings and explanations and save a screening outcome.
+- [x] Assigned HR/hiring managers can review evidence-based ratings, backend-calculated partial/final points, citations and matching history.
+- [ ] Ranking and human screening-outcome recording are implemented and verified.
 - [ ] Candidates can upload DISC screenshots as separate optional application records.
 - [ ] HR can inspect the original DISC upload and its source-linked AI explanation.
 - [ ] The candidate vacancy pages, three input pages and HR assistant respect record permissions and result visibility.
@@ -1145,7 +1192,7 @@ optional descriptive context rather than a predictor of job performance.
 | Project knowledge service | Validate and index approved project documents; retrieve permission-scoped passages and source references. | Backend enforces access, document versions and deletion; retrieved text cannot grant permissions. |
 | Intake service | Validate uploads, register applications and enforce file ownership. | Deterministic backend checks; no LLM required. |
 | Evidence Extraction Agent | Extract job-relevant facts with document and page references. | Missing information stays unknown; no invented candidate facts. |
-| Matching Agent | Rate evidence against an approved rubric and explain each rating. | Backend calculates weighted totals; scores are not hiring probabilities. |
+| Matching Agent (implemented) | Rate evidence against an approved rubric and explain each rating. | Backend calculates weighted totals; scores are not hiring probabilities. |
 | Quality Validation Agent | Check source support, contradictions and adherence to criteria. | Request a rerun or manual review; does not certify fairness by itself. |
 | Clarification Agent (implemented) | Draft atomic questions per rule with an explicit all/any policy, or a review flag; revise wording on staff request. | Assigned HR or hiring manager publishes immutable questionnaires. No post-screening questions, candidate messaging or answer evaluation. |
 | Eligibility Agent (implemented) | Deterministically map candidate-reported mandatory answers to met / not met / unknown. | No LLM, automatic rejection, weighted points or ranking. |
@@ -1555,7 +1602,7 @@ Backend tests cover concurrent producers/claims, retries, stale leases, transact
 rollback, real subprocess crashes/shutdown, access isolation and audit integrity.
 Use a **new empty PostgreSQL test database** through `TEST_DATABASE_URL`; the fixture
 refuses non-empty databases. SQLite-only checks do not prove PostgreSQL locking.
-The worker now runs AI scorecard generation/revision. Extraction, screening and separate DISC interpretation handlers remain planned.
+The worker runs scorecard generation/revision, questionnaire generation/revision, resume extraction and matching. Quality validation and separate DISC interpretation remain planned.
 
 ## Run the backend on the host (alternative)
 
@@ -2270,8 +2317,8 @@ Saved results show skills, employment, projects and education with supporting qu
 expandable source context, including OCR labels where applicable. Earlier resume versions and
 successful extraction results remain readable; only the latest resume for an active approved
 vacancy can be submitted for new extraction. An earlier successful result is labelled clearly
-when a newer attempt failed. Evidence remains internal; this page does not implement eligibility,
-matching/scoring, ranking, quality-review agents or DISC interpretation.
+when a newer attempt failed. Evidence remains internal. Separate eligibility and matching controls are now available on
+this staff page; ranking, quality-review agents and DISC interpretation remain planned.
 
 The new read endpoint `GET /staff/vacancies/{vacancy_id}/applications?limit=20&offset=0` provides
 paginated application IDs, candidate account emails and application dates for assigned staff only.
@@ -2428,3 +2475,10 @@ background AI jobs. To test: apply to an approved vacancy, publish its questionn
 that application in Resume Submission, save/clear/update answers, then open the same application
 in Staff Resumes and inspect Mandatory requirement confirmations. No paid provider calls are
 needed to test answers against an already-published questionnaire.
+
+Step 11 validation uses mocked providers and fresh isolated PostgreSQL databases. It covers exact
+criterion coverage, fabricated references/quotes, unknowns, per-criterion Decimal rounding,
+partial/final totals, assignment/CSRF boundaries, pinned requirements, retries, abandoned leases,
+concurrent enqueue, superseded inputs and atomic results/audit. Synthetic Chrome checks cover
+staff controls, retained retry keys, partial/final display, anchors, quotations, result history
+and mobile layout. These checks do not establish live-model semantic accuracy.

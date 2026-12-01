@@ -1,0 +1,98 @@
+"""Strict matching contracts; model output never supplies calculated points."""
+from decimal import Decimal
+from typing import Literal
+from pydantic import Field, model_validator
+from app.schemas.vacancy import Input, CriterionInput
+
+class MatchCriterion(CriterionInput):
+    criterion_id: int = Field(gt=0, strict=True)
+
+class MatchSource(Input):
+    source_id: int = Field(gt=0, strict=True)
+    segment_key: str = Field(min_length=1, max_length=7)
+    location: str = Field(min_length=1, max_length=1000)
+    text: str = Field(min_length=1, max_length=200000)
+
+class Fact(Input):
+    evidence_id: int = Field(gt=0, strict=True)
+    category: Literal["skills", "employment", "projects", "education"]
+    fields: dict
+    citations: list[dict]
+
+class Citation(Input):
+    evidence_id: int = Field(gt=0, strict=True)
+    source_id: int = Field(gt=0, strict=True)
+    quote: str = Field(min_length=1, max_length=4000)
+
+class Rating(Input):
+    criterion_id: int = Field(gt=0, strict=True)
+    state: Literal["assessed", "unknown"]
+    rating: int | None = Field(ge=0, le=4, strict=True)
+    explanation: str = Field(min_length=1, max_length=4000)
+    citations: list[Citation] = Field(max_length=50)
+
+    @model_validator(mode="after")
+    def resolved(self):
+        if self.state == "unknown" and self.rating is not None:
+            raise ValueError("unknown_requires_null_rating")
+        if self.state == "assessed" and (self.rating is None or not self.citations):
+            raise ValueError("assessed_requires_rating_and_citations")
+        keys=[(c.evidence_id,c.source_id,c.quote) for c in self.citations]
+        if len(keys)!=len(set(keys)):raise ValueError("duplicate_citation")
+        return self
+
+class MatchingOutput(Input):
+    criteria: list[Rating] = Field(min_length=1, max_length=50)
+
+class MatchingRequest(Input):
+    extraction_id: int = Field(gt=0, strict=True)
+
+class MatchingSnapshot(Input):
+    application_id: int = Field(gt=0, strict=True)
+    document_id: int = Field(gt=0, strict=True)
+    document_version: int = Field(gt=0, strict=True)
+    extraction_id: int = Field(gt=0, strict=True)
+    configuration_id: int = Field(gt=0, strict=True)
+    source_revision: int = Field(gt=0, strict=True)
+    criteria: list[MatchCriterion] = Field(min_length=1, max_length=50)
+    evidence: list[Fact] = Field(max_length=10000)
+    sources: list[MatchSource] = Field(max_length=1000)
+    provider: Literal["alibaba"] = "alibaba"
+    model: str = Field(min_length=1, max_length=100)
+    base_url: str = Field(min_length=1, max_length=500)
+    temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
+    max_tokens: int = Field(default=8000, ge=1, le=32768, strict=True)
+    timeout_seconds: int = Field(ge=1, le=60, strict=True)
+    repair_attempts: int = Field(ge=0, le=2, strict=True)
+
+    @model_validator(mode="after")
+    def valid_inputs(self):
+        for rows,key in [(self.criteria,"criterion_id"),(self.evidence,"evidence_id"),(self.sources,"source_id")]:
+            ids=[getattr(row,key) for row in rows]
+            if len(ids)!=len(set(ids)):raise ValueError("duplicate_input_ids")
+        if sum((c.weight for c in self.criteria),Decimal(0))!=Decimal(100):
+            raise ValueError("invalid_scorecard_weights")
+        if any({a.rating for a in c.anchors}!=set(range(5)) for c in self.criteria):
+            raise ValueError("incomplete_anchors")
+        if sum(len(s.text) for s in self.sources)>200000:raise ValueError("source_limit")
+        return self
+
+class MatchingResult(Input):
+    output: MatchingOutput
+    model_calls: int = Field(ge=1, le=3, strict=True)
+
+
+def validate_support(output,snapshot):
+    ids=[r.criterion_id for r in output.criteria]
+    if len(ids)!=len(set(ids)):raise ValueError("duplicate_criterion_id")
+    if set(ids)!={c.criterion_id for c in snapshot.criteria}:raise ValueError("criterion_coverage")
+    facts={f.evidence_id:f for f in snapshot.evidence}
+    sources={s.source_id:s for s in snapshot.sources}
+    for rating in output.criteria:
+        for cite in rating.citations:
+            fact=facts.get(cite.evidence_id);source=sources.get(cite.source_id)
+            if fact is None or source is None:raise ValueError("unauthorised_citation")
+            if not any(c.get("source_id")==cite.source_id for c in fact.citations):
+                raise ValueError("evidence_source_mismatch")
+            if cite.quote not in source.text:raise ValueError("unsupported_quotation")
+    return output

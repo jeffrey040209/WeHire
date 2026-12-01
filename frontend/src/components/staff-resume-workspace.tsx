@@ -1,5 +1,6 @@
 "use client";
 
+import { MatchingPanel } from "@/components/matching-panel";
 import { EligibilityReview } from "@/components/eligibility-review";
 
 import { useEffect, useRef, useState } from "react";
@@ -209,6 +210,7 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
       </section>
       {run.superseded_at_completion && <Alert tone="warning">A newer resume was uploaded before this result finished. Treat this as historical evidence.</Alert>}
       <EvidenceCards run={run} />
+      <MatchingPanel key={`${document.id}:${run.id}`} applicationId={document.application_id} documentId={document.id} extractionId={run.id} enabled={latest && canExtract && !evidence?.superseded} />
     </> : !loading && <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center"><FileSearch aria-hidden className="mx-auto size-9 text-brand-300" /><p className="mt-3 text-sm text-slate-500">No saved evidence for this resume yet.</p></div>}
   </div>;
 }

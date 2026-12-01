@@ -1,5 +1,6 @@
 """Application-scoped file persistence; caller owns transaction/locks."""
 from sqlalchemy import func,select
+from app.models import User
 from app.models import Application,Document,DocumentContent,ResumeUploadReceipt,Vacancy,VacancyConfiguration
 
 
@@ -55,3 +56,12 @@ def add_receipt(db,app_id,document_id,user_id,key,filename):
     db.add(ResumeUploadReceipt(application_id=app_id,document_id=document_id,uploaded_by=user_id,
         idempotency_key=key,submitted_filename=filename))
     db.flush()
+
+
+def staff_applications(db,vacancy_id,limit,offset):
+    statement=select(Application.id,User.email,Application.created_at).join(
+        User,User.id==Application.candidate_user_id).where(Application.vacancy_id==vacancy_id,
+        Application.deleted_at.is_(None),User.deleted_at.is_(None))
+    total=db.scalar(select(func.count()).select_from(statement.subquery()))
+    rows=db.execute(statement.order_by(Application.id.desc()).limit(limit).offset(offset)).all()
+    return rows,total

@@ -4360,6 +4360,16 @@
           ]
         },
         {
+          "name": "Staff Applications",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/applications?limit=20&offset=0",
+            "header": [],
+            "description": "Sign in as assigned staff. Lists candidate applications for one assigned vacancy; use application_id to list resume versions and start evidence extraction. Pagination is bounded; no access to unassigned vacancies."
+          },
+          "response": []
+        },
+        {
           "name": "Staff Resumes",
           "request": {
             "method": "GET",

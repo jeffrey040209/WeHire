@@ -1,6 +1,6 @@
 """Authenticated multipart submissions and attachment-only downloads."""
 from typing import Annotated
-from fastapi import APIRouter,Depends,Header,HTTPException,Path,Request,Response
+from fastapi import APIRouter,Depends,Header,HTTPException,Path,Query,Request,Response
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from sqlalchemy.orm import Session
@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.core.permissions import require_candidate,require_staff
 from app.core.security import AuthContext,require_csrf
 from app.db.session import get_db_session
-from app.schemas.document import ResumeList,UploadResult
+from app.schemas.document import ResumeList,UploadResult,StaffApplicationList
 from app.services import documents as service
 
 router=APIRouter(tags=["resumes"])
@@ -88,3 +88,9 @@ def candidate_text(application_id:Identifier,document_id:Identifier,
 def staff_text(application_id:Identifier,document_id:Identifier,
     auth:AuthContext=Depends(require_staff),db:Session=Depends(get_db_session)):
     return call(service.text_view,db,application_id,document_id,auth.user.id,staff=True)
+
+
+@router.get("/staff/vacancies/{vacancy_id}/applications",response_model=StaffApplicationList)
+def staff_applications(vacancy_id:Identifier,limit:Annotated[int,Query(ge=1,le=100)]=20,
+    offset:Annotated[int,Query(ge=0)]=0,auth:AuthContext=Depends(require_staff),db:Session=Depends(get_db_session)):
+    return call(service.staff_applications,db,vacancy_id,auth.user.id,limit,offset)

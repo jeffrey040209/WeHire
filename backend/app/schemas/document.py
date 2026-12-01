@@ -32,3 +32,21 @@ class UploadResult(BaseModel):
     replayed:bool
     duplicate:bool
     message:str="Resume received. Screening has not started."
+
+
+class StaffApplicationView(BaseModel):
+    application_id:int
+    candidate_email:str
+    created_at:str
+
+class StaffVacancyContext(BaseModel):
+    id:int
+    title:str
+    status:str
+
+class StaffApplicationList(BaseModel):
+    vacancy:StaffVacancyContext
+    items:list[StaffApplicationView]
+    total:int
+    limit:int
+    offset:int

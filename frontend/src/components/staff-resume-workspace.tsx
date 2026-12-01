@@ -1,0 +1,231 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, Download, FileSearch, FileText, LayoutDashboard, RefreshCw, ShieldCheck, UsersRound } from "lucide-react";
+import { AppHeader } from "@/components/app-frame";
+import { UserMenu } from "@/components/user-menu";
+import { Alert, Badge, Spinner } from "@/components/ui/feedback";
+import { Reveal } from "@/components/ui/motion";
+import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
+import { API_URL, type Identity } from "@/lib/api";
+import { evidenceRequest as request, type ApplicationList, type StaffApplication, type ResumeDocument, type ExtractionJob, type EvidenceResponse, type EvidenceRun, type EvidenceFact } from "@/lib/resume-evidence";
+
+const tones = { queued: "brand", running: "brand", succeeded: "success", failed: "danger" } as const;
+const labels = { skills: "Skills", employment: "Employment", projects: "Projects", education: "Education" } as const;
+
+export function StaffResumeWorkspace({ user, initialVacancy }: { user: Identity; initialVacancy: number | null }) {
+  const [vacancies, setVacancies] = useState<{ id: number; title: string }[]>([]);
+  const [vacancy, setVacancy] = useState<number | null>(null);
+  const [listing, setListing] = useState<ApplicationList | null>(null);
+  const [selected, setSelected] = useState<StaffApplication | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    request<{ vacancies: { id: number; title: string }[] }>("/staff/access").then(data => {
+      if (cancelled) return;
+      setVacancies(data.vacancies);
+      setVacancy(data.vacancies.some(item => item.id === initialVacancy) ? initialVacancy : data.vacancies[0]?.id ?? null);
+      setReady(true); setLoading(false);
+    }).catch(error => { if (!cancelled) { setError(error.message); setLoading(false); } });
+    return () => { cancelled = true; };
+  }, [initialVacancy]);
+
+  useEffect(() => {
+    if (vacancy === null) return;
+    let cancelled = false;
+    request<ApplicationList>(`/staff/vacancies/${vacancy}/applications?limit=12&offset=${offset}`).then(data => {
+      if (cancelled) return;
+      setListing(data); setError(""); setLoading(false);
+    }).catch(error => { if (!cancelled) { setError(error.message); setListing(null); setLoading(false); } });
+    return () => { cancelled = true; };
+  }, [vacancy, offset, refresh]);
+
+  function changeVacancy(value: number) {
+    setVacancy(value); setOffset(0); setSelected(null); setListing(null); setLoading(true); setError("");
+  }
+  function reload() { setLoading(true); setSelected(null); setListing(null); setRefresh(value => value + 1); }
+  return <div className="min-h-dvh text-slate-900">
+    <AppHeader caption="Resume intelligence" account={<UserMenu user={user} />} nav={[
+      { href: "/staff", label: "Workspace", icon: <LayoutDashboard /> },
+      { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness /> },
+      { href: "/staff/resumes", label: "Resumes", icon: <FileSearch />, current: true },
+      ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
+    ]} />
+    <main id="main" className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">
+      <Reveal className="feature-panel relative overflow-hidden rounded-[2rem] p-7 text-white sm:p-10">
+        <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 size-80 rounded-full bg-violet-400/20 blur-3xl" />
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-violet-200">Evidence before decisions</p>
+        <h1 className="relative mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Every resume. A clearer picture.</h1>
+        <p className="relative mt-3 max-w-xl text-sm leading-7 text-white/70">Read submitted files, extract professional evidence and inspect the sources behind each fact.</p>
+        <div className="mt-6 flex flex-wrap gap-2"><Badge className="bg-white/10 text-white ring-white/20">Assigned vacancies only</Badge><Badge className="bg-white/10 text-white ring-white/20">Human review</Badge></div>
+      </Reveal>
+      <div className={cn(cardClass, "mt-5 flex flex-wrap items-end gap-4 p-5")}>
+        <div className="w-full min-w-0 sm:w-auto sm:flex-1"><label className="mb-2 block text-sm font-medium" htmlFor="review-vacancy">Vacancy</label>
+          <select id="review-vacancy" value={vacancy ?? ""} disabled={!vacancies.length} onChange={event => changeVacancy(Number(event.target.value))} className={cn(inputClass, "h-12")}>
+            {!vacancies.length && <option value="">No assigned vacancies</option>}{vacancies.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+          </select></div>
+        <button type="button" disabled={loading || vacancy === null} onClick={reload} className={buttonClass({ variant: "secondary", size: "lg", className: "w-full sm:w-auto" })}><RefreshCw aria-hidden />Refresh applications</button>
+      </div>
+      {error && <div className="mt-5"><Alert action={<button onClick={() => window.location.reload()} className="underline">Reload page</button>}>{error}</Alert></div>}
+      {ready && !vacancies.length && <div className={cn(cardClass, "mt-5 p-8 text-center")}><ShieldCheck aria-hidden className="mx-auto size-10 text-brand-400" /><h2 className="mt-4 font-semibold">No vacancies assigned</h2><p className="mt-2 text-sm text-slate-500">An administrator must assign a vacancy before you can review its candidates.</p></div>}
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
+        <section aria-label="Candidate applications" className={cn(cardClass, "overflow-hidden")}>
+          <div className="border-b border-slate-200/70 p-5"><h2 className="flex items-center gap-2 font-semibold"><UsersRound aria-hidden className="size-4 text-brand-500" />Applications</h2><p className="mt-1 text-xs text-slate-500">{listing ? `${listing.total} for this vacancy` : "Choose a vacancy to begin"}</p></div>
+          {loading ? <p role="status" className="flex items-center gap-2 p-6 text-sm text-slate-500"><Spinner />Loading applications…</p> : !listing?.items.length ? <p className="p-6 text-sm leading-6 text-slate-500">No applications available.</p> : <ul className="max-h-[28rem] space-y-2 overflow-y-auto p-3">{listing.items.map(item => <li key={item.application_id}><button type="button" aria-pressed={selected?.application_id === item.application_id} onClick={() => setSelected(item)} className={cn("w-full rounded-2xl border p-4 text-left transition hover:border-brand-200", selected?.application_id === item.application_id ? "border-brand-200 bg-brand-50" : "border-transparent bg-white/30")}><span className="block break-all text-sm font-semibold">{item.candidate_email}</span><span className="mt-2 block text-xs text-slate-500">Application #{item.application_id} · {item.created_at} MYT</span></button></li>)}</ul>}
+          {listing && listing.total > 12 && <div className="flex items-center justify-between border-t border-slate-200/70 p-3"><button aria-label="Previous applications" disabled={offset === 0 || loading} onClick={() => { setOffset(value => value - 12); setSelected(null); setLoading(true); }} className={buttonClass({ variant: "ghost", size: "sm" })}><ArrowLeft /></button><span className="text-xs">{offset + 1}–{Math.min(offset + 12, listing.total)} of {listing.total}</span><button aria-label="Next applications" disabled={offset + 12 >= listing.total || loading} onClick={() => { setOffset(value => value + 12); setSelected(null); setLoading(true); }} className={buttonClass({ variant: "ghost", size: "sm" })}><ArrowRight /></button></div>}
+        </section>
+        {selected && listing ? <ApplicationReview key={selected.application_id} application={selected} vacancyStatus={listing.vacancy.status} /> : <section className={cn(cardClass, "p-10 text-center sm:py-20")}><FileSearch aria-hidden className="mx-auto size-12 text-brand-300" /><h2 className="mt-5 text-lg font-semibold">Select an application</h2><p className="mx-auto mt-2 max-w-sm text-sm leading-7 text-slate-500">Choose a candidate to inspect resume versions and source-supported evidence.</p></section>}
+      </div>
+    </main>
+  </div>;
+}
+
+function ApplicationReview({ application, vacancyStatus }: { application: StaffApplication; vacancyStatus: string }) {
+  const [documents, setDocuments] = useState<ResumeDocument[]>([]);
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    request<{ items: ResumeDocument[] }>(`/staff/applications/${application.application_id}/resumes`).then(data => {
+      if (cancelled) return;
+      setDocuments(data.items); setActiveId(data.items[0]?.id ?? null); setLoading(false); setError("");
+    }).catch(error => { if (!cancelled) { setError(error.message); setLoading(false); } });
+    return () => { cancelled = true; };
+  }, [application.application_id, refresh]);
+  const active = documents.find(item => item.id === activeId);
+  return <section aria-label="Application resume review" className={cn(cardClass, "min-w-0 p-5 sm:p-7")}>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-brand-600">Resume review</p><h2 className="mt-2 break-all text-lg font-semibold">{application.candidate_email}</h2></div><button onClick={() => { setLoading(true); setRefresh(value => value + 1); }} disabled={loading} className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden />Refresh files</button></div>
+    {error && <div className="mt-4"><Alert>{error}</Alert></div>}
+    {loading ? <p role="status" className="mt-6 flex items-center gap-2 text-sm"><Spinner />Loading resume files…</p> : !active ? <div className="mt-6 rounded-2xl bg-slate-50 p-8 text-center"><FileText aria-hidden className="mx-auto size-9 text-slate-400" /><p className="mt-3 text-sm text-slate-500">This candidate has not submitted a resume yet.</p></div> : <>
+      <label htmlFor="resume-version" className="mb-2 mt-6 block text-sm font-medium">Resume version</label>
+      <select id="resume-version" value={activeId ?? ""} onChange={event => setActiveId(Number(event.target.value))} className={cn(inputClass, "h-12")}>
+        {documents.map((item,index) => <option key={item.id} value={item.id}>{index === 0 ? "Latest · " : ""}Version {item.version} · {item.original_filename}</option>)}
+      </select>
+      <DocumentReview key={active.id} document={active} latest={active.id === documents[0]?.id} canExtract={vacancyStatus === "approved"} />
+    </>}
+  </section>;
+}
+
+function DocumentReview({ document, latest, canExtract }: { document: ResumeDocument; latest: boolean; canExtract: boolean }) {
+  const base = `/staff/applications/${document.application_id}/resumes/${document.id}`;
+  const [jobs, setJobs] = useState<ExtractionJob[]>([]);
+  const [evidence, setEvidence] = useState<EvidenceResponse | null>(null);
+  const [runId, setRunId] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const [readFailed, setReadFailed] = useState(false);
+  const pendingKey = useRef<string | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function load() {
+      try {
+        // Read results after status so an atomic completion cannot leave the UI
+        // showing "succeeded" with an older, empty evidence response.
+        const history = await request<{ items: ExtractionJob[] }>(`${base}/extraction-jobs`);
+        const records = await request<EvidenceResponse>(`${base}/evidence`);
+        if (cancelled) return;
+        setJobs(history.items); setEvidence(records); setLoading(false); setReadFailed(false); setError("");
+        if (history.items.some(item => ["queued", "running"].includes(item.status))) timer = setTimeout(load, 2500);
+      } catch (error) {
+        if (!cancelled) { setError((error as Error).message); setJobs([]); setEvidence(null); setReadFailed(true); setLoading(false); }
+      }
+    }
+    void load();
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [base, refresh]);
+  const running = jobs.some(item => ["queued", "running"].includes(item.status));
+  const job = jobs[0];
+  const run = evidence?.items.find(item => item.id === runId) ?? evidence?.items[0];
+  async function extract() {
+    if (busy || running || !latest || !canExtract || loading || readFailed) return;
+    setBusy(true); setError(""); setNotice("");
+    pendingKey.current ??= crypto.randomUUID();
+    try {
+      const result = await request<ExtractionJob>(`${base}/extraction-jobs`, "POST", undefined, { "Idempotency-Key": pendingKey.current });
+      if (!mounted.current) return;
+      pendingKey.current = null;
+      setJobs(previous => [result, ...previous.filter(item => item.id !== result.id)]);
+      setNotice(`Extraction request #${result.id} received. Status updates automatically.`);
+      setRefresh(value => value + 1);
+    } catch (error) { if (mounted.current) setError((error as Error).message); }
+    finally { if (mounted.current) setBusy(false); }
+  }
+  async function download() {
+    setDownloading(true); setError("");
+    try {
+      const response = await fetch(`${API_URL}${base}/download`, { credentials: "include", cache: "no-store" });
+      if (response.status === 401) { window.location.replace("/sign-in"); return; }
+      if (!response.ok) throw new Error("Unable to download this resume. Your access may have changed.");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob); const link = window.document.createElement("a");
+      link.href = url; link.download = document.original_filename; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) { if (mounted.current) setError((error as Error).message); }
+    finally { if (mounted.current) setDownloading(false); }
+  }
+  return <div className="mt-5 space-y-5">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-slate-50 p-4"><div className="min-w-0"><p className="break-all text-sm font-medium">{document.original_filename}</p><p className="mt-1 text-xs leading-6 text-slate-500">{(document.size_bytes / 1024).toFixed(1)} KB · {document.file_type.toUpperCase()} · {document.created_at} MYT</p></div><button disabled={downloading} onClick={() => void download()} className={buttonClass({ variant: "secondary", size: "sm" })}>{downloading ? <Spinner /> : <Download aria-hidden />}Download original</button></div>
+    {(!latest || evidence?.superseded) && <Alert tone="warning">This is an earlier resume version. Its evidence is available for reference; select the latest file to request extraction.</Alert>}
+    {!canExtract && <Alert tone="warning">This vacancy is not active and approved. Existing files and evidence remain available for review.</Alert>}
+    <div className="rounded-2xl border border-brand-100 bg-brand-50/60 p-5"><div className="flex flex-wrap items-start justify-between gap-4"><div className="max-w-sm"><h3 className="flex items-center gap-2 font-semibold"><FileSearch aria-hidden className="size-4 text-brand-600" />AI evidence extraction</h3><p className="mt-2 text-sm leading-6 text-slate-500">Organise professional experience with source quotations. This uses the configured AI model; it does not score or reject candidates.</p></div><button type="button" disabled={busy || running || loading || readFailed || !latest || !canExtract || !!evidence?.superseded} aria-busy={busy || running} onClick={() => void extract()} className={buttonClass()}>{busy || running ? <Spinner /> : <ArrowRight aria-hidden />}{busy ? "Submitting…" : running ? "Processing…" : job?.status === "failed" ? "Retry extraction" : run ? "Extract again" : "Extract evidence"}</button></div>
+      <button type="button" onClick={() => setRefresh(value => value + 1)} className={buttonClass({ variant: "ghost", size: "sm", className: "mt-3 -ml-2" })}><RefreshCw aria-hidden />Refresh evidence</button>
+    </div>
+    {error && <Alert>{error}</Alert>}{notice && <Alert tone="info">{notice}</Alert>}
+    {loading && <p role="status" className="flex items-center gap-2 text-sm"><Spinner />Loading extraction history…</p>}
+    {job && <section aria-label="Extraction status" className="rounded-2xl border border-slate-200/70 p-4"><div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3"><Badge tone={tones[job.status]} dot>{job.status}</Badge><span className="text-xs text-slate-500">Request #{job.id} · Attempt {job.attempts}/{job.max_attempts}</span></div>
+      <p className="mt-3 text-xs text-slate-500">{job.llm_usage.call_count} model call(s) · Reported tokens: {job.llm_usage.reported_totals.total_tokens?.toLocaleString() ?? (job.llm_usage.call_count ? "Not reported" : "Not started")}</p>
+      {job.llm_usage.unknown_usage_calls > 0 && <p className="mt-2 text-xs text-amber-700">Usage is unavailable for {job.llm_usage.unknown_usage_calls} call(s).</p>}
+      {job.status === "failed" && <div className="mt-3"><Alert>{job.failure_reason ?? "Extraction could not complete. Review the file or try a new request."}</Alert></div>}
+      {job.status === "succeeded" && <p className="mt-3 text-sm text-emerald-700">Evidence saved. Review the source quotations before using it.</p>}
+      {run && job.status === "failed" && <p className="mt-3 text-xs text-slate-500">The latest request failed. Any evidence below belongs to an earlier successful request.</p>}
+      {jobs.length > 1 && <details className="mt-4 text-sm"><summary className="cursor-pointer font-medium">Processing history ({jobs.length})</summary><ul className="mt-3 space-y-2">{jobs.map(item => <li key={item.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3"><span>#{item.id}</span><Badge tone={tones[item.status]}>{item.status}</Badge><span className="text-xs text-slate-500">{item.created_at} MYT</span>{item.failure_reason && <span className="w-full text-xs text-red-700">{item.failure_reason}</span>}</li>)}</ul></details>}
+    </section>}
+    {run ? <>
+      <section aria-labelledby="saved-evidence-heading" className="rounded-2xl border border-brand-200/70 bg-white/50 p-5 sm:p-6">
+        <h3 id="saved-evidence-heading" className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
+          <label htmlFor="evidence-run">Saved evidence result</label>
+        </h3>
+        <p id="evidence-run-help" className="mb-4 mt-2 text-sm leading-6 text-slate-600">Choose a completed extraction to review its evidence.</p>
+        <select id="evidence-run" aria-describedby="evidence-run-help" value={run.id} onChange={event => setRunId(Number(event.target.value))} className={cn(inputClass, "h-14 rounded-2xl px-4 text-base font-medium")}>
+          {evidence?.items.map(item => <option key={item.id} value={item.id}>Request #{item.job_id} · {item.created_at} MYT</option>)}
+        </select>
+      </section>
+      {run.superseded_at_completion && <Alert tone="warning">A newer resume was uploaded before this result finished. Treat this as historical evidence.</Alert>}
+      <EvidenceCards run={run} />
+    </> : !loading && <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center"><FileSearch aria-hidden className="mx-auto size-9 text-brand-300" /><p className="mt-3 text-sm text-slate-500">No saved evidence for this resume yet.</p></div>}
+  </div>;
+}
+
+function EvidenceCards({ run }: { run: EvidenceRun }) {
+  const [category, setCategory] = useState<keyof typeof labels>("skills");
+  const facts = run.evidence.filter(item => item.category === category);
+  return <section aria-label="Extracted professional evidence"><div className="flex flex-wrap gap-2" aria-label="Evidence categories">{(Object.keys(labels) as (keyof typeof labels)[]).map(key => <button key={key} type="button" aria-pressed={category === key} onClick={() => setCategory(key)} className={buttonClass({ variant: category === key ? "primary" : "secondary", size: "sm" })}>{labels[key]} <span className="opacity-70">{run.evidence.filter(item => item.category === key).length}</span></button>)}</div>
+    {!facts.length ? <p className="mt-4 rounded-2xl bg-slate-50 p-5 text-sm text-slate-500">No {labels[category].toLowerCase()} evidence was extracted. Missing information remains unknown.</p> : <div className="mt-4 space-y-4">{facts.map(fact => <FactCard key={fact.id} fact={fact} run={run} />)}</div>}
+    <p className="mt-5 text-xs leading-6 text-slate-500">Quotations show where information came from. They do not independently verify a candidate’s claims or guarantee an AI summary is accurate. Screening scores and DISC results are separate.</p>
+  </section>;
+}
+
+function FactCard({ fact, run }: { fact: EvidenceFact; run: EvidenceRun }) {
+  const title = fact.fields.name ?? fact.fields.title ?? fact.fields.qualification ?? labels[fact.category];
+  return <article className="rounded-2xl border border-slate-200/70 bg-white/40 p-4 sm:p-5"><h4 className="font-semibold">{Array.isArray(title) ? title.join(", ") : title}</h4>
+    <dl className="mt-3 space-y-2">{Object.entries(fact.fields).map(([key,value]) => <div key={key} className="grid gap-1 text-sm sm:grid-cols-[7rem_minmax(0,1fr)]"><dt className="capitalize text-slate-500">{key.replaceAll("_", " ")}</dt><dd className="min-w-0 whitespace-pre-wrap break-words leading-6">{Array.isArray(value) ? value.join(", ") || "Not stated" : value ?? "Not stated"}</dd></div>)}</dl>
+    <div className="mt-4 space-y-3 border-t border-slate-200/70 pt-4">{fact.citations.map((citation,index) => {
+      const source = run.sources.find(item => item.id === citation.source_id && item.segment_key === citation.segment_key);
+      return <div key={index}><p className="text-xs font-medium text-brand-600">{source?.location ?? citation.segment_key}{source?.method === "vision_ocr" ? " · OCR transcription" : " · Parsed text"}</p><blockquote className="mt-2 whitespace-pre-wrap break-words border-l-2 border-brand-200 pl-3 text-sm leading-7 text-slate-600">{citation.quote}</blockquote>{source && <details className="mt-2 text-xs"><summary className="cursor-pointer font-medium text-slate-500">View source context</summary><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 text-xs leading-6">{source.text}</pre></details>}</div>;
+    })}</div>
+  </article>;
+}

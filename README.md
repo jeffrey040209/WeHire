@@ -2198,3 +2198,30 @@ PostgreSQL must be running for migration. Host alternative, from `backend/`:
 `uv run --locked alembic upgrade head`. This migration removes obsolete column values; it does
 not delete call/evidence rows, files, token counts or JSON history. Downgrade is intentionally blocked
 because the discarded labels cannot be reconstructed. No live paid LLM calls are needed for tests.
+
+
+### Staff resume review interface
+
+Assigned HR/hiring managers can open **Workspace → Resumes** at `/staff/resumes` (also linked
+from the vacancy studio). Select an assigned vacancy, then a candidate application and resume
+version. Download the protected original, click **Extract evidence**, and view queued/running/
+succeeded/failed states and explicit retry controls. Active requests are polled automatically;
+refreshing the page reloads persisted job history. A failed network submission retains its
+idempotency key for retry; a confirmed new extraction uses a fresh key. No AI job is started by
+opening a page, selecting a candidate, refreshing or downloading a file.
+
+Saved results show skills, employment, projects and education with supporting quotations and
+expandable source context, including OCR labels where applicable. Earlier resume versions and
+successful extraction results remain readable; only the latest resume for an active approved
+vacancy can be submitted for new extraction. An earlier successful result is labelled clearly
+when a newer attempt failed. Evidence remains internal; this page does not implement eligibility,
+matching/scoring, ranking, quality-review agents or DISC interpretation.
+
+The new read endpoint `GET /staff/vacancies/{vacancy_id}/applications?limit=20&offset=0` provides
+paginated application IDs, candidate account emails and application dates for assigned staff only.
+It rechecks database-backed assignment and excludes archived records. Existing download,
+extraction enqueue/history/status and evidence APIs remain authoritative for access checks and
+CSRF protection. Postman **Resumes → Staff Applications** documents the listing endpoint.
+No new tables, migrations, dependencies or automatic extraction triggers are introduced.
+
+Validation for this interface: full backend suite on a new test PostgreSQL database: 503 passed, 1 skipped; frontend lint and production build passed. Chrome checks used an isolated synthetic backend for extraction/status/evidence, quotations, downloads, history, failed-job retries, uncertain-request idempotency, assignment/role/session states, revoked access and mobile/tablet layouts. No paid AI calls or development-data changes were made. These browser mocks do not replace live-provider acceptance testing.

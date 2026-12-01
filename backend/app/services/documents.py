@@ -134,3 +134,15 @@ def download(db,app_id,doc_id,user_id,*,staff=False):
     if data is None:raise DocumentError(404,"Resume not found")
     return data,record.media_type,{"Content-Disposition":f"attachment; filename=\"resume.{record.file_type}\"; filename*=UTF-8''{quote(record.original_filename,safe='')}",
         "Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"sandbox; default-src 'none'"}
+
+
+def staff_applications(db,vacancy_id,user_id,limit,offset):
+    vacancy=db.scalar(select(Vacancy).join(VacancyAssignment).where(
+        Vacancy.id==vacancy_id,VacancyAssignment.user_id==user_id,
+        Vacancy.deleted_at.is_(None),VacancyAssignment.deleted_at.is_(None)))
+    if vacancy is None:raise DocumentError(404,"Vacancy not found")
+    rows,total=store.staff_applications(db,vacancy_id,limit,offset)
+    return {"vacancy":{"id":vacancy.id,"title":vacancy.title,"status":vacancy.status},
+        "items":[{"application_id":row.id,"candidate_email":row.email,
+            "created_at":display_datetime(row.created_at)} for row in rows],
+        "total":total,"limit":limit,"offset":offset}

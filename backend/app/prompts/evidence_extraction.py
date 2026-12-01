@@ -1,5 +1,4 @@
-"""One active prompt per task; revision labels are logging metadata only."""
-from app.schemas.evidence import PROMPT_VERSION, SCHEMA_VERSION
+"""One active prompt per task; output structure is supplied as a Pydantic schema."""
 
 INSTRUCTIONS = """Extract explicitly supported professional skills, employment, projects and education.
 Return exactly one JSON object conforming to the supplied Pydantic JSON schema; it is the
@@ -50,8 +49,6 @@ Constraints:
 Output contract:
 {OUTPUT_CONTRACT}
 
-Prompt revision: {PROMPT_VERSION}
-Schema revision: {SCHEMA_VERSION}
 """
 
 def repair_prompt():

@@ -7,7 +7,6 @@ from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import documents as documents_store, evidence as store, jobs as job_store
 from app.models import Document, Vacancy, VacancyConfiguration
-from app.schemas.evidence import active_snapshot
 from app.schemas.evidence import ExtractionResult, ExtractionSnapshot, SourceSegment
 from app.services import audit, documents, jobs
 from app.services.document_processing import ProcessingError, parse_original, render_page
@@ -85,7 +84,7 @@ def evidence(db,auth,application_id,document_id):
     _,document=source(db,auth,application_id,document_id)
     return {"document_id":document.id,"document_version":document.version,"superseded":superseded(db,document),
         "items":[{"id":run.id,"job_id":run.job_id,"document_version":run.document_version,
-            "parser_version":run.parser_version,"prompt_version":run.prompt_version,"schema_version":run.schema_version,
+            "parser_version":run.parser_version,
             "provider":run.provider,"model":run.model,"superseded_at_completion":run.superseded_at_completion,
             "created_at":display_datetime(run.created_at),
             "sources":[{"id":s.id,"segment_key":s.segment_key,"location":s.location,"page":s.page,"method":s.method,"text":s.text} for s in store.sources(db,run.id)],
@@ -94,7 +93,6 @@ def evidence(db,auth,application_id,document_id):
 
 
 def process(context,snapshot):
-    snapshot=active_snapshot(snapshot)
     # Fetch once in a short transaction, then close it before parsing or provider calls.
     with context.data_sessions() as db:
         document=documents_store.document(db,snapshot.application_id,snapshot.document_id)
@@ -128,15 +126,15 @@ def process(context,snapshot):
     extracted,count=evidence_extraction.extract(context,snapshot,segments,first_call=calls+1)
     context.check()
     return ExtractionResult(**snapshot.model_dump(include={"document_id","document_version","application_id","configuration_id",
-        "source_revision","parser_version","prompt_version","schema_version","provider","model"}),
+        "source_revision","parser_version","provider","model"}),
         segments=segments,evidence=extracted,model_calls=calls+count).model_dump(mode="json")
 
 
 def finish(db,job,data):
-    snapshot=active_snapshot(ExtractionSnapshot.model_validate(job.payload))
+    snapshot=ExtractionSnapshot.model_validate(job.payload)
     result=ExtractionResult.model_validate(data)
     for key in ("document_id","document_version","application_id","configuration_id","source_revision",
-                "parser_version","prompt_version","schema_version","provider","model"):
+                "parser_version","provider","model"):
         if getattr(snapshot,key)!=getattr(result,key):raise ValueError("Extraction provenance mismatch")
     document=documents_store.document(db,job.application_id,snapshot.document_id)
     if document is None or document.version!=snapshot.document_version or document.configuration_id!=snapshot.configuration_id:

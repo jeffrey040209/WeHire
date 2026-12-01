@@ -89,6 +89,14 @@ FAILURE_MESSAGES = {
 }
 
 
+def stored_result(job, result):
+    if result is None or job.status != "succeeded":
+        return None
+    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract"}:
+        return handlers.TASKS[job.task_type].result_schema.model_validate(result.data).model_dump(mode="json")
+    return result.data
+
+
 def status(db, auth, identifier):
     job = store.get(db, identifier)
     if job is None or store.scoped_vacancy(db, auth.user.id, job.vacancy_id) is None or (
@@ -99,7 +107,7 @@ def status(db, auth, identifier):
         "application_id": job.application_id, "status": job.status, "attempts": job.attempts,
         "max_attempts": job.max_attempts, "failure_code": job.failure_code,
         "failure_reason": FAILURE_MESSAGES.get(job.failure_code),
-        "result": result.data if result is not None and job.status == "succeeded" else None,
+        "result": stored_result(job, result),
         **{k: display_datetime(getattr(job, k)) for k in ["available_at", "started_at", "completed_at", "created_at", "updated_at"]},
         "timezone": "Asia/Kuala_Lumpur", "audit_events": [
             {"id": event.id, "action": event.action, "actor_user_id": event.actor_user_id,

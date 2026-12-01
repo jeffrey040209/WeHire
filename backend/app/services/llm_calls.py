@@ -69,8 +69,8 @@ class Recorder:
                     "agent_name":agent_name,"call_number":number,
                     "call_purpose":purpose or ("repair" if number>1 else "revision" if snapshot.parent_job_id else "generation"),
                     "parent_call_id":parent_id,"configuration_id":snapshot.configuration_id,"source_revision":snapshot.source_revision,
-                    "provider":snapshot.provider,"requested_model":snapshot.model,"prompt_version":snapshot.prompt_version,
-                    "schema_version":snapshot.schema_version,"status":"started","validation_status":"pending","started_at":clock(db)})
+                    "provider":snapshot.provider,"requested_model":snapshot.model,
+                    "status":"started","validation_status":"pending","started_at":clock(db)})
                 if identifier is None: raise CallLoggingError("llm_call_conflict")
                 db.commit()
                 return identifier
@@ -125,7 +125,7 @@ def summary(db, job_id):
     counts={key:sum(getattr(r,key) is None for r in rows) for key in TOKEN_FIELDS}
     totals={key:sum(values) if (values:=[getattr(r,key) for r in rows if getattr(r,key) is not None]) else None for key in TOKEN_FIELDS}
     fields=("id","job_id","attempt","agent_name","call_number","call_purpose","parent_call_id","configuration_id",
-        "source_revision","provider","requested_model","returned_model","provider_request_id","prompt_version","schema_version",
+        "source_revision","provider","requested_model","returned_model","provider_request_id",
         "status","validation_status","error_code","duration_ms",*TOKEN_FIELDS)
     return {"llm_calls":[{**{key:getattr(r,key) for key in fields},"usage_consistent":consistent(r),
         **{key:display_datetime(getattr(r,key)) for key in ("started_at","response_received_at","completed_at","created_at","updated_at")}}

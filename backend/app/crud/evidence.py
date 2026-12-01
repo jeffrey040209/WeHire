@@ -17,7 +17,7 @@ def recent_jobs(db, app_id, document_id):
 
 def add(db, job, result):
     run = EvidenceExtraction(job_id=job.id, document_id=result.document_id, document_version=result.document_version,
-        parser_version=result.parser_version, prompt_version=result.prompt_version, schema_version=result.schema_version,
+        parser_version=result.parser_version,
         provider=result.provider, model=result.model, superseded_at_completion=result.superseded_at_completion)
     db.add(run)
     db.flush()

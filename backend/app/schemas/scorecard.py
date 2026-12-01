@@ -1,11 +1,10 @@
 """Strict model, job-snapshot and public scorecard generation contracts."""
 from decimal import Decimal
 from typing import Literal
+from app.schemas.stored_ai import StoredAICompatibility
 from pydantic import Field, model_validator
 from app.schemas.vacancy import Input, RuleInput, CriterionInput, RoleBriefInput, RevisionInput
 
-PROMPT_VERSION = "scorecard-v2"
-SCHEMA_VERSION = "scorecard-v1"
 
 
 class Proposal(Input):
@@ -44,15 +43,13 @@ class GenerationRequest(RevisionInput):
         return self
 
 
-class GenerationSnapshot(Input):
+class GenerationSnapshot(Input, StoredAICompatibility):
     configuration_id: int = Field(gt=0, strict=True)
     source_revision: int = Field(gt=0, strict=True)
     brief: RoleBriefInput
     provider: Literal["alibaba"] = "alibaba"
     model: str = Field(min_length=1, max_length=100)
     base_url: str = Field(min_length=1, max_length=500)
-    prompt_version: str = Field(default=PROMPT_VERSION, min_length=1, max_length=32)
-    schema_version: str = Field(default=SCHEMA_VERSION, min_length=1, max_length=32)
     repair_attempts: int = Field(ge=0, le=2, strict=True)
     temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
     max_tokens: int = Field(default=8000, ge=1, le=32768, strict=True)
@@ -62,12 +59,10 @@ class GenerationSnapshot(Input):
     previous_proposal: Proposal | None = None
 
 
-class GenerationResult(Input):
+class GenerationResult(Input, StoredAICompatibility):
     proposal: Proposal
     provider: Literal["alibaba"]
     model: str = Field(min_length=1, max_length=100)
-    prompt_version: str = Field(min_length=1, max_length=32)
-    schema_version: str = Field(min_length=1, max_length=32)
     source_revision: int = Field(gt=0, strict=True)
     configuration_id: int = Field(gt=0, strict=True)
     model_calls: int = Field(ge=1, le=3, strict=True)
@@ -76,12 +71,3 @@ class GenerationResult(Input):
 
 class ApplyRequest(RevisionInput):
     review_confirmed: Literal[True]
-
-
-def active_snapshot(snapshot):
-    """Use the current contracts at execution, preserving queued task inputs/settings.
-
-    Existing revision labels remain readable metadata, never prompt selectors.
-    The stored job payload is not rewritten.
-    """
-    return snapshot.model_copy(update={"prompt_version": PROMPT_VERSION, "schema_version": SCHEMA_VERSION})

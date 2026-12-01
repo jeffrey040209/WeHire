@@ -4,7 +4,7 @@ import logging
 from pydantic import ValidationError
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
 from app.prompts.evidence_extraction import system_prompt, repair_prompt, synthetic_example
-from app.schemas.evidence import Evidence, SourceSupportError, validate_support, active_snapshot
+from app.schemas.evidence import Evidence, SourceSupportError, validate_support
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,6 @@ def validation_feedback(error):
     return [{"type": reason if reason in _SUPPORT_ERRORS else "invalid_model_output"}]
 
 def extract(context, snapshot, segments, *, provider=None, first_call=1):
-    snapshot = active_snapshot(snapshot)
     provider = provider or AlibabaProvider()
     messages = [{"role":"system", "content":system_prompt()},
         {"role":"user", "content":json.dumps({"document_id":snapshot.document_id,

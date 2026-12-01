@@ -1,5 +1,4 @@
-"""One active prompt per task; revision labels are logging metadata only."""
-from app.schemas.scorecard import PROMPT_VERSION, SCHEMA_VERSION
+"""One active prompt per task; output structure is supplied as a Pydantic schema."""
 
 INSTRUCTIONS = """
 You draft a JOB-RELEVANT screening scorecard, never approve or select candidates. Return
@@ -48,8 +47,6 @@ Constraints:
 Output contract:
 {OUTPUT_CONTRACT}
 
-Prompt revision: {PROMPT_VERSION}
-Schema revision: {SCHEMA_VERSION}
 """
 
 def repair_prompt():

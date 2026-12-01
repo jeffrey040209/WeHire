@@ -3,7 +3,6 @@ import json
 from app.agents.scorecard_drafting import configured
 from app.core.config import get_settings
 from app.crud import jobs as job_store, vacancies as vacancy_store, scorecards as store
-from app.schemas.scorecard import active_snapshot
 from app.schemas.scorecard import GenerationResult, GenerationSnapshot
 from app.services import audit, jobs, vacancies
 
@@ -76,9 +75,9 @@ def enqueue(db, auth, vacancy_id, config_id, request, key):
 
 
 def finish(db, job, validated):
-    snapshot = active_snapshot(GenerationSnapshot.model_validate(job.payload))
+    snapshot = GenerationSnapshot.model_validate(job.payload)
     result = GenerationResult.model_validate(validated)
-    for key in ("configuration_id", "source_revision", "provider", "model", "prompt_version", "schema_version"):
+    for key in ("configuration_id", "source_revision", "provider", "model"):
         if getattr(result, key) != getattr(snapshot, key):
             raise ValueError("Result provenance does not match source")
     result.stale_at_completion = not current(db, job)

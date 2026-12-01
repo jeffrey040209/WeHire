@@ -11,8 +11,6 @@ class EvidenceExtraction(SoftDeleteMixin, Base):
     document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="RESTRICT"), index=True)
     document_version: Mapped[int] = mapped_column(Integer)
     parser_version: Mapped[str] = mapped_column(String(32))
-    prompt_version: Mapped[str] = mapped_column(String(32))
-    schema_version: Mapped[str] = mapped_column(String(32))
     provider: Mapped[str] = mapped_column(String(32))
     model: Mapped[str] = mapped_column(String(100))
     superseded_at_completion: Mapped[bool] = mapped_column(Boolean)

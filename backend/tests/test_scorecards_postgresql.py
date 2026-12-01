@@ -135,7 +135,7 @@ def test_historical_queued_labels_use_current_contract_and_complete(queue,monkey
         assert job.status=="succeeded",job.failure_code
         assert job.payload["prompt_version"]=="scorecard-v1" and job.payload["schema_version"]=="historical-schema"
         result=store.result(db,identifier).data
-        assert result["prompt_version"]=="scorecard-v2" and result["schema_version"]=="scorecard-v1"
+        assert "prompt_version" not in result and "schema_version" not in result
         view=scorecards.view(db,SimpleNamespace(user=store.user(db,q.user_id)),job)
         assert view["status"]=="succeeded"
-    assert seen[0].prompt_version=="scorecard-v2"
+    assert "prompt_version" not in seen[0].model_dump()

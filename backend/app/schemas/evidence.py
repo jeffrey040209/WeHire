@@ -2,11 +2,9 @@
 import re
 import unicodedata
 from typing import Literal
+from app.schemas.stored_ai import StoredAICompatibility
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-PARSER_VERSION = "source-parser-v1"
-PROMPT_VERSION = "evidence-v3"
-SCHEMA_VERSION = "evidence-v1"
 
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
@@ -19,7 +17,7 @@ class SourceSegment(Contract):
     text: str = Field(min_length=1, max_length=1000000)
 
 class ParsedDocument(Contract):
-    parser_version: Literal["source-parser-v1"] = PARSER_VERSION
+    parser_version: Literal["source-parser-v1"] = "source-parser-v1"
     segments: list[SourceSegment] = Field(max_length=10000)
     empty_pages: list[int] = Field(default_factory=list, max_length=500)
     truncated: bool = False
@@ -60,16 +58,14 @@ class Evidence(Contract):
     projects: list[Project] = Field(max_length=100)
     education: list[Education] = Field(max_length=100)
 
-class ExtractionSnapshot(Contract):
+class ExtractionSnapshot(Contract, StoredAICompatibility):
     document_id: int = Field(gt=0)
     document_version: int = Field(gt=0)
     application_id: int = Field(gt=0)
     configuration_id: int = Field(gt=0)
     source_revision: int = Field(gt=0)
     file_type: Literal["pdf", "docx"]
-    parser_version: Literal["source-parser-v1"] = PARSER_VERSION
-    prompt_version: str = Field(default=PROMPT_VERSION, min_length=1, max_length=32)
-    schema_version: str = Field(default=SCHEMA_VERSION, min_length=1, max_length=32)
+    parser_version: Literal["source-parser-v1"] = "source-parser-v1"
     provider: Literal["alibaba"] = "alibaba"
     model: str = Field(min_length=1, max_length=100)
     base_url: str = Field(max_length=500)
@@ -85,15 +81,13 @@ class ExtractionSnapshot(Contract):
     vision_enabled: bool = False
     ocr_max_pages: int = Field(default=5, ge=1, le=20)
 
-class ExtractionResult(Contract):
+class ExtractionResult(Contract, StoredAICompatibility):
     document_id: int
     document_version: int
     application_id: int
     configuration_id: int
     source_revision: int
-    parser_version: Literal["source-parser-v1"] = PARSER_VERSION
-    prompt_version: str = Field(default=PROMPT_VERSION, min_length=1, max_length=32)
-    schema_version: str = Field(default=SCHEMA_VERSION, min_length=1, max_length=32)
+    parser_version: Literal["source-parser-v1"] = "source-parser-v1"
     provider: Literal["alibaba"] = "alibaba"
     model: str
     segments: list[SourceSegment] = Field(min_length=1, max_length=10000)
@@ -144,12 +138,3 @@ def validate_support(evidence, segments):
             if identity in seen:
                 raise ValueError("Duplicate fact")
             seen.add(identity)
-
-
-def active_snapshot(snapshot):
-    """Use the current contracts at execution, preserving queued task inputs/settings.
-
-    Existing revision labels remain readable metadata, never prompt selectors.
-    The stored job payload is not rewritten.
-    """
-    return snapshot.model_copy(update={"prompt_version": PROMPT_VERSION, "schema_version": SCHEMA_VERSION})

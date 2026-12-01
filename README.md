@@ -232,7 +232,7 @@ new dashboard, and no additional `.env` variables are required.
 | Integer `id`; unique `(job_id, attempt, agent_name, call_number)` | Stable local request identity. A duplicate reservation does not issue another provider request. |
 | `call_purpose`, `parent_call_id` | Initial generation, plain-language revision or repair. Repairs link to the immediately preceding call in the same job attempt; worker retries start a new attempt. |
 | `configuration_id`, `source_revision`, `job_id` | References to authorised input and output records. The saved proposal is retrieved through the job's existing `job_results`, not copied into the log. |
-| Provider, requested/returned model, provider request ID, prompt/schema versions | Safe provenance; returned fields remain null if absent or malformed. |
+| Provider, requested/returned model, provider request ID | Safe provenance; returned fields remain null if absent or malformed. |
 | Status, validation status, safe error code, duration and timestamps | Distinguishes a received but invalid answer from a failed provider request or interrupted execution. |
 | `input_tokens`, `output_tokens`, `total_tokens` | Actual Alibaba `prompt_tokens`, `completion_tokens`, `total_tokens`; absent/invalid values stay **NULL**, never estimated or silently zeroed. |
 
@@ -392,7 +392,7 @@ and an allowed Origin. Use positive integer IDs; `version_id` is the configurati
 | `POST /staff/vacancies/{vacancy_id}/versions/{version_id}/approve` | Approval by any assigned HR or hiring manager with the current revision. AI cannot call this operation. |
 
 1. Enqueue locks the vacancy, rechecks assignment/draft revision, and snapshots the saved brief,
-   source configuration/revision, provider/model, endpoint, prompt/schema versions and revision request.
+   source configuration/revision, provider/model, endpoint and revision request.
    No candidate records are sent to the model. Job snapshots are immutable in ORM and PostgreSQL.
 2. The worker claims a leased job, commits/closes the transaction, then performs the provider call.
    Junior/senior context is explicit in the prompt; inferred expectations are flagged for human review.
@@ -856,10 +856,10 @@ built, and verify them throughout rather than waiting until the final step.
 ### Step 12 Validate screening reliability
 
 - **Tech stack:** Quality Validation Agent using evidence-aware LLM checks plus deterministic Python/Pydantic
-  schema and version validation; LangGraph rerun/manual-review routes; PostgreSQL warnings and
+  schema validation and scorecard-configuration version checks; LangGraph rerun/manual-review routes; PostgreSQL warnings and
   run history.
 - **Build:** source-support, contradiction, completeness and criteria-adherence checks.
-- **Responsible:** Quality Validation Agent with deterministic schema/version checks.
+- **Responsible:** Quality Validation Agent with deterministic schema and scorecard-configuration version checks.
 - **Output:** passed checks, warnings, a bounded rerun request or manual-review status.
 - **Complete when:** unsupported claims and mismatched scorecard versions cannot
   pass silently, and repeated failures hand control to HR.
@@ -1091,7 +1091,7 @@ into percentages unless the report explicitly defines them that way.
 
 Each record should retain the application and candidate IDs, private upload
 reference, declared provider and test date, upload timestamp, extracted fields,
-explanation, source references, processing status, model/prompt versions and any
+explanation, source references, processing status, model information and any
 human corrections. Replacements create a new version; deletion follows retention
 rules and removes related derived content. A screenshot is supporting information,
 not a verified assessment certificate.
@@ -2027,7 +2027,7 @@ No eligibility checks, matching, ranking or screening scores run in this step. D
 - **Shared parsing:** `services/document_parser.py` is the single parser used by upload text previews and background processing. `resume_text.py` is a compatibility entrypoint, not a separate extraction implementation. The original upload preview remains an immutable snapshot. Once an extraction succeeds, the existing authorised `/text` API returns the latest processing run's readable source text; original bytes and older runs are retained.
 - **Source references:** PDF segments reference actual one-based pages (`pdf/page/2`). DOCX references identify the OOXML part and structural path, for example `word/document.xml/document[1]/body[1]/tbl[1]/tr[1]/tc[1]/p[1]`, or a header/footer paragraph. DOCX page numbers are never fabricated. Segment identifiers (`s000001`, etc.) come from the backend, not the LLM.
 - **Evidence contract:** skills, employment, projects and education contain nullable fields and citations. Descriptions may faithfully summarise or paraphrase the cited evidence; fields are no longer required to occur verbatim in quotations. A citation must reference a real backend segment and contain a matching source quotation (with Unicode/whitespace normalization). Server checks still reject malformed schema output, invalid references, fabricated quotations, blank/empty facts and duplicate facts. Missing categories remain empty and missing facts null. Citation checks do not establish semantic accuracy: a genuine quotation can still accompany an unsupported or misleading summary. HR must review evidence, especially OCR-derived sources. The planned quality/auditor review is an additional layer and is not implemented by this extraction step.
-- **Prompt contract:** each task has one active system prompt, one repair prompt and one current Pydantic schema. No legacy prompt implementations or version-selection branches remain. Queued jobs and retries use the active instructions/schema at execution, regardless of revision labels saved when queued. `prompt_version` and `schema_version` remain metadata for diagnostics; call logs and new results record the revisions actually executed. Existing job payloads and historical results are not rewritten. Changing the schema structure later still requires compatible result readers or a migration; a label alone cannot make an incompatible historical JSON shape valid. Bounded repairs, usage logging and atomic persistence remain in place. No migration is needed for this simplification.
+- **Prompt contract:** each task uses its single current system prompt, repair prompt and Pydantic schema. There are no prompt/schema revision constants, selectors or new tracking fields. The backend accepts only the two obsolete labels when reading historical stored task/result JSON and omits them from current APIs; unrelated unexpected fields are still rejected. Schema-structure changes still require compatible readers or migrations. Parser metadata, document history and approved configuration versions remain intact.
 - **Prompts:** `app/prompts/evidence_extraction.py` owns the active extraction instructions; `app/prompts/resume_ocr.py` owns transcription instructions. Résumé text and images are untrusted data in user messages. They cannot change system instructions or select tools.
 - **Jobs and safety:** `resume.extract` is allowlisted. Jobs snapshot document/version, pinned approved configuration, parser/prompt/schema versions, model/endpoint and limits; no credentials or original bytes are copied into the queue. Scoped idempotency keys reuse accepted requests and reject conflicts. Repeated execution may repeat a provider call, but a unique extraction per job plus the existing fenced job/result transaction prevents duplicate saved evidence. Upload replacement marks older evidence superseded, including replacement during processing. New work targets only the latest résumé version.
 - **Accounting:** extraction, transcription and repairs all use `llm_calls`, with actual `input_tokens`, `output_tokens`, `total_tokens`. Missing usage stays null. Call outcomes survive failed validation and stale leases. Calls are linked through their job to the document/version snapshot. The existing scorecard adapter interface and behaviour are retained through compatibility imports; shared HTTP/accounting code lives in `agents/model_client.py`. No raw prompts or responses are logged.
@@ -2114,13 +2114,10 @@ a substitute for validating the Pydantic schema and screening rules. Mocked requ
 verify this integration; they do not prove current model availability or image support on a live
 Alibaba deployment. No paid verification call is required or made by the test suite.
 
-Prompts stay under `app/prompts/`, with one active system prompt and repair prompt for each
-task. Revision constants (`scorecard-v2`, `evidence-v3`, `resume-ocr-v2`) are diagnostic labels,
-not selectable implementations. Prompt functions take no version arguments. Workers normalize
-queued prompt/schema labels to the active contract in memory before execution; they preserve
-model/sampling settings and source configuration snapshots. Completion checks compare against
-the executed contract and still enforce all other provenance and lease controls. Old payloads and
-saved results retain their historical labels and remain readable without re-executing old prompts.
+Prompts stay under `app/prompts/`, with one active system prompt and repair prompt per task.
+Every execution uses the latest code and Pydantic schema directly. Prompt/schema revision tracking
+and selection have been removed from active prompts, job creation, results, call logs and APIs.
+Stored historical JSON can still be read through narrow compatibility handling; it is not rewritten.
 
 Each prompt uses readable plain-text sections for role, instructions, constraints and the output
 contract. The optional XML formatting helper has been removed; structured output is still defined
@@ -2139,11 +2136,13 @@ After pulling these dependency changes, rebuild both Python services; restarting
 insufficient:
 
 ```bash
+docker compose stop backend worker
 docker compose build backend worker
+docker compose run --rm --no-deps backend uv run --locked alembic upgrade head
 docker compose up -d --no-deps backend worker
 ```
 
-For host execution, run `cd backend` then `uv sync --locked`. No migration is needed. Use a new
+For host execution, run `cd backend`, `uv sync --locked` and `uv run --locked alembic upgrade head`. Use a new
 idempotency key to request another run; failed/completed jobs do not rerun automatically. Do not delete prior jobs or results.
 
 Relevant checks (provider responses are mocked; database checks need a **new empty test database**):
@@ -2169,16 +2168,33 @@ No stop sequences or automatic retries are enabled; `max_retries=0` remains fixe
 Temperature/max tokens are frozen at enqueue, so changing `.env` does not alter an existing job.
 Older snapshots lacking these new fields retain the previous behaviour: temperature omitted and
 8000 output tokens. Secrets remain runtime-only, so keys can rotate without rewriting jobs.
-No migration is required. Recreate the backend/worker containers to load changed Compose env
+Model-parameter changes alone need no migration; apply the metadata-removal migration described below. Recreate the backend/worker containers to load changed Compose env
 settings (a restart alone does not reload `.env`), and use a new idempotency key for a new job.
 Lower temperature does not guarantee correctness, and supported token limits depend on the model.
 
 
-With the single-active-prompt policy, a retry after a code deployment may use different
-instructions or validation from an earlier attempt. Call metadata records the active revision.
-This favours development simplicity over reproducing historical prompt behaviour. Drain or stop
-workers before deploying changes, then restart with the same backend code; schema shape changes
-must account for stored results and queued task inputs. Revision labels are never accepted as
-user instructions or used to load code. API routes and response field names are unchanged; existing
-`prompt_version`/`schema_version` response fields are diagnostic metadata only. No database records
-are reset, relabelled or deleted by this change.
+With the single-active-prompt policy, a retry after deployment may use changed instructions or
+validation. Historical prompt behaviour is not reproduced. Stop/drain workers before deploying;
+use the same backend code for all services, and account for stored JSON when changing schema shape.
+
+### Removing obsolete AI metadata columns
+
+Forward migration `0010_remove_ai_versions` removes the obsolete diagnostic columns from
+`llm_calls` and `evidence_extractions`. It replaces the LLM trigger function to retain all other
+source, terminal-state and token-usage protections. No existing migration file is rewritten.
+Existing job payloads/results remain stored as-is; only known retired keys are discarded on reads.
+No authentication, parser metadata, document/configuration versions or source revisions are removed.
+
+Apply explicitly with backend and worker stopped before running code that expects the new schema:
+
+```bash
+docker compose stop backend worker
+docker compose build backend worker
+docker compose run --rm --no-deps backend uv run --locked alembic upgrade head
+docker compose up -d backend worker
+```
+
+PostgreSQL must be running for migration. Host alternative, from `backend/`:
+`uv run --locked alembic upgrade head`. This migration removes obsolete column values; it does
+not delete call/evidence rows, files, token counts or JSON history. Downgrade is intentionally blocked
+because the discarded labels cannot be reconstructed. No live paid LLM calls are needed for tests.

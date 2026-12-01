@@ -183,9 +183,9 @@ def test_paraphrased_descriptions_pass_both_validation_layers():
     evidence,calls=extract(SimpleNamespace(check=lambda:None),snapshot(),segments,provider=provider)
     assert calls==1 and evidence.projects[0].description=="Developed a Python-based chatbot."
     result=ExtractionResult(**snapshot().model_dump(include={"document_id","document_version","application_id",
-        "configuration_id","source_revision","parser_version","prompt_version","schema_version","provider","model"}),
+        "configuration_id","source_revision","parser_version","provider","model"}),
         segments=segments,evidence=evidence,model_calls=calls)
-    assert result.prompt_version=="evidence-v3"
+    assert "prompt_version" not in result.model_dump() and "schema_version" not in result.model_dump()
     data=json.loads(provider.messages[0][1]["content"])
     assert data["schema"]==Evidence.model_json_schema()
     assert data["synthetic_example"]==example
@@ -213,7 +213,6 @@ def test_malformed_output_remains_rejected(raw):
 
 def test_old_snapshot_metadata_does_not_select_old_prompt():
     from app.prompts.evidence_extraction import system_prompt
-    from app.schemas.evidence import PROMPT_VERSION,SCHEMA_VERSION
     context=SimpleNamespace(check=lambda:None)
     segments=[SourceSegment(key="s000001",location="pdf/page/1",text="Python developer")]
     provider=Provider(json.dumps(output()))
@@ -221,7 +220,7 @@ def test_old_snapshot_metadata_does_not_select_old_prompt():
     extract(context,old,segments,provider=provider)
     assert provider.messages[0][0]["content"]==system_prompt()
     assert "faithfully summarise or paraphrase" in system_prompt()
-    assert old.prompt_version=="evidence-v1" and old.schema_version=="old-schema"
+    assert "prompt_version" not in old.model_dump() and "schema_version" not in old.model_dump()
 
 
 def test_citations_do_not_prove_semantic_accuracy():

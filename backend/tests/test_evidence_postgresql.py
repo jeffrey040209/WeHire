@@ -141,7 +141,7 @@ def test_scans_never_silently_succeed(queue,monkeypatch,kind):
             assert db.scalar(select(EvidenceSource.method))=='vision_ocr'
             calls=list(db.scalars(select(LLMCall).order_by(LLMCall.id)))
             assert [c.agent_name for c in calls]==['resume_ocr','evidence_extraction']
-            assert calls[0].prompt_version=='resume-ocr-v2'
+            assert calls[0].agent_name=='resume_ocr'
 
 
 def test_concurrent_enqueue_payload_conflict_and_lease_recovery(queue,monkeypatch):
@@ -197,10 +197,10 @@ def test_historical_queued_labels_extract_and_persist_current_contract(queue,mon
         assert job.status=="succeeded",job.failure_code
         assert job.payload["prompt_version"]=="evidence-v1" and job.payload["schema_version"]=="historical-schema"
         result=store.result(db,identifier).data
-        assert result["prompt_version"]=="evidence-v3" and result["schema_version"]=="evidence-v1"
+        assert "prompt_version" not in result and "schema_version" not in result
         run=db.scalar(select(EvidenceExtraction).where(EvidenceExtraction.job_id==identifier))
-        assert run.prompt_version=="evidence-v3"
+        assert run.parser_version=="source-parser-v1"
         call=db.scalar(select(LLMCall).where(LLMCall.job_id==identifier))
-        assert call.prompt_version=="evidence-v3" and call.schema_version=="evidence-v1"
+        assert call.agent_name=="evidence_extraction"
         view=evidence.status(db,SimpleNamespace(user=store.user(db,q.user_id)),case.app,case.document,identifier)
         assert view["status"]=="succeeded"

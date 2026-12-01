@@ -5,7 +5,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from app.db.base import Base, SoftDeleteMixin
 
 SOURCE_FIELDS = ("job_id", "attempt", "agent_name", "call_number", "call_purpose", "parent_call_id",
-    "configuration_id", "source_revision", "provider", "requested_model", "prompt_version", "schema_version", "started_at")
+    "configuration_id", "source_revision", "provider", "requested_model", "started_at")
 RESPONSE_FIELDS = ("provider_request_id", "returned_model", "input_tokens", "output_tokens", "total_tokens",
     "response_received_at")
 
@@ -34,8 +34,6 @@ class LLMCall(SoftDeleteMixin, Base):
     requested_model: Mapped[str] = mapped_column(String(100))
     returned_model: Mapped[str | None] = mapped_column(String(200))
     provider_request_id: Mapped[str | None] = mapped_column(String(200))
-    prompt_version: Mapped[str] = mapped_column(String(64))
-    schema_version: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), default="started", server_default="started")
     validation_status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
     error_code: Mapped[str | None] = mapped_column(String(40))

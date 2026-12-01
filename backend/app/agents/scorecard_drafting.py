@@ -6,7 +6,7 @@ JSON Object mode is deliberately portable; Pydantic performs strict domain check
 import json
 from pydantic import ValidationError
 from app.core.config import get_settings
-from app.schemas.scorecard import GenerationResult, Proposal, active_snapshot
+from app.schemas.scorecard import GenerationResult, Proposal
 from app.prompts.scorecard_drafting import system_prompt, repair_prompt, synthetic_example
 
 
@@ -20,7 +20,6 @@ class AlibabaProvider(SharedAlibabaProvider):
 
 
 def draft(context, snapshot, *, provider=None):
-    snapshot = active_snapshot(snapshot)
     provider = provider or AlibabaProvider()
     data = {"brief": snapshot.brief.model_dump(), "revision_request": snapshot.instruction,
             "previous_proposal": snapshot.previous_proposal.model_dump(mode="json") if snapshot.previous_proposal else None,
@@ -41,7 +40,6 @@ def draft(context, snapshot, *, provider=None):
             proposal = Proposal.model_validate_json(raw)
             observed.finish("completed","passed")
             return GenerationResult(proposal=proposal, provider=snapshot.provider, model=snapshot.model,
-                prompt_version=snapshot.prompt_version, schema_version=snapshot.schema_version,
                 source_revision=snapshot.source_revision, configuration_id=snapshot.configuration_id,
                 model_calls=call + 1).model_dump(mode="json")
         except (ValidationError, ProviderError) as error:

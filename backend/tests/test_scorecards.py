@@ -246,7 +246,7 @@ def test_llm_call_summary_is_scoped_and_retained(harness,monkeypatch):
     h=harness;vacancy,version,head,base,identifier,lease,result=enqueue(h,monkeypatch)
     row=LLMCall(job_id=identifier,attempt=1,agent_name="scorecard_drafting",call_number=1,
         call_purpose="generation",configuration_id=version["id"],source_revision=1,provider="alibaba",
-        requested_model="deepseek-v4.1-flash",prompt_version="scorecard-v1",schema_version="scorecard-v1",
+        requested_model="deepseek-v4.1-flash",
         status="started",validation_status="pending",started_at=store.clock(h.db))
     h.db.add(row);h.db.flush()
     current=store.clock(h.db)

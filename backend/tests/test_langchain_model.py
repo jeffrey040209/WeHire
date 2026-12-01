@@ -17,8 +17,7 @@ from test_evidence import output as evidence_output, snapshot as evidence_snapsh
 class Recorder:
     def __init__(self):self.calls=[]
     def start(self,snapshot,number,parent,**metadata):
-        self.calls.append({"number":number,"parent":parent,"prompt":snapshot.prompt_version,
-            "schema":snapshot.schema_version,"metadata":metadata,"usage":response_metadata({})})
+        self.calls.append({"number":number,"parent":parent,"metadata":metadata,"usage":response_metadata({})})
         return len(self.calls)
     def response(self,identifier,data,request_id=None):
         parsed=response_metadata(data,request_id)
@@ -64,7 +63,7 @@ def test_real_langchain_path_accounts_each_repair_once(task,monkeypatch):
         assert "Instructions:" in body["messages"][0]["content"]
     if task=="ocr":
         assert requests[0]["messages"][1]["content"][1]["image_url"]["url"].startswith("data:image/png;")
-        assert recorder.calls[0]["prompt"]=="resume-ocr-v2"
+        assert recorder.calls[0]["metadata"]["agent_name"]=="resume_ocr"
 
 
 def test_tracing_is_suppressed_even_when_host_enables_it(monkeypatch):
@@ -124,17 +123,10 @@ def test_prompt_examples_match_authoritative_contracts_and_versions():
     for prompt in (scorecard_prompts.system_prompt(),evidence_prompts.system_prompt(),ocr_prompts.system_prompt()):
         assert all(section in prompt for section in ("Role:","Instructions:","Constraints:","Output contract:"))
         assert "<role>" not in prompt and "<instructions>" not in prompt
-    assert scorecard_snapshot().prompt_version=="scorecard-v2"
-    assert evidence_snapshot().prompt_version=="evidence-v3"
-    from app.schemas.scorecard import active_snapshot as active_scorecard
-    from app.schemas.evidence import active_snapshot as active_evidence
-    old_card=scorecard_snapshot(prompt_version="scorecard-v1",schema_version="old-schema")
-    old_evidence=evidence_snapshot(prompt_version="evidence-v1",schema_version="old-schema")
-    assert active_scorecard(old_card).prompt_version=="scorecard-v2"
-    assert active_scorecard(old_card).schema_version=="scorecard-v1"
-    assert active_evidence(old_evidence).prompt_version=="evidence-v3"
-    assert active_evidence(old_evidence).schema_version=="evidence-v1"
-    assert old_card.prompt_version=="scorecard-v1" and old_evidence.prompt_version=="evidence-v1"
+    assert "prompt_version" not in scorecard_snapshot().model_dump()
+    assert "schema_version" not in evidence_snapshot().model_dump()
+    assert "Prompt revision:" not in evidence_prompts.system_prompt()
+
 
 
 @pytest.mark.parametrize("task",["scorecard","evidence"])
@@ -228,14 +220,12 @@ def test_old_job_labels_execute_current_instructions_and_record_current_labels(t
     provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
     if task=="scorecard":
         result=scorecard_drafting.draft(context,source,provider=provider)
-        assert result["prompt_version"]=="scorecard-v2" and result["schema_version"]=="scorecard-v1"
+        assert "prompt_version" not in result and "schema_version" not in result
     elif task=="evidence":
         evidence_extraction.extract(context,source,[SourceSegment(key="s000001",location="pdf/page/1",text="Built a chatbot using Python.")],provider=provider)
     else:
         resume_ocr.transcribe(context,source,"data:image/png;base64,c3ludGhldGlj",1,1,provider=provider)
-    assert recorder.calls[0]["prompt"]=={"scorecard":"scorecard-v2","evidence":"evidence-v3","ocr":"resume-ocr-v2"}[task]
-    assert recorder.calls[0]["schema"]!="historical-schema"
-    assert source.prompt_version=="historical-prompt" and source.schema_version=="historical-schema"
+    assert "prompt_version" not in source.model_dump() and "schema_version" not in source.model_dump()
     assert "historical-prompt" not in requests[0]["messages"][0]["content"]
 
 
@@ -245,5 +235,5 @@ def test_historical_saved_scorecard_result_remains_readable_without_relabeling()
         "prompt_version":"scorecard-v1","schema_version":"historical-schema",
         "source_revision":1,"configuration_id":1,"model_calls":1}
     result=GenerationResult.model_validate(saved)
-    assert result.model_dump(mode="json")["prompt_version"]=="scorecard-v1"
-    assert result.schema_version=="historical-schema"
+    assert "prompt_version" not in result.model_dump(mode="json")
+    assert "schema_version" not in result.model_dump(mode="json")

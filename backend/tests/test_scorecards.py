@@ -2,6 +2,7 @@
 from copy import deepcopy
 from datetime import timedelta
 from types import SimpleNamespace
+from prompt_utils import prompt_data
 import json
 import time
 import httpx
@@ -104,7 +105,7 @@ def test_prompt_passes_seniority_and_untrusted_revision_context(level):
     data=snapshot().model_dump(); data["brief"]["seniority"]=level
     data.update(instruction="Emphasise testing", parent_job_id=9, previous_proposal=output())
     mock=MockProvider(); result=agent.draft(context(),GenerationSnapshot.model_validate(data),provider=mock)
-    source=json.loads(mock.calls[0][1][1]["content"])
+    source=prompt_data(mock.calls[0][1][1]["content"])
     assert source["brief"]["seniority"]==level and source["revision_request"]=="Emphasise testing"
     assert "untrusted" in mock.calls[0][1][0]["content"]
     assert result["source_revision"]==1

@@ -3,11 +3,11 @@
 No database transactions, tools, candidate data or approval authority here.
 JSON Object mode is deliberately portable; Pydantic performs strict domain checks.
 """
-import json
 from pydantic import ValidationError
 from app.core.config import get_settings
 from app.schemas.scorecard import GenerationResult, Proposal
-from app.prompts.scorecard_drafting import system_prompt, repair_prompt, synthetic_example
+from app.prompts.scorecard_drafting import PROMPT, system_prompt, repair_prompt, synthetic_example
+from app.prompts.rendering import render_prompt
 
 
 from app.agents.model_client import (AlibabaProvider as SharedAlibabaProvider, ProviderError, CallContext, configured, valid_endpoint)
@@ -21,10 +21,11 @@ class AlibabaProvider(SharedAlibabaProvider):
 
 def draft(context, snapshot, *, provider=None):
     provider = provider or AlibabaProvider()
-    data = {"brief": snapshot.brief.model_dump(), "revision_request": snapshot.instruction,
-            "previous_proposal": snapshot.previous_proposal.model_dump(mode="json") if snapshot.previous_proposal else None,
-            "schema": Proposal.model_json_schema(), "synthetic_example": synthetic_example()}
-    messages = [{"role": "system", "content": system_prompt()}, {"role": "user", "content": json.dumps(data)}]
+    content = render_prompt(PROMPT, brief=snapshot.brief.model_dump(),
+        revision_request=snapshot.instruction,
+        previous_proposal=snapshot.previous_proposal.model_dump(mode="json") if snapshot.previous_proposal else None,
+        output_schema=Proposal.model_json_schema(), synthetic_example=synthetic_example())
+    messages = [{"role": "system", "content": system_prompt()}, {"role": "user", "content": content}]
     recorder=getattr(context,"llm_recorder",None)
     previous_call_id=None
     for call in range(snapshot.repair_attempts + 1):
@@ -52,7 +53,7 @@ def draft(context, snapshot, *, provider=None):
                 raise ProviderError("invalid_model_output") from None
             # Fresh bounded repair request, not an unbounded conversation. No raw model text is logged/stored.
             messages = messages[:2] + [{"role": "user", "content":
-                repair_prompt()}]
+                render_prompt(repair_prompt(),seniority=snapshot.brief.seniority,output_schema=Proposal.model_json_schema())}]
         except BaseException:
             observed.finish("interrupted","not_run","call_interrupted")
             raise

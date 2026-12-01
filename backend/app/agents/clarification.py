@@ -3,7 +3,8 @@ import json
 import logging
 from pydantic import ValidationError
 from app.agents.model_client import AlibabaProvider,CallContext,ProviderError
-from app.prompts.clarification import SYSTEM_PROMPT,REPAIR_PROMPT,synthetic_example
+from app.prompts.clarification import SYSTEM_PROMPT,PROMPT,REPAIR_PROMPT,synthetic_example
+from app.prompts.rendering import render_prompt
 from app.schemas.questionnaire import QuestionnaireDraft,QuestionnaireResult,validate_coverage
 
 logger=logging.getLogger(__name__)
@@ -18,11 +19,11 @@ def safe_feedback(error):
 
 def draft(context,snapshot,*,provider=None):
     provider=provider or AlibabaProvider()
-    data={"configuration_id":snapshot.configuration_id,"mandatory_rules":[rule.model_dump() for rule in snapshot.rules],
-        "role_context":snapshot.role_context.model_dump(),"revision_request":snapshot.instruction,
-        "previous_draft":snapshot.previous_draft.model_dump() if snapshot.previous_draft else None,
-        "schema":QuestionnaireDraft.model_json_schema(),"synthetic_example":synthetic_example()}
-    messages=[{"role":"system","content":SYSTEM_PROMPT},{"role":"user","content":json.dumps(data)}]
+    content=render_prompt(PROMPT,configuration_id=snapshot.configuration_id,
+        mandatory_rules=[rule.model_dump() for rule in snapshot.rules],role_context=snapshot.role_context.model_dump(),
+        revision_request=snapshot.instruction,previous_draft=snapshot.previous_draft.model_dump() if snapshot.previous_draft else None,
+        output_schema=QuestionnaireDraft.model_json_schema(),synthetic_example=synthetic_example())
+    messages=[{"role":"system","content":SYSTEM_PROMPT},{"role":"user","content":content}]
     recorder=getattr(context,"llm_recorder",None);parent=None
     for repair in range(snapshot.repair_attempts+1):
         context.check()
@@ -44,7 +45,7 @@ def draft(context,snapshot,*,provider=None):
             feedback=safe_feedback(error)
             logger.warning("Questionnaire validation rejected: configuration_id=%s call=%s issues=%s",snapshot.configuration_id,repair+1,json.dumps(feedback))
             if repair==snapshot.repair_attempts:raise ProviderError("invalid_model_output") from None
-            messages=messages[:2]+[{"role":"user","content":json.dumps({"instruction":REPAIR_PROMPT,"validation_errors":feedback,"previous_output":raw})}]
+            messages=messages[:2]+[{"role":"user","content":render_prompt(REPAIR_PROMPT,validation_errors=feedback,previous_output=raw)}]
         except BaseException:
             observed.finish("interrupted","not_run","call_interrupted")
             raise

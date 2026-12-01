@@ -3,7 +3,8 @@ import json
 import logging
 from pydantic import ValidationError
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
-from app.prompts.evidence_extraction import system_prompt, repair_prompt, synthetic_example
+from app.prompts.evidence_extraction import PROMPT, system_prompt, repair_prompt, synthetic_example
+from app.prompts.rendering import render_prompt
 from app.schemas.evidence import Evidence, SourceSupportError, validate_support
 
 logger = logging.getLogger(__name__)
@@ -30,10 +31,9 @@ def validation_feedback(error):
 
 def extract(context, snapshot, segments, *, provider=None, first_call=1):
     provider = provider or AlibabaProvider()
-    messages = [{"role":"system", "content":system_prompt()},
-        {"role":"user", "content":json.dumps({"document_id":snapshot.document_id,
-            "document_version":snapshot.document_version,"segments":[s.model_dump() for s in segments],
-            "schema":Evidence.model_json_schema(), "synthetic_example":synthetic_example()})}]
+    content=render_prompt(PROMPT,document_id=snapshot.document_id,document_version=snapshot.document_version,
+        segments=[s.model_dump() for s in segments],output_schema=Evidence.model_json_schema(),synthetic_example=synthetic_example())
+    messages = [{"role":"system", "content":system_prompt()}, {"role":"user", "content":content}]
     recorder = getattr(context, "llm_recorder", None)
     parent = None
     for repair in range(snapshot.repair_attempts+1):
@@ -63,9 +63,8 @@ def extract(context, snapshot, segments, *, provider=None, first_call=1):
                 snapshot.document_id, number, json.dumps(feedback))
             if repair == snapshot.repair_attempts:
                 raise ProviderError("invalid_model_output") from None
-            repair_data = {"instruction": repair_prompt(), "validation_errors": feedback,
-                "previous_output": raw}
-            messages = messages[:2] + [{"role":"user", "content":json.dumps(repair_data)}]
+            messages = messages[:2] + [{"role":"user", "content":render_prompt(repair_prompt(),
+                validation_errors=feedback,previous_output=raw)}]
         except BaseException:
             observed.finish("interrupted", "not_run", "call_interrupted")
             raise

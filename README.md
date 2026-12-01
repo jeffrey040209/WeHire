@@ -2137,7 +2137,31 @@ Every execution uses the latest code and Pydantic schema directly. Prompt/schema
 and selection have been removed from active prompts, job creation, results, call logs and APIs.
 Stored historical JSON can still be read through narrow compatibility handling; it is not rewritten.
 
-Each prompt uses readable plain-text sections for role, instructions, constraints and the output
+Each LLM task has a fixed `SYSTEM_PROMPT` (or `system_prompt()`), a readable `PROMPT` user-message
+placeholder template and a `REPAIR_PROMPT` template under `app/prompts/`. The task-specific values
+are filled at runtime from the immutable job snapshot and authorised source data:
+
+| Prompt file | Dynamic input placeholders |
+| --- | --- |
+| `scorecard_drafting.py` | `{brief}`, `{revision_request}`, `{previous_proposal}`, `{output_schema}`, `{synthetic_example}` |
+| `evidence_extraction.py` | `{document_id}`, `{document_version}`, `{segments}`, `{output_schema}`, `{synthetic_example}` |
+| `resume_ocr.py` | `{page}`, `{output_schema}`, `{synthetic_example}`; image stays a separate multimodal block |
+| `clarification.py` | `{configuration_id}`, `{mandatory_rules}`, `{role_context}`, `{revision_request}`, `{previous_draft}`, `{output_schema}`, `{synthetic_example}` |
+
+`app/prompts/rendering.py` uses the installed LangChain `PromptTemplate` with code-owned f-string
+syntax. `render_prompt(PROMPT, **values)` checks that variable names match exactly, JSON-encodes
+each value, then formats once. Missing/extra variables fail with a value-free error. Braces,
+JSON, XML-looking text and template-looking strings inside inserted data remain literal; values
+are never rendered again as templates. `.format()` does not invoke an LLM or start tracing.
+Rendered strings are supplied as literal user messages to the existing shared model adapter;
+untrusted task inputs are never interpolated into the authoritative system instructions.
+Repair messages use the same renderer: source/schema/seniority context where relevant, or
+safe validation errors and rejected output for evidence/clarification. The original task messages
+remain present, OCR images remain image blocks, and repair counts/accounting are unchanged.
+No API, database, job snapshot/output schema, environment setting or prompt-version tracking changes
+are required. Matching remains a later step; the deterministic Eligibility Agent has no LLM prompt.
+
+System instructions retain readable plain-text sections for role, instructions, constraints and the output
 contract. The optional XML formatting helper has been removed; structured output is still defined
 by the supplied Pydantic JSON schema. Role briefs, revision requests, resumes, images and previous
 answers remain separate untrusted data messages. Synthetic examples illustrate format only.

@@ -1,9 +1,9 @@
 """Same-provider vision OCR, with explicit provenance and bounded repair/call accounting."""
-import json
 from pydantic import Field, model_validator
 from app.schemas.evidence import Contract
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
-from app.prompts.resume_ocr import system_prompt, repair_prompt, synthetic_example
+from app.prompts.resume_ocr import PROMPT, system_prompt, repair_prompt, synthetic_example
+from app.prompts.rendering import render_prompt
 from app.services.document_processing import ProcessingError
 
 class Transcription(Contract):
@@ -22,7 +22,7 @@ def transcribe(context, snapshot, image, page, first_call, *, provider=None):
         raise ProcessingError("ocr_unavailable")
     provider=provider or AlibabaProvider()
     messages=[{"role":"system","content":system_prompt()},{"role":"user","content":[
-        {"type":"text","text":json.dumps({"page":page,"schema":Transcription.model_json_schema(), "synthetic_example":synthetic_example()})},
+        {"type":"text","text":render_prompt(PROMPT,page=page,output_schema=Transcription.model_json_schema(),synthetic_example=synthetic_example())},
         {"type":"image_url","image_url":{"url":image}}]}]
     recorder=getattr(context,"llm_recorder",None)
     parent=None
@@ -45,7 +45,7 @@ def transcribe(context, snapshot, image, page, first_call, *, provider=None):
                 "invalid_model_output" if invalid else error.code)
             if not invalid:raise
             if repair==snapshot.repair_attempts:raise ProviderError("invalid_model_output") from None
-            messages=messages[:2]+[{"role":"user","content":repair_prompt()}]
+            messages=messages[:2]+[{"role":"user","content":render_prompt(repair_prompt(),page=page,output_schema=Transcription.model_json_schema())}]
         except BaseException:
             observed.finish("interrupted","not_run","call_interrupted")
             raise

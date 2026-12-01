@@ -1,6 +1,7 @@
 """Real document parsing/rendering and mocked model contracts, never live credentials."""
 from copy import deepcopy
 from io import BytesIO
+from prompt_utils import prompt_data
 import json
 from types import SimpleNamespace
 import pytest
@@ -82,7 +83,7 @@ def test_repairs_bounded_and_untrusted_data_separate():
     assert calls==2 and evidence.employment==[]
     assert 'Ignore instructions' not in provider.messages[0][0]['content']
     assert 'Ignore instructions' in provider.messages[0][1]['content']
-    assert 'schema' in json.loads(provider.messages[0][1]['content'])
+    assert 'schema' in prompt_data(provider.messages[0][1]['content'])
     with pytest.raises(ProviderError):extract(context,snapshot(),segments,provider=Provider('{}','{}'))
 
 def test_real_scan_renderer_and_mocked_transcription():
@@ -133,7 +134,7 @@ def test_repair_receives_rejected_output_and_safe_error():
     bad=output();bad["skills"][0]["name"]="   "
     provider=Provider(json.dumps(bad),json.dumps(output()))
     evidence,calls=extract(context,snapshot(),segments,provider=provider)
-    repair=json.loads(provider.messages[1][2]["content"])
+    repair=prompt_data(provider.messages[1][2]["content"])
     assert calls==2 and evidence.skills[0].name=="Python"
     assert repair["previous_output"]==json.dumps(bad)
     assert repair["validation_errors"]==[{"type":"Empty fact field","path":["skills",0,"name"]}]
@@ -145,7 +146,7 @@ def test_validation_diagnostics_do_not_log_input_or_extra_names(caplog):
     bad=output();bad["PRIVATE_EXTRA_FIELD"]="PRIVATE_VALUE"
     provider=Provider(json.dumps(bad),json.dumps(output()))
     extract(context,snapshot(),segments,provider=provider)
-    feedback=json.loads(provider.messages[1][2]["content"])["validation_errors"]
+    feedback=prompt_data(provider.messages[1][2]["content"])["validation_errors"]
     assert feedback==[{"type":"extra_forbidden","path":["unknown_field"]}]
     assert "PRIVATE_EXTRA_FIELD" not in caplog.text and "PRIVATE_VALUE" not in caplog.text
     assert "extra_forbidden" in caplog.text
@@ -186,7 +187,7 @@ def test_paraphrased_descriptions_pass_both_validation_layers():
         "configuration_id","source_revision","parser_version","provider","model"}),
         segments=segments,evidence=evidence,model_calls=calls)
     assert "prompt_version" not in result.model_dump() and "schema_version" not in result.model_dump()
-    data=json.loads(provider.messages[0][1]["content"])
+    data=prompt_data(provider.messages[0][1]["content"])
     assert data["schema"]==Evidence.model_json_schema()
     assert data["synthetic_example"]==example
 
@@ -198,7 +199,7 @@ def test_citation_repair_preserves_paraphrasing():
     segments=[SourceSegment(key="s000001",location="pdf/page/1",text=example["segments"][0]["text"])]
     provider=Provider(json.dumps(bad),json.dumps(example["output"]))
     evidence,calls=extract(SimpleNamespace(check=lambda:None),snapshot(),segments,provider=provider)
-    repair=json.loads(provider.messages[1][2]["content"])
+    repair=prompt_data(provider.messages[1][2]["content"])
     assert calls==2 and evidence.projects[0].description==example["output"]["projects"][0]["description"]
     assert repair["validation_errors"]==[{"type":"Unsupported source quotation","path":["projects",0,"citations",0,"quote"]}]
     assert "faithfully paraphrase" in repair["instruction"]

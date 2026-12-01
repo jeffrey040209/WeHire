@@ -14,7 +14,7 @@ from app.core.security import aware, role_names
 from app.crud import documents as document_store, jobs as store
 from app.models import Vacancy
 # Module-qualified: these modules import jobs back (directly or via the task registry).
-from app.services import audit, evidence, llm_calls, scorecards
+from app.services import audit, evidence, llm_calls, scorecards, questionnaires
 from app.workers import handlers
 
 
@@ -92,7 +92,7 @@ FAILURE_MESSAGES = {
 def stored_result(job, result):
     if result is None or job.status != "succeeded":
         return None
-    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract"}:
+    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise"}:
         return handlers.TASKS[job.task_type].result_schema.model_validate(result.data).model_dump(mode="json")
     return result.data
 
@@ -224,7 +224,7 @@ def heartbeat(db, lease, *, stopping=False):
 
 
 def complete(db, lease, data):
-    if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract"}:
+    if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise"}:
         # Global order is vacancy -> job (enqueue/apply use the same order).
         # Re-evaluate the lease using database time AFTER acquiring both locks.
         candidate = store.get(db, lease.job_id)
@@ -248,6 +248,8 @@ def complete(db, lease, data):
         validated = scorecards.finish(db, job, validated)
     if job.task_type == "resume.extract":
         validated = evidence.finish(db, job, validated)
+    if job.task_type in {"questionnaire.generate", "questionnaire.revise"}:
+        validated = questionnaires.finish(db, job, validated)
     if store.result(db, job.id) is None:
         store.add_result(db, job.id, validated)
     succeed_existing(db, job, current)

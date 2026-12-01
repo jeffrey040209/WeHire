@@ -2,7 +2,7 @@
   "info": {
     "name": "WeHire API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR. No AI screening is implemented. AI scorecard generation/revision/application APIs are now implemented in AI Scorecards; provider credentials remain server-side. Resume submission and private versioned file storage are implemented in Resumes; file selection and write opt-in are required. Candidate Vacancies now supports authenticated approved-role discovery and self-application; administrator application creation is removed."
+    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR. No AI screening is implemented. AI scorecard generation/revision/application APIs are now implemented in AI Scorecards; provider credentials remain server-side. Resume submission and private versioned file storage are implemented in Resumes; file selection and write opt-in are required. Candidate Vacancies now supports authenticated approved-role discovery and self-application; administrator application creation is removed. Mandatory Questions supports staff drafting/revision and assigned-HR publication; candidate answers/eligibility remain planned. Generation is opt-in and may incur LLM charges. Request keys are injected automatically. Set new_idempotency_key=true only for an intentional new operation; successful sends retain their key for safe retries."
   },
   "auth": {
     "type": "noauth"
@@ -184,9 +184,9 @@
     },
     {
       "key": "job_request_key",
-      "value": "postman-demo-request-001",
+      "value": "",
       "type": "string",
-      "description": "Reuse for retries of the same request; use a new key for a new task."
+      "description": "Automatically generated and injected. Retained for retries; set new_idempotency_key=true for a new operation."
     },
     {
       "key": "allow_ai_scorecard_changes",
@@ -202,9 +202,9 @@
     },
     {
       "key": "scorecard_request_key",
-      "value": "scorecard-request-001",
+      "value": "",
       "type": "string",
-      "description": "Stable key for the SAME request. Change for new input, not after a timeout."
+      "description": "Automatically generated and injected. Retained for retries; set new_idempotency_key=true for a new operation."
     },
     {
       "key": "scorecard_revision_instruction",
@@ -238,9 +238,9 @@
     },
     {
       "key": "resume_request_key",
-      "value": "resume-upload-001",
+      "value": "",
       "type": "string",
-      "description": "Reuse for the same file/name after uncertain network response; change for a new submission."
+      "description": "Automatically generated and injected. Retained for retries; set new_idempotency_key=true for a new operation."
     },
     {
       "key": "extraction_job_id",
@@ -252,7 +252,8 @@
     },
     {
       "key": "extraction_request_key",
-      "value": "resume-extract-001"
+      "value": "",
+      "description": "Automatically generated and injected. Retained for retries; set new_idempotency_key=true for a new operation."
     },
     {
       "key": "candidate_vacancy_id",
@@ -263,6 +264,60 @@
       "key": "allow_self_application",
       "value": "false",
       "type": "string"
+    },
+    {
+      "key": "questionnaire_id",
+      "value": "",
+      "type": "string",
+      "description": "Saved questionnaire ID from GET Questionnaires."
+    },
+    {
+      "key": "questionnaire_job_id",
+      "value": "",
+      "type": "string",
+      "description": "Job ID returned by generation/revision."
+    },
+    {
+      "key": "questionnaire_request_key",
+      "value": "",
+      "type": "string",
+      "description": "Automatically generated and injected. Retained for retries; set new_idempotency_key=true for a new operation."
+    },
+    {
+      "key": "questionnaire_revision",
+      "value": "Use simpler wording without changing the requirement.",
+      "type": "string",
+      "description": "HR revision instruction."
+    },
+    {
+      "key": "allow_questionnaire_jobs",
+      "value": "false",
+      "type": "string",
+      "description": "Set true only for intentional billable generation/revision."
+    },
+    {
+      "key": "allow_questionnaire_publish",
+      "value": "false",
+      "type": "string",
+      "description": "Set true after assigned HR has reviewed the chosen draft and flags."
+    },
+    {
+      "key": "questionnaire_revision_request_key",
+      "value": "",
+      "type": "string",
+      "description": "Automatically managed revision key; independent from initial generation."
+    },
+    {
+      "key": "scorecard_revision_request_key",
+      "value": "",
+      "type": "string",
+      "description": "Automatically managed revision key; independent from initial generation."
+    },
+    {
+      "key": "new_idempotency_key",
+      "value": "false",
+      "type": "string",
+      "description": "Set true before sending an intentional new operation or changed payload/file. Consumed once by the next enabled idempotent request; retries otherwise reuse their saved key."
     }
   ],
   "item": [
@@ -3316,7 +3371,7 @@
                 }
               }
             },
-            "description": "Requires APP_ENV=development/test, DEMO_JOBS_ENABLED=true, assigned staff, CSRF and allow_job_changes=true. A worker completes the task asynchronously. No AI calls."
+            "description": "Requires APP_ENV=development/test, DEMO_JOBS_ENABLED=true, assigned staff, CSRF and allow_job_changes=true. A worker completes the task asynchronously. No AI calls. Idempotency-Key is injected automatically and retained for retries. For an intentional new operation or changed payload/file, set new_idempotency_key=true before Send; it resets to false after preparing the request."
           },
           "response": [],
           "event": [
@@ -3327,7 +3382,6 @@
                 "exec": [
                   "if (String(pm.variables.get(\"allow_job_changes\")) !== \"true\") { pm.execution.skipRequest(); return; }",
                   "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"vacancy_id\")))) { pm.execution.skipRequest(); throw new Error(\"Set an assigned vacancy_id.\"); }",
-                  "if (!/^[A-Za-z0-9._:-]{8,128}$/.test(String(pm.variables.get(\"job_request_key\")))) { pm.execution.skipRequest(); throw new Error(\"Set a valid job_request_key.\"); }",
                   "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
                   "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
                   "  if (error || !response || response.code !== 200) {",
@@ -3340,7 +3394,32 @@
                   "    throw new Error(\"Unexpected CSRF token response.\");",
                   "  }",
                   "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
-                  "});"
+                  "});",
+                  "// Automatically retain this operation's key for retries, including successful replays.",
+                  "{",
+                  "  const keyName = \"job_request_key\";",
+                  "  const targetName = \"_target_\" + keyName;",
+                  "  const target = pm.variables.replaceIn(pm.request.url.toString());",
+                  "  const reset = String(pm.variables.get(\"new_idempotency_key\")) === \"true\";",
+                  "  let key = String(pm.variables.get(keyName) || \"\");",
+                  "  const previousTarget = pm.variables.get(targetName);",
+                  "  if (reset || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || (previousTarget && previousTarget !== target)) {",
+                  "    key = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "  }",
+                  "  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Could not generate an idempotency key.\");",
+                  "  }",
+                  "  function remember(name, value) {",
+                  "    pm.collectionVariables.set(name, value);",
+                  "    if (pm.environment.has(name)) pm.environment.set(name, value);",
+                  "    pm.variables.set(name, value);",
+                  "  }",
+                  "  remember(keyName, key);",
+                  "  remember(targetName, target);",
+                  "  pm.request.headers.upsert({key: \"Idempotency-Key\", value: key});",
+                  "  if (reset) remember(\"new_idempotency_key\", \"false\");",
+                  "}"
                 ]
               }
             },
@@ -3384,7 +3463,7 @@
                 }
               }
             },
-            "description": "Requires APP_ENV=development/test, DEMO_JOBS_ENABLED=true, assigned staff, CSRF and allow_job_changes=true. A worker completes the task asynchronously. No AI calls."
+            "description": "Requires APP_ENV=development/test, DEMO_JOBS_ENABLED=true, assigned staff, CSRF and allow_job_changes=true. A worker completes the task asynchronously. No AI calls. Idempotency-Key is injected automatically and retained for retries. For an intentional new operation or changed payload/file, set new_idempotency_key=true before Send; it resets to false after preparing the request."
           },
           "response": [],
           "event": [
@@ -3395,7 +3474,6 @@
                 "exec": [
                   "if (String(pm.variables.get(\"allow_job_changes\")) !== \"true\") { pm.execution.skipRequest(); return; }",
                   "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"vacancy_id\")))) { pm.execution.skipRequest(); throw new Error(\"Set an assigned vacancy_id.\"); }",
-                  "if (!/^[A-Za-z0-9._:-]{8,128}$/.test(String(pm.variables.get(\"job_request_key\")))) { pm.execution.skipRequest(); throw new Error(\"Set a valid job_request_key.\"); }",
                   "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
                   "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
                   "  if (error || !response || response.code !== 200) {",
@@ -3408,7 +3486,32 @@
                   "    throw new Error(\"Unexpected CSRF token response.\");",
                   "  }",
                   "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
-                  "});"
+                  "});",
+                  "// Automatically retain this operation's key for retries, including successful replays.",
+                  "{",
+                  "  const keyName = \"job_request_key\";",
+                  "  const targetName = \"_target_\" + keyName;",
+                  "  const target = pm.variables.replaceIn(pm.request.url.toString());",
+                  "  const reset = String(pm.variables.get(\"new_idempotency_key\")) === \"true\";",
+                  "  let key = String(pm.variables.get(keyName) || \"\");",
+                  "  const previousTarget = pm.variables.get(targetName);",
+                  "  if (reset || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || (previousTarget && previousTarget !== target)) {",
+                  "    key = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "  }",
+                  "  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Could not generate an idempotency key.\");",
+                  "  }",
+                  "  function remember(name, value) {",
+                  "    pm.collectionVariables.set(name, value);",
+                  "    if (pm.environment.has(name)) pm.environment.set(name, value);",
+                  "    pm.variables.set(name, value);",
+                  "  }",
+                  "  remember(keyName, key);",
+                  "  remember(targetName, target);",
+                  "  pm.request.headers.upsert({key: \"Idempotency-Key\", value: key});",
+                  "  if (reset) remember(\"new_idempotency_key\", \"false\");",
+                  "}"
                 ]
               }
             },
@@ -3617,7 +3720,7 @@
                 "value": "{{scorecard_request_key}}"
               }
             ],
-            "description": "Assigned staff only. AI proposals never approve a vacancy. DISC is separate.",
+            "description": "Assigned staff only. AI proposals never approve a vacancy. DISC is separate. Idempotency-Key is injected automatically and retained for retries. For an intentional new operation or changed payload/file, set new_idempotency_key=true before Send; it resets to false after preparing the request.",
             "body": {
               "mode": "raw",
               "raw": "{\"revision\": {{revision}}}",
@@ -3649,7 +3752,32 @@
                   "    throw new Error(\"Unexpected CSRF token response.\");",
                   "  }",
                   "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
-                  "});"
+                  "});",
+                  "// Automatically retain this operation's key for retries, including successful replays.",
+                  "{",
+                  "  const keyName = \"scorecard_request_key\";",
+                  "  const targetName = \"_target_\" + keyName;",
+                  "  const target = pm.variables.replaceIn(pm.request.url.toString());",
+                  "  const reset = String(pm.variables.get(\"new_idempotency_key\")) === \"true\";",
+                  "  let key = String(pm.variables.get(keyName) || \"\");",
+                  "  const previousTarget = pm.variables.get(targetName);",
+                  "  if (reset || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || (previousTarget && previousTarget !== target)) {",
+                  "    key = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "  }",
+                  "  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Could not generate an idempotency key.\");",
+                  "  }",
+                  "  function remember(name, value) {",
+                  "    pm.collectionVariables.set(name, value);",
+                  "    if (pm.environment.has(name)) pm.environment.set(name, value);",
+                  "    pm.variables.set(name, value);",
+                  "  }",
+                  "  remember(keyName, key);",
+                  "  remember(targetName, target);",
+                  "  pm.request.headers.upsert({key: \"Idempotency-Key\", value: key});",
+                  "  if (reset) remember(\"new_idempotency_key\", \"false\");",
+                  "}"
                 ]
               }
             },
@@ -3735,10 +3863,10 @@
               },
               {
                 "key": "Idempotency-Key",
-                "value": "{{scorecard_request_key}}"
+                "value": "{{scorecard_revision_request_key}}"
               }
             ],
-            "description": "Assigned staff only. AI proposals never approve a vacancy. DISC is separate.",
+            "description": "Assigned staff only. AI proposals never approve a vacancy. DISC is separate. Idempotency-Key is injected automatically and retained for retries. For an intentional new operation or changed payload/file, set new_idempotency_key=true before Send; it resets to false after preparing the request.",
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -3771,7 +3899,32 @@
                   "    throw new Error(\"Unexpected CSRF token response.\");",
                   "  }",
                   "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
-                  "});"
+                  "});",
+                  "// Automatically retain this operation's key for retries, including successful replays.",
+                  "{",
+                  "  const keyName = \"scorecard_revision_request_key\";",
+                  "  const targetName = \"_target_\" + keyName;",
+                  "  const target = pm.variables.replaceIn(pm.request.url.toString());",
+                  "  const reset = String(pm.variables.get(\"new_idempotency_key\")) === \"true\";",
+                  "  let key = String(pm.variables.get(keyName) || \"\");",
+                  "  const previousTarget = pm.variables.get(targetName);",
+                  "  if (reset || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || (previousTarget && previousTarget !== target)) {",
+                  "    key = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "  }",
+                  "  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Could not generate an idempotency key.\");",
+                  "  }",
+                  "  function remember(name, value) {",
+                  "    pm.collectionVariables.set(name, value);",
+                  "    if (pm.environment.has(name)) pm.environment.set(name, value);",
+                  "    pm.variables.set(name, value);",
+                  "  }",
+                  "  remember(keyName, key);",
+                  "  remember(targetName, target);",
+                  "  pm.request.headers.upsert({key: \"Idempotency-Key\", value: key});",
+                  "  if (reset) remember(\"new_idempotency_key\", \"false\");",
+                  "}"
                 ]
               }
             },
@@ -4170,7 +4323,7 @@
                 "value": "{{resume_request_key}}"
               }
             ],
-            "description": "Private resume endpoint. Existing ownership/assigned-staff permission checks apply. No extraction or screening is triggered.",
+            "description": "Private resume endpoint. Existing ownership/assigned-staff permission checks apply. No extraction or screening is triggered. Idempotency-Key is injected automatically and retained for retries. For an intentional new operation or changed payload/file, set new_idempotency_key=true before Send; it resets to false after preparing the request.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -4203,7 +4356,32 @@
                   "    throw new Error(\"Unexpected CSRF token response.\");",
                   "  }",
                   "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
-                  "});"
+                  "});",
+                  "// Automatically retain this operation's key for retries, including successful replays.",
+                  "{",
+                  "  const keyName = \"resume_request_key\";",
+                  "  const targetName = \"_target_\" + keyName;",
+                  "  const target = pm.variables.replaceIn(pm.request.url.toString());",
+                  "  const reset = String(pm.variables.get(\"new_idempotency_key\")) === \"true\";",
+                  "  let key = String(pm.variables.get(keyName) || \"\");",
+                  "  const previousTarget = pm.variables.get(targetName);",
+                  "  if (reset || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || (previousTarget && previousTarget !== target)) {",
+                  "    key = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "  }",
+                  "  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Could not generate an idempotency key.\");",
+                  "  }",
+                  "  function remember(name, value) {",
+                  "    pm.collectionVariables.set(name, value);",
+                  "    if (pm.environment.has(name)) pm.environment.set(name, value);",
+                  "    pm.variables.set(name, value);",
+                  "  }",
+                  "  remember(keyName, key);",
+                  "  remember(targetName, target);",
+                  "  pm.request.headers.upsert({key: \"Idempotency-Key\", value: key});",
+                  "  if (reset) remember(\"new_idempotency_key\", \"false\");",
+                  "}"
                 ]
               }
             },
@@ -4487,7 +4665,7 @@
               }
             ],
             "url": "{{base_url}}/staff/applications/{{resume_application_id}}/resumes/{{resume_document_id}}/extraction-jobs",
-            "description": "Sign in as assigned staff on the same base_url first. Set allow_extraction_jobs=true, resume_application_id, resume_document_id, origin and extraction_request_key in the active environment or collection. Body: none. CSRF is fetched automatically using the session cookie. Missing settings stop the request with an explicit Postman Console error. A 202 response queues work; use Extraction status, then Resume evidence. Candidate accounts cannot access internal evidence."
+            "description": "Sign in as assigned staff on the same base_url first. Set allow_extraction_jobs=true, resume_application_id, resume_document_id, origin in the active environment or collection. Body: none. CSRF is fetched automatically using the session cookie. Missing non-key settings stop the request with an explicit Postman Console error. A 202 response queues work; use Extraction status, then Resume evidence. Candidate accounts cannot access internal evidence. Idempotency-Key is injected automatically and retained for retries. For an intentional new operation or changed payload/file, set new_idempotency_key=true before Send; it resets to false after preparing the request."
           },
           "event": [
             {
@@ -4516,9 +4694,6 @@
                   "if (!/^https?:\\/\\/[^/]+$/.test(origin)) {",
                   "  fail(\"Set origin to the allowed frontend origin, including the scheme and no path or trailing slash.\");",
                   "}",
-                  "if (!/^[A-Za-z0-9._:-]{8,128}$/.test(String(pm.variables.get(\"extraction_request_key\") || \"\"))) {",
-                  "  fail(\"Set extraction_request_key to 8\u2013128 letters, digits, dots, underscores, colons or hyphens. Reuse it for retries; change it for a new extraction.\");",
-                  "}",
                   "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
                   "  if (error || !response || response.code !== 200) {",
                   "    fail(\"Could not obtain CSRF token. Sign in as assigned staff on the same base_url, with Postman cookies enabled, then retry.\");",
@@ -4531,7 +4706,32 @@
                   "  }",
                   "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
                   "  pm.request.headers.upsert({ key: \"Origin\", value: origin });",
-                  "});"
+                  "});",
+                  "// Automatically retain this operation's key for retries, including successful replays.",
+                  "{",
+                  "  const keyName = \"extraction_request_key\";",
+                  "  const targetName = \"_target_\" + keyName;",
+                  "  const target = pm.variables.replaceIn(pm.request.url.toString());",
+                  "  const reset = String(pm.variables.get(\"new_idempotency_key\")) === \"true\";",
+                  "  let key = String(pm.variables.get(keyName) || \"\");",
+                  "  const previousTarget = pm.variables.get(targetName);",
+                  "  if (reset || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || (previousTarget && previousTarget !== target)) {",
+                  "    key = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "  }",
+                  "  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Could not generate an idempotency key.\");",
+                  "  }",
+                  "  function remember(name, value) {",
+                  "    pm.collectionVariables.set(name, value);",
+                  "    if (pm.environment.has(name)) pm.environment.set(name, value);",
+                  "    pm.variables.set(name, value);",
+                  "  }",
+                  "  remember(keyName, key);",
+                  "  remember(targetName, target);",
+                  "  pm.request.headers.upsert({key: \"Idempotency-Key\", value: key});",
+                  "  if (reset) remember(\"new_idempotency_key\", \"false\");",
+                  "}"
                 ]
               }
             },
@@ -4602,6 +4802,239 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Read evidence\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mandatory Questions",
+      "description": "First sign in as assigned staff. Set vacancy_id and version_id to the active approved configuration. Read drafts before publishing; set questionnaire_id manually. Generating/revising may incur provider charges; writes are opt-in. One rule can have several question items with the same rule_id, distinct backend IDs/positions and a shared combination (all/any). Review counts, policies and any flags before publication. Candidate answers/evaluation are not implemented.",
+      "item": [
+        {
+          "name": "Questionnaires",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/questionnaires",
+            "description": "Assigned staff only; publication requires assigned HR. No candidate answers or follow-up conversations. Each saved item includes position and combination (all/any for questions, null for flags). Repeated rule_id values are expected for split requirements; item.id identifies the individual question."
+          }
+        },
+        {
+          "name": "Generate Questions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{questionnaire_request_key}}"
+              }
+            ],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/questionnaire-jobs",
+            "description": "Assigned staff only; publication requires assigned HR. No candidate answers or follow-up conversations. Idempotency-Key is injected automatically and retained for retries. For an intentional new operation or changed payload/file, set new_idempotency_key=true before Send; it resets to false after preparing the request.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allow_questionnaire_jobs\") !== \"true\") { pm.execution.skipRequest(); } else {",
+                  "for (const name of [\"vacancy_id\", \"version_id\"]) { if (!/^[1-9]\\d*$/.test(String(pm.variables.get(name)))) throw new Error(\"Set positive vacancy_id and version_id first.\"); }",
+                  "const r = await pm.sendRequest({url: pm.variables.get(\"base_url\") + \"/auth/csrf\", method: \"GET\"});",
+                  "if (r.code !== 200) throw new Error(\"Sign in with an assigned staff account first.\");",
+                  "pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});",
+                  "// Automatically retain this operation's key for retries, including successful replays.",
+                  "{",
+                  "  const keyName = \"questionnaire_request_key\";",
+                  "  const targetName = \"_target_\" + keyName;",
+                  "  const target = pm.variables.replaceIn(pm.request.url.toString());",
+                  "  const reset = String(pm.variables.get(\"new_idempotency_key\")) === \"true\";",
+                  "  let key = String(pm.variables.get(keyName) || \"\");",
+                  "  const previousTarget = pm.variables.get(targetName);",
+                  "  if (reset || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || (previousTarget && previousTarget !== target)) {",
+                  "    key = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "  }",
+                  "  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Could not generate an idempotency key.\");",
+                  "  }",
+                  "  function remember(name, value) {",
+                  "    pm.collectionVariables.set(name, value);",
+                  "    if (pm.environment.has(name)) pm.environment.set(name, value);",
+                  "    pm.variables.set(name, value);",
+                  "  }",
+                  "  remember(keyName, key);",
+                  "  remember(targetName, target);",
+                  "  pm.request.headers.upsert({key: \"Idempotency-Key\", value: key});",
+                  "  if (reset) remember(\"new_idempotency_key\", \"false\");",
+                  "}",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Queued\", () => pm.response.to.have.status(202));",
+                  "if (pm.response.code === 202) { const id = String(pm.response.json().id); pm.collectionVariables.set(\"questionnaire_job_id\", id); if (pm.environment.has(\"questionnaire_job_id\")) pm.environment.set(\"questionnaire_job_id\", id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Question Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/questionnaire-jobs/{{questionnaire_job_id}}",
+            "description": "Assigned staff only; publication requires assigned HR. No candidate answers or follow-up conversations."
+          }
+        },
+        {
+          "name": "Revise Questions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{questionnaire_revision_request_key}}"
+              }
+            ],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/questionnaire-jobs",
+            "description": "Assigned staff only; publication requires assigned HR. No candidate answers or follow-up conversations. Idempotency-Key is injected automatically and retained for retries. For an intentional new operation or changed payload/file, set new_idempotency_key=true before Send; it resets to false after preparing the request.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parent_questionnaire_id\": {{questionnaire_id}},\n  \"instruction\": \"{{questionnaire_revision}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allow_questionnaire_jobs\") !== \"true\") { pm.execution.skipRequest(); } else {",
+                  "for (const name of [\"vacancy_id\", \"version_id\"]) { if (!/^[1-9]\\d*$/.test(String(pm.variables.get(name)))) throw new Error(\"Set positive vacancy_id and version_id first.\"); }",
+                  "const r = await pm.sendRequest({url: pm.variables.get(\"base_url\") + \"/auth/csrf\", method: \"GET\"});",
+                  "if (r.code !== 200) throw new Error(\"Sign in with an assigned staff account first.\");",
+                  "pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});",
+                  "const parent = Number(pm.variables.get(\"questionnaire_id\")); const instruction = String(pm.variables.get(\"questionnaire_revision\") || \"\").trim(); if (!Number.isSafeInteger(parent) || parent < 1 || !instruction) throw new Error(\"Set questionnaire_id and a revision instruction.\"); pm.request.body.update(JSON.stringify({parent_questionnaire_id:parent,instruction}));",
+                  "// Automatically retain this operation's key for retries, including successful replays.",
+                  "{",
+                  "  const keyName = \"questionnaire_revision_request_key\";",
+                  "  const targetName = \"_target_\" + keyName;",
+                  "  const target = pm.variables.replaceIn(pm.request.url.toString());",
+                  "  const reset = String(pm.variables.get(\"new_idempotency_key\")) === \"true\";",
+                  "  let key = String(pm.variables.get(keyName) || \"\");",
+                  "  const previousTarget = pm.variables.get(targetName);",
+                  "  if (reset || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || (previousTarget && previousTarget !== target)) {",
+                  "    key = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "  }",
+                  "  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Could not generate an idempotency key.\");",
+                  "  }",
+                  "  function remember(name, value) {",
+                  "    pm.collectionVariables.set(name, value);",
+                  "    if (pm.environment.has(name)) pm.environment.set(name, value);",
+                  "    pm.variables.set(name, value);",
+                  "  }",
+                  "  remember(keyName, key);",
+                  "  remember(targetName, target);",
+                  "  pm.request.headers.upsert({key: \"Idempotency-Key\", value: key});",
+                  "  if (reset) remember(\"new_idempotency_key\", \"false\");",
+                  "}",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Queued\", () => pm.response.to.have.status(202));",
+                  "if (pm.response.code === 202) { const id = String(pm.response.json().id); pm.collectionVariables.set(\"questionnaire_job_id\", id); if (pm.environment.has(\"questionnaire_job_id\")) pm.environment.set(\"questionnaire_job_id\", id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publish Questions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/questionnaires/{{questionnaire_id}}/publish",
+            "description": "Assigned staff only; publication requires assigned HR. No candidate answers or follow-up conversations.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"review_confirmed\":true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allow_questionnaire_publish\") !== \"true\") { pm.execution.skipRequest(); } else {",
+                  "for (const name of [\"vacancy_id\", \"version_id\"]) { if (!/^[1-9]\\d*$/.test(String(pm.variables.get(name)))) throw new Error(\"Set positive vacancy_id and version_id first.\"); }",
+                  "const r = await pm.sendRequest({url: pm.variables.get(\"base_url\") + \"/auth/csrf\", method: \"GET\"});",
+                  "if (r.code !== 200) throw new Error(\"Sign in with an assigned staff account first.\");",
+                  "pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"questionnaire_id\")))) throw new Error(\"Choose the reviewed questionnaire_id first.\");",
+                  "}"
                 ]
               }
             }

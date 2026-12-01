@@ -129,8 +129,7 @@ draft discard/recreation and archive. It signs in using `staff_email`/`staff_pas
 
 Use **Jobs → Staff Login → Enqueue → Replay → Status → Logout**. On the server,
 enable `DEMO_JOBS_ENABLED=true` with `APP_ENV=development` and start the migrated worker.
-Set Postman's `allow_job_changes=true`, an assigned `vacancy_id` and a new
-`job_request_key`. Enqueue stores numeric `job_id`; Replay uses the same key/body.
+Set Postman's `allow_job_changes=true` and an assigned `vacancy_id`. The request key is automatic. Enqueue stores numeric `job_id`; Replay uses the same key/body.
 Poll Status until terminal. The example transiently fails once before returning 42.
 
 Default collection runs skip writes. The demo is staff-only, including for jobs linked
@@ -142,10 +141,10 @@ not AI generation or candidate tracking.
 ## AI Scorecards (Step 7)
 
 Sign in as assigned staff. Set `vacancy_id`, configuration `version_id`, current `revision`,
-and a stable `scorecard_request_key`. Enable `allow_ai_scorecard_changes=true` only for intended
+with the automatically managed request key. Enable `allow_ai_scorecard_changes=true` only for intended
 writes. Generate returns a background job, not a completed scorecard. Poll Proposals or Status;
 read the proposal and review notes. Revise requires the completed `scorecard_job_id`, an instruction
-and a NEW request key. Apply only after review; it updates `revision`. Existing HR Approve remains
+and its own automatically managed revision key. Reset for each additional revision as explained below. Apply only after review; it updates `revision`. Existing HR Approve remains
 a separate action. Never store Alibaba credentials in Postman; configure the private server `.env`.
 Model calls can incur charges. Default collection runs skip AI writes.
 
@@ -160,8 +159,7 @@ variables or endpoints are required; the status requests also validate the accou
 ## Resume submission (Step 8)
 
 The **Resumes** folder uses a candidate account and an owned application created/reused through Candidate Vacancies → Apply. Set `resume_application_id`; choose a local PDF/DOCX in
-Upload Resume → Body → file and enable `allow_resume_uploads=true`. Use `resume_request_key`
-consistently for retrying the SAME file/name. Upload returns `resume_document_id`; list/download
+Upload Resume → Body → file and enable `allow_resume_uploads=true`. The generated `resume_request_key` is retained for retrying the SAME file/name. Reset it before a replacement upload, including when the file path stays the same. Upload returns `resume_document_id`; list/download
 requests are private. Staff Resumes/Staff Download require assigned staff login. Vacancy browsing is authenticated; applying creates/reuses ownership. Uploading does not trigger extraction or screening. Reset write opt-in
 after testing. Never commit real resumes, local file paths or populated credentials.
 
@@ -173,9 +171,47 @@ text-preview failures do not discard validated original files.
 
 ## Resume evidence (Step 9)
 
-Sign in as assigned staff (the Resumes folder includes Staff Login). Set `resume_application_id` and `resume_document_id` to an authorised latest résumé. The Resume evidence folder contains enqueue, history, status and evidence requests. Set `allow_extraction_jobs=true` only when ready to enqueue; `extraction_request_key` must remain stable for a retry and change for a new extraction. The enqueue pre-request script fetches the current CSRF token without exporting it. Save the returned `extraction_job_id`, then poll status until succeeded/failed. Evidence includes actual PDF page or DOCX structural references and quotations; it remains internal. Candidate sessions cannot access these endpoints. No scoring or DISC processing runs.
+Sign in as assigned staff (the Resumes folder includes Staff Login). Set `resume_application_id` and `resume_document_id` to an authorised latest résumé. The Resume evidence folder contains enqueue, history, status and evidence requests. Set `allow_extraction_jobs=true` only when ready to enqueue; `extraction_request_key` is generated/injected automatically and retained for retries. Set `new_idempotency_key=true` for an intentional new extraction. The enqueue pre-request script fetches the current CSRF token without exporting it. Save the returned `extraction_job_id`, then poll status until succeeded/failed. Evidence includes actual PDF page or DOCX structural references and quotations; it remains internal. Candidate sessions cannot access these endpoints. No scoring or DISC processing runs.
 
 
 ## Candidate vacancies
 
 Sign in as a candidate, then run Vacancies and Vacancy to choose an active approved role (`candidate_vacancy_id`). Set `allow_self_application=true` and run Apply; CSRF is fetched automatically and the returned application ID populates `resume_application_id` and `candidate_application_id`. Repeated application reuses ownership; archived applications return 409. All IDs are server-validated; never provide candidate owner IDs. Admin application creation has been removed; review/archive requests remain.
+
+### Mandatory Questions (Step 10 part 1)
+
+Sign in as assigned staff; set `vacancy_id` and `version_id` to an active approved configuration.
+GET Questionnaires first. To intentionally generate/revise, set `allow_questionnaire_jobs=true`;
+these requests use the configured LLM and may incur charges. Request keys are generated automatically;
+retries reuse the saved key. CSRF is fetched automatically.
+Poll Question Status, then GET Questionnaires and select its saved `questionnaire_id` manually.
+For revision, set the instruction; the revision request has its own managed key. Reset for subsequent revisions. Assigned HR must review all questions
+and flags before enabling `allow_questionnaire_publish=true` and sending Publish Questions.
+One immutable publication per configuration; candidates cannot answer yet. No provider calls are
+made by the automated test suite. Do not enable write gates for an unattended collection run.
+
+### Automatic request keys (all idempotent writes)
+
+No manual key entry is required. Enqueue/Replay, scorecard generation/revision, resume upload,
+resume extraction and mandatory-question generation/revision automatically inject `Idempotency-Key`.
+Generation and revision have separate keys; Jobs Replay intentionally shares Enqueue's key.
+Keys are retained after success, errors and timeouts so clicking Send again safely retries the same action.
+Changing the target URL generates a fresh key; changing only the payload or file does not.
+
+For an **intentional new action**, set the collection/environment variable `new_idempotency_key=true`,
+then Send the intended request. The script generates a key and resets the flag to false. Use this for
+a second generation, a later revision, a replacement resume or changed request contents. Alternatively,
+clear the relevant `*_request_key` variable to generate another one. File contents cannot be inspected
+by this script; a changed file at the same path still needs a reset. Do not reset after a timeout
+unless you intend to create another operation. A changed payload with the old key may return 409.
+
+Existing environment key overrides are updated as well as collection values; the actual outgoing
+header is set directly to avoid stale variable substitution. Write opt-ins and CSRF checks remain
+in place; skipped requests do not consume the reset flag. Reimport the updated collection to use
+the scripts. Never commit populated credentials, private files or session values.
+
+Mandatory Questions may return multiple question items for one `rule_id`. Each has its own
+backend-assigned `id`, a per-rule `position` and the shared `combination` (`all` or `any`). Review
+this policy with the individual condition wording before publication. Flags are exclusive with
+questions for that rule. Answers and deterministic aggregation remain the next task. Run the
+forward migration `0012_question_conditions` via the existing explicit upgrade command.

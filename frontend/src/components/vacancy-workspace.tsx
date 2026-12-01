@@ -1,10 +1,11 @@
 "use client";
 
-import { Archive, ArrowLeft, ArrowRight, Bot, BriefcaseBusiness, Calculator, Check, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, Bot, BriefcaseBusiness, Calculator, Check, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState } from "react";
 import { AppHeader } from "@/components/app-frame";
+import { QuestionnairePanel } from "@/components/questionnaire-panel";
 import { ScorecardGenerator } from "@/components/scorecard-generator";
 import { UserMenu } from "@/components/user-menu";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
@@ -94,7 +95,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
   const [vacancy, setVacancy] = useState<Vacancy | null>(null);
   const [versionId, setVersionId] = useState<number | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
-  const [tab, setTab] = useState<"brief" | "scorecard" | "preview">("brief");
+  const [tab, setTab] = useState<"brief" | "scorecard" | "preview" | "questions">("brief");
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -146,16 +147,16 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
     <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
       <div className="min-w-0">
         <div className="glass mb-4 flex flex-wrap items-center gap-1 rounded-full p-1.5" role="tablist" aria-label="Vacancy editor">
-          {([["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye]] as const).map(([value, label, Icon]) => <button key={value} id={`tab-${value}`} role="tab" aria-controls={`panel-${value}`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onKeyDown={event => {
-            const tabs = ["brief", "scorecard", "preview"] as const;
+          {([["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye], ["questions", "Mandatory questions", ClipboardList]] as const).map(([value, label, Icon]) => <button key={value} id={`tab-${value}`} role="tab" aria-controls={`panel-${value}`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onKeyDown={event => {
+            const tabs = ["brief", "scorecard", "preview", "questions"] as const;
             const index = tabs.indexOf(value);
-            const next = event.key === "ArrowRight" ? tabs[(index + 1) % 3] : event.key === "ArrowLeft" ? tabs[(index + 2) % 3] : event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[2] : null;
+            const next = event.key === "ArrowRight" ? tabs[(index + 1) % tabs.length] : event.key === "ArrowLeft" ? tabs[(index + tabs.length - 1) % tabs.length] : event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length - 1] : null;
             if (next) { event.preventDefault(); setTab(next); document.getElementById(`tab-${next}`)?.focus(); }
           }} onClick={() => setTab(value)} className={cn("relative flex flex-1 items-center justify-center gap-2 rounded-full px-3 py-2.5 text-sm font-medium transition-colors", tab === value ? "text-slate-900" : "text-slate-500 hover:text-slate-900")}>{tab === value && <motion.span aria-hidden layoutId="vacancy-tab" transition={{ type: "spring", stiffness: 480, damping: 36 }} className="absolute inset-0 rounded-full bg-white shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:ring-white/10" />}<Icon aria-hidden className="relative size-4" /><span className="relative">{label}</span></button>)}
         </div>
         {brief ? <section id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
           <motion.div key={tab} initial={popHidden} animate={popShown} transition={popTransition()}>
-          {locked && <Alert tone="info" className="mb-4"><LockKeyhole aria-hidden className="mr-2 inline size-4" />{vacancy.status === "archived" ? "Archived vacancy. Configuration history is read-only." : "Approved snapshot. Create a new draft to make changes."}</Alert>}
+          {locked && tab !== "questions" && <Alert tone="info" className="mb-4"><LockKeyhole aria-hidden className="mr-2 inline size-4" />{vacancy.status === "archived" ? "Archived vacancy. Configuration history is read-only." : "Approved snapshot. Create a new draft to make changes."}</Alert>}
           {tab === "brief" && <fieldset disabled={locked || busy} className={cn(cardClass, "min-w-0 space-y-5 p-5 sm:p-7")}>
             <div><h2 className="text-lg font-semibold">Define the role</h2><p className="mt-1 text-sm text-slate-500">Be specific about the work and the level of ownership.</p></div>
             <label className={labelClass}>Role title<input aria-label="Role title" value={brief.title} maxLength={200} onChange={e => change({ title: e.target.value })} className={cn(inputClass, "mt-2 h-11")} /></label>
@@ -167,14 +168,12 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
           </fieldset>}
           {tab === "scorecard" && <div className="space-y-3">
             {version && <>
-              <StepLabel step={1} label={locked ? "AI proposal history" : "Draft with AI"} />
               <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardGenerator key={version.id} vacancyId={id} version={version} dirty={dirty} locked={locked} onApplied={record => { accept(record, version.id); setNotice("AI proposal applied. HR approval is still required."); }} /></div>
-              <StepLabel step={2} label="Saved scorecard" className="pt-5" />
             </>}
-            <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardReview version={version} dirty={dirty} /></div>
           </div>}
+          {tab === "questions" && (version?.status === "approved" ? <QuestionnairePanel key={version.id} vacancyId={id} configurationId={version.id} /> : <Alert tone="info">Approve the vacancy configuration before generating mandatory-rule questions.</Alert>)}
           {tab === "preview" && <div className={cn(cardClass, "space-y-6 p-5 sm:p-7")}>
-            <div><Badge tone="brand">{dirty ? "Unsaved preview" : `Version ${version?.version}`}</Badge><h2 className="mt-4 text-2xl font-semibold">{brief.title}</h2><p className="mt-2 flex flex-wrap gap-3 text-sm text-slate-500"><span className="inline-flex items-center gap-1"><MapPin aria-hidden className="size-4" />{brief.location || "Location needed"}</span><span>{brief.seniority || "Level needed"}</span><span>{brief.employment_type.replaceAll("_", " ") || "Type needed"}</span></p></div>
+            <div><Badge tone="brand">{dirty ? "Unsaved preview" : `Version ${version?.version}`}</Badge><h2 className="mt-4 text-2xl font-semibold">{brief.title}</h2><div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"><span className="inline-flex items-center gap-1.5 text-slate-500"><MapPin aria-hidden className="size-4" />{brief.location || "Location needed"}</span><span aria-hidden className="hidden h-4 w-px bg-slate-200 sm:block" /><ul aria-label="Role details" className="flex flex-wrap gap-2"><MetaChip icon={TrendingUp} label="Level" value={brief.seniority} missing="Level needed" /><MetaChip icon={BriefcaseBusiness} label="Type" value={brief.employment_type.replaceAll("_", " ")} missing="Type needed" /></ul></div></div>
             {([ ["Job description", brief.jd], ["Responsibilities", brief.responsibilities] ] as const).map(([title, value]) => <section key={title}><h3 className="text-sm font-semibold">{title}</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">{value || "Not yet provided"}</p></section>)}
             <div className="border-t border-slate-200/70 pt-6"><ScorecardReview version={version} dirty={dirty} /></div>
             <Alert tone="info">This is an internal vacancy preview. It does not publish a public job or run candidate screening.</Alert>
@@ -262,13 +261,18 @@ function ScorecardReview({ version, dirty }: { version?: Configuration; dirty: b
   </section>;
 }
 
+/** One labelled role attribute (level, employment type); an empty value shows as a warning. */
+function MetaChip({ icon: Icon, label, value, missing }: { icon: LucideIcon; label: string; value: string; missing: string }) {
+  return <li className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset", value ? "bg-surface text-slate-700 ring-slate-200" : "bg-amber-50 text-amber-800 ring-amber-200/70")}>
+    <Icon aria-hidden className={cn("size-3.5", value ? "text-brand-500" : "")} />
+    <span className="text-slate-500">{label}</span>
+    <span className="capitalize">{value || missing}</span>
+  </li>;
+}
+
 function NoteList({ title, notes, tone }: { title: string; notes: string[]; tone: "amber" | "slate" }) {
   return <div className={cn("rounded-xl border p-3.5", tone === "amber" ? "border-amber-200 bg-amber-50" : "border-slate-200/70 bg-surface")}>
     <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600">{title}</h4>
     {notes.length ? <ul className="mt-2 space-y-1.5 text-sm leading-6">{notes.map((note, i) => <li key={i} className="flex gap-2"><span aria-hidden className={cn("mt-2.5 size-1.5 shrink-0 rounded-full", tone === "amber" ? "bg-amber-500" : "bg-slate-400")} /><span className="break-words">{note}</span></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">None flagged.</p>}
   </div>;
-}
-
-function StepLabel({ step, label, className }: { step: number; label: string; className?: string }) {
-  return <p className={cn("flex items-center gap-2.5 px-1 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500", className)}><span aria-hidden className="grid size-6 place-items-center rounded-full bg-brand-50 font-mono text-[0.7rem] text-brand-700 ring-1 ring-brand-100">{step}</span>Step {step} · {label}</p>;
 }

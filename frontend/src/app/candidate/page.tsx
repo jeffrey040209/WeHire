@@ -17,7 +17,7 @@ const tones = ["from-indigo-400 to-indigo-700", "from-sky-400 to-blue-700", "fro
 const capabilities = [
   { label: "Resume Submission", text: "Explore approved vacancies, select a role and upload your PDF or DOCX resume.", icon: <FileText /> },
   { label: "DISC Result Upload", text: "Optionally attach a completed external DISC result screenshot to the same application.", icon: <ImageIcon /> },
-  { label: "Clarification Response", text: "Answer an HR-approved request for missing evidence.", icon: <MessageSquareReply /> },
+  { label: "Clarification Response", text: "Answer published mandatory-rule questions (planned).", icon: <MessageSquareReply /> },
 ];
 
 async function CandidateAccount() {

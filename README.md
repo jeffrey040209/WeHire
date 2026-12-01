@@ -72,7 +72,7 @@ socket address. With `AUTH_COOKIE_SECURE=true`, Safari will not sign in over pla
 
 **Implemented:** candidates open **Resume Submission** from `/candidate`, or directly visit
 `/candidate/resume`. This is a private input page, not a job board or application-tracking portal.
-DISC Result Upload and Clarification Response remain separate, planned input pages.
+DISC Result Upload and candidate mandatory-rule Clarification Response remain separate, planned input pages. Staff questionnaire drafting/publication is implemented.
 
 ### Submission setup and behaviour
 
@@ -470,7 +470,7 @@ Resume Submission, DISC Result Upload and Clarification Response.
 
 **Scoring contract (future screening):** points = `weight × evidenced rating / 4`, using
 `Decimal`, rounding half-up to 2 decimals per criterion and summing those rounded points.
-Mandatory rules are separate. Missing evidence remains unknown and goes to clarification/human
+Mandatory rules are separate. Missing evidence remains unknown and goes to manual human
 review; never silently assign zero or renormalise weights. DISC never contributes to scoring.
 
 ### Step 4 backend structure and data
@@ -627,8 +627,9 @@ WeHire provides authenticated vacancy browsing and self-application, followed by
    HR-configured vacancy and start the screening process.
 2. **WeHire Candidate DISC Result Upload:** attach an optional completed external
    DISC screenshot to the same application for separate HR interpretation.
-3. **Candidate Portal Clarification Response:** answer an HR-approved request for
-   missing evidence; the affected screening checks and score can then be reassessed.
+3. **Candidate Portal Clarification Response (planned):** answer published mandatory-rule
+   questions using Yes / No / Need to discuss. This is not a post-screening follow-up conversation.
+   Staff question generation and HR publication are implemented; candidate answers are the next task.
 
 The resume is assumed to be uploaded through this input interface. External job
 platforms and their integrations are outside this task. WeHire does not provide a
@@ -661,17 +662,18 @@ flowchart TD
     D --> D1[Candidate browses approved vacancies and self-applies]
     D1 --> E[Candidate submits resume through their owned application]
     E --> F[Validate files and extract source-linked evidence]
-    F --> G[Check mandatory eligibility requirements]
+    C --> C1[Clarification Agent drafts mandatory-rule questions]
+    C1 --> C2[Assigned HR reviews and publishes immutable questionnaire]
+    D1 --> C3[Candidate answers published questions - planned]
+    C2 --> C3
+    C3 --> G[Deterministically map answers to mandatory-rule eligibility - planned]
     F --> H[Assess match against the approved scorecard]
     G --> I[Validate evidence and screening results]
     H --> I
     I --> J[Orchestrator applies approved routing rules]
     J --> K[Manual review]
-    J --> L[Clarification]
     J --> M[Requirement confirmation]
     J --> N[Priority or standard review]
-    L --> O[HR approves question and candidate replies on clarification page]
-    O --> F
     K --> P[Recruiter reviews evidence and decides]
     M --> P
     N --> P
@@ -683,8 +685,9 @@ flowchart TD
     Y --> Z[HR views DISC record separately from screening scores]
 ```
 
-Eligibility and matching can run in parallel after extraction. Clarification
-creates a controlled loop: new evidence triggers the affected checks again.
+Eligibility uses candidate-reported mandatory-rule answers; matching uses extracted resume evidence.
+The Clarification Agent only drafts mandatory-rule questions before candidate answers. There is no
+automated post-screening question/reply/rerun loop. Unclear resume details remain for manual review.
 Queues organise recruiter work; they are not final hiring decisions. Reliability
 issues take precedence over ranking, and unresolved cases return to HR.
 The optional DISC branch attaches a separate record to the application; it does
@@ -708,8 +711,8 @@ tech stack, work, responsible component, saved output and completion check.
 Technologies named in these steps are planned unless the stack table above marks
 them as installed. No additional dependencies are installed by this document.
 
-Build the prerequisites first. During actual application processing, eligibility
-and matching (steps 10 and 11) can run in parallel after extraction. The optional
+Build the prerequisites first. Eligibility (Step 10 part 2) uses published-question
+answers; matching (Step 11) uses extracted resume evidence. These have separate inputs. The optional
 DISC branch (step 16) can run independently once an application exists; it never
 blocks or feeds screening. Add audit events and access checks as each module is
 built, and verify them throughout rather than waiting until the final step.
@@ -830,16 +833,36 @@ built, and verify them throughout rather than waiting until the final step.
 - **Complete when:** reviewers can open the supporting source, missing facts are
   not invented and the agent receives no DISC records as screening evidence.
 
-### Step 10 Check mandatory eligibility
+### Step 10 Mandatory-rule clarification and eligibility
 
-- **Tech stack:** Eligibility Agent with Pydantic met/not met/unknown outputs; Python rule checks for objective
-  requirements; LLM-assisted interpretation when needed; PostgreSQL evidence and approved rule
-  versions. LangGraph can run this node alongside matching.
-- **Build:** evaluation of each approved mandatory rule against extracted evidence.
-- **Responsible:** Eligibility Agent and deterministic rule checks where applicable.
-- **Output:** met, not met or unknown per rule, with evidence references.
-- **Complete when:** missing evidence yields unknown, not met requires affirmative
-  evidence, and no result automatically rejects the candidate.
+- **Part 1 implemented:** the Clarification Agent uses the existing LangChain/Alibaba adapter and
+  PostgreSQL worker to draft one to five atomic questions, or one review flag, for each approved mandatory rule.
+  Assigned HR/hiring managers generate and request plain-language revisions; only assigned HR
+  can approve/publish an immutable questionnaire. The vacancy's approved configuration stays unchanged.
+- **Dynamic input:** immutable job snapshots contain the exact approved configuration/revision,
+  rule IDs/names/requirements, role context, previous draft and revision instruction if applicable.
+  The Pydantic schema and synthetic example are supplied as separate user data, never authoritative
+  system instructions. No candidate identities, resumes or answers are sent to this agent.
+- **Validation:** exact rule coverage, no invented/cross-configuration IDs, no duplicate question text or flags, non-empty
+  questions/review reasons, strict structured output and bounded repairs. Repairs include rejected
+  output and safe field/type errors in data messages. Every provider request has its own usage record.
+- **Review:** questions should express one neutral, positive condition so Yes confirms that condition.
+  Clear AND requirements split into questions sharing `combination=all`; explicit OR alternatives
+  use `combination=any`. Repeated rule IDs across distinct questions are valid. Ambiguous, mixed/nested
+  AND/OR, unsuitable or overly complex rules still produce one review flag. Schema checks
+  cannot prove semantic correctness; HR must check meaning. Publishing acknowledges all flags;
+  flagged rules have no candidate question and remain unresolved for manual review.
+- **History:** each revision creates a new immutable draft. One publication per configuration;
+  publication cannot silently replace an earlier questionnaire. Changes after publication require
+  a new approved vacancy configuration. Stale, archived or superseded sources cannot be published.
+- **Part 2 planned (next task):** candidate questionnaire/answer APIs and forms, application binding,
+  answer history and deterministic Eligibility Agent. Each answer confirms an individual condition.
+  For `all`: any No → not met; all Yes → met; otherwise unknown. For `any`: any Yes → met;
+  all No → not met; otherwise unknown. Need to discuss/unanswered remain unknown, and review flags
+  stay unresolved. These are candidate-reported confirmations, not independently verified facts.
+  No automatic rejection, weighted points or ranking. Resume upload remains independent.
+- **Files:** `agents/clarification.py`, `prompts/clarification.py`, questionnaire models/schemas/CRUD/
+  services/routes and the staff vacancy **Mandatory questions** tab. No LangGraph is introduced here.
 
 ### Step 11 Calculate and explain the resume match
 
@@ -869,24 +892,19 @@ built, and verify them throughout rather than waiting until the final step.
 - **Tech stack:** LangGraph conditional edges and typed workflow state; deterministic Python routing rules;
   PostgreSQL queue assignments and warnings; Next.js/React queue tables. Model outputs do not
   override configured routing precedence.
-- **Build:** approved routing precedence for manual review, clarification,
-  requirement confirmation, priority review and standard review.
+- **Build:** approved routing precedence for manual review, requirement confirmation,
+  priority review and standard review. Unknowns return to HR; no automated follow-up loop.
 - **Responsible:** Orchestrator applying configured backend routing rules.
 - **Output:** one primary queue with all additional warnings preserved.
 - **Complete when:** reliability issues take priority over ranking, thresholds
   are vacancy-specific and DISC presence or values do not affect routing.
 
-### Step 14 Resolve important missing information
+### Step 14 Reserved — former post-screening clarification removed
 
-- **Tech stack:** Clarification Agent using structured LLM question drafts; Next.js HR approval and candidate
-  reply forms; FastAPI endpoints; PostgreSQL reply/evidence records and deadlines; LangGraph
-  persisted pauses and bounded rerun loops.
-- **Build:** standard clarification drafts, HR approval, a scoped Clarification Response page,
-  response deadlines and bounded follow-up attempts.
-- **Responsible:** Clarification Agent, HR reviewer and candidate.
-- **Output:** new evidence or an unresolved case returned to HR.
-- **Complete when:** replies rerun affected eligibility/matching checks and quality
-  validation before queue reassignment; silence is not silently treated as failure.
+The Clarification Agent has moved to Step 10 and only drafts mandatory-rule questions for HR
+publication. Do not build post-screening missing-detail questions, reply deadlines, follow-up
+conversations or automatic screening reruns. Candidate mandatory-rule answers and deterministic
+eligibility remain Step 10 part 2. This reserved number preserves references to steps 15–21.
 
 ### Step 15 Review and save the candidate screening result
 
@@ -937,7 +955,7 @@ built, and verify them throughout rather than waiting until the final step.
   TypeScript/Next.js production build and manual UI acceptance checks. Cover file-byte round
   trips, source access, scoring, recovery and DISC separation.
 - **Build and run:** integration checks for manual/AI vacancy creation, approvals,
-  application intake, screening, clarification, human review and separate DISC uploads.
+  application intake, mandatory-rule questionnaires, screening, human review and separate DISC uploads.
 - **Responsible:** development team and HR acceptance reviewers.
 - **Output:** repeatable acceptance evidence, failure alerts and operational metrics
   for processing errors, review time and human corrections.
@@ -950,7 +968,7 @@ built, and verify them throughout rather than waiting until the final step.
 - [ ] HR can approve and activate a manual or project-grounded AI vacancy for internal screening.
 - [ ] Salary research is sourced, level-specific and approved before internal vacancy activation.
 - [x] AI generates scorecard proposals from saved role briefs, supports plain-language revisions and explicit review/application; assigned HR approves separately.
-- [ ] Candidates can submit resumes and answer HR-approved clarification requests through scoped input pages.
+- [ ] Candidates can submit resumes and answer published mandatory-rule questions through scoped input pages (answers planned).
 - [ ] HR can review evidence, rankings and explanations and save a screening outcome.
 - [ ] Candidates can upload DISC screenshots as separate optional application records.
 - [ ] HR can inspect the original DISC upload and its source-linked AI explanation.
@@ -973,7 +991,7 @@ Use these documents alongside the checklist to review the intended flow and scre
 | --- | --- |
 | Resume Submission input | Choose an approved vacancy, self-apply and upload a resume against the resulting owned application and receive an inline acknowledgement. |
 | DISC Result Upload input | Upload an optional external test screenshot for the same application; HR reviews extracted fields and interpretation. |
-| Clarification Response input | View one authorised HR-approved question and submit additional screening evidence. |
+| Clarification Response input (planned) | Answer published mandatory-rule questions only; no post-screening follow-up conversation. |
 | HR dashboard | View recruitment metrics, draft vacancies from selected projects, inspect salary benchmarks, manage review queues, compare authorised applicants and record decisions. View uploaded DISC reports and AI explanations in a separate application tab. |
 | Hiring manager workspace | Upload and manage project references, select role and seniority, review AI-generated requirements and salary proposals, approve criteria and inspect authorised screening and DISC results. |
 | HR recruitment assistant | Explain screening results, summarise candidate evidence and separately explain authorised DISC reports; propose actions within the staff member's permissions. |
@@ -1113,10 +1131,10 @@ optional descriptive context rather than a predictor of job performance.
 | Project knowledge service | Validate and index approved project documents; retrieve permission-scoped passages and source references. | Backend enforces access, document versions and deletion; retrieved text cannot grant permissions. |
 | Intake service | Validate uploads, register applications and enforce file ownership. | Deterministic backend checks; no LLM required. |
 | Evidence Extraction Agent | Extract job-relevant facts with document and page references. | Missing information stays unknown; no invented candidate facts. |
-| Eligibility Agent | Check approved mandatory requirements. | Return met, not met or unknown with evidence; HR confirms any rejection. |
 | Matching Agent | Rate evidence against an approved rubric and explain each rating. | Backend calculates weighted totals; scores are not hiring probabilities. |
 | Quality Validation Agent | Check source support, contradictions and adherence to criteria. | Request a rerun or manual review; does not certify fairness by itself. |
-| Clarification Agent | Draft questions about important gaps and process replies. | HR approves outbound questions; bounded attempts return unresolved cases to HR. |
+| Clarification Agent (implemented) | Draft atomic questions per rule with an explicit all/any policy, or a review flag; revise wording on staff request. | Assigned HR publishes immutable questionnaires. No post-screening questions, candidate messaging or answer evaluation. |
+| Eligibility Agent (planned next) | Deterministically map candidate-reported mandatory answers to met / not met / unknown. | No LLM, automatic rejection, weighted points or ranking. |
 | DISC Interpretation Agent | Read candidate-uploaded DISC result screenshots and explain the visible report with source references and uncertainty. | Separate associated record only; cannot validate the assessment, invent results or influence screening scores, ranking or automated decisions. |
 | HR Recruitment Assistant | Summarise evidence, explain scores and compare selected applicants. | Respect assigned vacancies and record permissions; obtain required action confirmation. |
 | Audit and monitoring service | Record actions, versions, overrides, failures and unusual access. | Cannot change scores or decisions; logging and access enforcement remain deterministic. |
@@ -2225,3 +2243,75 @@ CSRF protection. Postman **Resumes → Staff Applications** documents the listin
 No new tables, migrations, dependencies or automatic extraction triggers are introduced.
 
 Validation for this interface: full backend suite on a new test PostgreSQL database: 503 passed, 1 skipped; frontend lint and production build passed. Chrome checks used an isolated synthetic backend for extraction/status/evidence, quotations, downloads, history, failed-job retries, uncertain-request idempotency, assignment/role/session states, revoked access and mobile/tablet layouts. No paid AI calls or development-data changes were made. These browser mocks do not replace live-provider acceptance testing.
+
+## Step 10 part 1 — staff mandatory-question questionnaires
+
+**Implemented:** staff generation, revision, saved drafts, HR publication, stale-source checks,
+worker recovery/idempotency and per-call token accounting. **Not implemented:** candidate question
+visibility/answers, deterministic eligibility results, follow-up conversations or LangGraph.
+The existing scorecard `clarify_then_manual_review` compatibility value does not enable an automated
+follow-up workflow; missing resume evidence remains unresolved for manual review.
+
+Apply the forward migration explicitly (not on application startup):
+
+```bash
+docker compose run --rm backend uv run --locked alembic upgrade head
+docker compose up -d --build backend worker frontend
+```
+
+Local alternative, from `backend/`: `uv run --locked alembic upgrade head`, then start the backend,
+frontend and existing worker as documented above. Migration `0011_mandatory_questionnaires`
+adds the questionnaire tables and immutable history guards. Forward migration `0012_question_conditions`
+allows multiple questions per rule, adds condition positions and all/any policies, and preserves
+existing IDs, question text, flags and publication history. Timestamps retain their exact values
+and stay in the final columns. Earlier single-question records become
+all-of-one groups; existing review flags remain flags, not automatically split questions. No new environment
+variables or dependencies are required; existing server-side Alibaba/model settings are reused.
+
+Open **Vacancies → an approved version → Mandatory questions**. Generate, wait for completion,
+select a saved draft, inspect every condition question, All / Any policy and flag, request revisions if needed, then use the assigned
+HR account's review checkbox and **Approve and publish**. Revised drafts are separate history entries;
+select the new entry after it completes. No candidate communication occurs in this task.
+
+All endpoints use `/staff/vacancies/{vacancy_id}/versions/{configuration_id}`:
+
+| Method and suffix | Purpose |
+| --- | --- |
+| `GET /questionnaires` | Scoped rules, draft/publication history, permitted actions and job summaries. |
+| `POST /questionnaire-jobs` | Generate with `{}` or revise with `parent_questionnaire_id` and `instruction`; returns 202. |
+| `GET /questionnaire-jobs/{job_id}` | Status, safe errors, audit history and provider-reported token usage. |
+| `POST /questionnaires/{questionnaire_id}/publish` | Assigned HR only; requires `{"review_confirmed":true}`. |
+
+Mutations require the existing session, trusted Origin and X-CSRF-Token. Generation also requires a
+stable Idempotency-Key: reuse it for a retry of the same request, use a fresh key for a new action.
+No client-supplied rules/roles/ownership are accepted. Review flags are retained as flags, not silently
+converted to questions or met outcomes. Publications cannot be replaced; same-publication retries are
+idempotent. Configurations without mandatory rules need no questionnaire. Older/inactive configurations
+remain readable but cannot start generation or publish a draft.
+
+Provider outages use the worker's bounded retries; invalid output has bounded in-call repairs.
+Short transactions save the draft, items, job result and completion audit together under the current
+lease. Token records are independently retained, including failed repairs. Human semantic review is
+required; a valid question schema alone does not establish suitability or truth.
+
+### Multiple questions for one mandatory rule
+
+A question is an atomic condition, not an entire rule. One rule can therefore have multiple question
+rows with the same `rule_id`, different integer question `id` values and per-rule `position` values
+starting at 1. All questions for one rule share `combination`: `all` (AND) or `any` (OR), as proposed
+by the agent and approved by HR. Up to five distinct conditions per rule and 250 questions per
+questionnaire are allowed. Question IDs/positions are assigned by the backend, never invented by the LLM.
+A review flag is exclusive with questions for that rule, has position 0 and no combination policy.
+Mixed policies, duplicate wording, unknown IDs, missing rule coverage and question/flag overlap
+are rejected. Multiple-question model output must specify its policy explicitly.
+
+Example: “Accept full-time work AND work onsite in Maluri, Cheras” becomes two questions sharing
+the same approved `rule_id` and `combination=all`. Explicit certification A OR certification B
+becomes two questions with `combination=any`. Mixed/nested logic requires a review flag; the agent
+must not guess or discard conditions. Staff review shows rule count separately from question count.
+
+Existing queued snapshots and historical single-question JSON results remain readable using an
+all-of-one default. Existing published questionnaires stay immutable; they are not regenerated.
+After publication, a new approved configuration is still required for a different questionnaire.
+The future Eligibility Agent must aggregate all/any conditions as described in Step 10; this change
+only implements question drafting, storage and HR review, not candidate answers or rule evaluation.

@@ -48,7 +48,7 @@ class VacancyConfiguration(SoftDeleteMixin, Base):
 
 class EligibilityRule(SoftDeleteMixin, Base):
     __tablename__ = "eligibility_rules"
-    __table_args__ = (CheckConstraint("position >= 0", name="rule_position"),)
+    __table_args__ = (UniqueConstraint("id", "configuration_id", name="uq_eligibility_rule_scope"), CheckConstraint("position >= 0", name="rule_position"),)
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
     configuration_id: Mapped[int] = mapped_column(ForeignKey("vacancy_configurations.id", ondelete="RESTRICT"), index=True)
     position: Mapped[int] = mapped_column(Integer)

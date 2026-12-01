@@ -47,9 +47,9 @@ class Recorder:
         self.sessions,self.lease=sessions,lease
 
     def start(self, snapshot, number, parent_id=None, *, agent_name="scorecard_drafting", purpose=None):
-        if agent_name not in {"scorecard_drafting", "evidence_extraction", "resume_ocr"}:
+        if agent_name not in {"scorecard_drafting", "evidence_extraction", "resume_ocr", "clarification"}:
             raise CallLoggingError("llm_call_conflict")
-        if purpose not in {None, "extraction", "transcription", "repair"}:
+        if purpose not in {None, "extraction", "transcription", "repair", "generation", "revision"}:
             raise CallLoggingError("llm_call_conflict")
         try:
             with self.sessions() as db:

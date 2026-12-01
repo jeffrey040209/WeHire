@@ -3,10 +3,11 @@ from dataclasses import dataclass
 from typing import Callable
 
 # Module-qualified: evidence -> jobs -> handlers is a cycle; resolve the task at call time.
-from app.agents import scorecard_drafting
+from app.agents import scorecard_drafting,clarification
 from app.schemas.evidence import ExtractionSnapshot, ExtractionResult
 from app.schemas.jobs import DemoPayload, DemoResult
 from app.schemas.scorecard import GenerationSnapshot, GenerationResult
+from app.schemas.questionnaire import QuestionnaireSnapshot,QuestionnaireResult
 from app.services import evidence
 
 
@@ -57,3 +58,5 @@ def extract_resume(context, payload):
 TASKS = {"resume.extract": TaskDefinition(ExtractionSnapshot, ExtractionResult, extract_resume), "demo.double": TaskDefinition(DemoPayload, DemoResult, double),
          "scorecard.generate": TaskDefinition(GenerationSnapshot, GenerationResult, scorecard),
          "scorecard.revise": TaskDefinition(GenerationSnapshot, GenerationResult, scorecard)}
+
+TASKS.update({name: TaskDefinition(QuestionnaireSnapshot,QuestionnaireResult,clarification.draft) for name in ("questionnaire.generate","questionnaire.revise")})

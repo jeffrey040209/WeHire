@@ -6,10 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
-from app.crud import documents as store
-from app.models import Application,Vacancy,VacancyAssignment
+from app.crud import documents as store,eligibility as eligibility_store
+from app.models import Application,Vacancy,VacancyAssignment,VacancyConfiguration
 from app.schemas.document import DocumentView
-from app.services import audit, evidence
+from app.services import audit, evidence, application_context
 from app.services.document_processing import preview
 
 MEDIA={"pdf":"application/pdf","docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
@@ -34,8 +34,12 @@ def owned(db,app_id,user_id,*,staff=False):
 
 def context(db,application):
     vacancy=db.scalar(select(Vacancy).where(Vacancy.id==application.vacancy_id))
-    config=store.approved_configuration(db,application.vacancy_id)
-    return vacancy,config,bool(vacancy and vacancy.status=="approved" and config)
+    try:config=application_context.pinned(db,application)
+    except application_context.ContextError:return vacancy,None,False
+    if config is None:
+        originals=store.versions(db,application.id)
+        config=(db.get(VacancyConfiguration,originals[-1].configuration_id) if originals else store.approved_configuration(db,application.vacancy_id))
+    return vacancy,config,bool(vacancy and vacancy.status=="approved" and config and config.status=="approved" and config.deleted_at is None and config.vacancy_id==application.vacancy_id)
 
 
 def view(record):
@@ -47,7 +51,7 @@ def contexts(db,user_id):
     items=[]
     for application in store.candidate_applications(db,user_id):
         vacancy,config,enabled=context(db,application)
-        if enabled or store.versions(db,application.id):
+        if enabled or store.versions(db,application.id) or eligibility_store.binding(db,application.id):
             items.append({"application_id":application.id,"role_title":config.title if config else vacancy.title,"can_submit":enabled})
     return {"items":items,"max_bytes":get_settings().resume_max_bytes}
 
@@ -113,6 +117,8 @@ def upload(db,app_id,user_id,name,data,kind,key,*,text=None):
         db.commit();return {"document":view(record),"created":False,"replayed":True,"duplicate":False}
     vacancy,config,enabled=context(db,application)
     if not enabled:raise DocumentError(409,"Resume submission requires an active approved vacancy")
+    try:application_context.pin(db,application,config,user_id,"first_resume")
+    except application_context.ContextError as error:raise DocumentError(error.status,error.detail) from None
     versions=store.versions(db,app_id)
     duplicate=bool(versions and versions[0].size_bytes==len(data) and versions[0].configuration_id==config.id and store.content(db,versions[0].id)==data)
     text=text or {"text":None,"status":"extraction_failed","truncated":False}

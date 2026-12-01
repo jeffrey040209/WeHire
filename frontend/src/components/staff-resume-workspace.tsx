@@ -1,5 +1,7 @@
 "use client";
 
+import { EligibilityReview } from "@/components/eligibility-review";
+
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BriefcaseBusiness, Download, FileSearch, FileText, LayoutDashboard, RefreshCw, ShieldCheck, UsersRound } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
@@ -110,6 +112,7 @@ function ApplicationReview({ application, vacancyStatus }: { application: StaffA
       </select>
       <DocumentReview key={active.id} document={active} latest={active.id === documents[0]?.id} canExtract={vacancyStatus === "approved"} />
     </>}
+    <EligibilityReview key={application.application_id} applicationId={application.application_id} />
   </section>;
 }
 

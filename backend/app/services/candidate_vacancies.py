@@ -2,7 +2,7 @@
 from sqlalchemy.exc import IntegrityError
 from app.crud import candidate_vacancies as store
 from app.schemas.candidate_vacancy import CandidateVacancy, SelfApplicationResult
-from app.services import audit
+from app.services import audit,application_context
 
 class CandidateVacancyError(Exception):
     def __init__(self,status,detail):self.status,self.detail=status,detail
@@ -36,6 +36,9 @@ def apply(db, auth, vacancy_id):
     created=existing is None
     try:
         record=existing if existing is not None else store.create(db,auth.user.id,vacancy_id)
+        if created:application_context.pin(db,record,config,auth.user.id,"self_application")
+        pinned=application_context.pinned(db,record)
+        config=pinned or config
         audit.record(db,"application.self_applied" if created else "application.reused",actor_id=auth.user.id,
             vacancy_id=vacancy_id,application_id=record.id,configuration_id=config.id)
         db.commit()
@@ -47,5 +50,5 @@ def apply(db, auth, vacancy_id):
         config=store.approved(db,vacancy_id)
         if record is None or record.deleted_at is not None or config is None:
             raise CandidateVacancyError(409,"Application changed concurrently; refresh and try again") from None
-        return result(record,config,False)
+        return result(record,application_context.pinned(db,record) or config,False)
     return result(record,config,created)

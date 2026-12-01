@@ -36,7 +36,7 @@ execution, project/DISC uploads and DISC interpretation are **planned, not imple
 **Selected database: PostgreSQL.** The planned design stores application records
 and original uploaded files in PostgreSQL, using `BYTEA` for binary content and
 pgvector for project-document embeddings. Connection/session infrastructure, identity/access records and versioned manual vacancy configurations are implemented.
-Eligibility/matching schemas, project/DISC storage and orchestration libraries remain planned. Alibaba scorecard calls use the implemented HTTPX adapter.
+Deterministic eligibility and candidate answer schemas are implemented. Matching, project/DISC storage and orchestration remain planned. Alibaba calls use the shared LangChain adapter with bounded HTTPX transport.
 
 
 
@@ -72,7 +72,7 @@ socket address. With `AUTH_COOKIE_SECURE=true`, Safari will not sign in over pla
 
 **Implemented:** candidates open **Resume Submission** from `/candidate`, or directly visit
 `/candidate/resume`. This is a private input page, not a job board or application-tracking portal.
-DISC Result Upload and candidate mandatory-rule Clarification Response remain separate, planned input pages. Staff questionnaire drafting/publication is implemented.
+Candidate mandatory-rule answers are implemented alongside Resume Submission. DISC Result Upload remains planned. Staff questionnaire drafting/publication and deterministic eligibility are implemented.
 
 ### Submission setup and behaviour
 
@@ -541,7 +541,7 @@ The PostgreSQL test fixture refuses a non-empty database. See `postman/README.md
 **Vacancies** folder, which includes the manual setup APIs and skips writes by default.
 
 **Implemented:** candidate resume submission and versioned original-file storage.
-**Still planned:** clarification and DISC forms, eligibility/matching/screening,
+**Implemented:** mandatory-rule answers and deterministic eligibility. **Still planned:** DISC forms and interpretation, matching and later screening,
 JD generation, project RAG, salary research and separate DISC interpretation. Candidate
 interaction remains limited to Resume Submission, DISC Result Upload and Clarification Response.
 Authenticated candidate vacancy browsing and self-application are implemented. JobStreet integration, application-status tracking, scheduling and invitations remain excluded.
@@ -550,7 +550,7 @@ Authenticated candidate vacancy browsing and self-application are implemented. J
 
 | Layer | Technology | Purpose in WeHire | Status |
 | --- | --- | --- | --- |
-| Frontend | Next.js App Router, React, TypeScript | Three candidate input forms, HR dashboard and hiring-manager workspace. | Candidate sign-up/account confirmation, staff sign-in/out, protected admin/staff workspaces and setup implemented; role-brief workspace and read-only scorecard review implemented; AI scorecard proposal generation/revision/application implemented; resume submission/upload/download implemented; DISC/clarification forms and processing planned. |
+| Frontend | Next.js App Router, React, TypeScript | Three candidate input forms, HR dashboard and hiring-manager workspace. | Candidate sign-up/account confirmation, staff sign-in/out, protected admin/staff workspaces and setup implemented; role-brief workspace and read-only scorecard review implemented; AI scorecard proposal generation/revision/application implemented; resume submission/upload/download implemented; mandatory-rule answers and staff eligibility review implemented; DISC forms and interpretation planned. |
 | Styling | Tailwind CSS | Separate candidate and HR themes and responsive components. | Installed; redesigned identity/admin pages and manual vacancy workspace implemented. |
 | API | Python 3.12+, FastAPI, Uvicorn | Authenticated endpoints, uploads, workflow requests and result retrieval. | Health, authentication, admin/access, scoped vacancy/version/approval and AI scorecard generation/revision/application endpoints implemented. |
 | Configuration | pydantic-settings | Backend environment configuration and validation. | Implemented for shared root configuration, database and authentication settings. |
@@ -621,15 +621,15 @@ Object storage is not required for the selected initial design.
 
 ## Candidate input scope
 
-WeHire provides authenticated vacancy browsing and self-application, followed by these three scoped input pages (resume submission is implemented; DISC and clarification forms remain planned):
+WeHire provides authenticated vacancy browsing and self-application, followed by these three scoped input pages (resume submission and mandatory-rule answers are implemented; DISC remains planned):
 
 1. **Candidate Portal Resume Submission:** upload a PDF/DOCX resume for a specific
    HR-configured vacancy and start the screening process.
 2. **WeHire Candidate DISC Result Upload:** attach an optional completed external
    DISC screenshot to the same application for separate HR interpretation.
-3. **Candidate Portal Clarification Response (planned):** answer published mandatory-rule
+3. **Candidate Portal Clarification Response:** answer published mandatory-rule
    questions using Yes / No / Need to discuss. This is not a post-screening follow-up conversation.
-   Staff question generation and HR publication are implemented; candidate answers are the next task.
+   Published mandatory questions and answer history are available within Resume Submission; HR reviews deterministic eligibility separately.
 
 The resume is assumed to be uploaded through this input interface. External job
 platforms and their integrations are outside this task. WeHire does not provide a
@@ -664,9 +664,9 @@ flowchart TD
     E --> F[Validate files and extract source-linked evidence]
     C --> C1[Clarification Agent drafts mandatory-rule questions]
     C1 --> C2[Assigned HR reviews and publishes immutable questionnaire]
-    D1 --> C3[Candidate answers published questions - planned]
+    D1 --> C3[Candidate answers published questions]
     C2 --> C3
-    C3 --> G[Deterministically map answers to mandatory-rule eligibility - planned]
+    C3 --> G[Deterministically map answers to mandatory-rule eligibility]
     F --> H[Assess match against the approved scorecard]
     G --> I[Validate evidence and screening results]
     H --> I
@@ -855,8 +855,8 @@ built, and verify them throughout rather than waiting until the final step.
 - **History:** each revision creates a new immutable draft. One publication per configuration;
   publication cannot silently replace an earlier questionnaire. Changes after publication require
   a new approved vacancy configuration. Stale, archived or superseded sources cannot be published.
-- **Part 2 planned (next task):** candidate questionnaire/answer APIs and forms, application binding,
-  answer history and deterministic Eligibility Agent. Each answer confirms an individual condition.
+- **Part 2 implemented:** candidate questionnaire/answer APIs and forms, immutable application/configuration binding,
+  append-only answer history and a deterministic Eligibility Agent without LLM calls. Each answer confirms an individual condition.
   For `all`: any No → not met; all Yes → met; otherwise unknown. For `any`: any Yes → met;
   all No → not met; otherwise unknown. Need to discuss/unanswered remain unknown, and review flags
   stay unresolved. These are candidate-reported confirmations, not independently verified facts.
@@ -904,7 +904,7 @@ built, and verify them throughout rather than waiting until the final step.
 The Clarification Agent has moved to Step 10 and only drafts mandatory-rule questions for HR
 publication. Do not build post-screening missing-detail questions, reply deadlines, follow-up
 conversations or automatic screening reruns. Candidate mandatory-rule answers and deterministic
-eligibility remain Step 10 part 2. This reserved number preserves references to steps 15–21.
+eligibility are implemented in Step 10 part 2. This reserved number preserves references to steps 15–21.
 
 ### Step 15 Review and save the candidate screening result
 
@@ -968,7 +968,7 @@ eligibility remain Step 10 part 2. This reserved number preserves references to 
 - [ ] HR can approve and activate a manual or project-grounded AI vacancy for internal screening.
 - [ ] Salary research is sourced, level-specific and approved before internal vacancy activation.
 - [x] AI generates scorecard proposals from saved role briefs, supports plain-language revisions and explicit review/application; assigned HR approves separately.
-- [ ] Candidates can submit resumes and answer published mandatory-rule questions through scoped input pages (answers planned).
+- [x] Candidates can submit resumes and answer published mandatory-rule questions through scoped input pages.
 - [ ] HR can review evidence, rankings and explanations and save a screening outcome.
 - [ ] Candidates can upload DISC screenshots as separate optional application records.
 - [ ] HR can inspect the original DISC upload and its source-linked AI explanation.
@@ -991,7 +991,7 @@ Use these documents alongside the checklist to review the intended flow and scre
 | --- | --- |
 | Resume Submission input | Choose an approved vacancy, self-apply and upload a resume against the resulting owned application and receive an inline acknowledgement. |
 | DISC Result Upload input | Upload an optional external test screenshot for the same application; HR reviews extracted fields and interpretation. |
-| Clarification Response input (planned) | Answer published mandatory-rule questions only; no post-screening follow-up conversation. |
+| Clarification Response input (implemented within Resume Submission) | Answer published mandatory-rule questions only; no post-screening follow-up conversation. |
 | HR dashboard | View recruitment metrics, draft vacancies from selected projects, inspect salary benchmarks, manage review queues, compare authorised applicants and record decisions. View uploaded DISC reports and AI explanations in a separate application tab. |
 | Hiring manager workspace | Upload and manage project references, select role and seniority, review AI-generated requirements and salary proposals, approve criteria and inspect authorised screening and DISC results. |
 | HR recruitment assistant | Explain screening results, summarise candidate evidence and separately explain authorised DISC reports; propose actions within the staff member's permissions. |
@@ -1134,7 +1134,7 @@ optional descriptive context rather than a predictor of job performance.
 | Matching Agent | Rate evidence against an approved rubric and explain each rating. | Backend calculates weighted totals; scores are not hiring probabilities. |
 | Quality Validation Agent | Check source support, contradictions and adherence to criteria. | Request a rerun or manual review; does not certify fairness by itself. |
 | Clarification Agent (implemented) | Draft atomic questions per rule with an explicit all/any policy, or a review flag; revise wording on staff request. | Assigned HR publishes immutable questionnaires. No post-screening questions, candidate messaging or answer evaluation. |
-| Eligibility Agent (planned next) | Deterministically map candidate-reported mandatory answers to met / not met / unknown. | No LLM, automatic rejection, weighted points or ranking. |
+| Eligibility Agent (implemented) | Deterministically map candidate-reported mandatory answers to met / not met / unknown. | No LLM, automatic rejection, weighted points or ranking. |
 | DISC Interpretation Agent | Read candidate-uploaded DISC result screenshots and explain the visible report with source references and uncertainty. | Separate associated record only; cannot validate the assessment, invent results or influence screening scores, ranking or automated decisions. |
 | HR Recruitment Assistant | Summarise evidence, explain scores and compare selected applicants. | Respect assigned vacancies and record permissions; obtain required action confirmation. |
 | Audit and monitoring service | Record actions, versions, overrides, failures and unusual access. | Cannot change scores or decisions; logging and access enforcement remain deterministic. |
@@ -1857,7 +1857,7 @@ status and administrator-access changes.
   or session token and does not set a login cookie.
 - Candidates sign in separately using `/sign-in` and then open `/candidate`.
   This page confirms their own authenticated account and links to Resume Submission.
-  DISC Result Upload and Clarification Response remain planned input pages.
+  DISC Result Upload remains planned; mandatory-rule Clarification Response is implemented within Resume Submission.
   Candidates browse approved vacancies and self-apply to create or reuse their own application. Resume uploads use that ownership record. No application-status tracking or automatic AI processing is introduced by submission. Administrators retain application review and archival, not manual linking.
 - Staff accounts are created in **Admin → Team & accounts → Create account**.
   Choose HR or hiring manager; assign vacancies in **Staff assignments**. Role
@@ -2018,7 +2018,7 @@ The frontend opens the protected staff workspace (redirecting unauthenticated us
 to `/sign-in`) and calls the authentication/access APIs. Administrators can open
 `/admin`; first-time setup is at `/setup`. Candidate sign-up is at `/sign-up`,
 and signed-in candidates use `/candidate` to open `/candidate/resume`. Resume submission
-is implemented; DISC and clarification forms remain planned. Authenticated vacancy listing/detail pages are available; no application-status tracking is provided.
+is implemented; DISC remains planned; mandatory-rule answer forms and deterministic eligibility are implemented. Authenticated vacancy listing/detail pages are available; no application-status tracking is provided.
 
 Validate a production build:
 
@@ -2247,8 +2247,8 @@ Validation for this interface: full backend suite on a new test PostgreSQL datab
 ## Step 10 part 1 — staff mandatory-question questionnaires
 
 **Implemented:** staff generation, revision, saved drafts, HR publication, stale-source checks,
-worker recovery/idempotency and per-call token accounting. **Not implemented:** candidate question
-visibility/answers, deterministic eligibility results, follow-up conversations or LangGraph.
+worker recovery/idempotency and per-call token accounting. Part 2 now adds candidate answers
+and deterministic eligibility review. **Not implemented:** post-screening follow-up conversations or LangGraph.
 The existing scorecard `clarify_then_manual_review` compatibility value does not enable an automated
 follow-up workflow; missing resume evidence remains unresolved for manual review.
 
@@ -2313,5 +2313,80 @@ must not guess or discard conditions. Staff review shows rule count separately f
 Existing queued snapshots and historical single-question JSON results remain readable using an
 all-of-one default. Existing published questionnaires stay immutable; they are not regenerated.
 After publication, a new approved configuration is still required for a different questionnaire.
-The future Eligibility Agent must aggregate all/any conditions as described in Step 10; this change
-only implements question drafting, storage and HR review, not candidate answers or rule evaluation.
+The deterministic Eligibility Agent aggregates all/any conditions as described in Step 10.
+Candidate answers and staff review are implemented in part 2 below.
+
+## Step 10 part 2 — candidate answers and deterministic eligibility
+
+**Implemented:** application-bound published questions within `/candidate/resume`, Yes / No /
+Need to discuss answers, explicit clearing, immutable full answer snapshots, optimistic concurrency,
+idempotent retries and assigned-staff review in `/staff/resumes`. No LLM/provider call is used.
+The Clarification Agent and published questionnaire models are reused unchanged. Resume upload
+is independent of answering; candidate responses are not inferred from resumes.
+
+### Fixed application context and history
+
+Forward migration `0013_candidate_eligibility` adds `application_screening_contexts`,
+`eligibility_submissions` and `candidate_mandatory_answers`, plus scoped foreign keys and
+append-only guards. Existing applications with resumes bind to their earliest original's approved
+configuration; original files, metadata and questionnaire records are untouched. Older no-resume
+applications remain unbound until explicit candidate confirmation or the first resume submission.
+New self-applications bind to the approved configuration selected at application time.
+
+A newer approval never rebinds an existing application, copies answers or changes published
+questions. Later resume uploads use the pinned configuration. Staff sees a newer-requirements
+warning. Legacy mixed-configuration resume histories are preserved; a latest-resume mismatch
+keeps eligibility unresolved for manual review, and is not silently repaired. Existing bindings
+have no edit/rebind endpoint. Deleted applications lose access while history remains retained.
+
+Answer submissions are full snapshots, not patches: omitted question IDs become unanswered.
+Each update includes the latest `previous_submission_id`, creating the next sequence while retaining
+every earlier response and evaluation. Stale concurrent updates return 409. Same-key/same-payload
+retries replay without duplicating answers or audits; a changed payload with the same key returns 409.
+Saving answers, the deterministic evaluation snapshot and audit references is one transaction.
+Candidate history exposes their answers only; internal eligibility snapshots are staff-only.
+
+### Deterministic rule outcomes
+
+| Policy | Met | Not met | Unknown |
+| --- | --- | --- | --- |
+| All (AND) | Every condition is Yes | Any condition is No | Otherwise, including unanswered / Need to discuss |
+| Any (OR) | Any condition is Yes | Every condition is No | Otherwise, including unanswered / Need to discuss |
+
+Unpublished, flagged, missing, inconsistent or unavailable requirements remain unresolved.
+No mandatory rules produces `no_mandatory_checks`, not a hiring recommendation. Staff sees
+questions, saved answers, per-rule reasons, counts and historical snapshots, clearly labelled
+**candidate-reported confirmations, not independently verified facts**. A NOT MET result never
+automatically rejects an application. Unclear resume evidence always goes to manual HR review.
+No semantic contradiction detection, weighted scoring/ranking, follow-up generation, automatic
+screening reruns, Matching, Quality Validation, LangGraph or DISC processing is added.
+
+### APIs and setup
+
+| Method and endpoint | Access / purpose |
+| --- | --- |
+| `GET /applications/{id}/mandatory-questions` | Owning candidate; safe published questions, current answers and binding availability. |
+| `POST /applications/{id}/mandatory-context` | Owning candidate; explicit first confirmation with configuration ID and `confirmed:true`; existing bindings cannot switch. |
+| `POST /applications/{id}/mandatory-answers` | Owning candidate; exact configuration/questionnaire, previous snapshot ID and answer list. |
+| `GET /applications/{id}/mandatory-answers/history` | Owning candidate; latest 50 retained answer snapshots. |
+| `GET /staff/applications/{id}/eligibility` | Assigned staff; current deterministic checks and latest 50 historical snapshots. |
+
+Candidate mutations require the existing session, trusted Origin and CSRF. Answer saves also
+require Idempotency-Key; Postman's Mandatory Answers folder manages it automatically. Ownership,
+publication, configuration, question scope and answer enums are enforced server-side. IDs, roles
+and ownership cannot be supplied by the client. All stored history remains in PostgreSQL; no
+new environment variables or dependencies are required.
+
+Apply explicitly, from the repository root:
+
+```bash
+docker compose run --rm backend uv run --locked alembic upgrade head
+docker compose up -d --build backend frontend worker
+```
+
+Local alternative from `backend/`: `uv run --locked alembic upgrade head`, then start the existing
+backend/frontend commands. The worker is unchanged; answer evaluation runs synchronously without
+background AI jobs. To test: apply to an approved vacancy, publish its questionnaire as HR, select
+that application in Resume Submission, save/clear/update answers, then open the same application
+in Staff Resumes and inspect Mandatory requirement confirmations. No paid provider calls are
+needed to test answers against an already-published questionnaire.

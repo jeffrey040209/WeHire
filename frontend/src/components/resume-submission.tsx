@@ -4,6 +4,7 @@ import { useCallback,useEffect,useRef,useState } from "react";
 import Link from "next/link";
 import { ArrowLeft,Download,FileText,LockKeyhole,UploadCloud } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
+import { MandatoryAnswers } from "@/components/mandatory-answers";
 import { UserMenu } from "@/components/user-menu";
 import { Alert,Badge,Spinner } from "@/components/ui/feedback";
 import { Reveal } from "@/components/ui/motion";
@@ -119,6 +120,7 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
             </section>}</li>)}</ul>}
         </section>
       </div>}
+      {selected && <MandatoryAnswers key={selected.application_id} applicationId={selected.application_id} />}
     </main>
   </div>;
 }

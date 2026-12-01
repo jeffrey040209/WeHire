@@ -2,7 +2,7 @@
   "info": {
     "name": "WeHire API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR. No AI screening is implemented. AI scorecard generation/revision/application APIs are now implemented in AI Scorecards; provider credentials remain server-side. Resume submission and private versioned file storage are implemented in Resumes; file selection and write opt-in are required. Candidate Vacancies now supports authenticated approved-role discovery and self-application; administrator application creation is removed. Mandatory Questions supports staff drafting/revision and assigned-HR publication; candidate answers/eligibility remain planned. Generation is opt-in and may incur LLM charges. Request keys are injected automatically. Set new_idempotency_key=true only for an intentional new operation; successful sends retain their key for safe retries."
+    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR. No AI screening is implemented. AI scorecard generation/revision/application APIs are now implemented in AI Scorecards; provider credentials remain server-side. Resume submission and private versioned file storage are implemented in Resumes; file selection and write opt-in are required. Candidate Vacancies now supports authenticated approved-role discovery and self-application; administrator application creation is removed. Mandatory Questions supports staff drafting/revision and assigned-HR publication; candidate answers/eligibility remain planned. Generation is opt-in and may incur LLM charges. Request keys are injected automatically. Set new_idempotency_key=true only for an intentional new operation; successful sends retain their key for safe retries. Mandatory Answers implements application-bound candidate confirmations and deterministic All/Any eligibility with immutable answer history; staff review is assignment scoped."
   },
   "auth": {
     "type": "noauth"
@@ -318,6 +318,48 @@
       "value": "false",
       "type": "string",
       "description": "Set true before sending an intentional new operation or changed payload/file. Consumed once by the next enabled idempotent request; retries otherwise reuse their saved key."
+    },
+    {
+      "key": "allow_mandatory_answers",
+      "value": "false",
+      "type": "string",
+      "description": "Opt in to candidate confirmation/answer writes. No LLM calls."
+    },
+    {
+      "key": "eligibility_configuration_id",
+      "value": "",
+      "type": "string",
+      "description": "Set automatically by Questions; must match the application binding."
+    },
+    {
+      "key": "eligibility_questionnaire_id",
+      "value": "",
+      "type": "string",
+      "description": "Set automatically by Questions after HR publication."
+    },
+    {
+      "key": "eligibility_previous_submission_id",
+      "value": "null",
+      "type": "string",
+      "description": "Set by Questions. Refresh Questions before an intentional new update; retain for retries."
+    },
+    {
+      "key": "eligibility_answers",
+      "value": "[]",
+      "type": "string",
+      "description": "JSON array of {question_id,answer}; enum yes/no/need_to_discuss. Questions loads current saved answers; edit intentionally. Omitted questions become unanswered."
+    },
+    {
+      "key": "eligibility_request_key",
+      "value": "",
+      "type": "string",
+      "description": "Automatically generated and retained for retries. Use new_idempotency_key=true for an intentional new update."
+    },
+    {
+      "key": "eligibility_submission_id",
+      "value": "",
+      "type": "string",
+      "description": "Last saved answer snapshot ID."
     }
   ],
   "item": [
@@ -5039,6 +5081,330 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "Mandatory Answers",
+      "description": "Candidate Login \u2192 Questions \u2192 Confirm Requirements only if unbound \u2192 Questions \u2192 edit eligibility_answers \u2192 Save Answers \u2192 History. Then Staff Login \u2192 Eligibility. Set allow_mandatory_answers=true for intentional writes. New updates: Questions first, edit answers, new_idempotency_key=true. Retries keep the original payload, previous ID and key. No paid provider calls.",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Use an existing administrator-provisioned candidate account. The pre-request script safely JSON-escapes credentials. Postman stores wehire_session in its cookie jar; no bearer token is used.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{candidate_email}}\",\n  \"password\": \"{{candidate_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!String(pm.variables.get(\"candidate_email\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set candidate_email in collection/environment variables before sending this request.\");",
+                  "}",
+                  "if (!String(pm.variables.get(\"candidate_password\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set candidate_password in collection/environment variables before sending this request.\");",
+                  "}",
+                  "",
+                  "pm.request.body.update(JSON.stringify({",
+                  "  email: pm.variables.get(\"candidate_email\"),",
+                  "  password: pm.variables.get(\"candidate_password\")",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Numeric identity and expected role\", function () {",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.id).to.be.above(0);",
+                  "    pm.expect(data.roles).to.eql([\"candidate\"]);",
+                  "  });",
+                  "  pm.test(\"HttpOnly session cookie issued\", function () {",
+                  "    const cookie = pm.response.headers.get(\"Set-Cookie\") || \"\";",
+                  "    pm.expect(cookie).to.include(\"wehire_session=\");",
+                  "    pm.expect(cookie.toLowerCase()).to.include(\"httponly\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Questions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/applications/{{resume_application_id}}/mandatory-questions",
+            "description": "Candidate session owns resume_application_id. Staff review requires an assigned staff session. No scores, AI calls or automatic hiring decisions."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Questions loaded\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const d=pm.response.json(); const values={eligibility_configuration_id:d.configuration_id??\"\",eligibility_questionnaire_id:d.questionnaire_id??\"\",eligibility_previous_submission_id:JSON.stringify(d.previous_submission_id??null),eligibility_answers:JSON.stringify(d.answers)}; for(const [key,value] of Object.entries(values)){pm.collectionVariables.set(key,value);if(pm.environment.has(key))pm.environment.set(key,value);}}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm Requirements",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/applications/{{resume_application_id}}/mandatory-context",
+            "description": "Candidate session owns resume_application_id. Staff review requires an assigned staff session. No scores, AI calls or automatic hiring decisions.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"confirmed\": true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (String(pm.variables.get(\"allow_mandatory_answers\")) !== \"true\") { pm.execution.skipRequest(); return; }",
+                  "for (const key of [\"resume_application_id\",\"eligibility_configuration_id\"]) { if (!/^[1-9]\\d*$/.test(String(pm.variables.get(key)))) { pm.execution.skipRequest(); throw new Error(\"Run Questions first and choose an owned application.\"); } }",
+                  "pm.request.body.update(JSON.stringify({configuration_id:Number(pm.variables.get(\"eligibility_configuration_id\")),confirmed:true}));",
+                  "const r = await pm.sendRequest({url:String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\")+\"/auth/csrf\",method:\"GET\"});",
+                  "if (r.code!==200) { pm.execution.skipRequest(); throw new Error(\"Sign in as the owning candidate first.\"); }",
+                  "pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Save Answers",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{eligibility_request_key}}"
+              }
+            ],
+            "url": "{{base_url}}/applications/{{resume_application_id}}/mandatory-answers",
+            "description": "Candidate session owns resume_application_id. Staff review requires an assigned staff session. No scores, AI calls or automatic hiring decisions.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (String(pm.variables.get(\"allow_mandatory_answers\")) !== \"true\") { pm.execution.skipRequest(); return; }",
+                  "for (const key of [\"resume_application_id\",\"eligibility_configuration_id\"]) { if (!/^[1-9]\\d*$/.test(String(pm.variables.get(key)))) { pm.execution.skipRequest(); throw new Error(\"Run Questions first and choose an owned application.\"); } }",
+                  "const questionnaire = Number(pm.variables.get(\"eligibility_questionnaire_id\")); if (!Number.isSafeInteger(questionnaire) || questionnaire<1) throw new Error(\"Published questions are required.\");",
+                  "const previous = JSON.parse(String(pm.variables.get(\"eligibility_previous_submission_id\") || \"null\")); if (previous !== null && (!Number.isSafeInteger(previous) || previous<1)) throw new Error(\"Refresh Questions for the previous submission ID.\");",
+                  "const answers = JSON.parse(String(pm.variables.get(\"eligibility_answers\") || \"[]\")); if (!Array.isArray(answers)) throw new Error(\"eligibility_answers must be a JSON array.\");",
+                  "pm.request.body.update(JSON.stringify({configuration_id:Number(pm.variables.get(\"eligibility_configuration_id\")),questionnaire_id:questionnaire,previous_submission_id:previous,answers}));",
+                  "const r = await pm.sendRequest({url:String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\")+\"/auth/csrf\",method:\"GET\"});",
+                  "if (r.code!==200) { pm.execution.skipRequest(); throw new Error(\"Sign in as the owning candidate first.\"); }",
+                  "pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});",
+                  "// Automatically retain this operation's key for retries, including successful replays.",
+                  "{",
+                  "  const keyName = \"eligibility_request_key\";",
+                  "  const targetName = \"_target_\" + keyName;",
+                  "  const target = pm.variables.replaceIn(pm.request.url.toString());",
+                  "  const reset = String(pm.variables.get(\"new_idempotency_key\")) === \"true\";",
+                  "  let key = String(pm.variables.get(keyName) || \"\");",
+                  "  const previousTarget = pm.variables.get(targetName);",
+                  "  if (reset || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || (previousTarget && previousTarget !== target)) {",
+                  "    key = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "  }",
+                  "  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Could not generate an idempotency key.\");",
+                  "  }",
+                  "  function remember(name, value) {",
+                  "    pm.collectionVariables.set(name, value);",
+                  "    if (pm.environment.has(name)) pm.environment.set(name, value);",
+                  "    pm.variables.set(name, value);",
+                  "  }",
+                  "  remember(keyName, key);",
+                  "  remember(targetName, target);",
+                  "  pm.request.headers.upsert({key: \"Idempotency-Key\", value: key});",
+                  "  if (reset) remember(\"new_idempotency_key\", \"false\");",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Answers saved\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const id=String(pm.response.json().submission_id);pm.collectionVariables.set(\"eligibility_submission_id\",id);if(pm.environment.has(\"eligibility_submission_id\"))pm.environment.set(\"eligibility_submission_id\",id);}",
+                  "// Do not change previous_submission_id here: another Send must replay the same request. Reload Questions to prepare a new update."
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Answer History",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/applications/{{resume_application_id}}/mandatory-answers/history",
+            "description": "Candidate session owns resume_application_id. Staff review requires an assigned staff session. No scores, AI calls or automatic hiring decisions."
+          }
+        },
+        {
+          "name": "Staff Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Use an existing administrator-provisioned staff account. The pre-request script safely JSON-escapes credentials. Postman stores wehire_session in its cookie jar; no bearer token is used.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{staff_email}}\",\n  \"password\": \"{{staff_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!String(pm.variables.get(\"staff_email\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set staff_email in collection/environment variables before sending this request.\");",
+                  "}",
+                  "if (!String(pm.variables.get(\"staff_password\") ?? \"\").trim()) {",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(\"Set staff_password in collection/environment variables before sending this request.\");",
+                  "}",
+                  "",
+                  "pm.request.body.update(JSON.stringify({",
+                  "  email: pm.variables.get(\"staff_email\"),",
+                  "  password: pm.variables.get(\"staff_password\")",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Numeric identity and expected role\", function () {",
+                  "    pm.expect(data.id).to.be.a(\"number\");",
+                  "    pm.expect(data.id).to.be.above(0);",
+                  "    pm.expect(data.roles.some(role => [\"hr\", \"hiring_manager\"].includes(role))).to.eql(true);",
+                  "  });",
+                  "  pm.test(\"HttpOnly session cookie issued\", function () {",
+                  "    const cookie = pm.response.headers.get(\"Set-Cookie\") || \"\";",
+                  "    pm.expect(cookie).to.include(\"wehire_session=\");",
+                  "    pm.expect(cookie.toLowerCase()).to.include(\"httponly\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eligibility",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/eligibility",
+            "description": "Candidate session owns resume_application_id. Staff review requires an assigned staff session. No scores, AI calls or automatic hiring decisions."
+          }
         }
       ]
     }

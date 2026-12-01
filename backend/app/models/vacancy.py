@@ -21,6 +21,7 @@ class VacancyConfiguration(SoftDeleteMixin, Base):
     __tablename__ = "vacancy_configurations"
     __table_args__ = (
         UniqueConstraint("vacancy_id", "version"),
+        UniqueConstraint("id","vacancy_id",name="uq_configuration_vacancy_scope"),
         CheckConstraint("version > 0 AND revision > 0", name="positive_versions"),
         CheckConstraint("status IN ('draft', 'approved')", name="configuration_status"),
         CheckConstraint("missing_evidence_policy = 'clarify_then_manual_review'", name="missing_evidence_policy"),

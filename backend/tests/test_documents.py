@@ -70,7 +70,7 @@ def test_upload_original_download_and_context(harness,monkeypatch,kind):
     assert download.headers["cache-control"]=="no-store" and download.headers["x-content-type-options"]=="nosniff"
     assert h.client.get(path).json()["items"][0]["id"]==record["id"]
     events=list(h.db.scalars(select(AuditEvent).where(AuditEvent.application_id==application.id)))
-    assert [e.action for e in events]==["resume.submitted"]
+    assert [e.action for e in events]==["application.configuration_bound","resume.submitted"]
     assert h.db.scalar(select(func.count()).select_from(ResumeUploadReceipt))==1
 
 

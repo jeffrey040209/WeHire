@@ -213,5 +213,26 @@ the scripts. Never commit populated credentials, private files or session values
 Mandatory Questions may return multiple question items for one `rule_id`. Each has its own
 backend-assigned `id`, a per-rule `position` and the shared `combination` (`all` or `any`). Review
 this policy with the individual condition wording before publication. Flags are exclusive with
-questions for that rule. Answers and deterministic aggregation remain the next task. Run the
+questions for that rule. Answers and deterministic aggregation are implemented in Mandatory Answers below. Run the
 forward migration `0012_question_conditions` via the existing explicit upgrade command.
+
+## Mandatory Answers (Step 10 part 2)
+
+Use the same `resume_application_id` and base URL/cookies as resume submission.
+1. Candidate Login → Questions. This loads published questions, application-bound configuration,
+   current answers and the latest submission ID. No internal eligibility results are exposed.
+2. If an older no-resume application needs confirmation, review the role context and intentionally
+   send Confirm Requirements, then Questions again. Existing bindings cannot be switched.
+3. Set `allow_mandatory_answers=true`. Edit `eligibility_answers` as a JSON array using actual
+   `question_id` values and `yes`, `no` or `need_to_discuss`. No answers are generated for you.
+4. Send Save Answers. It is a full snapshot: omitted questions become unanswered. The key and
+   CSRF token are injected automatically; retries reuse the same payload, previous ID and key.
+5. For a new update, reload Questions, edit answers and set `new_idempotency_key=true` before Save.
+   POST deliberately does not update the previous-ID variable, so Send again remains a safe replay.
+6. Answer History shows retained candidate snapshots. Staff Login → Eligibility shows current
+   per-rule All/Any states, reasons and historical evaluation snapshots for assigned staff only.
+
+Concurrent updates based on an older snapshot return 409; reload before editing again.
+Published flags/unanswered/Need to discuss remain unresolved for HR. Resume upload stays
+independent. A newer vacancy configuration never silently replaces an application's requirements.
+No automatic rejection, weighted ranking, semantic contradiction checks or post-screening follow-ups.

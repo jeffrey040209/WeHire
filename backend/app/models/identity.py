@@ -70,7 +70,7 @@ class VacancyAssignment(SoftDeleteMixin, Base):
 
 class Application(SoftDeleteMixin, Base):
     __tablename__ = "applications"
-    __table_args__ = (UniqueConstraint("candidate_user_id", "vacancy_id"),)
+    __table_args__ = (UniqueConstraint("candidate_user_id", "vacancy_id"), UniqueConstraint("id","vacancy_id",name="uq_application_vacancy_scope"))
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
     candidate_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     vacancy_id: Mapped[int] = mapped_column(ForeignKey("vacancies.id", ondelete="RESTRICT"), index=True)

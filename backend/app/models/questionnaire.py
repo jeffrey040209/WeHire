@@ -30,6 +30,7 @@ class QuestionnaireItem(SoftDeleteMixin,Base):
         ForeignKeyConstraint(["questionnaire_id","configuration_id"],["questionnaires.id","questionnaires.configuration_id"],ondelete="RESTRICT"),
         ForeignKeyConstraint(["rule_id","configuration_id"],["eligibility_rules.id","eligibility_rules.configuration_id"],ondelete="RESTRICT"),
         UniqueConstraint("questionnaire_id","rule_id","position",name="uq_questionnaire_rule_position"),
+        UniqueConstraint("id","questionnaire_id","configuration_id",name="uq_questionnaire_item_answer_scope"),
         CheckConstraint("(kind='question' AND position BETWEEN 1 AND 5 AND combination IN ('all','any') AND combination IS NOT NULL) OR (kind='review_flag' AND position=0 AND combination IS NULL)",name="questionnaire_condition_group"),
         CheckConstraint("(kind='question' AND question IS NOT NULL AND length(trim(question))>0 AND review_reason IS NULL) OR (kind='review_flag' AND review_reason IS NOT NULL AND length(trim(review_reason))>0 AND question IS NULL)",name="questionnaire_item_kind"),)
     id:Mapped[int]=mapped_column(Integer,Identity(start=1),primary_key=True)

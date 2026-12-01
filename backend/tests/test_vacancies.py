@@ -187,6 +187,21 @@ def test_admin_rename_invalidates_draft_not_approved_history(harness):
     assert h.db.get(VacancyConfiguration, original["id"]).status == "approved"
 
 
+def test_admin_manages_vacancy_without_assignment(harness):
+    # Administration lists every vacancy, so rename and archive must not require an assignment.
+    h = harness
+    vacancy, _, _ = created(h)
+    manager = h.users["manager"].id
+    h.db.add(Administrator(user_id=manager)); h.db.commit()
+    assert h.db.scalar(select(VacancyAssignment).where(VacancyAssignment.vacancy_id == vacancy["id"], VacancyAssignment.user_id == manager)) is None
+    head = headers(h, "manager")
+    assert h.client.patch(f"/admin/vacancies/{vacancy['id']}", headers=head, json={"title": "Renamed by admin"}).json()["title"] == "Renamed by admin"
+    assert h.client.delete(f"/admin/vacancies/{vacancy['id']}", headers=head).status_code == 204
+    assert h.client.delete(f"/admin/vacancies/{vacancy['id']}", headers=head).status_code == 404
+    assert h.client.patch(f"/admin/vacancies/{vacancy['id']}", headers=head, json={"title": "Archived"}).status_code == 404
+    assert h.client.delete("/admin/vacancies/999999", headers=head).status_code == 404
+
+
 @pytest.mark.parametrize("weights", [("100.01",), ("-1", "101"), ("NaN",), ("Infinity",), ("33.333", "66.667")])
 def test_internal_scorecard_contract_rejects_invalid_weights(weights):
     with pytest.raises(ValidationError): ConfigurationInput(**scorecard(weights))

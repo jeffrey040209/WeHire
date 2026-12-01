@@ -259,7 +259,7 @@ def update_vacancy(vacancy_id: RecordId, payload: VacancyInput, auth: AuthContex
 
 @router.delete("/vacancies/{vacancy_id}", status_code=204)
 def delete_vacancy(vacancy_id: RecordId, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> None:
-    vacancy = vacancy_call(vacancy_service.scoped, db, vacancy_id, auth.user.id, lock=True)
+    vacancy = vacancy_call(vacancy_service.administered, db, vacancy_id, lock=True)
     soft_delete(db, vacancy)
     commit(db)
 

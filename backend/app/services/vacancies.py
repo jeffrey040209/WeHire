@@ -33,6 +33,14 @@ def scoped(db, vacancy_id, actor_id, *, lock=False):
     return vacancy
 
 
+def administered(db, vacancy_id, *, lock=False):
+    """Administrators manage every vacancy listed in Administration, assigned or not."""
+    vacancy = store.vacancy(db, vacancy_id, lock=lock)
+    if vacancy is None:
+        raise VacancyError(404, "Vacancy not found")
+    return vacancy
+
+
 def editable(vacancy):
     if vacancy.status == "archived":
         raise VacancyError(409, "Archived vacancies are read-only")
@@ -192,7 +200,7 @@ def clone(db, vacancy, actor_id, source_version_id=None):
 
 def rename_title(db, vacancy_id, actor_id, title):
     """Legacy admin title form follows the same atomic draft/version workflow."""
-    vacancy = scoped(db, vacancy_id, actor_id, lock=True)
+    vacancy = administered(db, vacancy_id, lock=True)
     editable(vacancy)
     draft = next((v for v in store.configurations(db, vacancy.id) if v.status == "draft"), None)
     if draft is None:

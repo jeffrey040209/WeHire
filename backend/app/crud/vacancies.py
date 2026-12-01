@@ -13,6 +13,14 @@ def scoped_vacancy(db: Session, vacancy_id: int, user_id: int, *, lock=False):
     return db.scalar(statement)
 
 
+def vacancy(db: Session, vacancy_id: int, *, lock=False):
+    """Any live vacancy, without the staff assignment scope (administrator workflows only)."""
+    statement = select(Vacancy).where(Vacancy.id == vacancy_id)
+    if lock:
+        statement = statement.with_for_update()
+    return db.scalar(statement)
+
+
 def list_assigned(db: Session, user_id: int, q: str, status: str | None, limit: int, offset: int):
     statement = select(Vacancy).where(Vacancy.id.in_(select(VacancyAssignment.vacancy_id).where(VacancyAssignment.user_id == user_id)))
     if q:

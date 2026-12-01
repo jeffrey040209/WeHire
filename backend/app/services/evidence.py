@@ -7,6 +7,7 @@ from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import documents as documents_store, evidence as store, jobs as job_store
 from app.models import Document, Vacancy, VacancyConfiguration
+from app.schemas.evidence import active_snapshot
 from app.schemas.evidence import ExtractionResult, ExtractionSnapshot, SourceSegment
 from app.services import audit, documents, jobs
 from app.services.document_processing import ProcessingError, parse_original, render_page
@@ -52,6 +53,7 @@ def enqueue(db, auth, application_id, document_id, key):
         configuration_id=document.configuration_id,source_revision=config.revision,file_type=document.file_type,
         model=settings.scorecard_model,base_url=settings.dashscope_base_url,
         repair_attempts=settings.scorecard_repair_attempts,timeout_seconds=settings.scorecard_timeout_seconds,
+        temperature=settings.llm_temperature,max_tokens=settings.llm_max_tokens,
         max_bytes=settings.resume_max_bytes,max_pages=settings.resume_max_pages,
         max_uncompressed=settings.resume_docx_max_uncompressed_bytes,max_chars=settings.resume_text_max_chars,
         parse_timeout=settings.resume_validation_timeout_seconds,vision_enabled=settings.resume_vision_enabled,
@@ -92,6 +94,7 @@ def evidence(db,auth,application_id,document_id):
 
 
 def process(context,snapshot):
+    snapshot=active_snapshot(snapshot)
     # Fetch once in a short transaction, then close it before parsing or provider calls.
     with context.data_sessions() as db:
         document=documents_store.document(db,snapshot.application_id,snapshot.document_id)
@@ -130,7 +133,7 @@ def process(context,snapshot):
 
 
 def finish(db,job,data):
-    snapshot=ExtractionSnapshot.model_validate(job.payload)
+    snapshot=active_snapshot(ExtractionSnapshot.model_validate(job.payload))
     result=ExtractionResult.model_validate(data)
     for key in ("document_id","document_version","application_id","configuration_id","source_revision",
                 "parser_version","prompt_version","schema_version","provider","model"):

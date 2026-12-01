@@ -3,8 +3,8 @@ import json
 import logging
 from pydantic import ValidationError
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
-from app.prompts.evidence_extraction import system_prompt, REPAIR_PROMPT
-from app.schemas.evidence import Evidence, validate_support
+from app.prompts.evidence_extraction import system_prompt, repair_prompt, synthetic_example
+from app.schemas.evidence import Evidence, SourceSupportError, validate_support, active_snapshot
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +13,7 @@ _SAFE_FIELDS = frozenset({"skills", "employment", "projects", "education", "name
     "segment_key", "quote", "employer", "title", "start_date", "end_date", "description",
     "technologies", "institution", "qualification", "field"})
 _SUPPORT_ERRORS = frozenset({"Duplicate source identifiers", "Unsupported source quotation",
-    "Unsupported fact field", "Empty fact", "Duplicate fact"})
+    "Empty fact field", "Empty fact", "Duplicate fact"})
 
 def validation_feedback(error):
     """Bounded, value-free diagnostics for logs and repair instructions."""
@@ -21,15 +21,20 @@ def validation_feedback(error):
         return [{"type": item["type"], "path": [part if isinstance(part, int) or part in _SAFE_FIELDS
             else "unknown_field" for part in item["loc"]]}
             for item in error.errors(include_input=False, include_context=False, include_url=False)[:20]]
+    if isinstance(error, SourceSupportError):
+        return [{"type": str(error) if str(error) in _SUPPORT_ERRORS else "invalid_model_output",
+            "path": [part if isinstance(part, int) or part in _SAFE_FIELDS else "unknown_field"
+                for part in error.path]}]
     reason = str(error)
     return [{"type": reason if reason in _SUPPORT_ERRORS else "invalid_model_output"}]
 
 def extract(context, snapshot, segments, *, provider=None, first_call=1):
+    snapshot = active_snapshot(snapshot)
     provider = provider or AlibabaProvider()
-    messages = [{"role":"system", "content":system_prompt(snapshot.schema_version)},
+    messages = [{"role":"system", "content":system_prompt()},
         {"role":"user", "content":json.dumps({"document_id":snapshot.document_id,
             "document_version":snapshot.document_version,"segments":[s.model_dump() for s in segments],
-            "schema":Evidence.model_json_schema()})}]
+            "schema":Evidence.model_json_schema(), "synthetic_example":synthetic_example()})}]
     recorder = getattr(context, "llm_recorder", None)
     parent = None
     for repair in range(snapshot.repair_attempts+1):
@@ -59,7 +64,7 @@ def extract(context, snapshot, segments, *, provider=None, first_call=1):
                 snapshot.document_id, number, json.dumps(feedback))
             if repair == snapshot.repair_attempts:
                 raise ProviderError("invalid_model_output") from None
-            repair_data = {"instruction": REPAIR_PROMPT, "validation_errors": feedback,
+            repair_data = {"instruction": repair_prompt(), "validation_errors": feedback,
                 "previous_output": raw}
             messages = messages[:2] + [{"role":"user", "content":json.dumps(repair_data)}]
         except BaseException:

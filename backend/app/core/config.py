@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     dashscope_api_key: SecretStr | None = None
     dashscope_base_url: str = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
     scorecard_model: str = Field(default="deepseek-v4.1-flash", min_length=1, max_length=100)
+    llm_temperature: float = Field(default=0.1, ge=0, lt=2, allow_inf_nan=False)
+    llm_max_tokens: int = Field(default=8000, ge=1, le=32768)
     scorecard_repair_attempts: int = Field(default=1, ge=0, le=2)
     scorecard_timeout_seconds: int = Field(default=45, ge=1, le=60)
 

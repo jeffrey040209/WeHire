@@ -1,8 +1,15 @@
-"""Shared Alibaba JSON adapter and per-request accounting context."""
+"""LangChain chat-model adapter with bounded Alibaba transport and call accounting."""
 import json
 import time
 from urllib.parse import urlsplit
 import httpx
+from pydantic import ConfigDict, Field, PrivateAttr, SecretStr
+from typing import Literal
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, convert_to_messages, convert_to_openai_messages
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.prompts import ChatPromptTemplate
+from langsmith import tracing_context
 from app.core.config import get_settings
 
 class ProviderError(Exception):
@@ -30,26 +37,84 @@ def configured(settings):
                 settings.scorecard_model and valid_endpoint(settings.dashscope_base_url))
 
 
+class AlibabaChatModel(BaseChatModel):
+    """One LangChain invocation = one bounded HTTP request, never an implicit retry.
+
+    The callable is private so snapshots, credentials and worker context are never
+    serialized as LangChain model parameters. Database accounting stays in CallContext.
+    """
+    model_config = ConfigDict(hide_input_in_errors=True)
+    model_name: str
+    api_key: SecretStr | None = Field(default=None, exclude=True, repr=False)
+    base_url: str | None = None
+    temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
+    max_tokens: int = Field(default=8000, ge=1, le=32768, strict=True)
+    timeout: float = Field(default=45, gt=0, le=60, allow_inf_nan=False)
+    max_retries: Literal[0] = 0
+    _request: object = PrivateAttr()
+
+    def __init__(self, model_name, request, **parameters):
+        super().__init__(model_name=model_name, cache=False, callbacks=[], verbose=False,
+            disable_streaming=True, **parameters)
+        self._request = request
+
+    @property
+    def _llm_type(self):
+        return "wehire-alibaba-bounded"
+
+    @property
+    def _identifying_params(self):
+        return {"model_name": self.model_name, "base_url": self.base_url,
+            "temperature": self.temperature, "max_tokens": self.max_tokens,
+            "timeout": self.timeout, "max_retries": self.max_retries}
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        if stop or kwargs:
+            raise ProviderError("provider_request")
+        content = self._request(convert_to_openai_messages(messages))
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=content))])
+
+
 class AlibabaProvider:
     def __init__(self, settings=None, *, transport=None):
         self.settings = settings or get_settings()
         self.transport = transport
 
     def generate(self, snapshot, messages, context):
-        if not configured(self.settings) or not valid_endpoint(snapshot.base_url):
+        # BaseMessage instances are literal content, so JSON/XML braces in untrusted
+        # resume text or previous outputs never become prompt-template variables.
+        # Explicitly suppress LangSmith even if tracing is enabled in the host env.
+        with tracing_context(enabled=False, parent=False):
+            prompt = ChatPromptTemplate.from_messages(convert_to_messages(messages))
+            model = AlibabaChatModel(snapshot.model,
+                lambda rendered: self._request(rendered, context, model),
+                api_key=self.settings.dashscope_api_key, base_url=snapshot.base_url,
+                temperature=snapshot.temperature, max_tokens=snapshot.max_tokens,
+                timeout=snapshot.timeout_seconds, max_retries=0)
+            rendered = prompt.invoke({}, config={"callbacks": []})
+            response = model.invoke(rendered, config={"callbacks": []})
+            return response.content
+
+    def _request(self, messages, context, model):
+        if not model.api_key or not model.api_key.get_secret_value() or not valid_endpoint(model.base_url):
             raise ProviderError("provider_configuration")
         context.check()
         remaining = context.deadline - time.monotonic()
-        timeout = max(0.1, min(snapshot.timeout_seconds, remaining))
-        body = {"model": snapshot.model, "messages": messages,
+        if remaining <= 0:
+            context.check()
+            raise ProviderError("provider_temporary", retry=True)
+        timeout = min(model.timeout, remaining)
+        body = {"model": model.model_name, "messages": messages,
                 "response_format": {"type": "json_object"}, "enable_thinking": False,
-                "max_tokens": 8000}
+                "max_tokens": model.max_tokens}
+        if model.temperature is not None:
+            body["temperature"] = model.temperature
         request_id=None
         try:
             # No implicit retries or redirects; each outbound request has one accounting row.
             with httpx.Client(timeout=timeout, transport=self.transport, trust_env=False) as client:
-                with client.stream("POST", snapshot.base_url.rstrip("/") + "/chat/completions",
-                    headers={"Authorization": "Bearer " + self.settings.dashscope_api_key.get_secret_value()}, json=body) as response:
+                with client.stream("POST", model.base_url.rstrip("/") + "/chat/completions",
+                    headers={"Authorization": "Bearer " + model.api_key.get_secret_value()}, json=body) as response:
                     status=response.status_code
                     request_id=response.headers.get("x-request-id")
                     chunks, size = [], 0

@@ -3,6 +3,7 @@ import json
 from app.agents.scorecard_drafting import configured
 from app.core.config import get_settings
 from app.crud import jobs as job_store, vacancies as vacancy_store, scorecards as store
+from app.schemas.scorecard import active_snapshot
 from app.schemas.scorecard import GenerationResult, GenerationSnapshot
 from app.services import audit, jobs, vacancies
 
@@ -61,6 +62,7 @@ def enqueue(db, auth, vacancy_id, config_id, request, key):
         brief={key: getattr(config, key) for key in vacancies.BRIEF_FIELDS},
         model=settings.scorecard_model, base_url=settings.dashscope_base_url,
         repair_attempts=settings.scorecard_repair_attempts, timeout_seconds=settings.scorecard_timeout_seconds,
+        temperature=settings.llm_temperature,max_tokens=settings.llm_max_tokens,
         parent_job_id=request.parent_job_id, instruction=request.instruction, previous_proposal=previous)
     job, created = job_store.insert_once(db, {"requested_by_id": auth.user.id, "vacancy_id": vacancy_id,
         "application_id": None, "task_type": "scorecard.revise" if previous else "scorecard.generate",
@@ -74,7 +76,7 @@ def enqueue(db, auth, vacancy_id, config_id, request, key):
 
 
 def finish(db, job, validated):
-    snapshot = GenerationSnapshot.model_validate(job.payload)
+    snapshot = active_snapshot(GenerationSnapshot.model_validate(job.payload))
     result = GenerationResult.model_validate(validated)
     for key in ("configuration_id", "source_revision", "provider", "model", "prompt_version", "schema_version"):
         if getattr(result, key) != getattr(snapshot, key):

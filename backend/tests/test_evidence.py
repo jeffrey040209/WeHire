@@ -62,16 +62,16 @@ def test_docx_paragraph_table_header_footer_locations():
     assert parsed.segments[0].location.startswith('word/header1.xml/hdr[1]/p[1]')
     assert parsed.segments[3].location.startswith('word/footer1.xml/ftr[1]/p[1]')
 
-@pytest.mark.parametrize('bad',['reference','quote','claim','extra','duplicate','null_fact','word_fragment'])
+@pytest.mark.parametrize('bad',['reference','quote','extra','duplicate','null_fact','blank_field','blank_quote'])
 def test_unsupported_evidence_is_rejected(bad):
     result=output();segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text="Python developer. JavaScript.")]
     if bad=='reference':result['skills'][0]['citations'][0]['segment_key']='s999999'
     if bad=='quote':result['skills'][0]['citations'][0]['quote']='Python expert with ten years'
-    if bad=='claim':result['skills'][0]['name']='Kubernetes'
     if bad=='extra':result['personality']='Dominant'
     if bad=='duplicate':result['skills']*=2
     if bad=='null_fact':result['employment']=[{'employer':None,'citations':result['skills'][0]['citations']}]
-    if bad=='word_fragment':result['skills']=[{'name':'Java','citations':[{'segment_key':'s000001','quote':'JavaScript'}]}]
+    if bad=='blank_field':result['skills'][0]['name']='   '
+    if bad=='blank_quote':result['skills'][0]['citations'][0]['quote']='   '
     with pytest.raises((ValueError,ValidationError)):validate_support(Evidence.model_validate(result),segments)
 
 def test_repairs_bounded_and_untrusted_data_separate():
@@ -130,13 +130,13 @@ def test_evidence_apis_permissions_idempotency_and_csrf(harness,monkeypatch):
 def test_repair_receives_rejected_output_and_safe_error():
     context=SimpleNamespace(check=lambda:None)
     segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text="Python developer")]
-    bad=output();bad["skills"][0]["name"]="Kubernetes"
+    bad=output();bad["skills"][0]["name"]="   "
     provider=Provider(json.dumps(bad),json.dumps(output()))
     evidence,calls=extract(context,snapshot(),segments,provider=provider)
     repair=json.loads(provider.messages[1][2]["content"])
     assert calls==2 and evidence.skills[0].name=="Python"
     assert repair["previous_output"]==json.dumps(bad)
-    assert repair["validation_errors"]==[{"type":"Unsupported fact field"}]
+    assert repair["validation_errors"]==[{"type":"Empty fact field","path":["skills",0,"name"]}]
 
 
 def test_validation_diagnostics_do_not_log_input_or_extra_names(caplog):
@@ -160,3 +160,72 @@ def test_exhausted_repairs_log_safe_reason_and_stay_failed(caplog):
     assert failure.value.code=="invalid_model_output"
     assert caplog.text.count("Evidence validation rejected:")==2
     assert "Unsupported source quotation" in caplog.text and "NOT_IN_SOURCE" not in caplog.text
+
+
+def test_blank_technology_feedback_identifies_list_item():
+    from app.agents.evidence_extraction import validation_feedback
+    context=SimpleNamespace(check=lambda:None)
+    segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text="Python developer")]
+    bad=output();bad["projects"]=[{"name":None,"description":None,"technologies":["Python","   "],
+        "citations":[{"segment_key":"s000001","quote":"Python developer"}]}]
+    with pytest.raises(ValueError) as failure:
+        validate_support(Evidence.model_validate(bad),segments)
+    assert validation_feedback(failure.value)==[{"type":"Empty fact field", "path":["projects",0,"technologies",1]}]
+    assert "UNSUPPORTED_TECH" not in str(failure.value)
+
+
+def test_paraphrased_descriptions_pass_both_validation_layers():
+    from app.schemas.evidence import ExtractionResult
+    from app.prompts.evidence_extraction import synthetic_example
+    example=synthetic_example()
+    segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text=example["segments"][0]["text"])]
+    provider=Provider(json.dumps(example["output"]))
+    evidence,calls=extract(SimpleNamespace(check=lambda:None),snapshot(),segments,provider=provider)
+    assert calls==1 and evidence.projects[0].description=="Developed a Python-based chatbot."
+    result=ExtractionResult(**snapshot().model_dump(include={"document_id","document_version","application_id",
+        "configuration_id","source_revision","parser_version","prompt_version","schema_version","provider","model"}),
+        segments=segments,evidence=evidence,model_calls=calls)
+    assert result.prompt_version=="evidence-v3"
+    data=json.loads(provider.messages[0][1]["content"])
+    assert data["schema"]==Evidence.model_json_schema()
+    assert data["synthetic_example"]==example
+
+
+def test_citation_repair_preserves_paraphrasing():
+    from app.prompts.evidence_extraction import synthetic_example
+    example=synthetic_example();bad=deepcopy(example["output"])
+    bad["projects"][0]["citations"][0]["quote"]="Invented quotation"
+    segments=[SourceSegment(key="s000001",location="pdf/page/1",text=example["segments"][0]["text"])]
+    provider=Provider(json.dumps(bad),json.dumps(example["output"]))
+    evidence,calls=extract(SimpleNamespace(check=lambda:None),snapshot(),segments,provider=provider)
+    repair=json.loads(provider.messages[1][2]["content"])
+    assert calls==2 and evidence.projects[0].description==example["output"]["projects"][0]["description"]
+    assert repair["validation_errors"]==[{"type":"Unsupported source quotation","path":["projects",0,"citations",0,"quote"]}]
+    assert "faithfully paraphrase" in repair["instruction"]
+
+
+@pytest.mark.parametrize("raw", ["not json", "[]", '{"skills": "Python"}'])
+def test_malformed_output_remains_rejected(raw):
+    segments=[SourceSegment(key="s000001",location="pdf/page/1",text="Python developer")]
+    with pytest.raises(ProviderError):
+        extract(SimpleNamespace(check=lambda:None),snapshot(),segments,provider=Provider(raw,raw))
+
+
+def test_old_snapshot_metadata_does_not_select_old_prompt():
+    from app.prompts.evidence_extraction import system_prompt
+    from app.schemas.evidence import PROMPT_VERSION,SCHEMA_VERSION
+    context=SimpleNamespace(check=lambda:None)
+    segments=[SourceSegment(key="s000001",location="pdf/page/1",text="Python developer")]
+    provider=Provider(json.dumps(output()))
+    old=snapshot(prompt_version="evidence-v1",schema_version="old-schema")
+    extract(context,old,segments,provider=provider)
+    assert provider.messages[0][0]["content"]==system_prompt()
+    assert "faithfully summarise or paraphrase" in system_prompt()
+    assert old.prompt_version=="evidence-v1" and old.schema_version=="old-schema"
+
+
+def test_citations_do_not_prove_semantic_accuracy():
+    # A genuine quotation alone cannot establish that an LLM summary is faithful.
+    result=output();result["skills"][0]["name"]="Unsupported technology"
+    segments=[SourceSegment(key="s000001",location="pdf/page/1",text="Python developer")]
+    validate_support(Evidence.model_validate(result),segments)

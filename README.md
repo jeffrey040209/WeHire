@@ -2026,8 +2026,9 @@ No eligibility checks, matching, ranking or screening scores run in this step. D
 
 - **Shared parsing:** `services/document_parser.py` is the single parser used by upload text previews and background processing. `resume_text.py` is a compatibility entrypoint, not a separate extraction implementation. The original upload preview remains an immutable snapshot. Once an extraction succeeds, the existing authorised `/text` API returns the latest processing run's readable source text; original bytes and older runs are retained.
 - **Source references:** PDF segments reference actual one-based pages (`pdf/page/2`). DOCX references identify the OOXML part and structural path, for example `word/document.xml/document[1]/body[1]/tbl[1]/tr[1]/tc[1]/p[1]`, or a header/footer paragraph. DOCX page numbers are never fabricated. Segment identifiers (`s000001`, etc.) come from the backend, not the LLM.
-- **Evidence contract:** skills, employment, projects and education contain nullable, verbatim fields and citations. A citation has a segment key and a supporting quotation. Server checks reject unknown references, unsupported quotes and populated fields absent from those quotations; missing categories remain empty and missing facts null. Lexical support is not independent factual verification or a guarantee against every semantic misinterpretation. HR must review the evidence, especially OCR-derived sources.
-- **Prompts:** `app/prompts/evidence_extraction.py` owns the versioned instructions and controlled schema variable; `app/prompts/resume_ocr.py` owns transcription instructions. Résumé text and images are untrusted data in user messages. They cannot change system instructions or select tools.
+- **Evidence contract:** skills, employment, projects and education contain nullable fields and citations. Descriptions may faithfully summarise or paraphrase the cited evidence; fields are no longer required to occur verbatim in quotations. A citation must reference a real backend segment and contain a matching source quotation (with Unicode/whitespace normalization). Server checks still reject malformed schema output, invalid references, fabricated quotations, blank/empty facts and duplicate facts. Missing categories remain empty and missing facts null. Citation checks do not establish semantic accuracy: a genuine quotation can still accompany an unsupported or misleading summary. HR must review evidence, especially OCR-derived sources. The planned quality/auditor review is an additional layer and is not implemented by this extraction step.
+- **Prompt contract:** each task has one active system prompt, one repair prompt and one current Pydantic schema. No legacy prompt implementations or version-selection branches remain. Queued jobs and retries use the active instructions/schema at execution, regardless of revision labels saved when queued. `prompt_version` and `schema_version` remain metadata for diagnostics; call logs and new results record the revisions actually executed. Existing job payloads and historical results are not rewritten. Changing the schema structure later still requires compatible result readers or a migration; a label alone cannot make an incompatible historical JSON shape valid. Bounded repairs, usage logging and atomic persistence remain in place. No migration is needed for this simplification.
+- **Prompts:** `app/prompts/evidence_extraction.py` owns the active extraction instructions; `app/prompts/resume_ocr.py` owns transcription instructions. Résumé text and images are untrusted data in user messages. They cannot change system instructions or select tools.
 - **Jobs and safety:** `resume.extract` is allowlisted. Jobs snapshot document/version, pinned approved configuration, parser/prompt/schema versions, model/endpoint and limits; no credentials or original bytes are copied into the queue. Scoped idempotency keys reuse accepted requests and reject conflicts. Repeated execution may repeat a provider call, but a unique extraction per job plus the existing fenced job/result transaction prevents duplicate saved evidence. Upload replacement marks older evidence superseded, including replacement during processing. New work targets only the latest résumé version.
 - **Accounting:** extraction, transcription and repairs all use `llm_calls`, with actual `input_tokens`, `output_tokens`, `total_tokens`. Missing usage stays null. Call outcomes survive failed validation and stale leases. Calls are linked through their job to the document/version snapshot. The existing scorecard adapter interface and behaviour are retained through compatibility imports; shared HTTP/accounting code lives in `agents/model_client.py`. No raw prompts or responses are logged.
 - **Storage:** `evidence_extractions` retains each completed run and provenance, `evidence_sources` retains parser/OCR segments, and `candidate_evidence` retains fields and citations referencing source IDs. All use integer IDs and trailing timestamp columns; PostgreSQL append-only guards preserve processing history. Deleting an account/application revokes access without deleting its original or evidence history. No résumé checksum or payload hashes are introduced; queue-level idempotency/lease hashes remain operational infrastructure.
@@ -2089,3 +2090,95 @@ The existing `applications` unique constraint on `(candidate_user_id, vacancy_id
 Implementation: `schemas/candidate_vacancy.py`, `crud/candidate_vacancies.py`, `services/candidate_vacancies.py`, `api/routes/candidate_vacancies.py`; Next.js candidate vacancy listing/detail pages and components; contextual resume navigation; admin UI removal; audit events `application.self_applied` / `application.reused`. No application-status tracking, JobStreet integration, scheduling, invitations or new AI behaviour is added. DISC remains separate from screening scores.
 
 **Self-application validation:** 425 backend tests passed with 1 expected skip against a new PostgreSQL test database, including concurrent applications, approval/draft visibility, source-file compatibility and archival races. Frontend lint/build and real desktop/mobile browser checks passed for vacancy listing/detail/search, selecting a second vacancy, uploading/downloading/previewing its resume, reapplying without duplicates, retained history, admin review and preserved staff-assignment controls. The Candidate Vacancies Postman folder passed 5 requests / 6 assertions. No development database reset or volume removal was performed.
+
+
+## LangChain model calls
+
+Scorecard drafting, resume evidence extraction and scanned-page transcription now share a
+`langchain-core` chat-model integration in `app/agents/model_client.py`. LangGraph and an
+unrestricted agent/tool loop are not installed. Each task still runs in the existing PostgreSQL
+worker and performs its own Pydantic and domain validation after model output is returned.
+
+The shared `AlibabaChatModel` implements LangChain's `BaseChatModel` interface and uses literal
+`ChatPromptTemplate` messages. It invokes one bounded HTTP request per call through the existing
+Alibaba-compatible transport. Keeping this transport preserves the 500,000-byte response cap,
+worker deadline checks, timeout/error classification, endpoint restrictions, no redirects/proxy
+inheritance, and response accounting before lease cancellation. There are no implicit model/SDK
+retries or model-result caching. Repairs and worker retries remain explicit and separately recorded
+in `llm_calls`; provider-reported usage stays authoritative and absent usage remains NULL.
+
+Root `.env` settings are unchanged: `DASHSCOPE_API_KEY`, `DASHSCOPE_BASE_URL` and `SCORECARD_MODEL`
+remain server-side. The Singapore compatible-mode endpoint and configured model are passed through
+unchanged, including OCR image content and `response_format=json_object`. JSON object mode is not
+a substitute for validating the Pydantic schema and screening rules. Mocked request-contract tests
+verify this integration; they do not prove current model availability or image support on a live
+Alibaba deployment. No paid verification call is required or made by the test suite.
+
+Prompts stay under `app/prompts/`, with one active system prompt and repair prompt for each
+task. Revision constants (`scorecard-v2`, `evidence-v3`, `resume-ocr-v2`) are diagnostic labels,
+not selectable implementations. Prompt functions take no version arguments. Workers normalize
+queued prompt/schema labels to the active contract in memory before execution; they preserve
+model/sampling settings and source configuration snapshots. Completion checks compare against
+the executed contract and still enforce all other provenance and lease controls. Old payloads and
+saved results retain their historical labels and remain readable without re-executing old prompts.
+
+Each prompt uses readable plain-text sections for role, instructions, constraints and the output
+contract. The optional XML formatting helper has been removed; structured output is still defined
+by the supplied Pydantic JSON schema. Role briefs, revision requests, resumes, images and previous
+answers remain separate untrusted data messages. Synthetic examples illustrate format only.
+Descriptions may paraphrase faithfully, but source quotations must match. Citation checks cannot
+establish semantic accuracy; the future quality/auditor agent remains a separate planned layer.
+
+The LangSmith SDK is installed for LangChain compatibility and its `tracing_context(enabled=False)` control.
+This context explicitly suppresses external tracing around model calls, even when the host enables
+LangSmith tracing variables. No external tracing configuration is needed; do not add recruitment
+payloads to external callback handlers. Model parameters exclude the credential-bearing transport,
+worker state and source data. Existing safe accounting/audit logging remains the observability path.
+
+After pulling these dependency changes, rebuild both Python services; restarting an old image is
+insufficient:
+
+```bash
+docker compose build backend worker
+docker compose up -d --no-deps backend worker
+```
+
+For host execution, run `cd backend` then `uv sync --locked`. No migration is needed. Use a new
+idempotency key to request another run; failed/completed jobs do not rerun automatically. Do not delete prior jobs or results.
+
+Relevant checks (provider responses are mocked; database checks need a **new empty test database**):
+
+```bash
+uv run --locked pytest tests/test_langchain_model.py tests/test_evidence.py tests/test_evidence_postgresql.py tests/test_llm_calls.py tests/test_llm_calls_postgresql.py tests/test_scorecards.py tests/test_scorecards_postgresql.py -q
+```
+
+
+Shared LangChain parameters for newly enqueued scorecard/evidence jobs (including OCR):
+
+| Parameter | Root environment setting | Behaviour |
+| --- | --- | --- |
+| Model | `SCORECARD_MODEL` | Copied into the immutable job snapshot |
+| API key | `DASHSCOPE_API_KEY` | Server-only `SecretStr`; excluded from LangChain model serialization, snapshots and logs |
+| Endpoint | `DASHSCOPE_BASE_URL` | Snapshot-backed, validated Alibaba HTTPS compatible endpoint |
+| Temperature | `LLM_TEMPERATURE=0.1` | Finite value from 0 inclusive to 2 exclusive; passed in the provider request |
+| Output limit | `LLM_MAX_TOKENS=8000` | Positive integer, application cap 32768; also respect the selected model's actual limit |
+| Request timeout | `SCORECARD_TIMEOUT_SECONDS=45` | Existing shared setting, capped by the worker's remaining deadline |
+
+These are real fields on the shared LangChain model and drive the bounded HTTP request.
+No stop sequences or automatic retries are enabled; `max_retries=0` remains fixed.
+Temperature/max tokens are frozen at enqueue, so changing `.env` does not alter an existing job.
+Older snapshots lacking these new fields retain the previous behaviour: temperature omitted and
+8000 output tokens. Secrets remain runtime-only, so keys can rotate without rewriting jobs.
+No migration is required. Recreate the backend/worker containers to load changed Compose env
+settings (a restart alone does not reload `.env`), and use a new idempotency key for a new job.
+Lower temperature does not guarantee correctness, and supported token limits depend on the model.
+
+
+With the single-active-prompt policy, a retry after a code deployment may use different
+instructions or validation from an earlier attempt. Call metadata records the active revision.
+This favours development simplicity over reproducing historical prompt behaviour. Drain or stop
+workers before deploying changes, then restart with the same backend code; schema shape changes
+must account for stored results and queued task inputs. Revision labels are never accepted as
+user instructions or used to load code. API routes and response field names are unchanged; existing
+`prompt_version`/`schema_version` response fields are diagnostic metadata only. No database records
+are reset, relabelled or deleted by this change.

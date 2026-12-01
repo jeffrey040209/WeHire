@@ -1,11 +1,11 @@
-"""Verbatim, source-supported facts. No ranking, inferred tenure or personality fields."""
+"""Structured facts with source quotations; descriptions may paraphrase. No ranking, inferred tenure or personality fields."""
 import re
 import unicodedata
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 PARSER_VERSION = "source-parser-v1"
-PROMPT_VERSION = "evidence-v1"
+PROMPT_VERSION = "evidence-v3"
 SCHEMA_VERSION = "evidence-v1"
 
 class Contract(BaseModel):
@@ -68,12 +68,14 @@ class ExtractionSnapshot(Contract):
     source_revision: int = Field(gt=0)
     file_type: Literal["pdf", "docx"]
     parser_version: Literal["source-parser-v1"] = PARSER_VERSION
-    prompt_version: Literal["evidence-v1"] = PROMPT_VERSION
-    schema_version: Literal["evidence-v1"] = SCHEMA_VERSION
+    prompt_version: str = Field(default=PROMPT_VERSION, min_length=1, max_length=32)
+    schema_version: str = Field(default=SCHEMA_VERSION, min_length=1, max_length=32)
     provider: Literal["alibaba"] = "alibaba"
     model: str = Field(min_length=1, max_length=100)
     base_url: str = Field(max_length=500)
     repair_attempts: int = Field(ge=0, le=2)
+    temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
+    max_tokens: int = Field(default=8000, ge=1, le=32768, strict=True)
     timeout_seconds: int = Field(ge=1, le=60)
     max_bytes: int = Field(gt=0, le=26214400)
     max_pages: int = Field(gt=0, le=500)
@@ -90,8 +92,8 @@ class ExtractionResult(Contract):
     configuration_id: int
     source_revision: int
     parser_version: Literal["source-parser-v1"] = PARSER_VERSION
-    prompt_version: Literal["evidence-v1"] = PROMPT_VERSION
-    schema_version: Literal["evidence-v1"] = SCHEMA_VERSION
+    prompt_version: str = Field(default=PROMPT_VERSION, min_length=1, max_length=32)
+    schema_version: str = Field(default=SCHEMA_VERSION, min_length=1, max_length=32)
     provider: Literal["alibaba"] = "alibaba"
     model: str
     segments: list[SourceSegment] = Field(min_length=1, max_length=10000)
@@ -107,31 +109,47 @@ class ExtractionResult(Contract):
 def normal(value):
     return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", value)).strip()
 
+class SourceSupportError(ValueError):
+    """A static reason and code-owned field location; no resume values."""
+    def __init__(self, reason, path):
+        super().__init__(reason)
+        self.path = path
+
+
 def validate_support(evidence, segments):
     sources = {s.key: s for s in segments}
     if len(sources) != len(segments):
         raise ValueError("Duplicate source identifiers")
     seen = set()
     for kind in ("skills", "employment", "projects", "education"):
-        for fact in getattr(evidence, kind):
-            quotes = []
-            for ref in fact.citations:
+        for ordinal, fact in enumerate(getattr(evidence, kind)):
+            for citation_index, ref in enumerate(fact.citations):
                 source = sources.get(ref.segment_key)
-                if source is None or normal(ref.quote) not in normal(source.text):
-                    raise ValueError("Unsupported source quotation")
-                quotes.append(normal(ref.quote).casefold())
+                if source is None or not normal(ref.quote) or normal(ref.quote) not in normal(source.text):
+                    raise SourceSupportError("Unsupported source quotation",
+                        [kind, ordinal, "citations", citation_index, "quote"])
             values = fact.model_dump(exclude={"citations"})
             nonempty = False
-            for value in values.values():
-                for field in value if isinstance(value, list) else [value]:
+            for field_name, value in values.items():
+                for field_index, field in enumerate(value if isinstance(value, list) else [value]):
                     if field is not None:
                         nonempty = True
-                        # Require each field verbatim within ONE cited quotation.
-                        if not isinstance(field, str) or not normal(field) or not any(re.search(r"(?<!\w)"+re.escape(normal(field).casefold())+r"(?!\w)", q) for q in quotes):
-                            raise ValueError("Unsupported fact field")
+                        # Semantic faithfulness needs review; do not require lexical equality.
+                        if not isinstance(field, str) or not normal(field):
+                            raise SourceSupportError("Empty fact field",
+                                [kind, ordinal, field_name] + ([field_index] if isinstance(value, list) else []))
             if not nonempty:
                 raise ValueError("Empty fact")
             identity = (kind, str(values))
             if identity in seen:
                 raise ValueError("Duplicate fact")
             seen.add(identity)
+
+
+def active_snapshot(snapshot):
+    """Use the current contracts at execution, preserving queued task inputs/settings.
+
+    Existing revision labels remain readable metadata, never prompt selectors.
+    The stored job payload is not rewritten.
+    """
+    return snapshot.model_copy(update={"prompt_version": PROMPT_VERSION, "schema_version": SCHEMA_VERSION})

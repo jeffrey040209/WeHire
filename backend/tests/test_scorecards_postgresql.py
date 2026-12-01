@@ -113,3 +113,29 @@ def test_concurrent_completion_refreshes_cached_job_after_lock(queue,monkeypatch
         assert db.scalar(select(func.count()).select_from(JobResult))==1
         assert db.scalar(select(func.count()).select_from(AuditEvent).where(AuditEvent.action=="scorecard.proposal_saved"))==1
         assert db.scalar(select(func.count()).select_from(AuditEvent).where(AuditEvent.action=="job.succeeded"))==1
+
+
+def test_historical_queued_labels_use_current_contract_and_complete(queue,monkeypatch):
+    q=queue;vid,cid=prepare(q,monkeypatch)
+    insert=store.insert_once
+    def old_job(db,values):
+        values={**values,"payload":{**values["payload"],"prompt_version":"scorecard-v1","schema_version":"historical-schema"}}
+        return insert(db,values)
+    monkeypatch.setattr(store,"insert_once",old_job)
+    identifier=submit(q,vid,cid)
+    seen=[]
+    def generate(self,snapshot,messages,context):
+        seen.append(snapshot)
+        assert "Instructions:" in messages[0]["content"]
+        return json.dumps(output())
+    monkeypatch.setattr(agent.AlibabaProvider,"generate",generate)
+    worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
+    with q.sessions() as db:
+        job=store.get(db,identifier)
+        assert job.status=="succeeded",job.failure_code
+        assert job.payload["prompt_version"]=="scorecard-v1" and job.payload["schema_version"]=="historical-schema"
+        result=store.result(db,identifier).data
+        assert result["prompt_version"]=="scorecard-v2" and result["schema_version"]=="scorecard-v1"
+        view=scorecards.view(db,SimpleNamespace(user=store.user(db,q.user_id)),job)
+        assert view["status"]=="succeeded"
+    assert seen[0].prompt_version=="scorecard-v2"

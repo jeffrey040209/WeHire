@@ -263,3 +263,16 @@ def test_llm_call_summary_is_scoped_and_retained(harness,monkeypatch):
             h.db.execute(text("UPDATE llm_calls SET total_tokens=999 WHERE id=:id"),{"id":row.id})
         with pytest.raises(IntegrityError),h.db.begin_nested():
             h.db.execute(text("DELETE FROM llm_calls WHERE id=:id"),{"id":row.id})
+
+
+def test_generation_parameters_are_snapshotted_on_enqueue(harness,monkeypatch):
+    h=harness
+    h.settings.llm_temperature=0.2;h.settings.llm_max_tokens=1234
+    vacancy,version,head,base=setup(h,monkeypatch)
+    response=h.client.post(base+"/scorecard-jobs",headers=head,json={"revision":1})
+    assert response.status_code==202,response.text
+    job=h.db.get(ProcessingJob,response.json()["id"])
+    assert job.payload["temperature"]==0.2 and job.payload["max_tokens"]==1234
+    h.settings.llm_temperature=0.8;h.settings.llm_max_tokens=512
+    saved=GenerationSnapshot.model_validate(job.payload)
+    assert saved.temperature==0.2 and saved.max_tokens==1234

@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 from app.schemas.vacancy import Input, RuleInput, CriterionInput, RoleBriefInput, RevisionInput
 
-PROMPT_VERSION = "scorecard-v1"
+PROMPT_VERSION = "scorecard-v2"
 SCHEMA_VERSION = "scorecard-v1"
 
 
@@ -51,9 +51,11 @@ class GenerationSnapshot(Input):
     provider: Literal["alibaba"] = "alibaba"
     model: str = Field(min_length=1, max_length=100)
     base_url: str = Field(min_length=1, max_length=500)
-    prompt_version: Literal["scorecard-v1"] = PROMPT_VERSION
-    schema_version: Literal["scorecard-v1"] = SCHEMA_VERSION
+    prompt_version: str = Field(default=PROMPT_VERSION, min_length=1, max_length=32)
+    schema_version: str = Field(default=SCHEMA_VERSION, min_length=1, max_length=32)
     repair_attempts: int = Field(ge=0, le=2, strict=True)
+    temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
+    max_tokens: int = Field(default=8000, ge=1, le=32768, strict=True)
     timeout_seconds: int = Field(ge=1, le=60, strict=True)
     parent_job_id: int | None = None
     instruction: str = Field(default="", max_length=4000)
@@ -64,8 +66,8 @@ class GenerationResult(Input):
     proposal: Proposal
     provider: Literal["alibaba"]
     model: str = Field(min_length=1, max_length=100)
-    prompt_version: Literal["scorecard-v1"]
-    schema_version: Literal["scorecard-v1"]
+    prompt_version: str = Field(min_length=1, max_length=32)
+    schema_version: str = Field(min_length=1, max_length=32)
     source_revision: int = Field(gt=0, strict=True)
     configuration_id: int = Field(gt=0, strict=True)
     model_calls: int = Field(ge=1, le=3, strict=True)
@@ -74,3 +76,12 @@ class GenerationResult(Input):
 
 class ApplyRequest(RevisionInput):
     review_confirmed: Literal[True]
+
+
+def active_snapshot(snapshot):
+    """Use the current contracts at execution, preserving queued task inputs/settings.
+
+    Existing revision labels remain readable metadata, never prompt selectors.
+    The stored job payload is not rewritten.
+    """
+    return snapshot.model_copy(update={"prompt_version": PROMPT_VERSION, "schema_version": SCHEMA_VERSION})

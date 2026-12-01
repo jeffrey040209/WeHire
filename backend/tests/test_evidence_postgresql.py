@@ -141,7 +141,7 @@ def test_scans_never_silently_succeed(queue,monkeypatch,kind):
             assert db.scalar(select(EvidenceSource.method))=='vision_ocr'
             calls=list(db.scalars(select(LLMCall).order_by(LLMCall.id)))
             assert [c.agent_name for c in calls]==['resume_ocr','evidence_extraction']
-            assert calls[0].prompt_version=='resume-ocr-v1'
+            assert calls[0].prompt_version=='resume-ocr-v2'
 
 
 def test_concurrent_enqueue_payload_conflict_and_lease_recovery(queue,monkeypatch):
@@ -180,3 +180,27 @@ def test_call_usage_retained_after_expired_lease(queue,monkeypatch):
         assert record.status=='interrupted' and record.total_tokens==12
         assert db.scalar(select(func.count()).select_from(EvidenceExtraction))==0
     with pytest.raises(LeaseLost):recorder.start(snapshot,2,call_id,agent_name='evidence_extraction',purpose='repair')
+
+
+def test_historical_queued_labels_extract_and_persist_current_contract(queue,monkeypatch):
+    q=queue;case=prepare(q,monkeypatch)
+    insert=store.insert_once
+    def old_job(db,values):
+        values={**values,"payload":{**values["payload"],"prompt_version":"evidence-v1","schema_version":"historical-schema"}}
+        return insert(db,values)
+    monkeypatch.setattr(store,"insert_once",old_job)
+    identifier=submit(q,case)
+    mock(monkeypatch,[output()])
+    worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
+    with q.sessions() as db:
+        job=store.get(db,identifier)
+        assert job.status=="succeeded",job.failure_code
+        assert job.payload["prompt_version"]=="evidence-v1" and job.payload["schema_version"]=="historical-schema"
+        result=store.result(db,identifier).data
+        assert result["prompt_version"]=="evidence-v3" and result["schema_version"]=="evidence-v1"
+        run=db.scalar(select(EvidenceExtraction).where(EvidenceExtraction.job_id==identifier))
+        assert run.prompt_version=="evidence-v3"
+        call=db.scalar(select(LLMCall).where(LLMCall.job_id==identifier))
+        assert call.prompt_version=="evidence-v3" and call.schema_version=="evidence-v1"
+        view=evidence.status(db,SimpleNamespace(user=store.user(db,q.user_id)),case.app,case.document,identifier)
+        assert view["status"]=="succeeded"

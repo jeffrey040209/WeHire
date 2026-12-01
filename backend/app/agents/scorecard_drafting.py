@@ -6,8 +6,8 @@ JSON Object mode is deliberately portable; Pydantic performs strict domain check
 import json
 from pydantic import ValidationError
 from app.core.config import get_settings
-from app.schemas.scorecard import GenerationResult, Proposal
-from app.prompts.scorecard_drafting import SYSTEM_PROMPT, REPAIR_PROMPT
+from app.schemas.scorecard import GenerationResult, Proposal, active_snapshot
+from app.prompts.scorecard_drafting import system_prompt, repair_prompt, synthetic_example
 
 
 from app.agents.model_client import (AlibabaProvider as SharedAlibabaProvider, ProviderError, CallContext, configured, valid_endpoint)
@@ -20,11 +20,12 @@ class AlibabaProvider(SharedAlibabaProvider):
 
 
 def draft(context, snapshot, *, provider=None):
+    snapshot = active_snapshot(snapshot)
     provider = provider or AlibabaProvider()
     data = {"brief": snapshot.brief.model_dump(), "revision_request": snapshot.instruction,
             "previous_proposal": snapshot.previous_proposal.model_dump(mode="json") if snapshot.previous_proposal else None,
-            "schema": Proposal.model_json_schema()}
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": json.dumps(data)}]
+            "schema": Proposal.model_json_schema(), "synthetic_example": synthetic_example()}
+    messages = [{"role": "system", "content": system_prompt()}, {"role": "user", "content": json.dumps(data)}]
     recorder=getattr(context,"llm_recorder",None)
     previous_call_id=None
     for call in range(snapshot.repair_attempts + 1):
@@ -53,7 +54,7 @@ def draft(context, snapshot, *, provider=None):
                 raise ProviderError("invalid_model_output") from None
             # Fresh bounded repair request, not an unbounded conversation. No raw model text is logged/stored.
             messages = messages[:2] + [{"role": "user", "content":
-                REPAIR_PROMPT}]
+                repair_prompt()}]
         except BaseException:
             observed.finish("interrupted","not_run","call_interrupted")
             raise

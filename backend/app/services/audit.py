@@ -1,5 +1,5 @@
 """Deterministic, append-only audit references. No prompts, payloads or exception text."""
-from app.models import AuditEvent
+from app.crud import audit as _persistence
 
 ACTIONS = frozenset({"pipeline.created", "pipeline.advanced", "application.configuration_bound", "eligibility.answers_submitted", "eligibility.evaluated", "eligibility.answers_replayed", "questionnaire.drafted", "questionnaire.published", "application.self_applied", "application.reused", "worker.started", "worker.stopped", "job.enqueued", "job.enqueue_replayed", "job.started", "job.retry_scheduled",
     "job.succeeded", "job.failed", "job.lease_expired", "vacancy.created", "vacancy.brief_saved",
@@ -15,7 +15,7 @@ def record(db, action, *, actor_id=None, vacancy_id=None, application_id=None, c
         raise ValueError("Unsupported audit event")
     if any(s is not None and s not in STATES for s in [from_state, to_state]):
         raise ValueError("Unsupported audit state")
-    db.add(AuditEvent(action=action, actor_user_id=actor_id, vacancy_id=vacancy_id,
+    _persistence.add_record(db, _persistence.build_auditevent(action=action, actor_user_id=actor_id, vacancy_id=vacancy_id,
         application_id=application_id, configuration_id=configuration_id, job_id=job_id,
         worker_id=worker_id, from_state=from_state, to_state=to_state, attempt=attempt, reason_code=reason_code))
 

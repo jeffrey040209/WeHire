@@ -1,13 +1,12 @@
+from app.crud import evidence as _persistence
 from app.services import recruitment_pipeline
 """Assigned-staff extraction, immutable sources and fenced, atomic completion."""
 import json
-from sqlalchemy import select
 from app.agents import evidence_extraction, resume_ocr
 from app.agents.model_client import configured
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import documents as documents_store, evidence as store, jobs as job_store
-from app.models import Document, Vacancy, VacancyConfiguration
 from app.schemas.evidence import ExtractionResult, ExtractionSnapshot, SourceSegment
 from app.services import audit, documents, jobs
 from app.services.document_processing import ProcessingError, parse_original, render_page
@@ -16,7 +15,7 @@ from app.services.document_processing import ProcessingError, parse_original, re
 def source(db, auth, application_id, document_id, *, lock=False):
     application=documents.owned(db,application_id,auth.user.id,staff=True)
     if lock:
-        db.scalar(select(Vacancy).where(Vacancy.id==application.vacancy_id).with_for_update().execution_options(populate_existing=True))
+        _persistence.lock_application_vacancy(db, application)
         # Match upload's lock order; versions cannot change during completion.
         documents_store.application(db,application_id,lock=True)
         application=documents.owned(db,application_id,auth.user.id,staff=True)
@@ -48,7 +47,7 @@ def enqueue(db, auth, application_id, document_id, key,*,commit=True):
         raise jobs.JobError(409,"This resume version has been superseded; extract the latest version")
     settings=get_settings()
     if not configured(settings):raise jobs.JobError(503,"Configure the server-side Alibaba model and credentials")
-    config=db.get(VacancyConfiguration,document.configuration_id)
+    config=_persistence.enqueue_config(db, document)
     if config is None or config.status!="approved":raise jobs.JobError(409,"The pinned approved configuration is unavailable")
     snapshot=ExtractionSnapshot(document_id=document.id,document_version=document.version,application_id=application.id,
         configuration_id=document.configuration_id,source_revision=config.revision,file_type=document.file_type,

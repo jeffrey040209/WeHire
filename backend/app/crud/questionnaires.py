@@ -1,6 +1,6 @@
 """Questionnaire persistence; services own transactions and authorisation."""
 from sqlalchemy import select
-from app.models import ProcessingJob,Questionnaire,QuestionnaireItem
+from app.models import ProcessingJob, Questionnaire, QuestionnaireItem
 
 TASKS=("questionnaire.generate","questionnaire.revise")
 
@@ -41,3 +41,8 @@ def add(db,job,snapshot,result):
             rule_id=flag.rule_id,kind="review_flag",review_reason=flag.reason,position=0,combination=None))
     db.flush()
     return record
+
+
+def assign_value(record, fields, value):
+    for field in fields:
+        setattr(record, field, value)

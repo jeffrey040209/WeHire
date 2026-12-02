@@ -2,7 +2,7 @@
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from app.models import LLMCall
+from app.models import LLMCall, ProcessingJob, Vacancy
 
 
 def insert_once(db, values):
@@ -26,3 +26,21 @@ def for_job(db, job_id):
 def open_for_attempt(db, job_id, attempt):
     return list(db.scalars(select(LLMCall).where(LLMCall.job_id==job_id,LLMCall.attempt==attempt,
         LLMCall.status.in_(["started","received"])).with_for_update().execution_options(populate_existing=True)))
+
+
+def job_vacancy_id(db, job_id):
+    return db.scalar(select(ProcessingJob.vacancy_id).where(ProcessingJob.id==job_id))
+
+def lock_vacancy(db, vacancy_id):
+    return db.scalar(select(Vacancy).where(Vacancy.id==vacancy_id).with_for_update())
+
+def assign_value(record, fields, value):
+    for field in fields:
+        setattr(record, field, value)
+
+def assign_values(record, fields, values):
+    for field, value in zip(fields, values):
+        setattr(record, field, value)
+
+def set_field(record, field, value):
+    setattr(record, field, value)

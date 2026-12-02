@@ -1,7 +1,8 @@
+from sqlalchemy.exc import IntegrityError
+from app.crud import questionnaires as _persistence
 from app.services import recruitment_pipeline
 """Assigned-staff question generation and explicit assigned-staff immutable publication."""
 import json
-from sqlalchemy.exc import IntegrityError
 from app.agents.model_client import configured
 from app.core.config import get_settings
 from app.core.permissions import STAFF_ROLES
@@ -136,7 +137,7 @@ def publish(db,auth,vacancy_id,configuration_id,questionnaire_id,request):
     if store.published(db,configuration_id):raise jobs.JobError(409,"A published questionnaire cannot be replaced")
     validate_coverage(draft_for(db,record),rules(db,configuration_id))
     published_at=job_store.clock(db)
-    record.status="published";record.published_by=auth.user.id;record.published_at=published_at
+    _persistence.assign_value(record, ('status',), "published");_persistence.assign_value(record, ('published_by',), auth.user.id);_persistence.assign_value(record, ('published_at',), published_at)
     audit.record(db,"questionnaire.published",actor_id=auth.user.id,vacancy_id=vacancy_id,
         configuration_id=configuration_id,job_id=record.job_id)
     recruitment_pipeline.on_publication(db,configuration_id)

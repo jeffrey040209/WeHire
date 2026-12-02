@@ -1,7 +1,6 @@
 """Application-scoped file persistence; caller owns transaction/locks."""
-from sqlalchemy import func,select
-from app.models import User
-from app.models import Application,Document,DocumentContent,ResumeUploadReceipt,Vacancy,VacancyConfiguration
+from sqlalchemy import func, select
+from app.models import User, Application, Document, DocumentContent, ResumeUploadReceipt, Vacancy, VacancyConfiguration, VacancyAssignment
 
 
 def application(db,identifier,*,lock=False):
@@ -65,3 +64,24 @@ def staff_applications(db,vacancy_id,limit,offset):
     total=db.scalar(select(func.count()).select_from(statement.subquery()))
     rows=db.execute(statement.order_by(Application.id.desc()).limit(limit).offset(offset)).all()
     return rows,total
+
+
+def scoped_application(db, app_id, user_id, *, staff=False):
+    statement=select(Application).join(Vacancy).where(Application.id==app_id)
+    if staff:statement=statement.where(Application.vacancy_id.in_(select(VacancyAssignment.vacancy_id).where(VacancyAssignment.user_id==user_id)))
+    else:statement=statement.where(Application.candidate_user_id==user_id)
+    return db.scalar(statement)
+
+def vacancy_for_application(db, application):
+    return db.scalar(select(Vacancy).where(Vacancy.id==application.vacancy_id))
+
+def lock_application_vacancy(db, application):
+    return db.scalar(select(Vacancy).where(Vacancy.id==application.vacancy_id).with_for_update().execution_options(populate_existing=True))
+
+def assigned_vacancy(db, vacancy_id, user_id):
+    return db.scalar(select(Vacancy).join(VacancyAssignment).where(
+            Vacancy.id==vacancy_id,VacancyAssignment.user_id==user_id,
+            Vacancy.deleted_at.is_(None),VacancyAssignment.deleted_at.is_(None)))
+
+def original_configuration(db, originals):
+    return db.get(VacancyConfiguration,originals[-1].configuration_id)

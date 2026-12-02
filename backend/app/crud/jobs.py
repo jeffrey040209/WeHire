@@ -1,10 +1,9 @@
 """Domain persistence only; callers own short transactions and workflow decisions."""
-from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-
 from app.models import Application, AuditEvent, JobResult, ProcessingJob, User, Vacancy, VacancyAssignment, WorkerPresence
+from datetime import UTC, datetime
 
 
 def by_key(db, user_id, vacancy_id, key_hash):
@@ -97,3 +96,15 @@ def stop_worker(db, identifier):
     row = worker(db, identifier)
     if row:
         row.status, row.stopped_at = "stopped", clock(db)
+
+
+def lock_job_vacancy(db, candidate):
+    return db.scalar(select(Vacancy).where(Vacancy.id == candidate.vacancy_id).with_for_update())
+
+def assign_value(record, fields, value):
+    for field in fields:
+        setattr(record, field, value)
+
+def assign_values(record, fields, values):
+    for field, value in zip(fields, values):
+        setattr(record, field, value)

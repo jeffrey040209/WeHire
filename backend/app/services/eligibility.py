@@ -1,10 +1,9 @@
 """Scoped candidate answers and deterministic review; no model calls or screening reruns."""
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from app.crud import eligibility as _persistence
 from app.agents.eligibility import evaluate
 from app.core.datetime_display import display_datetime
 from app.crud import eligibility as store,documents as documents_store,questionnaires as questionnaire_store,candidate_vacancies
-from app.models import Vacancy,EligibilitySubmission,CandidateMandatoryAnswer
 from app.services import audit,documents,application_context,questionnaires
 
 
@@ -15,14 +14,14 @@ class EligibilityError(Exception):
 def scoped(db,application_id,user_id,*,staff=False,lock=False):
     application=documents.owned(db,application_id,user_id,staff=staff)
     if lock:
-        db.scalar(select(Vacancy).where(Vacancy.id==application.vacancy_id).with_for_update().execution_options(populate_existing=True))
+        _persistence.lock_application_vacancy(db, application)
         application=documents_store.application(db,application_id,lock=True)
         application=documents.owned(db,application_id,user_id,staff=staff)
     return application
 
 
 def data(db,application):
-    vacancy=db.scalar(select(Vacancy).where(Vacancy.id==application.vacancy_id))
+    vacancy=_persistence.vacancy_for_application(db, application)
     binding=store.binding(db,application.id)
     latest_config=candidate_vacancies.approved(db,application.vacancy_id)
     files=documents_store.versions(db,application.id)
@@ -121,13 +120,13 @@ def submit(db,application_id,user_id,payload,key):
     # Full replacement snapshot: omitted questions intentionally become unanswered.
     info["answers"]={item.question_id:item.answer for item in payload.answers}
     result=evaluation(info)
-    record=EligibilitySubmission(application_id=app.id,configuration_id=config.id,questionnaire_id=publication.id,
+    record=_persistence.make_submission(application_id=app.id,configuration_id=config.id,questionnaire_id=publication.id,
         previous_submission_id=latest.id if latest else None,sequence=latest.sequence+1 if latest else 1,
         submitted_by=user_id,idempotency_key=key,request_data=request,evaluation=result)
     try:
-        db.add(record);db.flush()
+        _persistence.add_record(db, record);db.flush()
         for item in payload.answers:
-            db.add(CandidateMandatoryAnswer(submission_id=record.id,questionnaire_id=publication.id,
+            _persistence.add_record(db, _persistence.make_answer(submission_id=record.id,questionnaire_id=publication.id,
                 configuration_id=config.id,question_id=item.question_id,answer=item.answer))
         for action in ("eligibility.answers_submitted","eligibility.evaluated"):
             audit.record(db,action,actor_id=user_id,vacancy_id=app.vacancy_id,application_id=app.id,configuration_id=config.id)

@@ -1,13 +1,12 @@
+from app.crud import matching as _persistence
 from app.services import recruitment_pipeline
 """Pinned matching inputs, scoped staff access and lease-fenced atomic persistence."""
 import json
 from types import SimpleNamespace
-from sqlalchemy import select
 from app.agents.model_client import configured
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import documents as document_store, evidence as evidence_store, vacancies as vacancy_store, matching as store, jobs as job_store
-from app.models import EvidenceExtraction
 from app.schemas.matching import MatchingSnapshot, MatchingResult
 from app.services import application_context, audit, documents, evidence, jobs, scoring
 
@@ -18,8 +17,7 @@ def inputs(db,auth,application_id,document_id,extraction_id,*,lock=False):
     except application_context.ContextError as error:raise jobs.JobError(error.status,error.detail) from None
     if configuration is None or configuration.status!="approved" or configuration.id!=document.configuration_id:
         raise jobs.JobError(409,"Resume must match the application's pinned approved configuration")
-    extraction=db.scalar(select(EvidenceExtraction).where(EvidenceExtraction.id==extraction_id,
-        EvidenceExtraction.document_id==document_id,EvidenceExtraction.document_version==document.version))
+    extraction=_persistence.extraction_for_document(db, extraction_id, document_id, document)
     if extraction is None:raise jobs.JobError(404,"Evidence extraction not found for this resume version")
     extraction_job=job_store.get(db,extraction.job_id)
     if extraction_job is None or extraction_job.status!="succeeded":

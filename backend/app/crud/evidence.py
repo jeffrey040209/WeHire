@@ -1,6 +1,6 @@
 """Evidence persistence; transaction and permission decisions belong to services."""
 from sqlalchemy import select
-from app.models import CandidateEvidence, EvidenceExtraction, EvidenceSource, ProcessingJob
+from app.models import CandidateEvidence, EvidenceExtraction, EvidenceSource, ProcessingJob, Vacancy, VacancyConfiguration
 
 def runs(db, document_id):
     return list(db.scalars(select(EvidenceExtraction).where(EvidenceExtraction.document_id==document_id).order_by(EvidenceExtraction.id.desc())))
@@ -35,3 +35,10 @@ def add(db, job, result):
                     "source_id":references[c.segment_key], **c.model_dump()} for c in item.citations]))
     db.flush()
     return run
+
+
+def enqueue_config(db, document):
+    return db.get(VacancyConfiguration,document.configuration_id)
+
+def lock_application_vacancy(db, application):
+    return db.scalar(select(Vacancy).where(Vacancy.id==application.vacancy_id).with_for_update().execution_options(populate_existing=True))

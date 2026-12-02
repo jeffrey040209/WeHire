@@ -1,17 +1,16 @@
 """Token-authorised, one-time administrator setup; not public registration."""
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from app.crud import identity as _persistence
 import hmac
 
 from email_validator import EmailNotValidError
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import client_ip, consume_login_limits, normalize_email, now, password_hasher, require_trusted_origin
 from app.db.session import get_db_session
-from app.models import Administrator, AdminSetup, User
 from app.services.identity import add_role
 
 router = APIRouter(prefix="/setup", tags=["initial setup"])
@@ -29,12 +28,12 @@ def configured_token() -> str:
 
 
 def has_admin_history(db: Session) -> bool:
-    return db.scalar(select(Administrator.id).execution_options(include_deleted=True).limit(1)) is not None
+    return _persistence.administrator_history_id(db) is not None
 
 
 @router.get("/status")
 def status(db: Session = Depends(get_db_session)) -> dict:
-    state = db.scalar(select(AdminSetup).where(AdminSetup.id == 1).execution_options(include_deleted=True))
+    state = _persistence.setup_state(db)
     completed = state is not None and (state.completed_at is not None or state.deleted_at is not None)
     completed = completed or has_admin_history(db)
     return {"enabled": bool(state is not None and len(configured_token()) >= 32 and not completed), "completed": completed}
@@ -47,7 +46,7 @@ def create_first_admin(payload: SetupInput, request: Request, db: Session = Depe
     if len(expected) < 32 or not hmac.compare_digest(expected.encode(), payload.token.get_secret_value().encode()):
         raise HTTPException(403, "Initial setup is unavailable or the setup key is invalid")
     # Lock a seeded singleton, not an absent user row, to serialize concurrent setup.
-    state = db.scalar(select(AdminSetup).where(AdminSetup.id == 1).execution_options(include_deleted=True).with_for_update())
+    state = _persistence.lock_setup_state(db)
     if state is None:
         raise HTTPException(503, "Apply database migrations before initial setup")
     if state.completed_at is not None or state.deleted_at is not None or has_admin_history(db):
@@ -56,14 +55,14 @@ def create_first_admin(payload: SetupInput, request: Request, db: Session = Depe
         email = normalize_email(payload.email)
     except EmailNotValidError:
         raise HTTPException(422, "Enter a valid email address") from None
-    if db.scalar(select(User.id).where(User.email == email).execution_options(include_deleted=True)) is not None:
+    if _persistence.reserved_email_id(db, email) is not None:
         raise HTTPException(409, "Account already exists; use a new administrator account email")
-    user = User(email=email, password_hash=password_hasher.hash(payload.password.get_secret_value()))
-    db.add(user)
+    user = _persistence.make_user(email=email, password_hash=password_hasher.hash(payload.password.get_secret_value()))
+    _persistence.add_record(db, user)
     db.flush()
     add_role(db, user, "hr")
-    db.add(Administrator(user_id=user.id))
-    state.completed_at = now()
+    _persistence.add_record(db, _persistence.make_administrator(user_id=user.id))
+    _persistence.assign_value(state, ('completed_at',), now())
     try:
         db.commit()
     except IntegrityError:

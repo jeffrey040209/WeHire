@@ -1,3 +1,4 @@
+from app.crud import jobs as _persistence
 from app.services import recruitment_pipeline
 """Idempotent enqueue and fenced state transitions. No slow work inside transactions."""
 from dataclasses import dataclass, field
@@ -7,13 +8,11 @@ import hmac
 import json
 import secrets
 
-from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.core.security import aware, role_names
 from app.crud import documents as document_store, jobs as store
-from app.models import Vacancy
 # Module-qualified: these modules import jobs back (directly or via the task registry).
 from app.services import audit, evidence, llm_calls, scorecards, questionnaires, matching
 from app.workers import handlers
@@ -129,7 +128,7 @@ class Lease:
 
 
 def clear_lease(job):
-    job.lease_token_hash = job.lease_expires_at = job.run_deadline_at = None
+    _persistence.assign_value(job, ('lease_token_hash', 'lease_expires_at', 'run_deadline_at'), None)
 
 
 def owned(db, lease):
@@ -147,15 +146,15 @@ def retry_or_fail(db, job, code, current, *, retry=True):
         code = "execution_failed"
     before = job.status
     llm_calls.interrupt_open(db, job.id, job.attempts)
-    job.failure_code = code
+    _persistence.assign_value(job, ('failure_code',), code)
     clear_lease(job)
     if retry and job.attempts < job.max_attempts:
         settings = get_settings()
         delay = min(settings.job_retry_base_seconds * 2 ** max(job.attempts - 1, 0), settings.job_retry_max_seconds)
-        job.status, job.available_at = "queued", current + timedelta(seconds=delay)
+        _persistence.assign_values(job, ('status', 'available_at'), ('queued', current + timedelta(seconds=delay)))
         action = "job.retry_scheduled"
     else:
-        job.status, job.completed_at = "failed", current
+        _persistence.assign_values(job, ('status', 'completed_at'), ('failed', current))
         action = "job.failed"
     audit.job_event(db, job, action, from_state=before, reason_code=code)
 
@@ -163,7 +162,7 @@ def retry_or_fail(db, job, code, current, *, retry=True):
 def succeed_existing(db, job, current):
     llm_calls.interrupt_open(db, job.id, job.attempts)
     before = job.status
-    job.status, job.completed_at, job.failure_code = "succeeded", current, None
+    _persistence.assign_values(job, ('status', 'completed_at', 'failure_code'), ('succeeded', current, None))
     clear_lease(job)
     audit.job_event(db, job, "job.succeeded", from_state=before)
 
@@ -202,13 +201,13 @@ def claim(db, worker_id):
         db.flush()
         return None
     token = secrets.token_urlsafe(32)
-    job.attempts += 1
-    job.status, job.worker_id, job.lease_token_hash = "running", worker_id, digest(token)
+    _persistence.assign_value(job, ('attempts',), job.attempts + 1)
+    _persistence.assign_values(job, ('status', 'worker_id', 'lease_token_hash'), ('running', worker_id, digest(token)))
     settings = get_settings()
-    job.run_deadline_at = current + timedelta(seconds=settings.job_max_runtime_seconds)
-    job.lease_expires_at = min(current + timedelta(seconds=settings.worker_lease_seconds), job.run_deadline_at)
-    job.started_at = job.started_at or current
-    job.completed_at = None
+    _persistence.assign_value(job, ('run_deadline_at',), current + timedelta(seconds=settings.job_max_runtime_seconds))
+    _persistence.assign_value(job, ('lease_expires_at',), min(current + timedelta(seconds=settings.worker_lease_seconds), job.run_deadline_at))
+    _persistence.assign_value(job, ('started_at',), job.started_at or current)
+    _persistence.assign_value(job, ('completed_at',), None)
     audit.job_event(db, job, "job.started", from_state="queued")
     db.flush()
     return Lease(job.id, worker_id, job.attempts, job.task_type, dict(job.payload), token, job.run_deadline_at)
@@ -220,7 +219,7 @@ def heartbeat(db, lease, *, stopping=False):
         return False
     if not store.touch_worker(db, lease.worker_id, stopping=stopping):
         return False
-    job.lease_expires_at = min(current + timedelta(seconds=get_settings().worker_lease_seconds), aware(job.run_deadline_at))
+    _persistence.assign_value(job, ('lease_expires_at',), min(current + timedelta(seconds=get_settings().worker_lease_seconds), aware(job.run_deadline_at)))
     return True
 
 
@@ -230,7 +229,7 @@ def complete(db, lease, data):
         # Re-evaluate the lease using database time AFTER acquiring both locks.
         candidate = store.get(db, lease.job_id)
         if candidate is not None:
-            db.scalar(select(Vacancy).where(Vacancy.id == candidate.vacancy_id).with_for_update())
+            _persistence.lock_job_vacancy(db, candidate)
     if lease.task_type in {"resume.extract", "resume.match"}:
         candidate = store.get(db, lease.job_id)
         if candidate is not None:document_store.application(db,candidate.application_id,lock=True)

@@ -1,6 +1,6 @@
 """Scoped screening persistence; services enforce input and access invariants."""
 from sqlalchemy import select
-from app.models import ScreeningResult, ProcessingJob
+from app.models import ScreeningResult, ProcessingJob, EvidenceExtraction
 
 def result(db,job_id):
     return db.scalar(select(ScreeningResult).where(ScreeningResult.job_id==job_id))
@@ -19,3 +19,8 @@ def add(db,job,snapshot,calculation,superseded):
         document_id=snapshot.document_id,document_version=snapshot.document_version,extraction_id=snapshot.extraction_id,
         superseded_at_completion=superseded,calculation=calculation)
     db.add(row);db.flush();return row
+
+
+def extraction_for_document(db, extraction_id, document_id, document):
+    return db.scalar(select(EvidenceExtraction).where(EvidenceExtraction.id==extraction_id,
+            EvidenceExtraction.document_id==document_id,EvidenceExtraction.document_version==document.version))

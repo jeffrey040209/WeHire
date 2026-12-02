@@ -1,9 +1,10 @@
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from app.crud import vacancies as _persistence
 from app.services import recruitment_pipeline
 """Manual configuration lifecycle. All mutating workflows lock the stable vacancy row."""
 from decimal import Decimal, ROUND_HALF_UP
 
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
 from app.core.datetime_display import display_datetime
 from app.core.security import now
@@ -157,7 +158,7 @@ def replace_draft(db, vacancy, record, payload):
     editable(vacancy)
     ensure_draft(record, payload.revision)
     if vacancy.status == "draft":
-        vacancy.title = payload.title
+        _persistence.assign_value(vacancy, ('title',), payload.title)
     store.replace_contents(db, record, payload.model_dump(include=set(FIELDS)),
         [r.model_dump() for r in payload.mandatory_rules], [c.model_dump() for c in payload.criteria])
     commit(db)

@@ -1,14 +1,13 @@
+from sqlalchemy.exc import IntegrityError
+from app.crud import documents as _persistence
 from app.services import recruitment_pipeline
 """Scoped submission/version lifecycle; binaries never pass through metadata views."""
 import json,os,re,subprocess,sys
 from pathlib import Path
 from urllib.parse import quote
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import documents as store,eligibility as eligibility_store
-from app.models import Application,Vacancy,VacancyAssignment,VacancyConfiguration
 from app.schemas.document import DocumentView
 from app.services import audit, evidence, application_context
 from app.services.document_processing import preview
@@ -25,21 +24,18 @@ class DocumentError(Exception):
 
 
 def owned(db,app_id,user_id,*,staff=False):
-    statement=select(Application).join(Vacancy).where(Application.id==app_id)
-    if staff:statement=statement.where(Application.vacancy_id.in_(select(VacancyAssignment.vacancy_id).where(VacancyAssignment.user_id==user_id)))
-    else:statement=statement.where(Application.candidate_user_id==user_id)
-    result=db.scalar(statement)
+    result=_persistence.scoped_application(db,app_id,user_id,staff=staff)
     if result is None:raise DocumentError(404,"Application not found")
     return result
 
 
 def context(db,application):
-    vacancy=db.scalar(select(Vacancy).where(Vacancy.id==application.vacancy_id))
+    vacancy=_persistence.vacancy_for_application(db, application)
     try:config=application_context.pinned(db,application)
     except application_context.ContextError:return vacancy,None,False
     if config is None:
         originals=store.versions(db,application.id)
-        config=(db.get(VacancyConfiguration,originals[-1].configuration_id) if originals else store.approved_configuration(db,application.vacancy_id))
+        config=(_persistence.original_configuration(db, originals) if originals else store.approved_configuration(db,application.vacancy_id))
     return vacancy,config,bool(vacancy and vacancy.status=="approved" and config and config.status=="approved" and config.deleted_at is None and config.vacancy_id==application.vacancy_id)
 
 
@@ -106,7 +102,7 @@ def text_view(db,app_id,doc_id,user_id,*,staff=False):
 def upload(db,app_id,user_id,name,data,kind,key,*,text=None):
     # Consistent order: stable vacancy first (approval/archive), then application.
     application=owned(db,app_id,user_id)
-    db.scalar(select(Vacancy).where(Vacancy.id==application.vacancy_id).with_for_update().execution_options(populate_existing=True))
+    _persistence.lock_application_vacancy(db, application)
     application=store.application(db,app_id,lock=True)
     owned(db,app_id,user_id)  # Recheck ownership/deletion after waiting for locks.
     existing=store.receipt(db,app_id,key)
@@ -145,9 +141,7 @@ def download(db,app_id,doc_id,user_id,*,staff=False):
 
 
 def staff_applications(db,vacancy_id,user_id,limit,offset):
-    vacancy=db.scalar(select(Vacancy).join(VacancyAssignment).where(
-        Vacancy.id==vacancy_id,VacancyAssignment.user_id==user_id,
-        Vacancy.deleted_at.is_(None),VacancyAssignment.deleted_at.is_(None)))
+    vacancy=_persistence.assigned_vacancy(db, vacancy_id, user_id)
     if vacancy is None:raise DocumentError(404,"Vacancy not found")
     rows,total=store.staff_applications(db,vacancy_id,limit,offset)
     return {"vacancy":{"id":vacancy.id,"title":vacancy.title,"status":vacancy.status},

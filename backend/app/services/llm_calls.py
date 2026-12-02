@@ -1,12 +1,11 @@
 """Independent per-call transactions. No payloads, prompts, credentials or lease authority in outcomes."""
-import re
-from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
+from app.crud import llm_calls as _persistence
+import re
 from app.core.datetime_display import display_datetime
 from app.core.security import aware
 from app.crud import llm_calls as store
 from app.crud.jobs import clock
-from app.models import ProcessingJob, Vacancy
 # Module-qualified: jobs imports this module, and the registry imports jobs back.
 from app.services import jobs
 from app.workers import handlers
@@ -56,9 +55,9 @@ class Recorder:
                 # Match configuration workflows: vacancy -> job -> accounting row.
                 # Inserting FK references while holding only the job lock could
                 # otherwise deadlock with concurrent proposal application.
-                vacancy_id=db.scalar(select(ProcessingJob.vacancy_id).where(ProcessingJob.id==self.lease.job_id))
+                vacancy_id=_persistence.job_vacancy_id(db, self.lease.job_id)
                 if vacancy_id is not None:
-                    db.scalar(select(Vacancy).where(Vacancy.id==vacancy_id).with_for_update())
+                    _persistence.lock_vacancy(db, vacancy_id)
                 job,_=jobs.owned(db,self.lease)
                 if job is None: raise handlers.LeaseLost()
                 if parent_id is not None:
@@ -95,11 +94,11 @@ class Recorder:
                 if record.status in {"completed","failed"} or (response and record.response_received_at is not None):
                     return  # Idempotent duplicate callback; immutable first observation wins.
                 current=clock(db)
-                for key,value in values.items():setattr(record,key,value)
+                for key,value in values.items():_persistence.set_field(record,key,value)
                 if response:
-                    record.response_received_at=current
-                    if record.status != "interrupted":record.status="received"
-                else:record.completed_at=current
+                    _persistence.assign_value(record, ('response_received_at',), current)
+                    if record.status != "interrupted":_persistence.assign_value(record, ('status',), "received")
+                else:_persistence.assign_value(record, ('completed_at',), current)
                 db.commit()
         except SQLAlchemyError:
             raise CallLoggingError() from None
@@ -109,9 +108,9 @@ def interrupt_open(db, job_id, attempt):
     # Runs inside short job recovery/failure transactions; never discards known usage.
     for record in store.open_for_attempt(db,job_id,attempt):
         current=clock(db)
-        record.status,record.validation_status,record.error_code="interrupted","not_run","call_interrupted"
-        record.completed_at=current
-        record.duration_ms=max(0,int((current-aware(record.started_at)).total_seconds()*1000))
+        _persistence.assign_values(record, ('status', 'validation_status', 'error_code'), ('interrupted', 'not_run', 'call_interrupted'))
+        _persistence.assign_value(record, ('completed_at',), current)
+        _persistence.assign_value(record, ('duration_ms',), max(0,int((current-aware(record.started_at)).total_seconds()*1000)))
 
 
 def consistent(record):

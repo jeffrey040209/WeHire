@@ -1,19 +1,18 @@
 """Explicit administrator-only metadata and account management."""
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from app.models import Application, User, Vacancy, VacancyAssignment
+from app.crud import administration as _persistence
 from typing import Annotated, Literal
 
 from email_validator import EmailNotValidError
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, Field, SecretStr
-from sqlalchemy import func, select, update
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
 from app.core.datetime_display import display_datetime
 from app.core.permissions import require_admin, require_admin_mutation
 from app.core.security import AuthContext, normalize_email, now, password_hasher, role_names
 from app.db.session import get_db_session
-from app.db.soft_delete import soft_delete
-from app.models import Administrator, AdminSetup, Application, AuthSession, Role, User, UserRole, Vacancy, VacancyAssignment
 from app.services.identity import add_role
 from app.services import vacancies as vacancy_service
 from app.schemas.vacancy import RoleBriefInput
@@ -61,7 +60,7 @@ def commit(db):
 
 
 def get_record(db, model, identifier, archived=False):
-    record = db.scalar(select(model).where(model.id == identifier).execution_options(include_deleted=archived))
+    record = _persistence.record_by_id(db, archived, identifier, model)
     if record is None:
         raise HTTPException(404, "Record not found")
     return record
@@ -72,16 +71,15 @@ def dates(record):
 
 
 def user_view(db, user):
-    admin = db.scalar(select(Administrator.id).where(Administrator.user_id == user.id)) is not None
+    admin = _persistence.administrator_id(db, user) is not None
     return {"id": user.id, "email": user.email, "is_active": user.is_active,
             "roles": sorted(role_names(db, user.id)), "is_admin": admin, **dates(user)}
 
 
 def page(db, statement, model, include_archived, limit, offset):
-    if not include_archived:
-        statement = statement.where(model.deleted_at.is_(None))
-    count = db.scalar(select(func.count()).select_from(statement.subquery()).execution_options(include_deleted=include_archived))
-    rows = list(db.scalars(statement.order_by(model.id).limit(limit).offset(offset).execution_options(include_deleted=include_archived)))
+    statement = _persistence.active_statement(statement,model,include_archived)
+    count = _persistence.page_count(db, include_archived, statement)
+    rows = list(_persistence.page_rows(db, include_archived, offset, limit, statement, model))
     return rows, count
 
 
@@ -90,27 +88,27 @@ def envelope(items, total):
 
 
 def lock_admin_state(db):
-    state = db.scalar(select(AdminSetup).where(AdminSetup.id == 1).execution_options(include_deleted=True).with_for_update())
+    state = _persistence.lock_setup_state(db)
     if state is None:
         raise HTTPException(503, "Apply database migrations first")
     return state
 
 
 def admin_link(db, user_id):
-    return db.scalar(select(Administrator).where(Administrator.user_id == user_id))
+    return _persistence.administrator_for_user(db, user_id)
 
 
 def protect_last_admin(db, user):
     lock_admin_state(db)
     if user.is_active and admin_link(db, user.id) is not None:
-        count = db.scalar(select(func.count()).select_from(Administrator).join(User).where(User.is_active.is_(True)))
+        count = _persistence.active_administrator_count(db)
         if count <= 1:
             raise HTTPException(409, "Keep at least one active administrator")
 
 
 @router.get("/summary")
 def summary(db: Session = Depends(get_db_session)) -> dict:
-    return {name: db.scalar(select(func.count()).select_from(model)) for name, model in [
+    return {name: _persistence.record_count(db, model) for name, model in [
         ("users", User), ("vacancies", Vacancy), ("applications", Application), ("assignments", VacancyAssignment),
     ]}
 
@@ -119,12 +117,7 @@ def summary(db: Session = Depends(get_db_session)) -> dict:
 def users(q: str = Query(default="", max_length=254), kind: Literal["all", "staff", "candidate"] = "all",
           include_archived: bool = False, limit: int = Query(default=25, ge=1, le=100),
           offset: int = Query(default=0, ge=0), db: Session = Depends(get_db_session)) -> dict:
-    statement = select(User)
-    if q:
-        statement = statement.where(User.email.icontains(q, autoescape=True))
-    if kind != "all":
-        names = ["candidate"] if kind == "candidate" else ["hr", "hiring_manager"]
-        statement = statement.where(User.id.in_(select(UserRole.user_id).join(Role).where(Role.name.in_(names))))
+    statement = _persistence.user_statement(q,kind)
     records, total = page(db, statement, User, include_archived, limit, offset)
     return envelope([user_view(db, record) for record in records], total)
 
@@ -137,10 +130,10 @@ def create_user(payload: UserInput, auth: AuthContext = Depends(require_admin_mu
         email = normalize_email(payload.email)
     except EmailNotValidError:
         raise HTTPException(422, "Enter a valid email address") from None
-    if db.scalar(select(User.id).where(User.email == email).execution_options(include_deleted=True)) is not None:
+    if _persistence.reserved_email_id(db, email) is not None:
         raise HTTPException(409, "Email is already reserved by an existing or archived account")
-    user = User(email=email, password_hash=password_hasher.hash(payload.password.get_secret_value()))
-    db.add(user)
+    user = _persistence.make_user(email=email, password_hash=password_hasher.hash(payload.password.get_secret_value()))
+    _persistence.add_record(db, user)
     try:
         db.flush()
     except IntegrityError:
@@ -149,7 +142,7 @@ def create_user(payload: UserInput, auth: AuthContext = Depends(require_admin_mu
     add_role(db, user, payload.role)
     if payload.is_admin:
         lock_admin_state(db)
-        db.add(Administrator(user_id=user.id))
+        _persistence.add_record(db, _persistence.make_administrator(user_id=user.id))
     commit(db)
     return user_view(db, user)
 
@@ -161,16 +154,16 @@ def set_administrator(user_id: RecordId, payload: EnabledInput, auth: AuthContex
     if payload.enabled:
         if not user.is_active or not role_names(db, user.id).intersection({"hr", "hiring_manager"}):
             raise HTTPException(409, "Administrator access requires an active staff account")
-        link = db.scalar(select(Administrator).where(Administrator.user_id == user.id).execution_options(include_deleted=True))
+        link = _persistence.administrator_with_history(db, user)
         if link:
-            link.deleted_at = None
+            _persistence.assign_value(link, ('deleted_at',), None)
         else:
-            db.add(Administrator(user_id=user.id))
+            _persistence.add_record(db, _persistence.make_administrator(user_id=user.id))
     else:
         protect_last_admin(db, user)
         link = admin_link(db, user.id)
         if link:
-            soft_delete(db, link)
+            _persistence.archive_record(db, link)
     commit(db)
     return user_view(db, user)
 
@@ -180,8 +173,8 @@ def user_status(user_id: RecordId, payload: EnabledInput, auth: AuthContext = De
     user = get_record(db, User, user_id)
     if not payload.enabled:
         protect_last_admin(db, user)
-        db.execute(update(AuthSession).where(AuthSession.user_id == user.id).values(revoked_at=now()))
-    user.is_active = payload.enabled
+        _persistence.revoke_user_sessions(db, user.id, now())
+    _persistence.assign_value(user, ('is_active',), payload.enabled)
     commit(db)
     return user_view(db, user)
 
@@ -189,8 +182,8 @@ def user_status(user_id: RecordId, payload: EnabledInput, auth: AuthContext = De
 @router.put("/users/{user_id}/password", status_code=204)
 def set_password(user_id: RecordId, payload: PasswordInput, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> None:
     user = get_record(db, User, user_id)
-    user.password_hash = password_hasher.hash(payload.password.get_secret_value())
-    db.execute(update(AuthSession).where(AuthSession.user_id == user.id).values(revoked_at=now()))
+    _persistence.assign_value(user, ('password_hash',), password_hasher.hash(payload.password.get_secret_value()))
+    _persistence.revoke_user_sessions(db, user.id, now())
     commit(db)
 
 
@@ -212,10 +205,10 @@ def revoke_role(user_id: RecordId, role: RoleName, auth: AuthContext = Depends(r
     user = get_record(db, User, user_id)
     if admin_link(db, user.id) is not None and not (role_names(db, user.id) - {role}).intersection({"hr", "hiring_manager"}):
         raise HTTPException(409, "Remove administrator access before revoking the last staff role")
-    link = db.scalar(select(UserRole).join(Role).where(UserRole.user_id == user_id, Role.name == role))
+    link = _persistence.user_role_by_name(db, user_id, role)
     if link is None:
         raise HTTPException(404, "Role assignment not found")
-    soft_delete(db, link)
+    _persistence.archive_record(db, link)
     commit(db)
     return user_view(db, user)
 
@@ -224,7 +217,7 @@ def revoke_role(user_id: RecordId, role: RoleName, auth: AuthContext = Depends(r
 def delete_user(user_id: RecordId, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> None:
     user = get_record(db, User, user_id)
     protect_last_admin(db, user)
-    soft_delete(db, user)
+    _persistence.archive_record(db, user)
     commit(db)
 
 
@@ -232,9 +225,7 @@ def delete_user(user_id: RecordId, auth: AuthContext = Depends(require_admin_mut
 def vacancies(q: str = Query(default="", max_length=200), include_archived: bool = False,
               limit: int = Query(default=25, ge=1, le=100), offset: int = Query(default=0, ge=0),
               db: Session = Depends(get_db_session)) -> dict:
-    statement = select(Vacancy)
-    if q:
-        statement = statement.where(Vacancy.title.icontains(q, autoescape=True))
+    statement = _persistence.vacancy_statement(q)
     records, total = page(db, statement, Vacancy, include_archived, limit, offset)
     return envelope([{"id": record.id, "title": record.title, **dates(record)} for record in records], total)
 
@@ -260,14 +251,14 @@ def update_vacancy(vacancy_id: RecordId, payload: VacancyInput, auth: AuthContex
 @router.delete("/vacancies/{vacancy_id}", status_code=204)
 def delete_vacancy(vacancy_id: RecordId, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> None:
     vacancy = vacancy_call(vacancy_service.administered, db, vacancy_id, lock=True)
-    soft_delete(db, vacancy)
+    _persistence.archive_record(db, vacancy)
     commit(db)
 
 
 @router.get("/assignments")
 def assignments(include_archived: bool = False, limit: int = Query(default=25, ge=1, le=100),
                 offset: int = Query(default=0, ge=0), db: Session = Depends(get_db_session)) -> dict:
-    records, total = page(db, select(VacancyAssignment), VacancyAssignment, include_archived, limit, offset)
+    records, total = page(db, _persistence.record_statement(VacancyAssignment), VacancyAssignment, include_archived, limit, offset)
     items = []
     for record in records:
         user = get_record(db, User, record.user_id, archived=True)
@@ -282,27 +273,26 @@ def assign_vacancy(payload: AssignmentInput, auth: AuthContext = Depends(require
     get_record(db, Vacancy, payload.vacancy_id)
     if not user.is_active or not role_names(db, user.id).intersection({"hr", "hiring_manager"}):
         raise HTTPException(409, "Choose an active staff account")
-    record = db.scalar(select(VacancyAssignment).where(VacancyAssignment.user_id == user.id,
-        VacancyAssignment.vacancy_id == payload.vacancy_id).execution_options(include_deleted=True))
+    record = _persistence.assignment_with_history(db, user, payload)
     if record:
-        record.deleted_at = None
+        _persistence.assign_value(record, ('deleted_at',), None)
     else:
-        record = VacancyAssignment(user_id=user.id, vacancy_id=payload.vacancy_id)
-        db.add(record)
+        record = _persistence.make_assignment(user_id=user.id, vacancy_id=payload.vacancy_id)
+        _persistence.add_record(db, record)
     commit(db)
     return {"id": record.id, "user_id": record.user_id, "vacancy_id": record.vacancy_id}
 
 
 @router.delete("/assignments/{assignment_id}", status_code=204)
 def unassign_vacancy(assignment_id: RecordId, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> None:
-    soft_delete(db, get_record(db, VacancyAssignment, assignment_id))
+    _persistence.archive_record(db, get_record(db, VacancyAssignment, assignment_id))
     commit(db)
 
 
 @router.get("/applications")
 def applications(include_archived: bool = False, limit: int = Query(default=25, ge=1, le=100),
                  offset: int = Query(default=0, ge=0), db: Session = Depends(get_db_session)) -> dict:
-    records, total = page(db, select(Application), Application, include_archived, limit, offset)
+    records, total = page(db, _persistence.record_statement(Application), Application, include_archived, limit, offset)
     items = []
     for record in records:
         user = get_record(db, User, record.candidate_user_id, archived=True)
@@ -313,5 +303,5 @@ def applications(include_archived: bool = False, limit: int = Query(default=25, 
 
 @router.delete("/applications/{application_id}", status_code=204)
 def delete_application(application_id: RecordId, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> None:
-    soft_delete(db, get_record(db, Application, application_id))
+    _persistence.archive_record(db, get_record(db, Application, application_id))
     commit(db)

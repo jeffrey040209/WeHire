@@ -1,7 +1,6 @@
 """Persistence for vacancy records, assignments and version contents; caller owns transactions."""
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
-
 from app.models import EligibilityRule, RatingAnchor, ScreeningCriterion, Vacancy, VacancyAssignment, VacancyConfiguration, VacancyLifecycle
 
 
@@ -121,3 +120,8 @@ def save_brief(db: Session, vacancy, record, values: dict, *, invalidate_scoreca
         # A no-op save must not silently remove an existing valid scorecard.
         record.revision += 1
         db.flush()
+
+
+def assign_value(record, fields, value):
+    for field in fields:
+        setattr(record, field, value)

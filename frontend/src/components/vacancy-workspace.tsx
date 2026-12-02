@@ -15,12 +15,13 @@ import { buttonClass, cardClass, cn, inputClass, interactiveCardClass } from "@/
 import { adminRequest as request } from "@/lib/admin-api";
 import type { Identity } from "@/lib/api";
 import { editableBrief, type Brief, type Configuration, type Vacancy } from "@/lib/vacancies";
+import { formatDateTime } from "@/lib/datetime";
 
 const base = "/staff/vacancies";
 const labelClass = "mb-1.5 block text-sm font-medium text-slate-700";
 const textareaClass = cn(inputClass, "py-3 leading-6");
 const statusTone = { draft: "warning", approved: "success", archived: "neutral" } as const;
-const selectClass = cn(inputClass, "select-chevron h-11 appearance-none pr-10");
+const selectClass = cn(inputClass, "h-11");
 const tints = ["from-violet-500/20", "from-amber-500/20", "from-sky-500/20", "from-emerald-500/20", "from-fuchsia-500/20"];
 const stepTones = ["from-violet-400 to-purple-700", "from-amber-400 to-orange-600", "from-emerald-400 to-teal-600"];
 
@@ -195,7 +196,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
           {!locked && version?.scorecard_state === "awaiting_generation" && <p className="mt-3 text-xs leading-5 text-slate-500">Approval unlocks after a complete scorecard is available and validated.</p>}
           {!locked && <p className="mt-4 text-xs leading-5 text-slate-500">Any assigned HR or hiring manager can approve the completed configuration. Approval publishes the vacancy to candidates.</p>}
         </section>
-        <section className={cn(cardClass, "p-5")}><h2 className="flex items-center gap-2 text-sm font-semibold"><History aria-hidden className="size-4 text-brand-600" />Version history</h2><div className="mt-4 space-y-2">{vacancy.versions?.map(v => <button disabled={busy} key={v.id} onClick={() => void switchVersion(v.id)} className={cn("flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left transition", versionId === v.id ? "border-brand-200 bg-brand-50" : "border-slate-100 hover:bg-slate-50")}><div><p className="text-xs font-semibold">Version {v.version}</p><p className="mt-1 text-[11px] text-slate-500">{v.status === "approved" ? <><Check aria-hidden className="mr-1 inline size-3" />Approved</> : "Draft"}</p></div>{versionId === v.id && <Eye aria-hidden className="size-4 text-brand-600" />}</button>)}</div>{version?.approved_at && <p className="mt-4 text-xs leading-5 text-slate-500">Approved by user #{version.approved_by}<br /><time>{version.approved_at}</time><br />Asia/Kuala_Lumpur</p>}</section>
+        <section className={cn(cardClass, "p-5")}><h2 className="flex items-center gap-2 text-sm font-semibold"><History aria-hidden className="size-4 text-brand-600" />Version history</h2><div className="mt-4 space-y-2">{vacancy.versions?.map(v => <button disabled={busy} key={v.id} onClick={() => void switchVersion(v.id)} className={cn("flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left transition", versionId === v.id ? "border-brand-200 bg-brand-50" : "border-slate-100 hover:bg-slate-50")}><div><p className="text-xs font-semibold">Version {v.version}</p><p className="mt-1 text-[11px] text-slate-500">{v.status === "approved" ? <><Check aria-hidden className="mr-1 inline size-3" />Approved</> : "Draft"}</p></div>{versionId === v.id && <Eye aria-hidden className="size-4 text-brand-600" />}</button>)}</div>{version?.approved_at && <p className="mt-4 text-xs leading-5 text-slate-500">Approved by user #{version.approved_by}<br /><time>{formatDateTime(version.approved_at)}</time></p>}</section>
         {vacancy.status !== "archived" && <section className="space-y-2 px-1">
           {!locked && version && <button disabled={busy} onClick={async () => { if (await confirm({ title: "Discard this draft?", message: "The draft is soft-deleted. Approved history is preserved.", confirmLabel: "Discard draft", tone: "danger" })) void run(`/versions/${version.id}`, "DELETE", { revision: version.revision }, "Draft discarded. Approved history retained."); }} className={buttonClass({ variant: "ghost", size: "sm", className: "w-full" })}><Trash2 aria-hidden />Discard draft</button>}
           <button disabled={busy} onClick={async () => { if (await confirm({ title: "Archive this vacancy?", message: "The vacancy becomes read-only. All versions and assignments remain available to authorised staff.", confirmLabel: "Archive vacancy", tone: "danger" })) void run("/archive", "POST", undefined, "Vacancy archived. History retained."); }} className={buttonClass({ variant: "ghost", size: "sm", className: "w-full" })}><Archive aria-hidden />Archive vacancy</button>

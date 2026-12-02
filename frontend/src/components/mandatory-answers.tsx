@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ClipboardList, History, RefreshCw, Save } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
+import { formatDateTime } from "@/lib/datetime";
 import { Alert, Spinner } from "@/components/ui/feedback";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 
@@ -62,12 +63,23 @@ export function MandatoryAnswers({ applicationId }: { applicationId: number }) {
         {data.blocked_rule_count > 0 && <Alert tone="info">Some requirements need manual HR review. Answer the available questions below.</Alert>}
         {!data.can_answer && <Alert tone="warning">These questions are currently read-only. Contact recruitment if you need to update your confirmations.</Alert>}
         <form onSubmit={event => { event.preventDefault(); void save(); }} className="space-y-4">
-          {data.questions.map(item => <fieldset key={item.question_id} disabled={busy || !data.can_answer} className="min-w-0 rounded-2xl border border-slate-200/70 bg-white/40 p-5"><legend className="max-w-full px-1 text-base font-semibold leading-7">{item.question}</legend><p className="mb-3 text-xs text-slate-500">{item.combination === "all" ? "All conditions for this requirement are needed" : "Any one condition for this requirement is sufficient"} · Condition {item.position}</p><div className="flex flex-wrap gap-2">{options.map(option => <label key={option.value} className={cn("relative cursor-pointer rounded-full border px-4 py-2.5 text-sm transition focus-within:ring-2 focus-within:ring-brand-400", draft[item.question_id] === option.value ? "border-brand-500 bg-brand-50 font-semibold text-brand-700" : "border-slate-200 text-slate-600")}><input type="radio" className="sr-only" name={`question-${item.question_id}`} value={option.value} checked={draft[item.question_id] === option.value} onChange={() => setDraft(value => ({ ...value, [item.question_id]: option.value }))} />{option.label}</label>)}</div><button type="button" disabled={busy || !data.can_answer || !draft[item.question_id]} onClick={() => setDraft(value => { const next = { ...value }; delete next[item.question_id]; return next; })} className="mt-3 text-xs text-slate-500 underline">Clear answer</button></fieldset>)}
+          {/* A floated legend sits inside the card instead of on its border, and stays the group's accessible name. */}
+          {data.questions.map((item, index) => <fieldset key={item.question_id} disabled={busy || !data.can_answer} className={cn("min-w-0 rounded-2xl border p-5 transition-colors sm:p-6", draft[item.question_id] ? "border-brand-200 bg-brand-50/40" : "border-slate-200/70 bg-white/40")}>
+            <legend className="float-left flex w-full items-start gap-3">
+              <span aria-hidden className={cn("mt-0.5 grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold transition-colors", draft[item.question_id] ? "bg-brand-600 text-white" : "bg-brand-100 text-brand-700")}>{draft[item.question_id] ? <Check className="size-3.5" /> : index + 1}</span>
+              <span className="min-w-0 text-base font-semibold leading-7 text-slate-900">{item.question}</span>
+            </legend>
+            <div className="clear-left pt-3 sm:pl-10">
+              <p className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{item.combination === "all" ? "All conditions for this requirement are needed" : "Any one condition for this requirement is sufficient"} · Condition {item.position}</p>
+              <div className="mt-4 flex flex-wrap gap-2">{options.map(option => <label key={option.value} className={cn("relative inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-4 py-2.5 text-sm transition focus-within:ring-2 focus-within:ring-brand-400", draft[item.question_id] === option.value ? "border-brand-500 bg-brand-50 font-semibold text-brand-700" : "border-slate-200 bg-surface text-slate-600 hover:border-brand-200 hover:text-slate-900")}><input type="radio" className="sr-only" name={`question-${item.question_id}`} value={option.value} checked={draft[item.question_id] === option.value} onChange={() => setDraft(value => ({ ...value, [item.question_id]: option.value }))} />{draft[item.question_id] === option.value && <Check aria-hidden className="size-3.5" />}{option.label}</label>)}</div>
+              {draft[item.question_id] && <button type="button" disabled={busy || !data.can_answer} onClick={() => setDraft(value => { const next = { ...value }; delete next[item.question_id]; return next; })} className="mt-3 text-xs text-slate-500 underline-offset-2 hover:text-slate-700 hover:underline">Clear answer</button>}
+            </div>
+          </fieldset>)}
           {data.questions.length > 0 && <><p className="text-xs leading-6 text-slate-500">{data.notice}</p><button type="submit" disabled={busy || !data.can_answer} className={buttonClass()}>{busy ? <Spinner /> : <Save aria-hidden />}Save answers</button></>}
         </form>
       </>}
       <button type="button" disabled={busy} onClick={() => void showHistory()} className={buttonClass({ variant: "ghost", size: "sm" })}><History aria-hidden />View answer history</button>
-      {history && <div className="space-y-3">{history.length ? history.map(row => <details key={row.id} className="rounded-xl border border-slate-200/70 p-4"><summary className="cursor-pointer text-sm font-medium">Submission {row.sequence} · {row.created_at} MYT · {row.answers.length} answers</summary><ul className="mt-3 space-y-2 text-sm text-slate-500">{row.answers.map(item => <li key={item.question_id}>Question #{item.question_id}: {options.find(option => option.value === item.answer)?.label}</li>)}</ul></details>) : <p className="text-sm text-slate-500">No saved answers yet.</p>}</div>}
+      {history && <div className="space-y-3">{history.length ? history.map(row => <details key={row.id} className="rounded-xl border border-slate-200/70 p-4"><summary className="cursor-pointer text-sm font-medium">Submission {row.sequence} · {formatDateTime(row.created_at)} · {row.answers.length} answers</summary><ul className="mt-3 space-y-2 text-sm text-slate-500">{row.answers.map(item => <li key={item.question_id}>Question #{item.question_id}: {options.find(option => option.value === item.answer)?.label}</li>)}</ul></details>) : <p className="text-sm text-slate-500">No saved answers yet.</p>}</div>}
     </div>}
   </section>;
 }

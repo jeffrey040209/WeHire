@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Calculator, RefreshCw } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
+import { formatDateTime } from "@/lib/datetime";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { buttonClass, cardClass, inputClass } from "@/components/ui/styles";
 
@@ -55,7 +56,7 @@ export function MatchingPanel({ applicationId, documentId, extractionId, enabled
     {!enabled && <Alert tone="info">This resume is read-only. Existing matching history remains available.</Alert>}
     {history?.jobs[0] && <div role="status" aria-live="polite" className="rounded-xl bg-slate-50 p-4 text-sm"><strong>Request #{history.jobs[0].id} · {history.jobs[0].status}</strong><p className="mt-1 text-slate-500">Attempt {history.jobs[0].attempts}/{history.jobs[0].max_attempts} · Reported tokens: {history.jobs[0].llm_usage.reported_totals.total_tokens ?? "Not reported"}</p>{history.jobs[0].failure_reason && <p className="mt-2 text-red-700">{history.jobs[0].failure_reason}. Any saved result below belongs to an earlier successful request.</p>}</div>}
     {history && !result && <p className="text-sm text-slate-500">No saved matching result yet.</p>}
-    {result && <><label className="block font-medium">Matching result history<select className={`${inputClass} mt-2`} value={result.id} onChange={e => setSelected(Number(e.target.value))}>{history?.items.map(r => <option key={r.id} value={r.id}>Request #{r.job_id} · extraction #{r.extraction_id} · {r.created_at} MYT</option>)}</select></label>
+    {result && <><label className="block font-medium">Matching result history<select className={`${inputClass} mt-2 h-12`} value={result.id} onChange={e => setSelected(Number(e.target.value))}>{history?.items.map(r => <option key={r.id} value={r.id}>Request #{r.job_id} · extraction #{r.extraction_id} · {formatDateTime(r.created_at)}</option>)}</select></label>
       {(result.superseded || result.superseded_at_completion) && <Alert tone="warning">Newer resume or extraction inputs exist. This saved result is historical.</Alert>}
       <div className="grid gap-3 sm:grid-cols-3"><Metric label={result.status === "complete" ? "Final rubric points / 100" : "Partial earned points"} value={result.final_total ?? result.earned_points} /><Metric label="Assessed weight" value={`${result.assessed_weight}%`} /><Metric label="Unresolved weight" value={`${result.unresolved_weight}%`} /></div>
       {result.status === "partial" && <Alert tone="info">Partial result: no final score is available. Unknown criteria have no rating or points and have not been normalised away.</Alert>}

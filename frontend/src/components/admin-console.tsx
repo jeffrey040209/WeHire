@@ -21,6 +21,7 @@ import { Avatar, UserMenu } from "@/components/user-menu";
 import { adminRequest } from "@/lib/admin-api";
 import type { Identity } from "@/lib/api";
 import { roleLabel } from "@/lib/roles";
+import { formatDate, formatDateTime, formatTime } from "@/lib/datetime";
 
 type Section = "users" | "vacancies" | "assignments" | "applications";
 type Row = { id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
@@ -37,13 +38,11 @@ const descriptions: Record<Section, string> = {
 };
 const icons: Record<Section, ReactNode> = { users: <UsersRound />, vacancies: <BriefcaseBusiness />, assignments: <Link2 />, applications: <FileStack /> };
 const tones: Record<Section, string> = { users: "from-violet-400 to-purple-700", vacancies: "from-amber-400 to-orange-600", assignments: "from-sky-400 to-indigo-600", applications: "from-emerald-400 to-teal-600" };
-const selectClass = cn(inputClass, "select-chevron h-11 appearance-none pr-10");
+const selectClass = cn(inputClass, "h-11");
 const fieldLabel = "mb-1.5 block text-sm font-medium text-slate-700";
 
 function splitDate(value?: string | null) {
-  if (!value) return { date: "—", time: "" };
-  const [date, time] = value.split(" ");
-  return { date, time: time ?? "" };
+  return { date: formatDate(value), time: formatTime(value) };
 }
 
 function RecordPicker({ name, label, resource, kind }: { name: string; label: string; resource: "users" | "vacancies"; kind?: string }) {
@@ -359,7 +358,7 @@ export function AdminConsole({ user }: { user: Identity }) {
                     return <motion.tr key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} className={cn("align-middle transition-colors hover:bg-brand-50/50", row.deleted_at && "bg-slate-50")}>
                       <td className="px-5 py-4 font-mono text-xs text-slate-400">#{row.id}</td>
                       <td className="px-5 py-4"><RecordSummary row={row} section={section} /></td>
-                      <td className="px-5 py-4"><StatusBadge row={row} />{row.deleted_at && <p className="mt-1.5 whitespace-nowrap text-[0.7rem] text-slate-400">{row.deleted_at}</p>}</td>
+                      <td className="px-5 py-4"><StatusBadge row={row} />{row.deleted_at && <p className="mt-1.5 whitespace-nowrap text-[0.7rem] text-slate-400">{formatDateTime(row.deleted_at)}</p>}</td>
                       <td className="whitespace-nowrap px-5 py-4"><p className="text-sm text-slate-700">{created.date}</p><p className="text-xs text-slate-400">{created.time}</p></td>
                       <td className="px-5 py-4"><div className="flex justify-end">{renderActions(row)}</div></td>
                     </motion.tr>;
@@ -371,7 +370,7 @@ export function AdminConsole({ user }: { user: Identity }) {
             <ul className="divide-y divide-slate-200/60 md:hidden">
               {rows.map((row, index) => <motion.li key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} className="px-4 py-4">
                 <div className="flex items-start justify-between gap-3"><RecordSummary row={row} section={section} />{renderActions(row)}</div>
-                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-11 text-xs text-slate-500"><StatusBadge row={row} /><span className="font-mono text-slate-400">#{row.id}</span><span>Created {row.created_at ?? "—"}</span>{row.deleted_at && <span>Archived {row.deleted_at}</span>}</div>
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-11 text-xs text-slate-500"><StatusBadge row={row} /><span className="font-mono text-slate-400">#{row.id}</span><span>Created {formatDateTime(row.created_at)}</span>{row.deleted_at && <span>Archived {formatDateTime(row.deleted_at)}</span>}</div>
               </motion.li>)}
             </ul>
           </motion.div>}

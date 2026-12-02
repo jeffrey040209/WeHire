@@ -1,4 +1,5 @@
 """Register all models and their ORM soft-delete policy."""
+from app.models.review import ScreeningRecommendation, ScreeningDecision
 from app.models.pipeline import RecruitmentRun, GraphCheckpoint
 from app.models.screening import ScreeningResult
 from app.models.eligibility import ApplicationScreeningContext, EligibilitySubmission, CandidateMandatoryAnswer
@@ -14,4 +15,4 @@ from app.models.scorecard import ScorecardApplication
 from app.models.workflow import AuditEvent, JobResult, ProcessingJob, WorkerPresence
 from app.db import soft_delete as _soft_delete  # noqa: F401 -- register Session listeners
 
-__all__ = ["RecruitmentRun", "GraphCheckpoint", "ScreeningResult", "ApplicationScreeningContext", "EligibilitySubmission", "CandidateMandatoryAnswer", "Questionnaire", "QuestionnaireItem", "EvidenceExtraction", "EvidenceSource", "CandidateEvidence", "Document","DocumentContent","ResumeUploadReceipt","LLMCall", "ScorecardApplication", "AuditEvent", "JobResult", "ProcessingJob", "WorkerPresence", "VacancyLifecycle", "EligibilityRule", "RatingAnchor", "ScreeningCriterion", "VacancyConfiguration", "Administrator", "AdminSetup", "Application", "AuthSession", "LoginRateLimit", "Role", "User", "UserRole", "Vacancy", "VacancyAssignment"]
+__all__ = ["ScreeningRecommendation", "ScreeningDecision", "RecruitmentRun", "GraphCheckpoint", "ScreeningResult", "ApplicationScreeningContext", "EligibilitySubmission", "CandidateMandatoryAnswer", "Questionnaire", "QuestionnaireItem", "EvidenceExtraction", "EvidenceSource", "CandidateEvidence", "Document","DocumentContent","ResumeUploadReceipt","LLMCall", "ScorecardApplication", "AuditEvent", "JobResult", "ProcessingJob", "WorkerPresence", "VacancyLifecycle", "EligibilityRule", "RatingAnchor", "ScreeningCriterion", "VacancyConfiguration", "Administrator", "AdminSetup", "Application", "AuthSession", "LoginRateLimit", "Role", "User", "UserRole", "Vacancy", "VacancyAssignment"]

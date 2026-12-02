@@ -1,4 +1,5 @@
 from app.crud import jobs as _persistence
+from app.services import review
 from app.services import recruitment_pipeline
 """Idempotent enqueue and fenced state transitions. No slow work inside transactions."""
 from dataclasses import dataclass, field
@@ -92,7 +93,7 @@ FAILURE_MESSAGES = {
 def stored_result(job, result):
     if result is None or job.status != "succeeded":
         return None
-    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match"}:
+    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend"}:
         return handlers.TASKS[job.task_type].result_schema.model_validate(result.data).model_dump(mode="json")
     return result.data
 
@@ -224,13 +225,13 @@ def heartbeat(db, lease, *, stopping=False):
 
 
 def complete(db, lease, data):
-    if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match"}:
+    if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend"}:
         # Global order is vacancy -> job (enqueue/apply use the same order).
         # Re-evaluate the lease using database time AFTER acquiring both locks.
         candidate = store.get(db, lease.job_id)
         if candidate is not None:
             _persistence.lock_job_vacancy(db, candidate)
-    if lease.task_type in {"resume.extract", "resume.match"}:
+    if lease.task_type in {"resume.extract", "resume.match", "resume.recommend"}:
         candidate = store.get(db, lease.job_id)
         if candidate is not None:document_store.application(db,candidate.application_id,lock=True)
     job, current = owned(db, lease)
@@ -252,6 +253,8 @@ def complete(db, lease, data):
         validated = questionnaires.finish(db, job, validated)
     if job.task_type == "resume.match":
         validated = matching.finish(db, job, validated)
+    if job.task_type == "resume.recommend":
+        validated = review.finish(db,job,validated)
     if store.result(db, job.id) is None:
         store.add_result(db, job.id, validated)
     succeed_existing(db, job, current)

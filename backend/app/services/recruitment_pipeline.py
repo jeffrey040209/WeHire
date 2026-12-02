@@ -12,6 +12,8 @@ from app.core.security import role_names
 from app.crud import jobs as job_store,evidence as evidence_store,questionnaires as questionnaire_store,pipeline as store,vacancies as vacancy_store
 from app.schemas.scorecard import GenerationRequest
 from app.schemas.questionnaire import GenerationRequest as QuestionRequest
+from app.schemas.review import RecommendationRequest
+from app.services import review
 from app.schemas.matching import MatchingRequest
 from app.services import scorecards,questionnaires,evidence,matching,jobs,vacancies,audit
 from app.workflows import vacancy_graph,screening_graph
@@ -85,7 +87,12 @@ def inspect(db,run):
         return {'route':'questions','status':'pending'}
     document=_persistence.document_for_run(db, run)
     if document is None or document.configuration_id!=run.configuration_id:raise jobs.JobError(409,'Pinned document unavailable')
-    if stage and stage.task_type=='resume.match':return {'route':'finished','status':'ready','job_id':stage.id}
+    if stage and stage.task_type=='resume.recommend':return {'route':'finished','status':'ready','job_id':stage.id}
+    if stage and stage.task_type=='resume.match':
+        completed=matching.store.result(db,stage.id)
+        if completed is None:raise jobs.JobError(409,'Matching result unavailable')
+        return {'route':'recommend','status':'pending','job_id':stage.id,'screening_result_id':completed.id}
+    if run.state.get('screening_result_id'):return {'route':'recommend','status':'pending','screening_result_id':run.state['screening_result_id']}
     extractions=evidence_store.runs(db,document.id)
     if stage and stage.task_type=='resume.extract':
         extractions=[e for e in extractions if e.job_id==stage.id]
@@ -103,6 +110,10 @@ def dispatch(db,run,stage,state):
         result=scorecards.enqueue(db,auth,run.vacancy_id,config.id,GenerationRequest(revision=config.revision),key,commit=False)
     elif stage=='questions':result=questionnaires.enqueue(db,auth,run.vacancy_id,run.configuration_id,QuestionRequest(),key,commit=False)
     elif stage=='extract':result=evidence.enqueue(db,auth,run.application_id,run.document_id,key,commit=False)
+    elif stage=='recommend':
+        completed=review.store.screening(db,state['screening_result_id'])
+        if completed is None:raise jobs.JobError(409,'Matching result unavailable')
+        result=review.enqueue(db,auth,run.application_id,RecommendationRequest(screening_result_id=completed.id),key,commit=False)
     else:result=matching.enqueue(db,auth,run.application_id,run.document_id,MatchingRequest(extraction_id=state['extraction_id']),key,commit=False)
     _persistence.assign_value(run, ('stage_job_id',), result['id'])
     return {'status':'processing','job_id':result['id'],'error':None}
@@ -110,10 +121,12 @@ def dispatch(db,run,stage,state):
 
 def advance(db,run):
     # Caller holds vacancy lock before this row lock: same order as job completion.
+    # Persist caller changes before refreshing this locked ORM row.
+    db.flush()
     _persistence.lock_run(db, run)
     config=vacancy_store.configuration(db,run.vacancy_id,run.configuration_id)
     _persistence.assign_value(run, ('state',), {**run.state,'revision':config.revision if config else None})
-    routes=['scorecard','questions'] if run.kind=='vacancy' else ['extract','match']
+    routes=['scorecard','questions'] if run.kind=='vacancy' else ['extract','match','recommend']
     end='waiting' if run.kind=='vacancy' else 'finished'
     nodes={'inspect':lambda state:inspect(db,run),end:lambda state:{}}
     nodes.update({stage:(lambda state,stage=stage:dispatch(db,run,stage,state)) for stage in routes})
@@ -121,7 +134,7 @@ def advance(db,run):
     saver=TransactionalSaver(db,run.id)
     graph=(vacancy_graph if run.kind=='vacancy' else screening_graph).build(nodes,saver)
     with tracing_context(enabled=False,parent=False):
-        result=graph.invoke({'run_id':run.id,**{k:v for k,v in run.state.items() if k in {'status','job_id','extraction_id','error'}}},
+        result=graph.invoke({'run_id':run.id,**{k:v for k,v in run.state.items() if k in {'status','job_id','extraction_id','screening_result_id','error'}}},
         {'configurable':{'thread_id':str(run.id)},'durability':'sync'},durability='sync')
     saver.flush()
     _persistence.assign_value(run, ('status',), result['status']);_persistence.assign_value(run, ('state',), {**run.state,**result})
@@ -172,4 +185,4 @@ def on_manual(db,job):
     document=_persistence.document_for_job(db, job) if job.application_id else None
     run=new(db,'screening' if document else 'vacancy',job.vacancy_id,job.payload['configuration_id'],job.requested_by_id,document=document)
     _persistence.assign_value(run, ('actor_id',), job.requested_by_id);_persistence.assign_value(run, ('stage_job_id',), job.id);_persistence.assign_value(run, ('status',), 'processing')
-    _persistence.assign_value(run, ('state',), {**run.state,'revision':job.payload['source_revision'],'generation':run.state.get('generation',0)+1})
+    _persistence.assign_value(run, ('state',), {**run.state,'screening_result_id':None,'revision':job.payload['source_revision'],'generation':run.state.get('generation',0)+1})

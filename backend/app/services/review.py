@@ -1,0 +1,151 @@
+"""Private recommendation snapshots, deterministic precedence and human decisions."""
+import json
+from app.core.config import get_settings
+from app.core.datetime_display import display_datetime
+from app.agents.model_client import configured
+from app.crud import review as store,jobs as job_store,documents as document_store,vacancies as vacancy_store
+from app.schemas.review import RecommendationSnapshot,RecommendationResult,validate_recommendation,CATEGORIES
+from app.schemas.matching import MatchingSnapshot
+from app.schemas.vacancy import RoleBriefInput
+from app.services import documents,evidence,eligibility,matching,jobs,audit,vacancies
+
+
+def eligibility_context(db,app_id,user_id):
+    view=eligibility.staff(db,app_id,user_id)
+    return {k:view[k] for k in ('configuration_id','questionnaire_id','submission_id','requirements_changed','resume_configuration_mismatch','current')}
+
+
+def technical(db,row):
+    files=document_store.versions(db,row.application_id)
+    history=matching.store.results(db,row.application_id,row.document_id)
+    runs=matching.evidence_store.runs(db,row.document_id)
+    source_jobs=evidence.store.recent_jobs(db,row.application_id,row.document_id)+matching.store.recent_jobs(db,row.application_id,row.document_id)
+    failed=bool(source_jobs and max(source_jobs,key=lambda j:j.id).status=='failed')
+    return failed or not files or files[0].id!=row.document_id or not history or history[0].id!=row.id or not runs or runs[0].id!=row.extraction_id
+
+
+def snapshot(db,auth,app_id,result_id):
+    app=documents.owned(db,app_id,auth.user.id,staff=True)
+    row=store.screening(db,result_id)
+    if row is None or row.application_id!=app.id:raise jobs.JobError(404,'Screening result not found')
+    source=job_store.get(db,row.job_id)
+    if source is None or source.status!='succeeded':raise jobs.JobError(409,'Matching is not complete')
+    original=MatchingSnapshot.model_validate(source.payload)
+    config=vacancy_store.configuration(db,app.vacancy_id,row.configuration_id)
+    if config is None or config.status!='approved':raise jobs.JobError(409,'Pinned approved configuration unavailable')
+    mandatory=eligibility_context(db,app_id,auth.user.id)
+    settings=get_settings()
+    return app,row,RecommendationSnapshot(**{**original.model_dump(mode='json'),
+        'screening_result_id':row.id,'role_context':RoleBriefInput(**{k:getattr(config,k) for k in vacancies.BRIEF_FIELDS}),
+        'calculation':row.calculation,'eligibility':mandatory,'eligibility_submission_id':mandatory['submission_id'],
+        'model':settings.scorecard_model,'base_url':settings.dashscope_base_url,'temperature':settings.llm_temperature,
+        'max_tokens':settings.llm_max_tokens,'timeout_seconds':settings.scorecard_timeout_seconds,'repair_attempts':settings.scorecard_repair_attempts,
+        'technical_issue':technical(db,row) or mandatory['resume_configuration_mismatch'] or mandatory['configuration_id']!=row.configuration_id})
+
+
+def enqueue(db,auth,app_id,request,key,*,commit=True):
+    app=documents.owned(db,app_id,auth.user.id,staff=True)
+    vacancy=vacancies.scoped(db,app.vacancy_id,auth.user.id,lock=True)
+    document_store.application(db,app_id,lock=True)
+    fingerprint=jobs.digest(json.dumps({'application_id':app_id,**request.model_dump()},sort_keys=True))
+    existing=job_store.by_key(db,auth.user.id,app.vacancy_id,jobs.digest(key))
+    if existing is not None:
+        if existing.task_type!='resume.recommend' or existing.payload_hash!=fingerprint or existing.deleted_at is not None:raise jobs.JobError(409,'Idempotency key reserved for another request')
+        return jobs.status(db,auth,existing.id)
+    app,row,data=snapshot(db,auth,app_id,request.screening_result_id)
+    if vacancy.status=='archived':raise jobs.JobError(409,'Archived vacancy is read-only')
+    if not data.technical_issue and not configured(get_settings()):raise jobs.JobError(503,'Configure the server-side model and credentials')
+    # An active identical snapshot is reused even when callers choose another key.
+    for active in store.recent_jobs(db,app_id):
+        if active.status in {'queued','running'} and active.payload==data.model_dump(mode='json'):return jobs.status(db,auth,active.id)
+    record,created=job_store.insert_once(db,{'requested_by_id':auth.user.id,'vacancy_id':app.vacancy_id,'application_id':app_id,
+        'task_type':'resume.recommend','payload':data.model_dump(mode='json'),'payload_hash':fingerprint,'idempotency_hash':jobs.digest(key),
+        'max_attempts':get_settings().job_max_attempts,'status':'queued','attempts':0,'available_at':job_store.clock(db)})
+    if not created:raise jobs.JobError(409,'Request changed concurrently')
+    audit.job_event(db,record,'job.enqueued')
+    if commit:db.commit()
+    else:db.flush()
+    return jobs.status(db,auth,record.id)
+
+
+def finish(db,job,data):
+    frozen=RecommendationSnapshot.model_validate(job.payload);result=RecommendationResult.model_validate(data)
+    if job.application_id!=frozen.application_id:raise ValueError('Recommendation scope mismatch')
+    if frozen.technical_issue:
+        if result.output.category!='processing_issue' or result.model_calls!=0:raise ValueError('Technical recommendation must be deterministic')
+    else:validate_recommendation(result.output,frozen)
+    row=store.by_job(db,job.id)
+    if row is None:
+        store.add_recommendation(db,job_id=job.id,application_id=job.application_id,screening_result_id=frozen.screening_result_id,
+            eligibility_submission_id=frozen.eligibility_submission_id,category=result.output.category,data=result.output.model_dump(mode='json'))
+        audit.record(db,'review.recommended',actor_id=job.requested_by_id,vacancy_id=job.vacancy_id,application_id=job.application_id,
+            configuration_id=frozen.configuration_id,job_id=job.id,worker_id=job.worker_id,attempt=job.attempts)
+    elif row.data!=result.output.model_dump(mode='json'):raise ValueError('Conflicting recommendation')
+    return result.model_dump(mode='json')
+
+
+def outdated(db,row,user_id):
+    screening=store.screening(db,row.screening_result_id)
+    if screening is None:return True
+    source=job_store.get(db,row.job_id)
+    if source is None:return True
+    return technical(db,screening) or eligibility_context(db,row.application_id,user_id)!=source.payload['eligibility']
+
+
+def view(db,auth,app_id):
+    app=documents.owned(db,app_id,auth.user.id,staff=True)
+    records=store.recommendations(db,app_id)
+    mandatory=eligibility_context(db,app_id,auth.user.id)
+    files=document_store.versions(db,app_id);latest=files[0] if files else None
+    results=matching.store.results(db,app_id,latest.id) if latest else []
+    current=records[0] if records else None
+    technical_issue=not results or technical(db,results[0]) or mandatory['resume_configuration_mismatch']
+    # Failed/latest source processing is a technical issue, never a low match.
+    if latest:
+        source_jobs=evidence.store.recent_jobs(db,app_id,latest.id)+matching.store.recent_jobs(db,app_id,latest.id)
+        if source_jobs and max(source_jobs,key=lambda j:j.id).status=='failed':technical_issue=True
+    recommendation_jobs=store.recent_jobs(db,app_id)
+    if recommendation_jobs and recommendation_jobs[0].status=='failed':technical_issue=True
+    stale=bool(current and outdated(db,current,auth.user.id))
+    review_context={'processing_issue':bool(technical_issue or stale),'screening_result_id':results[0].id if results else None,'document_id':latest.id if latest else None,
+        'document_version':latest.version if latest else None,'eligibility':mandatory}
+    category='processing_issue' if technical_issue or stale else 'requirement_check' if mandatory['current']['state'] in {'unknown','not_met'} else current.category if current else None
+    def rec(row):return {'id':row.id,'job_id':row.job_id,'screening_result_id':row.screening_result_id,'created_at':display_datetime(row.created_at),
+        'outdated':outdated(db,row,auth.user.id),**row.data}
+    return {'application_id':app_id,'configuration_id':mandatory['configuration_id'],'category':category,'outdated':stale,
+        'technical_issue':technical_issue,'review_context':review_context,'eligibility':mandatory,'screening_result_id':results[0].id if results else None,
+        'calculation':results[0].calculation if results else None,'recommendation':rec(current) if current else None,
+        'recommendations':[rec(row) for row in records],
+        'sources':job_store.get(db,current.job_id).payload['sources'] if current else [],
+        'jobs':[jobs.status(db,auth,j.id) for j in recommendation_jobs],
+        'decisions':[{'id':d.id,'outcome':d.outcome,'reason':d.reason,'actor_id':d.actor_id,'recommendation_id':d.recommendation_id,
+            'created_at':display_datetime(d.created_at),'inputs_changed':d.request_data.get('review_context')!=review_context}
+            for d in store.decisions(db,app_id)]}
+
+
+def decide(db,auth,app_id,payload,key):
+    app=documents.owned(db,app_id,auth.user.id,staff=True)
+    vacancy=vacancies.scoped(db,app.vacancy_id,auth.user.id,lock=True);document_store.application(db,app_id,lock=True)
+    request=payload.model_dump(mode='json');existing=store.receipt(db,app_id,key)
+    if existing:
+        if existing.deleted_at is not None or existing.request_data!=request:raise jobs.JobError(409,'Decision key reserved for another request')
+        return view(db,auth,app_id)
+    if vacancy.status=='archived':raise jobs.JobError(409,'Archived vacancy is read-only')
+    current=view(db,auth,app_id)
+    if request['review_context']!=current['review_context']:raise jobs.JobError(409,'Screening inputs changed; refresh and confirm again')
+    row=store.recommendation(db,payload.recommendation_id) if payload.recommendation_id else None
+    if row is not None:
+        if row.application_id!=app_id or not current['recommendation'] or current['recommendation']['id']!=row.id or outdated(db,row,auth.user.id):raise jobs.JobError(409,'Review the current recommendation before deciding')
+    elif payload.recommendation_id is not None or not current['technical_issue']:raise jobs.JobError(409,'Select the current recommendation')
+    request['review_context']=current['review_context']
+    store.add_decision(db,application_id=app_id,recommendation_id=row.id if row else None,actor_id=auth.user.id,
+        outcome=payload.outcome,reason=payload.reason,idempotency_key=key,request_data=request)
+    audit.record(db,'review.decided',actor_id=auth.user.id,vacancy_id=app.vacancy_id,application_id=app_id,configuration_id=current['configuration_id'])
+    db.commit();return view(db,auth,app_id)
+
+
+def queue(db,auth,vacancy_id,limit=25,offset=0):
+    listing=documents.staff_applications(db,vacancy_id,auth.user.id,limit,offset)
+    items=[{**app,**view(db,auth,app['application_id'])} for app in listing['items']]
+    return {'items':items,'total':listing['total'],'limit':limit,'offset':offset,'counts':{c:sum(i['category']==c for i in items) for c in CATEGORIES},
+        'unrecommended':sum(i['category'] is None for i in items),'timezone':'Asia/Kuala_Lumpur'}

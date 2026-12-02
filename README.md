@@ -936,7 +936,7 @@ private recruitment evidence and remain server-side. Candidates cannot access th
 Provider responses are mocked in automated checks; no paid calls are required to run tests.
 Live-provider anchor judgement and semantic accuracy still require human acceptance review.
 
-### Step 12 Validate screening reliability
+### Step 12 Validate screening reliability (postponed)
 
 - **Tech stack:** Quality Validation Agent using evidence-aware LLM checks plus deterministic Python/Pydantic
   schema validation and scorecard-configuration version checks; LangGraph rerun/manual-review routes; PostgreSQL warnings and
@@ -952,32 +952,32 @@ Live-provider anchor judgement and semantic accuracy still require human accepta
 - **Tech stack:** LangGraph conditional edges and typed workflow state; deterministic Python routing rules;
   PostgreSQL queue assignments and warnings; Next.js/React queue tables. Model outputs do not
   override configured routing precedence.
-- **Build:** approved routing precedence for manual review, requirement confirmation,
-  priority review and standard review. Unknowns return to HR; no automated follow-up loop.
+- **Build:** independent vacancy preparation and per-resume screening StateGraphs, transactional
+  checkpoints and durable stage jobs. Screening continues into Step 14 recommendations.
 - **Responsible:** Orchestrator applying configured backend routing rules.
 - **Output:** one primary queue with all additional warnings preserved.
-- **Complete when:** reliability issues take priority over ranking, thresholds
-  are vacancy-specific and DISC presence or values do not affect routing.
+- **Complete when:** uploads acknowledge immediately, graph stages recover without duplicate saved
+  results, human approval gates persist and candidate processing never repeats vacancy preparation.
 
-### Step 14 Reserved — former post-screening clarification removed
+### Step 14 Screening recommendations and human-confirmed outcomes (implemented)
 
-The Clarification Agent has moved to Step 10 and only drafts mandatory-rule questions for HR
-publication. Do not build post-screening missing-detail questions, reply deadlines, follow-up
-conversations or automatic screening reruns. Candidate mandatory-rule answers and deterministic
-eligibility are implemented in Step 10 part 2. This reserved number preserves references to steps 15–21.
+- **Tech stack:** LangChain/Alibaba Recommendation Agent, Pydantic, existing leased PostgreSQL worker,
+  LangGraph screening stage, SQLAlchemy/Alembic and Next.js staff review UI.
+- **Build:** recommendation generation after matching, private assigned-vacancy category queues,
+  source-supported explanations and separately confirmed human decisions.
+- **Output:** Priority review, Standard review, Lower match, Requirement check or Processing issue;
+  these categories are not shortlist/reject decisions and have no suitability ranking.
+- **Complete when:** technical problems take precedence; mandatory unknown/not-met remains a
+  requirement check regardless of points; assigned HR and hiring managers can record shortlist,
+  hold or reject with a reason and immutable history. See Step 14 implementation below.
+- The Clarification Agent remains in Step 10 for mandatory-rule questions only. Post-screening
+  applicant follow-up, ranking and the Quality Validation Agent are not implemented here.
 
-### Step 15 Review and save the candidate screening result
+### Step 15 Legacy review-plan reference
 
-- **Tech stack:** Next.js/React/Tailwind review dashboard and authorised document viewer; FastAPI/Pydantic
-  role-specific responses; SQLAlchemy/PostgreSQL transactions for reviewer decisions, reasons,
-  original results and corrections. No LLM decides the final screening outcome.
-- **Build:** ranked queues, original-resume viewing, score explanations, authorised
-  comparisons and human confirmation of shortlist, hold or rejection status.
-- **Responsible:** recruiter or hiring manager within assigned permissions.
-- **Output:** reviewed screening result, reason, reviewer and timestamp, preserving
-  original AI results and any human corrections.
-- **Complete when:** HR can verify every result and review the recorded outcome
-  internally. Input pages expose no screening score or outcome; no tracking or scheduling starts.
+The review/outcome work previously described here is now implemented in Step 14 above.
+This retained number avoids renumbering later plan references; it does not add a second review
+workflow. DISC remains a separate later feature and does not influence recommendations.
 
 ### Step 16 Attach and explain the optional DISC result
 
@@ -2490,7 +2490,8 @@ Two independent StateGraphs share the event coordinator in `services/recruitment
 - `workflows/vacancy_graph.py`: inspect → scorecard task → wait for staff review/application/approval;
   approval → question task → wait for publication → ready. No mandatory rules skips questions.
 - `workflows/screening_graph.py`: inspect → extraction task (parser/OCR/evidence validation) →
-  matching task (rating/citation validation and Decimal calculation) → ready complete/partial result.
+  matching task (rating/citation validation and Decimal calculation) → recommendation task → ready
+  for staff review, retaining complete/partial scoring and separate mandatory eligibility.
 
 These graphs dispatch the existing durable worker jobs. They run again on committed completion,
 verified human approval/publication, or an explicit recovery request. They do not perform model
@@ -2555,3 +2556,79 @@ passed, including both human-gate branches and automatic extraction/matching. Do
 build and six containerised graph/migration tests passed. Frontend lint/build and synthetic
 Chrome workflow-status/recovery/mobile checks passed. Providers were mocked; no live paid calls,
 production migrations, historical backfills or existing-data resets were performed.
+
+## Step 14 — screening recommendations and staff outcomes (implemented)
+
+Open **Resumes → choose an assigned vacancy → Screening recommendations and decisions**.
+Select an application to inspect its rationale, cited strengths, criterion-linked gaps, source
+context, points/coverage, separate mandatory confirmations, processing status and history.
+The existing original-resume, evidence and matching panels remain available below.
+
+| Review category | Meaning and precedence |
+| --- | --- |
+| Processing issue | Technical failure, inconsistent or superseded inputs; no suitability judgement. Eligibility warnings are retained. |
+| Requirement check | At least one mandatory answer is unknown/not met, even with strong matching points. |
+| Priority review | Supported role alignment merits prompt human attention. |
+| Standard review | Normal consideration, including significant uncertainty with explicit gap explanations. |
+| Lower match | Assessed evidence supports limited role alignment; missing evidence alone is insufficient. |
+
+Backend checks own the first two routing boundaries. Technical inputs bypass the suitability LLM.
+For valid inputs the agent receives the pinned JD/responsibilities/seniority, approved criterion
+weights/descriptions/anchors, saved ratings/calculations/coverage, evidence and sources, separate
+eligibility and the allowed categories/JSON schema. It must not change points or resolve unknowns.
+Lower-match basis IDs must identify assessed, cited criteria below the highest anchor; this guard
+is not a numeric category threshold. The model judges role-specific significance in its explanation.
+Quotation/schema checks establish structural source support, not semantic correctness or fairness.
+The separate Quality Validation Agent remains postponed. DISC is never supplied to this agent.
+
+New uploads with recruitment automation enabled continue from matching into `resume.recommend`.
+Manual requests for existing results are explicit; there is no historical backfill or paid bulk run.
+Retries of a failed recommendation retain the saved matching result. Source/eligibility changes
+mark earlier recommendations outdated; an assigned staff member must request a fresh recommendation.
+A failed job or missing valid matching result appears deterministically as Processing issue even
+when no AI recommendation could be saved. Scoring and mandatory eligibility remain unchanged.
+
+Human Shortlist / Hold / Reject requires a nonblank reason, explicit confirmation and the exact
+`review_context` returned by GET review. The backend rejects changed inputs; decisions are separate
+append-only records, not edits to AI recommendations or candidate answers. Staff may override an
+AI suggestion. Technical failures may be manually reviewed with a null recommendation reference.
+Later document, matching or eligibility changes flag earlier decisions as based on changed inputs.
+Both HR and hiring managers require an active vacancy assignment; administrator status alone does
+not bypass it. Candidates cannot access these internal review APIs.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/staff/vacancies/{vacancy_id}/review-queue?limit=25&offset=0` | Paginated application-order queues; category/decision filters and counts cover the displayed page, not a suitability ranking. |
+| GET | `/staff/applications/{application_id}/review` | Recommendation/history, freshness, separate eligibility, points, source context and decision history; includes the confirmation context. |
+| POST | `/staff/applications/{application_id}/recommendation-jobs` | CSRF + idempotency; body `screening_result_id`; returns a queued job and reported usage. |
+| POST | `/staff/applications/{application_id}/decisions` | CSRF + idempotency; recommendation reference, unchanged review_context, outcome, reason and confirmed=true. |
+
+Use the existing `GET /staff/jobs/{job_id}` to inspect recommendation job status and tokens.
+`screening_recommendations` and `screening_decisions` preserve proposal/decision history, with
+integer IDs and timestamps at the end. PostgreSQL/ORM guards reject history update/deletion.
+Workflow transitions remain in `audit_events`; each actual recommendation provider call/repair
+gets its own `llm_calls` record. Unknown usage remains null; technical bypasses use no model tokens.
+
+Build the changed services, apply the forward migration explicitly, then start them:
+
+```sh
+docker compose build backend worker frontend
+docker compose run --rm backend uv run --locked alembic upgrade head
+docker compose up -d backend worker frontend
+```
+
+The new migration is `0016_screening_review`. These commands are instructions for your development
+database; implementation checks use fresh isolated test databases. No extra environment variables
+or dependencies are needed. In Postman use **Screening review** after staff login: GET Review detail,
+request a recommendation only when intended, poll Recommendation status, then GET Review detail
+again before confirming a human decision. Keys/CSRF are automatic. Writes are explicit opt-ins;
+retain keys for retries and use `new_idempotency_key=true` for a genuinely new operation.
+
+Automated model responses are mocked. No live-provider quality acceptance or paid call is implied;
+source-supported category explanations still require human review before hiring outcomes.
+
+Step 14 verification: 757 backend tests passed, with 3 SQLite-only trigger checks skipped (their
+PostgreSQL variants ran). Twenty-two focused migration/worker/graph checks passed in the backend
+Docker image using a fresh test database. Frontend lint/build and synthetic Chrome category,
+filter, confirmation/history, queued-status and mobile-layout checks passed. LLM responses were
+mocked; no live paid provider call or development-database migration was performed.

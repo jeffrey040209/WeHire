@@ -37,7 +37,7 @@ from test_evidence import output
 from test_matching_postgresql import response
 from app.models import Application,VacancyConfiguration,Document,ScreeningResult
 from app.schemas.matching import MatchingSnapshot
-from app.services import application_context,matching
+from app.services import application_context,matching,review
 from app.workers.process_jobs import Worker
 
 
@@ -45,6 +45,7 @@ def test_upload_graph_extract_match_and_atomic_checkpoint(queue,monkeypatch):
     q=queue;case=prepare_resume(q,monkeypatch);q.settings.recruitment_automation_enabled=True
     monkeypatch.setattr(pipeline,'get_settings',lambda:q.settings)
     monkeypatch.setattr(matching,'get_settings',lambda:q.settings)
+    monkeypatch.setattr(review,'get_settings',lambda:q.settings)
     with q.sessions() as db:
         app=db.get(Application,case.app);config=db.get(VacancyConfiguration,case.config)
         application_context.pin(db,app,config,case.candidate,'first_resume')
@@ -58,6 +59,7 @@ def test_upload_graph_extract_match_and_atomic_checkpoint(queue,monkeypatch):
         assert nextjob.task_type=='resume.match' and nextjob.id!=jid
         snapshot=MatchingSnapshot.model_validate(nextjob.payload)
     mock(monkeypatch,[response(snapshot)]);assert worker.tick()
+    mock(monkeypatch,[{'category':'requirement_check','rationale':'Mandatory confirmation remains unknown.','strengths':[],'gaps':[],'human_review_required':True}]);assert worker.tick()
     with q.sessions() as db:
         run=db.get(RecruitmentRun,rid);assert run.status=='ready'
         assert db.scalar(select(func.count()).select_from(ScreeningResult))==1

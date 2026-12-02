@@ -255,3 +255,15 @@ Use **Workflow runs** while signed in as assigned HR/hiring manager; select the 
 `pipeline_run_id`. Set `allow_pipeline_resume=true` only for an explicit recovery operation.
 **Resume workflow** fetches CSRF automatically. It reuses active work under a row lock and
 requires no manually typed idempotency key. Historical records never auto-process on listing.
+
+## Screening review (Step 14)
+
+Sign in as assigned HR/hiring manager. Use Screening review → Review queue and Review detail;
+Review detail stores the current screening/recommendation IDs and review_context. For an existing
+result, explicitly set allow_recommendation_jobs=true and send Recommend, then poll Recommendation
+status. New automated uploads already enqueue this stage; no bulk historical generation occurs.
+Refresh Review detail, inspect eligibility and warnings, then set review_outcome, review_reason,
+review_confirmed=true and allow_review_decisions=true before Save decision. Changed inputs return
+409 and require renewed review. CSRF and request keys are injected automatically; keep the same key
+for retries, and set new_idempotency_key=true only for a new operation. Review counts/filters are
+page-scoped and do not imply ranking. No applicant follow-up or automatic hiring decision is sent.

@@ -1,0 +1,53 @@
+import json
+from types import SimpleNamespace
+import pytest
+from test_matching import snapshot as matching_snapshot,output
+from app.schemas.review import RecommendationSnapshot,Recommendation,validate_recommendation
+from app.services.scoring import calculate
+from app.schemas.matching import MatchingOutput
+from app.agents import recommendation
+from app.agents.model_client import ProviderError
+
+def snapshot(state='met',unknown=False,technical=False):
+    s=matching_snapshot()
+    return RecommendationSnapshot(**s.model_dump(),screening_result_id=1,role_context={'title':'Junior engineer','seniority':'junior'},
+        calculation=calculate(s,MatchingOutput.model_validate(output(unknown))),eligibility={'current':{'state':state}},technical_issue=technical)
+
+def proposal(category='standard_review',unknown=False):
+    return {'category':category,'rationale':'Evidence supports normal review.','strengths':[{'explanation':'Python experience is cited.',
+        'citations':[{'evidence_id':1,'source_id':1,'quote':'Python developer'}]}],
+        'gaps':[{'criterion_id':2,'significance':'uncertain','explanation':'Evidence is not available.'}] if unknown else [],
+        'lower_match_basis':[1] if category=='lower_match' else [],'human_review_required':True}
+
+@pytest.mark.parametrize('category',['priority_review','standard_review','lower_match'])
+def test_categories(category):validate_recommendation(Recommendation.model_validate(proposal(category)),snapshot())
+@pytest.mark.parametrize('state',['unknown','not_met'])
+def test_mandatory_precedence(state):
+    with pytest.raises(ValueError):validate_recommendation(Recommendation.model_validate(proposal('priority_review')),snapshot(state))
+    validate_recommendation(Recommendation.model_validate(proposal('requirement_check')),snapshot(state))
+
+def test_missing_evidence_is_not_lower_match():
+    p=proposal('lower_match',True);p['lower_match_basis']=[2]
+    with pytest.raises(ValueError):validate_recommendation(Recommendation.model_validate(p),snapshot(unknown=True))
+    p=proposal(unknown=True);p['strengths'][0]['citations'][0]['quote']='fabricated'
+    with pytest.raises(ValueError):validate_recommendation(Recommendation.model_validate(p),snapshot(unknown=True))
+    p=proposal();p['gaps']=[{'criterion_id':999,'significance':'minor','explanation':'unknown'}]
+    with pytest.raises(ValueError):validate_recommendation(Recommendation.model_validate(p),snapshot())
+
+def test_agent_repairs_and_technical_no_calls():
+    class Provider:
+        def generate(self,*args):return json.dumps(next(values))
+    values=iter([{},proposal()]);result=recommendation.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())
+    assert result['model_calls']==2
+    assert recommendation.run(SimpleNamespace(),snapshot(technical=True),provider=object())['model_calls']==0
+
+
+def test_no_mandatory_checks_and_full_score_not_lower_match():
+    s=snapshot('no_mandatory_checks')
+    validate_recommendation(Recommendation.model_validate(proposal('priority_review')),s)
+    s.calculation['criteria'][0]['rating']=4
+    with pytest.raises(ValueError):validate_recommendation(Recommendation.model_validate(proposal('lower_match')),s)
+
+def test_shared_source_for_multiple_strengths():
+    p=proposal();p['strengths'].append(dict(p['strengths'][0]))
+    validate_recommendation(Recommendation.model_validate(p),snapshot())

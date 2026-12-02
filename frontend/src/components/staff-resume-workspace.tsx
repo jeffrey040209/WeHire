@@ -1,6 +1,7 @@
 "use client";
 
 import { MatchingPanel } from "@/components/matching-panel";
+import { ReviewQueue } from "@/components/review-queue";
 import { PipelineStatus } from "@/components/pipeline-status";
 import { EligibilityReview } from "@/components/eligibility-review";
 
@@ -78,6 +79,7 @@ export function StaffResumeWorkspace({ user, initialVacancy }: { user: Identity;
       </div>
       {error && <div className="mt-5"><Alert action={<button onClick={() => window.location.reload()} className="underline">Reload page</button>}>{error}</Alert></div>}
       {ready && !vacancies.length && <div className={cn(cardClass, "mt-5 p-8 text-center")}><ShieldCheck aria-hidden className="mx-auto size-10 text-brand-400" /><h2 className="mt-4 font-semibold">No vacancies assigned</h2><p className="mt-2 text-sm text-slate-500">An administrator must assign a vacancy before you can review its candidates.</p></div>}
+      {listing && <ReviewQueue key={`reviews-${listing.vacancy.id}`} vacancyId={listing.vacancy.id} />}
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
         <section aria-label="Candidate applications" className={cn(cardClass, "overflow-hidden")}>
           <div className="border-b border-slate-200/70 p-5"><h2 className="flex items-center gap-2 font-semibold"><UsersRound aria-hidden className="size-4 text-brand-500" />Applications</h2><p className="mt-1 text-xs text-slate-500">{listing ? `${listing.total} for this vacancy` : "Choose a vacancy to begin"}</p></div>

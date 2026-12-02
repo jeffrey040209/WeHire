@@ -2,7 +2,7 @@
   "info": {
     "name": "WeHire API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR or hiring manager. No AI screening is implemented. AI scorecard generation/revision/application APIs are now implemented in AI Scorecards; provider credentials remain server-side. Resume submission and private versioned file storage are implemented in Resumes; file selection and write opt-in are required. Candidate Vacancies now supports authenticated approved-role discovery and self-application; administrator application creation is removed. Mandatory Questions supports staff drafting/revision and assigned HR/hiring-manager publication; candidate answers/eligibility remain planned. Generation is opt-in and may incur LLM charges. Request keys are injected automatically. Set new_idempotency_key=true only for an intentional new operation; successful sends retain their key for safe retries. Mandatory Answers implements application-bound candidate confirmations and deterministic All/Any eligibility with immutable answer history; staff review is assignment scoped. Resume matching implements pinned evidence-based ratings and backend Decimal totals; no ranking, rejection or DISC contribution."
+    "description": "Current implemented WeHire APIs, including one-time setup and administrator management. Setup/Admin writes are skipped unless explicitly enabled; send writes individually after reviewing targets. Import this file; configure private credentials and real numeric application IDs, then run folders in order. Postman cookie jar handles opaque sessions. Logout fetches CSRF automatically without saving tokens into collection variables. Health is public; access endpoints are permission checks, not uploads or recruitment processing. Do not run repeated login loops: account/IP throttling is active. See postman/README.md. Candidate signup is in Registration, skipped unless allow_registration=true. Staff signup is administrator-only. Manual vacancy/version/scorecard APIs are in Vacancies. Writes are opt-in and approval requires assigned HR or hiring manager. AI scorecard generation/revision/application APIs are now implemented in AI Scorecards; provider credentials remain server-side. Resume submission and private versioned file storage are implemented in Resumes; file selection and write opt-in are required. Candidate Vacancies now supports authenticated approved-role discovery and self-application; administrator application creation is removed. Mandatory Questions supports staff drafting/revision and assigned HR/hiring-manager publication; candidate answers and eligibility are implemented separately. Generation is opt-in and may incur LLM charges. Request keys are injected automatically. Set new_idempotency_key=true only for an intentional new operation; successful sends retain their key for safe retries. Mandatory Answers implements application-bound candidate confirmations and deterministic All/Any eligibility with immutable answer history; staff review is assignment scoped. Resume matching implements pinned evidence-based ratings and backend Decimal totals; no ranking, rejection or DISC contribution. Screening review adds AI category proposals and separately confirmed human outcomes; candidates cannot access these records."
   },
   "auth": {
     "type": "noauth"
@@ -394,6 +394,60 @@
       "key": "allow_pipeline_resume",
       "value": "false",
       "type": "string"
+    },
+    {
+      "key": "allow_recommendation_jobs",
+      "value": "false",
+      "type": "string",
+      "description": "Explicit opt-in to paid recommendation requests."
+    },
+    {
+      "key": "allow_review_decisions",
+      "value": "false",
+      "type": "string",
+      "description": "Explicit opt-in to human outcome writes."
+    },
+    {
+      "key": "review_screening_result_id",
+      "value": "",
+      "type": "string",
+      "description": "Saved by Review detail."
+    },
+    {
+      "key": "review_recommendation_id",
+      "value": "null",
+      "type": "string",
+      "description": "Saved by Review detail."
+    },
+    {
+      "key": "review_context",
+      "value": "",
+      "type": "string",
+      "description": "Exact JSON context saved by Review detail; never invent ownership fields."
+    },
+    {
+      "key": "recommendation_job_id",
+      "value": "",
+      "type": "string",
+      "description": "Saved by Recommend."
+    },
+    {
+      "key": "review_outcome",
+      "value": "hold",
+      "type": "string",
+      "description": "shortlist, hold or reject."
+    },
+    {
+      "key": "review_reason",
+      "value": "",
+      "type": "string",
+      "description": "Required human reason; never insert private candidate data unnecessarily."
+    },
+    {
+      "key": "review_confirmed",
+      "value": "false",
+      "type": "string",
+      "description": "Set true only after reviewing current inputs."
     }
   ],
   "item": [
@@ -5647,6 +5701,274 @@
                   "if(r.code!==200) throw new Error(\"Sign in as assigned staff first\");",
                   "pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});",
                   "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Screening review",
+      "item": [
+        {
+          "name": "Review queue",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/review-queue?limit=25&offset=0",
+            "description": "Assigned staff only. Counts and category filters cover this page. No suitability ranking."
+          },
+          "event": []
+        },
+        {
+          "name": "Review detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/review",
+            "description": "Refresh before confirming a human outcome. Saves the exact reviewed context and available result/recommendation IDs locally."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){",
+                  " const data=pm.response.json();",
+                  " for(const [key,value] of Object.entries({review_context:JSON.stringify(data.review_context),review_screening_result_id:data.screening_result_id||\"\",review_recommendation_id:data.recommendation?.id??\"null\"})){",
+                  "  pm.collectionVariables.set(key,value);if(pm.environment.has(key))pm.environment.set(key,value);",
+                  " }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recommend",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/recommendation-jobs",
+            "description": "Explicit opt-in: allow_recommendation_jobs=true. Can incur a provider charge. Reuses an active identical snapshot; preserves request key for retries.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"screening_result_id\": {{review_screening_result_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"review_screening_result_id\")))) { pm.execution.skipRequest(); throw new Error(\"Set review_screening_result_id from Review detail first.\"); }",
+                  "function fail(message) {",
+                  "  console.error(\"Screening recommendation: \" + message);",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(message);",
+                  "}",
+                  "if (String(pm.variables.get(\"allow_recommendation_jobs\")) !== \"true\") {",
+                  "  fail(\"Set allow_recommendation_jobs=true in the active environment (or collection if no environment override exists), then resend. Recommendation can call the LLM provider.\");",
+                  "}",
+                  "for (const name of [\"resume_application_id\"]) {",
+                  "  if (!/^[1-9]\\d*$/.test(String(pm.variables.get(name)))) {",
+                  "    fail(\"Set \" + name + \" to a positive integer. Staff Resumes uses the application ID; each returned item's id is the document ID.\");",
+                  "  }",
+                  "}",
+                  "const target = String(pm.variables.get(\"base_url\") || \"\").replace(/\\/$/, \"\");",
+                  "if (!/^https?:\\/\\//.test(target) || target.includes(\"{{\")) {",
+                  "  fail(\"Set base_url to the API address, including /api when using the frontend proxy.\");",
+                  "}",
+                  "const origin = String(pm.variables.get(\"origin\") || \"\");",
+                  "if (!/^https?:\\/\\/[^/]+$/.test(origin)) {",
+                  "  fail(\"Set origin to the allowed frontend origin, including the scheme and no path or trailing slash.\");",
+                  "}",
+                  "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
+                  "  if (error || !response || response.code !== 200) {",
+                  "    fail(\"Could not obtain CSRF token. Sign in as assigned staff on the same base_url, with Postman cookies enabled, then retry.\");",
+                  "  }",
+                  "  let token;",
+                  "  try { token = response.json().csrf_token; }",
+                  "  catch (_) { fail(\"CSRF endpoint returned non-JSON. Check base_url and the tunnel/proxy response.\"); }",
+                  "  if (!/^[a-f0-9]{64}$/.test(token)) {",
+                  "    fail(\"Unexpected CSRF token response. Check base_url and sign in again.\");",
+                  "  }",
+                  "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
+                  "  pm.request.headers.upsert({ key: \"Origin\", value: origin });",
+                  "});",
+                  "// Automatically retain this operation's key for retries, including successful replays.",
+                  "{",
+                  "  const keyName = \"recommendation_request_key\";",
+                  "  const targetName = \"_target_\" + keyName;",
+                  "  const target = pm.variables.replaceIn(pm.request.url.toString());",
+                  "  const reset = String(pm.variables.get(\"new_idempotency_key\")) === \"true\";",
+                  "  let key = String(pm.variables.get(keyName) || \"\");",
+                  "  const previousTarget = pm.variables.get(targetName);",
+                  "  if (reset || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || (previousTarget && previousTarget !== target)) {",
+                  "    key = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "  }",
+                  "  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Could not generate an idempotency key.\");",
+                  "  }",
+                  "  function remember(name, value) {",
+                  "    pm.collectionVariables.set(name, value);",
+                  "    if (pm.environment.has(name)) pm.environment.set(name, value);",
+                  "    pm.variables.set(name, value);",
+                  "  }",
+                  "  remember(keyName, key);",
+                  "  remember(targetName, target);",
+                  "  pm.request.headers.upsert({key: \"Idempotency-Key\", value: key});",
+                  "  if (reset) remember(\"new_idempotency_key\", \"false\");",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Queued\",()=>pm.response.to.have.status(202));",
+                  "if(pm.response.code===202){const id=pm.response.json().id;pm.collectionVariables.set(\"recommendation_job_id\",id);if(pm.environment.has(\"recommendation_job_id\"))pm.environment.set(\"recommendation_job_id\",id);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recommendation status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/jobs/{{recommendation_job_id}}",
+            "description": "Poll until succeeded/failed. No repeated enqueue required. Reported tokens include repairs."
+          },
+          "event": []
+        },
+        {
+          "name": "Save decision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/decisions",
+            "description": "Assigned HR/hiring manager only. Set allow_review_decisions=true, review_outcome, review_reason and review_confirmed=true after reviewing. Preserve request key for retries; new_idempotency_key=true for a new decision.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"review_context\": {{review_context}},\n  \"recommendation_id\": {{review_recommendation_id}},\n  \"outcome\": \"{{review_outcome}}\",\n  \"reason\": {{review_reason_json}},\n  \"confirmed\": {{review_confirmed}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(String(pm.variables.get(\"review_confirmed\"))!==\"true\"){pm.execution.skipRequest();throw new Error(\"Review the result and set review_confirmed=true explicitly.\");}",
+                  "if(!String(pm.variables.get(\"review_context\")||\"\").startsWith(\"{\")){pm.execution.skipRequest();throw new Error(\"GET Review detail first, then confirm its inputs.\");}",
+                  "const reason=String(pm.variables.get(\"review_reason\")||\"\").trim();",
+                  "if(!reason){pm.execution.skipRequest();throw new Error(\"Set review_reason to your human decision reason.\");}",
+                  "pm.variables.set(\"review_reason_json\",JSON.stringify(reason));",
+                  "function fail(message) {",
+                  "  console.error(\"Screening recommendation: \" + message);",
+                  "  pm.execution.skipRequest();",
+                  "  throw new Error(message);",
+                  "}",
+                  "if (String(pm.variables.get(\"allow_review_decisions\")) !== \"true\") {",
+                  "  fail(\"Set allow_review_decisions=true in the active environment (or collection if no environment override exists), then resend. This records a human decision.\");",
+                  "}",
+                  "for (const name of [\"resume_application_id\"]) {",
+                  "  if (!/^[1-9]\\d*$/.test(String(pm.variables.get(name)))) {",
+                  "    fail(\"Set \" + name + \" to a positive integer. Staff Resumes uses the application ID; each returned item's id is the document ID.\");",
+                  "  }",
+                  "}",
+                  "const target = String(pm.variables.get(\"base_url\") || \"\").replace(/\\/$/, \"\");",
+                  "if (!/^https?:\\/\\//.test(target) || target.includes(\"{{\")) {",
+                  "  fail(\"Set base_url to the API address, including /api when using the frontend proxy.\");",
+                  "}",
+                  "const origin = String(pm.variables.get(\"origin\") || \"\");",
+                  "if (!/^https?:\\/\\/[^/]+$/.test(origin)) {",
+                  "  fail(\"Set origin to the allowed frontend origin, including the scheme and no path or trailing slash.\");",
+                  "}",
+                  "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
+                  "  if (error || !response || response.code !== 200) {",
+                  "    fail(\"Could not obtain CSRF token. Sign in as assigned staff on the same base_url, with Postman cookies enabled, then retry.\");",
+                  "  }",
+                  "  let token;",
+                  "  try { token = response.json().csrf_token; }",
+                  "  catch (_) { fail(\"CSRF endpoint returned non-JSON. Check base_url and the tunnel/proxy response.\"); }",
+                  "  if (!/^[a-f0-9]{64}$/.test(token)) {",
+                  "    fail(\"Unexpected CSRF token response. Check base_url and sign in again.\");",
+                  "  }",
+                  "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
+                  "  pm.request.headers.upsert({ key: \"Origin\", value: origin });",
+                  "});",
+                  "// Automatically retain this operation's key for retries, including successful replays.",
+                  "{",
+                  "  const keyName = \"review_decision_key\";",
+                  "  const targetName = \"_target_\" + keyName;",
+                  "  const target = pm.variables.replaceIn(pm.request.url.toString());",
+                  "  const reset = String(pm.variables.get(\"new_idempotency_key\")) === \"true\";",
+                  "  let key = String(pm.variables.get(keyName) || \"\");",
+                  "  const previousTarget = pm.variables.get(targetName);",
+                  "  if (reset || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || (previousTarget && previousTarget !== target)) {",
+                  "    key = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "  }",
+                  "  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Could not generate an idempotency key.\");",
+                  "  }",
+                  "  function remember(name, value) {",
+                  "    pm.collectionVariables.set(name, value);",
+                  "    if (pm.environment.has(name)) pm.environment.set(name, value);",
+                  "    pm.variables.set(name, value);",
+                  "  }",
+                  "  remember(keyName, key);",
+                  "  remember(targetName, target);",
+                  "  pm.request.headers.upsert({key: \"Idempotency-Key\", value: key});",
+                  "  if (reset) remember(\"new_idempotency_key\", \"false\");",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Saved\",()=>pm.response.to.have.status(200));"
                 ]
               }
             }

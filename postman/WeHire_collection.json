@@ -384,6 +384,16 @@
       "value": "",
       "type": "string",
       "description": "Choose the id of a successful extraction from Resume evidence."
+    },
+    {
+      "key": "pipeline_run_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "allow_pipeline_resume",
+      "value": "false",
+      "type": "string"
     }
   ],
   "item": [
@@ -5582,6 +5592,61 @@
                 "exec": [
                   "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
                   "pm.test(\"Result history\",()=>pm.expect(pm.response.json().items).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Recruitment workflow",
+      "item": [
+        {
+          "name": "Workflow runs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/pipeline-runs",
+            "description": "Assigned staff only. Does not enqueue historical records or expose checkpoints."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===200 && pm.response.json().items.length) pm.collectionVariables.set(\"pipeline_run_id\",pm.response.json().items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resume workflow",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              }
+            ],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/pipeline-runs/{{pipeline_run_id}}/resume",
+            "description": "Explicit recovery only; row locking and stable stage identity make repeated calls reuse active work."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.variables.get(\"allow_pipeline_resume\")!==\"true\") { pm.execution.skipRequest(); } else {",
+                  "if(!/^[1-9]\\d*$/.test(String(pm.variables.get(\"pipeline_run_id\")))) throw new Error(\"Select pipeline_run_id first\");",
+                  "const r=await pm.sendRequest({url:pm.variables.get(\"base_url\")+\"/auth/csrf\",method:\"GET\"});",
+                  "if(r.code!==200) throw new Error(\"Sign in as assigned staff first\");",
+                  "pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});",
+                  "}"
                 ]
               }
             }

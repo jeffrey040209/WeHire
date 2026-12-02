@@ -1,3 +1,4 @@
+from app.services import recruitment_pipeline
 """Assigned-staff extraction, immutable sources and fenced, atomic completion."""
 import json
 from sqlalchemy import select
@@ -29,7 +30,7 @@ def superseded(db, document):
     return not latest or latest[0].id!=document.id
 
 
-def enqueue(db, auth, application_id, document_id, key):
+def enqueue(db, auth, application_id, document_id, key,*,commit=True):
     application,document=source(db,auth,application_id,document_id,lock=True)
     fingerprint=jobs.digest(json.dumps({"task":"resume.extract","document_id":document.id,"document_version":document.version},sort_keys=True))
     existing=job_store.by_key(db,auth.user.id,application.vacancy_id,jobs.digest(key))
@@ -37,8 +38,9 @@ def enqueue(db, auth, application_id, document_id, key):
         if existing.deleted_at is not None or existing.task_type!="resume.extract" or existing.payload_hash!=fingerprint:
             raise jobs.JobError(409,"Idempotency key is reserved for a different request")
         audit.job_event(db,existing,"job.enqueue_replayed")
-        db.commit()
+        (db.commit() if commit else db.flush())
         return status(db,auth,application_id,document_id,existing.id)
+    if commit:recruitment_pipeline.guard_manual(db,document.configuration_id,document_id)
     vacancy,_,enabled=documents.context(db,application)
     if vacancy.status=="archived" or not enabled:
         raise jobs.JobError(409,"An active approved vacancy is required")
@@ -63,7 +65,8 @@ def enqueue(db, auth, application_id, document_id, key):
         "status":"queued","attempts":0,"available_at":job_store.clock(db)})
     if not created:raise jobs.JobError(409,"Extraction changed concurrently; retry the original request")
     audit.job_event(db,job,"job.enqueued")
-    db.commit()
+    (recruitment_pipeline.on_manual(db,job) if commit else None)
+    (db.commit() if commit else db.flush())
     return status(db,auth,application_id,document_id,job.id)
 
 

@@ -1,3 +1,4 @@
+from app.services import recruitment_pipeline
 """Scoped generation snapshots, explicit review/application and fenced proposal completion."""
 import json
 from app.agents.scorecard_drafting import configured
@@ -27,7 +28,7 @@ def view(db, auth, job):
     return data
 
 
-def enqueue(db, auth, vacancy_id, config_id, request, key):
+def enqueue(db, auth, vacancy_id, config_id, request, key,*,commit=True):
     vacancy, config = source(db, auth, vacancy_id, config_id, lock=True)
     vacancies.editable(vacancy)
     # Fingerprint the public request, not changing provider settings/source snapshots:
@@ -38,8 +39,9 @@ def enqueue(db, auth, vacancy_id, config_id, request, key):
         if existing.deleted_at is not None or existing.payload_hash != fingerprint or existing.task_type not in store.TASKS:
             raise jobs.JobError(409, "Idempotency key is reserved for a different request")
         audit.job_event(db, existing, "job.enqueue_replayed")
-        db.commit()
+        (db.commit() if commit else db.flush())
         return view(db, auth, existing)
+    if commit:recruitment_pipeline.guard_manual(db,config_id)
     vacancies.ensure_draft(config, request.revision)
     settings = get_settings()
     if not configured(settings):
@@ -70,7 +72,8 @@ def enqueue(db, auth, vacancy_id, config_id, request, key):
     if not created or job.payload_hash != fingerprint:
         raise jobs.JobError(409, "Generation changed concurrently; retry with the original request")
     audit.job_event(db, job, "job.enqueued")
-    db.commit()
+    (recruitment_pipeline.on_manual(db,job) if commit else None)
+    (db.commit() if commit else db.flush())
     return view(db, auth, job)
 
 

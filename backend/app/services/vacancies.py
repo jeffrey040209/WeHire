@@ -1,3 +1,4 @@
+from app.services import recruitment_pipeline
 """Manual configuration lifecycle. All mutating workflows lock the stable vacancy row."""
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -133,6 +134,7 @@ def create(db, payload, actor_id):
     vacancy = store.create(db, payload.title, actor_id)
     record = store.new_configuration(db, vacancy, actor_id, payload.model_dump(include=set(FIELDS)))
     audit.record(db, "vacancy.created", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
+    recruitment_pipeline.on_brief(db,vacancy,record,actor_id)
     commit(db)
     return vacancy_view(db, vacancy)
 
@@ -174,6 +176,7 @@ def save_brief(db, vacancy, record, payload, *, actor_id=None):
     changed = any(getattr(record, key) != value for key, value in values.items())
     store.save_brief(db, vacancy, record, values, invalidate_scorecard=changed)
     audit.record(db, "vacancy.brief_saved", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
+    recruitment_pipeline.on_brief(db,vacancy,record,actor_id)
     commit(db)
     return vacancy_view(db, vacancy)
 
@@ -219,6 +222,7 @@ def approve(db, vacancy, record, revision, actor_id):
         raise VacancyError(422, "; ".join(errors))
     store.mark_approved(vacancy, record, actor_id, now())
     audit.record(db, "vacancy.approved", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
+    recruitment_pipeline.on_approval(db,vacancy,record,actor_id)
     commit(db)
     return vacancy_view(db, vacancy)
 

@@ -47,7 +47,7 @@ Role-brief forms, Alibaba AI scorecard proposals, plain-language revisions, expl
 Resume submission, source-supported evidence extraction, original-file storage, mandatory-rule
 confirmations and evidence-based weighted matching are implemented. Staff can run matching and inspect
 partial/final rubric points, citations and history. Quality validation, ranking, hiring outcomes,
-LangGraph orchestration, project/DISC uploads and DISC interpretation remain **planned**. The sections below describe the intended product and architecture.
+The two event-driven LangGraph workflows are implemented with explicit rollout opt-in; project/DISC uploads and DISC interpretation remain **planned**. The sections below describe the intended product and architecture.
 
 **Selected database: PostgreSQL.** The planned design stores application records
 and original uploaded files in PostgreSQL, using `BYTEA` for binary content and
@@ -608,7 +608,7 @@ The vector index contains project passage embeddings, not the original files.
 | DISC fields and explanation | Separate `disc_reports` records with document reference, reported fields, source regions, uncertainty and AI version. | DISC Interpretation Agent; preserve human corrections separately. | Never included in screening scores, ranking, queues or salary calculations. |
 | Project RAG passages | `project_chunks` with text, document/version reference, project scope and a pgvector embedding. | Embedding model and permission-filtered similarity search. | Backend enforces project access before returning context to a model. |
 | Salary evidence and proposal | `salary_research` records with ranges, source URLs/dates, basis, assumptions and approval state. | Approved research tools, Salary Research Agent and deterministic calculations. | HR/manager access; private source files never sent to public search. |
-| Workflow and audit history | `processing_jobs`, `job_results`, `worker_presences`, `audit_events` and `llm_calls`; LangGraph workflow records remain planned. | LangGraph, backend worker and audit service. | Restricted staff access; avoid copying file bytes or full private documents into logs. |
+| Workflow and audit history | `processing_jobs`, `job_results`, `worker_presences`, `audit_events` and `llm_calls`; `recruitment_runs` and private `recruitment_checkpoints` are implemented. | LangGraph, backend worker and audit service. | Restricted staff access; avoid copying file bytes or full private documents into logs. |
 
 Use foreign keys to link these records, including company/project scope where
 applicable. A `document_contents` row belongs to one document version. Keep file
@@ -947,7 +947,7 @@ Live-provider anchor judgement and semantic accuracy still require human accepta
 - **Complete when:** unsupported claims and mismatched scorecard versions cannot
   pass silently, and repeated failures hand control to HR.
 
-### Step 13 Assign the recruiter review queue
+### Step 13 Recruitment pipeline and AI orchestration (see implemented details below)
 
 - **Tech stack:** LangGraph conditional edges and typed workflow state; deterministic Python routing rules;
   PostgreSQL queue assignments and warnings; Next.js/React queue tables. Model outputs do not
@@ -2482,3 +2482,76 @@ partial/final totals, assignment/CSRF boundaries, pinned requirements, retries, 
 concurrent enqueue, superseded inputs and atomic results/audit. Synthetic Chrome checks cover
 staff controls, retained retry keys, partial/final display, anchors, quotations, result history
 and mobile layout. These checks do not establish live-model semantic accuracy.
+
+## Step 13 — event-driven LangGraph recruitment (implemented)
+
+Two independent StateGraphs share the event coordinator in `services/recruitment_pipeline.py`:
+
+- `workflows/vacancy_graph.py`: inspect → scorecard task → wait for staff review/application/approval;
+  approval → question task → wait for publication → ready. No mandatory rules skips questions.
+- `workflows/screening_graph.py`: inspect → extraction task (parser/OCR/evidence validation) →
+  matching task (rating/citation validation and Decimal calculation) → ready complete/partial result.
+
+These graphs dispatch the existing durable worker jobs. They run again on committed completion,
+verified human approval/publication, or an explicit recovery request. They do not perform model
+calls in request transactions and do not occupy workers while waiting for humans. Waiting states
+are terminal event boundaries in each invocation, not an in-memory blocked process. A LangGraph
+checkpoint is loaded on the next invocation, while domain stage records reconcile completed work.
+
+### Rollout and operation
+
+1. Keep automation disabled until migrations are applied: `RECRUITMENT_AUTOMATION_ENABLED=false`.
+2. Run `docker compose run --rm backend uv run --locked alembic upgrade head`.
+3. Set `RECRUITMENT_AUTOMATION_ENABLED=true` in the shared root `.env`.
+4. Run `docker compose up -d --build backend worker frontend`.
+5. Save a complete new role brief: scorecard generation queues automatically. Review and apply
+   its proposal, then explicitly approve. Mandatory questions generate automatically after approval;
+   review and publish them. Assigned HR and hiring managers retain the same authority.
+6. A new unique resume submission queues a screening run atomically with its original file and
+   receipt. Replays/identical-file duplicates do not queue a second run. The candidate receives an
+   immediate acknowledgement; progress and results are internal to assigned staff.
+7. Open the staff vacancy/resume pages for **Automatic recruitment workflow** status. Failed or
+   blocked runs offer **Resume / retry**. Existing manual controls are deliberate reassessments;
+   active workflow jobs cannot be duplicated by a different request key.
+
+The safe default in application/Compose settings is off; `.env.example` advertises explicit opt-in.
+No migration scans or processes old vacancies, applications, uploads or queued jobs. Deliberate
+manual generation/reassessment attaches a run going forward. Previously queued jobs without a run
+finish normally. Disabling automation pauses automatic transitions; resume explicitly after enabling.
+Missing provider configuration or unavailable inputs mark a run blocked. No staff assignment means
+a saved candidate upload remains blocked until assigned staff explicitly resumes it.
+
+### Persistence, scope and recovery
+
+`recruitment_runs` stores numeric run identities, pinned configuration/document/application
+references, actor, current task and reference-only state. `recruitment_checkpoints` stores private
+LangGraph checkpoints and pending writes. No public checkpoint endpoint exists. The transactional
+saver buffers LangGraph executor writes, then persists them on the invoking SQLAlchemy thread in
+the SAME transaction as domain changes and next-stage enqueue. A crash before commit rolls back
+both; a committed stage is reconciled before dispatching further work. The worker's lease token
+still fences all result completion. Stable stage keys and unique run scopes prevent duplicate work.
+External provider requests can repeat after uncertain network/crash outcomes; usage may be unknown.
+This is not exactly-once provider execution or a billing guarantee.
+
+Every candidate uses an independent screening run and application-pinned approved configuration.
+Replacements get new runs; historical results remain labelled superseded. Mandatory answers and
+DISC never contribute matching points, nor block extraction/matching. Quality Validation is
+postponed; existing deterministic validations remain mandatory. Vacancy Drafting, RAG, salary
+research, ranking, automatic rejection, follow-up questions and scheduling remain outside this step.
+
+New staff APIs (role + vacancy assignment required):
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/staff/vacancies/{vacancy_id}/pipeline-runs` | Last 100 private run summaries; no raw checkpoints. |
+| POST | `/staff/vacancies/{vacancy_id}/pipeline-runs/{run_id}/resume` | CSRF-protected, row-locked recovery/reconciliation. Repeated calls reuse active work. |
+
+Manual revisions remain explicit and use their existing idempotency keys and immutable proposal
+history. Resume/retry creates a fresh stage attempt identity only after a terminal failure; it does
+not rewrite the failed job. No automatic application configuration migration occurs.
+
+Step 13 validation: backend regression suite 739 passed/3 skipped; five focused graph tests
+passed, including both human-gate branches and automatic extraction/matching. Docker image
+build and six containerised graph/migration tests passed. Frontend lint/build and synthetic
+Chrome workflow-status/recovery/mobile checks passed. Providers were mocked; no live paid calls,
+production migrations, historical backfills or existing-data resets were performed.

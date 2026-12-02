@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     scorecard_timeout_seconds: int = Field(default=45, ge=1, le=60)
 
     app_env: Literal["development", "test", "production"] = "development"
+    recruitment_automation_enabled: bool = False
     demo_jobs_enabled: bool = False
     job_max_attempts: int = Field(default=3, ge=1, le=10)
     job_retry_base_seconds: int = Field(default=2, ge=1, le=300)

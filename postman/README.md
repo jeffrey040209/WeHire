@@ -249,3 +249,9 @@ read **Matching history**. Set `new_idempotency_key=true` for a NEW action or ch
 retry an uncertain response with the same key and body. Resume upload is not matching.
 Unknown ratings/points and `final_total` remain null for partial results. Mandatory confirmations
 and DISC never contribute points. These APIs do not rank, reject or make hiring decisions.
+
+## Recruitment workflows (Step 13)
+Use **Workflow runs** while signed in as assigned HR/hiring manager; select the intended
+`pipeline_run_id`. Set `allow_pipeline_resume=true` only for an explicit recovery operation.
+**Resume workflow** fetches CSRF automatically. It reuses active work under a row lock and
+requires no manually typed idempotency key. Historical records never auto-process on listing.

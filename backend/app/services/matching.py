@@ -1,3 +1,4 @@
+from app.services import recruitment_pipeline
 """Pinned matching inputs, scoped staff access and lease-fenced atomic persistence."""
 import json
 from types import SimpleNamespace
@@ -40,15 +41,16 @@ def superseded(db,snapshot):
     return not versions or versions[0].id!=snapshot.document_id or not runs or runs[0].id!=snapshot.extraction_id
 
 
-def enqueue(db,auth,application_id,document_id,request,key):
+def enqueue(db,auth,application_id,document_id,request,key,*,commit=True):
     application,document=evidence.source(db,auth,application_id,document_id,lock=True)
     fingerprint=jobs.digest(json.dumps({"task":"resume.match","document_id":document_id,"extraction_id":request.extraction_id},sort_keys=True))
     existing=job_store.by_key(db,auth.user.id,application.vacancy_id,jobs.digest(key))
     if existing is not None:
         if existing.deleted_at is not None or existing.task_type!="resume.match" or existing.payload_hash!=fingerprint:
             raise jobs.JobError(409,"Idempotency key is reserved for a different request")
-        audit.job_event(db,existing,"job.enqueue_replayed");db.commit()
+        audit.job_event(db,existing,"job.enqueue_replayed");(db.commit() if commit else db.flush())
         return status(db,auth,application_id,document_id,existing.id)
+    if commit:recruitment_pipeline.guard_manual(db,document.configuration_id,document_id)
     application,document,config,data=inputs(db,auth,application_id,document_id,request.extraction_id)
     vacancy,_,enabled=documents.context(db,application)
     if vacancy.status=="archived" or not enabled:raise jobs.JobError(409,"An active approved vacancy is required")
@@ -66,7 +68,8 @@ def enqueue(db,auth,application_id,document_id,request,key):
         "payload_hash":fingerprint,"idempotency_hash":jobs.digest(key),"max_attempts":settings.job_max_attempts,
         "status":"queued","attempts":0,"available_at":job_store.clock(db)})
     if not created:raise jobs.JobError(409,"Matching changed concurrently; retry the original request")
-    audit.job_event(db,job,"job.enqueued");db.commit()
+    audit.job_event(db,job,"job.enqueued");(recruitment_pipeline.on_manual(db,job) if commit else None)
+    (db.commit() if commit else db.flush())
     return status(db,auth,application_id,document_id,job.id)
 
 

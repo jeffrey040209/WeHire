@@ -1,3 +1,4 @@
+from app.services import recruitment_pipeline
 """Idempotent enqueue and fenced state transitions. No slow work inside transactions."""
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -255,6 +256,8 @@ def complete(db, lease, data):
     if store.result(db, job.id) is None:
         store.add_result(db, job.id, validated)
     succeed_existing(db, job, current)
+    db.flush()
+    recruitment_pipeline.on_job(db,job)
     # Caller commits result, terminal status and audit event in the SAME transaction.
     db.flush()
     return True

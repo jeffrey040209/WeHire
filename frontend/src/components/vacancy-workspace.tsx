@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState } from "react";
 import { AppHeader } from "@/components/app-frame";
+import { PipelineStatus } from "@/components/pipeline-status";
 import { QuestionnairePanel } from "@/components/questionnaire-panel";
 import { ScorecardGenerator } from "@/components/scorecard-generator";
 import { UserMenu } from "@/components/user-menu";
@@ -143,6 +144,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
         {locked && vacancy.draft_id && vacancy.status !== "archived" && <button onClick={() => void switchVersion(vacancy.draft_id!)} className={buttonClass({ variant: "secondary" })}>Open current draft</button>}
       </div>
     </Reveal>
+    <PipelineStatus vacancyId={id} configurationId={version?.id} />
     {error && <Alert className="mt-5" action={<button onClick={() => void load()} className="shrink-0 underline">Reload</button>}>{error}</Alert>}
     {notice && <Alert tone="success" className="mt-5">{notice}</Alert>}
     <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
@@ -190,7 +192,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
             <div className="flex items-start gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><ClipboardCheck aria-hidden className="size-4" /></span><div><p className="text-sm font-medium">Scorecard</p><p className="mt-1 text-xs text-slate-500">{dirty ? "Save role changes before review" : version?.scorecard_state === "ready" ? `${version.weight_total}% allocated · ready for review` : version?.scorecard_state === "needs_review" ? "Saved scorecard needs validation" : "Awaiting AI generation"}</p></div></div>
           </div>
           {dirty && version?.criteria.length ? <p className="mt-4 text-xs leading-5 text-amber-700">Changing role details will retire this draft’s scorecard and require regeneration. Approved versions remain unchanged.</p> : null}
-          {!dirty && version && version.scorecard_state === "awaiting_generation" && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">Your role brief can be saved now. Open the Scorecard tab to generate and review a proposal. No manual weight or anchor entry is required.</p>}
+          {!dirty && version && version.scorecard_state === "awaiting_generation" && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">Your role brief can be saved now. Preparation starts automatically when a complete role brief is saved. Review proposals in the Scorecard tab. No manual weight or anchor entry is required.</p>}
           {!dirty && version && version.scorecard_state !== "awaiting_generation" && version.approval_errors.length > 0 && <ul className="mt-4 space-y-2">{version.approval_errors.map(e => <li key={e} className="flex gap-2 text-xs leading-5 text-slate-500"><ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 text-amber-500" />{e}</li>)}</ul>}
           {!locked && version && <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: "This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.", confirmLabel: "Approve version" })) void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision }, "HR approval recorded. This version is now immutable."); }} className={buttonClass({ className: "mt-5 w-full" })}><ShieldCheck aria-hidden />Approve version</button>}
           {!locked && version?.scorecard_state === "awaiting_generation" && <p className="mt-3 text-xs leading-5 text-slate-500">Approval unlocks after a complete scorecard is available and validated.</p>}

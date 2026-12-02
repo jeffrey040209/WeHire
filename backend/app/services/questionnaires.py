@@ -1,3 +1,4 @@
+from app.services import recruitment_pipeline
 """Assigned-staff question generation and explicit assigned-staff immutable publication."""
 import json
 from sqlalchemy.exc import IntegrityError
@@ -66,15 +67,16 @@ def overview(db,auth,vacancy_id,configuration_id):
         "generation_available":configured(get_settings()),"can_publish":bool(auth.roles.intersection(STAFF_ROLES)),
         "published_id":publication.id if publication else None,"questionnaires":records,"jobs":history}
 
-def enqueue(db,auth,vacancy_id,configuration_id,request,key):
+def enqueue(db,auth,vacancy_id,configuration_id,request,key,*,commit=True):
     vacancy,configuration=source(db,auth,vacancy_id,configuration_id,lock=True)
     fingerprint=jobs.digest(json.dumps({"task":"questionnaire","configuration_id":configuration_id,**request.model_dump()},sort_keys=True))
     existing=job_store.by_key(db,auth.user.id,vacancy_id,jobs.digest(key))
     if existing is not None:
         if existing.deleted_at is not None or existing.task_type not in store.TASKS or existing.payload_hash!=fingerprint:
             raise jobs.JobError(409,"Idempotency key is reserved for a different request")
-        audit.job_event(db,existing,"job.enqueue_replayed");db.commit()
+        audit.job_event(db,existing,"job.enqueue_replayed");(db.commit() if commit else db.flush())
         return status(db,auth,vacancy_id,configuration_id,existing.id)
+    if commit:recruitment_pipeline.guard_manual(db,configuration_id)
     if not active(db,vacancy,configuration):
         raise jobs.JobError(409,"Select the current active approved configuration")
     if store.published(db,configuration_id):
@@ -101,7 +103,8 @@ def enqueue(db,auth,vacancy_id,configuration_id,request,key):
         "payload_hash":fingerprint,"idempotency_hash":jobs.digest(key),"max_attempts":settings.job_max_attempts,
         "status":"queued","attempts":0,"available_at":job_store.clock(db)})
     if not created:raise jobs.JobError(409,"Questionnaire changed concurrently; retry the original request")
-    audit.job_event(db,job,"job.enqueued");db.commit()
+    audit.job_event(db,job,"job.enqueued");(recruitment_pipeline.on_manual(db,job) if commit else None)
+    (db.commit() if commit else db.flush())
     return status(db,auth,vacancy_id,configuration_id,job.id)
 
 def finish(db,job,data):
@@ -136,6 +139,7 @@ def publish(db,auth,vacancy_id,configuration_id,questionnaire_id,request):
     record.status="published";record.published_by=auth.user.id;record.published_at=published_at
     audit.record(db,"questionnaire.published",actor_id=auth.user.id,vacancy_id=vacancy_id,
         configuration_id=configuration_id,job_id=record.job_id)
+    recruitment_pipeline.on_publication(db,configuration_id)
     try:db.commit()
     except IntegrityError:
         db.rollback();raise jobs.JobError(409,"Publication changed concurrently; reload the questionnaire") from None

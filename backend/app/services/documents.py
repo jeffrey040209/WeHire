@@ -1,3 +1,4 @@
+from app.services import recruitment_pipeline
 """Scoped submission/version lifecycle; binaries never pass through metadata views."""
 import json,os,re,subprocess,sys
 from pathlib import Path
@@ -126,6 +127,7 @@ def upload(db,app_id,user_id,name,data,kind,key,*,text=None):
     store.add_receipt(db,app_id,record.id,user_id,key,name)
     action="resume.duplicate_received" if duplicate else "resume.replaced" if versions else "resume.submitted"
     audit.record(db,action,actor_id=user_id,vacancy_id=application.vacancy_id,application_id=app_id,configuration_id=config.id)
+    if not duplicate:recruitment_pipeline.on_upload(db,application,record)
     try:db.commit()
     except IntegrityError:
         db.rollback();raise DocumentError(409,"Submission changed concurrently; retry with the same upload key") from None

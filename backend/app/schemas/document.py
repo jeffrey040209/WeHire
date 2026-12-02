@@ -31,7 +31,7 @@ class UploadResult(BaseModel):
     created:bool
     replayed:bool
     duplicate:bool
-    message:str="Resume received. Screening has not started."
+    message:str="Resume received. Screening status is managed by recruitment."
 
 
 class StaffApplicationView(BaseModel):

@@ -237,3 +237,31 @@ def test_historical_saved_scorecard_result_remains_readable_without_relabeling()
     result=GenerationResult.model_validate(saved)
     assert "prompt_version" not in result.model_dump(mode="json")
     assert "schema_version" not in result.model_dump(mode="json")
+
+
+def test_native_bind_tools_transport_and_tool_result_roundtrip():
+    from langchain_core.messages import ToolMessage
+    from langchain_core.tools import StructuredTool
+    from app.tools.tavily_search import SearchArguments
+    from test_salary import snapshot
+    requests=[]
+    def respond(request):
+        body=json.loads(request.content);requests.append(body)
+        if "tools" in body:
+            return httpx.Response(200,json={"choices":[{"finish_reason":"tool_calls","message":{
+                "content":None,"tool_calls":[{"id":"call-1","type":"function","function":{
+                    "name":"tavily_basic_search","arguments":json.dumps({"query":"public salary"})}}]}}],
+                "usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}})
+        return httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]})
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic"),transport=httpx.MockTransport(respond))
+    recorded=[]
+    context=SimpleNamespace(check=lambda:None,deadline=time.monotonic()+30,record_response=lambda data,request_id:recorded.append(data))
+    tool=StructuredTool.from_function(lambda query:[],name="tavily_basic_search",description="Search",args_schema=SearchArguments)
+    messages=[{"role":"user","content":"Research salary"}]
+    reply=provider.request_tools(snapshot(),messages,context,[tool])
+    assert reply.tool_calls[0]["args"]=={"query":"public salary"}
+    assert requests[0]["tool_choice"]=="required" and "response_format" not in requests[0]
+    assert recorded[0]["usage"]["total_tokens"]==15
+    provider.generate(snapshot(),[*messages,reply,ToolMessage(content="[]",tool_call_id="call-1")],context)
+    assert requests[1]["messages"][-1]["tool_call_id"]=="call-1"
+    assert "tools" not in requests[1] and requests[1]["response_format"]=={"type":"json_object"}

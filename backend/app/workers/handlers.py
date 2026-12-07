@@ -83,3 +83,12 @@ from app.services import drafting
 from app.schemas.drafting import DraftSnapshot, DraftResult
 for name in ("vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise"):
     TASKS[name] = TaskDefinition(DraftSnapshot, DraftResult, draft_proposal)
+
+
+from app.schemas.salary import ResearchSnapshot, ResearchResult
+
+def salary_research(context, snapshot):
+    from app.services.salary import process
+    return process(context, snapshot)
+
+TASKS["salary.research"] = TaskDefinition(ResearchSnapshot, ResearchResult, salary_research)

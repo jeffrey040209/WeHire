@@ -41,7 +41,7 @@ def enqueue(db, auth, vacancy_id, config_id, request, key,*,commit=True):
         audit.job_event(db, existing, "job.enqueue_replayed")
         (db.commit() if commit else db.flush())
         return view(db, auth, existing)
-    if commit:recruitment_pipeline.guard_manual(db,config_id)
+    if commit:recruitment_pipeline.guard_manual(db,config_id,stage="scorecard")
     vacancies.ensure_draft(config, request.revision)
     settings = get_settings()
     if not configured(settings):

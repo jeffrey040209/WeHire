@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     scorecard_repair_attempts: int = Field(default=1, ge=0, le=2)
     scorecard_timeout_seconds: int = Field(default=45, ge=1, le=60)
 
+    tavily_api_key: SecretStr | None = None
+    tavily_monthly_search_limit: int = Field(default=1000, ge=0, le=1000)
+    tavily_timeout_seconds: int = Field(default=20, ge=1, le=30)
+    salary_min_sources: int = Field(default=2, ge=2, le=5)
+    salary_research_fresh_days: int = Field(default=30, ge=1, le=90)
+
     local_model_base_url: str = "http://127.0.0.1:8020"
     local_model_api_key: SecretStr | None = None
     local_model_timeout_seconds: int = Field(default=90, ge=1, le=300)

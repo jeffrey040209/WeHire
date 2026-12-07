@@ -174,15 +174,12 @@ def test_model_contract_uses_ids_only_backend_attaches_original_long_passage():
         VacancyModelProposal.model_validate({**output, 'citations': [{'chunk_id': 7, 'quote': 'invented'}]})
 
 
-def test_salary_estimate_follows_saved_brief():
+def test_unsourced_salary_is_rejected_and_staff_range_is_preserved():
     ctx=SimpleNamespace(check=lambda:None)
     salary={'minimum':4000,'maximum':6000,'currency':'MYR','period':'month'}
     estimate={**proposal(),'salary_range':salary}
-    provider=Provider([estimate])
-    result=vacancy_drafting.draft(ctx,snapshot(short_brief='Hybrid team in Penang'),provider=provider)
-    assert result['proposal']['salary_range']==salary
-    prompt=provider.messages[0][1]['content']
-    assert 'employer facts' not in prompt.lower() and 'salary_range' in prompt
+    with pytest.raises(ProviderError):
+        vacancy_drafting.draft(ctx,snapshot(),provider=Provider([estimate,estimate]))
     # Staff-entered pay is authoritative: a different model range is rejected, not applied.
     fixed=snapshot(brief={'title':'AI engineer','seniority':'junior','salary_min':3000,'salary_max':4500})
     with pytest.raises(ProviderError):

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { AppHeader } from "@/components/app-frame";
 import { PipelineStatus } from "@/components/pipeline-status";
+import { SalaryResearchPanel } from "@/components/salary-research-panel";
 import { DraftingPanel } from "@/components/drafting-panel";
 import { ProjectContext } from "@/components/project-context";
 import { QuestionnairePanel } from "@/components/questionnaire-panel";
@@ -151,7 +152,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
         {locked && vacancy.draft_id && vacancy.status !== "archived" && <button onClick={() => void switchVersion(vacancy.draft_id!)} className={buttonClass({ variant: "secondary" })}>Open current draft</button>}
       </div>
     </Reveal>
-    <PipelineStatus vacancyId={id} configurationId={version?.id} />
+    <PipelineStatus key={version?.id} vacancyId={id} configurationId={version?.id} revision={version?.revision} canStart={!locked} dirty={dirty || !contextReady} onReview={setTab} />
     {error && <Alert className="mt-5" action={<button onClick={() => void load()} className="shrink-0 underline">Reload</button>}>{error}</Alert>}
     {notice && <Alert tone="success" className="mt-5">{notice}</Alert>}
     <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_290px] xl:gap-8">
@@ -171,6 +172,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
           {version && <>
             <ProjectContext key={version.id} vacancyId={id} versionId={version.id} onReady={setContextReady} />
             <DraftingPanel vacancyId={id} version={version} kind="vacancy" dirty={dirty} contextReady={contextReady} onApplied={record => accept(record, version.id)} />
+            <SalaryResearchPanel key={`salary-${version.id}`} vacancyId={id} version={version} dirty={dirty} onApplied={record => accept(record, version.id)} />
           </>}
           <fieldset disabled={locked || busy} className={cn(cardClass, "min-w-0 space-y-6 p-5 sm:p-7")}>
             <div><h2 className="text-lg font-semibold">Define the role</h2><p className="mt-1 text-sm text-slate-500">Be specific about the work and the level of ownership.</p></div>

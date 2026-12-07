@@ -1,0 +1,89 @@
+"""Salary research contracts; estimates are proposals, never screening inputs."""
+from decimal import Decimal
+from typing import Annotated, Literal
+from pydantic import Field, model_validator
+from app.schemas.vacancy import Input, RevisionInput
+
+Money = Annotated[Decimal, Field(ge=0, le=1000000000, max_digits=12, decimal_places=2)]
+Text = Annotated[str, Field(min_length=1, max_length=2000)]
+
+class ResearchRequest(RevisionInput):
+    public_search_confirmed: Literal[True]
+    experience_min: int = Field(ge=0, le=60, strict=True)
+    experience_max: int = Field(ge=0, le=60, strict=True)
+    currency: str = Field(default="MYR", pattern=r"^[A-Z]{3}$")
+    period: Literal["month", "year"] = "month"
+    internal_min: Money | None = None
+    internal_max: Money | None = None
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if self.experience_min > self.experience_max:
+            raise ValueError("Experience range is reversed")
+        if (self.internal_min is None) != (self.internal_max is None):
+            raise ValueError("Provide both internal band limits")
+        if self.internal_min is not None and self.internal_min > self.internal_max:
+            raise ValueError("Internal band is reversed")
+        return self
+
+class ResearchSnapshot(ResearchRequest):
+    configuration_id: int
+    source_revision: int
+    role: dict
+    provider: Literal["alibaba"] = "alibaba"
+    model: str
+    base_url: str
+    timeout_seconds: int = Field(ge=1, le=60)
+    repair_attempts: int = Field(ge=0, le=2)
+    temperature: float
+    max_tokens: int
+    parent_job_id: None = None
+    as_of: str
+    queries: list[str] = Field(min_length=1, max_length=3)
+    min_sources: int = Field(ge=2, le=5)
+
+class PublicSource(Input):
+    source_id: str
+    url: str
+    title: str
+    excerpt: str
+    published_date: str | None = None
+    retrieved_at: str
+    evidence_kind: Literal["search_excerpt"] = "search_excerpt"
+
+class SalaryEvidence(Input):
+    source_id: str
+    minimum: Money
+    maximum: Money
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    period: Literal["month", "year"]
+    basis: Literal["base", "total", "unspecified"]
+    comparable: bool
+    reason: Text
+    quote: Text
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if self.minimum > self.maximum:
+            raise ValueError("Salary evidence range is reversed")
+        return self
+
+class Interpretation(Input):
+    evidence: list[SalaryEvidence] = Field(max_length=15)
+    summary: Text
+    limitations: list[Text] = Field(min_length=1, max_length=15)
+
+class ResearchResult(Input):
+    configuration_id: int
+    source_revision: int
+    as_of: str
+    sources: list[PublicSource] = Field(max_length=15)
+    interpretation: Interpretation
+    calculation: dict
+    stale: bool = False
+
+class ResearchReview(RevisionInput):
+    action: Literal["approve", "dismiss", "apply"]
+    reason: Text
+    review_confirmed: Literal[True]
+    acknowledge_band_conflict: bool = False

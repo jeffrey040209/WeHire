@@ -28,6 +28,11 @@ export function ScorecardGenerator({ vacancyId, version, dirty, locked, onApplie
     try { const data = await request<{ items: Job[] }>(base); setJobs(data.items); setError(""); }
     catch (e) { setError((e as Error).message); }
   }, [base]);
+  useEffect(() => {
+    const refresh = () => { void load(); };
+    window.addEventListener("wehire:workflow-updated", refresh);
+    return () => window.removeEventListener("wehire:workflow-updated", refresh);
+  }, [load]);
   useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load, version.revision]);
   const running = jobs.some(j => j.status === "queued" || j.status === "running");
   useEffect(() => { if (!running) return; const timer = setInterval(() => void load(), 2000); return () => clearInterval(timer); }, [load, running]);

@@ -21,3 +21,5 @@ from app.models.library import (LibraryDocument, LibraryVersion, LibraryContent,
 from app.models.vacancy_context import VacancyContextDocument  # noqa: E402,F401 -- after library models it references
 
 from app.models.drafting import VacancyDraftApplication, InterviewQuestionSet
+
+from app.models.salary import SalaryResearch, SalaryReview, ResearchToolCall, ResearchToolBudget

@@ -19,7 +19,7 @@ DIAGNOSTIC_TYPES = frozenset({"missing", "extra_forbidden", "string_type", "stri
     "string_too_long", "list_type", "too_short", "too_long", "int_type", "int_parsing", "greater_than",
     "literal_error", "model_type", "json_invalid", "value_error", "duplicate_citation", "invalid_citation",
     "duplicate_item", "question_count_mismatch", "duplicate_question", "invalid_criterion_id",
-    "unsupported_role_details", "unsupported_salary", "unsupported_project_tech", "threshold_mismatch", "invalid_model_output", "unknown_chunk_id", "quote_not_found"})
+    "unsupported_role_details", "unsupported_salary", "unsupported_project_tech", "threshold_mismatch", "invalid_model_output", "unknown_chunk_id", "quote_not_found", "unknown_salary_source", "duplicate_salary_source", "salary_quote_not_found", "unsupported_salary_amount", "unsupported_salary_currency", "unsupported_salary_period", "unsupported_salary_basis"})
 DIAGNOSTIC_FIELDS = frozenset({"title", "about_role", "responsibilities", "essential_requirements",
     "desirable_requirements", "role_details", "seniority", "location", "employment_type", "work_mode",
     "salary_range", "minimum", "maximum", "currency", "period",
@@ -77,9 +77,9 @@ class Recorder:
         self.sessions,self.lease=sessions,lease
 
     def start(self, snapshot, number, parent_id=None, *, agent_name="scorecard_drafting", purpose=None):
-        if agent_name not in {"scorecard_drafting", "evidence_extraction", "resume_ocr", "clarification", "matching", "recommendation", "vacancy_drafting", "interview_drafting"}:
+        if agent_name not in {"scorecard_drafting", "evidence_extraction", "resume_ocr", "clarification", "matching", "recommendation", "vacancy_drafting", "interview_drafting", "salary_research"}:
             raise CallLoggingError("llm_call_conflict")
-        if purpose not in {None, "recommendation", "matching", "extraction", "transcription", "repair", "generation", "revision"}:
+        if purpose not in {None, "tool_selection", "recommendation", "matching", "extraction", "transcription", "repair", "generation", "revision"}:
             raise CallLoggingError("llm_call_conflict")
         try:
             with self.sessions() as db:

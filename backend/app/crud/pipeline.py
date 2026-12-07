@@ -1,6 +1,6 @@
 from sqlalchemy import select
 from app.models.pipeline import RecruitmentRun
-from app.models import RecruitmentRun, VacancyAssignment, User, Document
+from app.models import RecruitmentRun, VacancyAssignment, User, Document, ProcessingJob
 
 def by_scope(db,key):
     return db.scalar(select(RecruitmentRun).where(RecruitmentRun.scope_key==key).with_for_update())
@@ -41,3 +41,12 @@ def assign_value(record, fields, value):
 
 def lock_scoped_run(db, run_id, vacancy_id):
     return db.scalar(select(RecruitmentRun).where(RecruitmentRun.id==run_id,RecruitmentRun.vacancy_id==vacancy_id).with_for_update())
+
+
+def active_configuration_jobs(db, vacancy_id, configuration_id):
+    return list(db.scalars(select(ProcessingJob).where(
+        ProcessingJob.vacancy_id == vacancy_id,
+        ProcessingJob.application_id.is_(None),
+        ProcessingJob.payload["configuration_id"].as_integer() == configuration_id,
+        ProcessingJob.status.in_(["queued", "running"]),
+        ProcessingJob.deleted_at.is_(None))))

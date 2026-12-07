@@ -77,7 +77,7 @@ def enqueue(db,auth,vacancy_id,configuration_id,request,key,*,commit=True):
             raise jobs.JobError(409,"Idempotency key is reserved for a different request")
         audit.job_event(db,existing,"job.enqueue_replayed");(db.commit() if commit else db.flush())
         return status(db,auth,vacancy_id,configuration_id,existing.id)
-    if commit:recruitment_pipeline.guard_manual(db,configuration_id)
+    if commit:recruitment_pipeline.guard_manual(db,configuration_id,stage="questions")
     if not active(db,vacancy,configuration):
         raise jobs.JobError(409,"Select the current active approved configuration")
     if store.published(db,configuration_id):

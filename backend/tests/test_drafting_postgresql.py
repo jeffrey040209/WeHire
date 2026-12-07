@@ -201,10 +201,10 @@ def test_completion_replay_cannot_duplicate_question_sets(queue,monkeypatch):
         assert db.scalar(select(func.count()).select_from(InterviewQuestionSet))==1
 
 
-def test_apply_fills_salary_but_preserves_blank_staff_work_mode(queue,monkeypatch):
+def test_apply_vacancy_preserves_salary_and_blank_staff_work_mode(queue,monkeypatch):
     q=queue;vid,cid,rev=setup(q,monkeypatch)
     salary={'minimum':4000,'maximum':6000,'currency':'MYR','period':'month'}
-    model(monkeypatch,{**proposal(),'salary_range':salary})
+    model(monkeypatch,proposal())
     with q.sessions() as db:
         identifier=drafting.enqueue(db,auth(q,db),vid,cid,'vacancy',
             DraftRequest(revision=rev,short_brief='Hybrid junior AI chatbot team.'),'draft-salary-001')['id']
@@ -212,7 +212,7 @@ def test_apply_fills_salary_but_preserves_blank_staff_work_mode(queue,monkeypatc
     with q.sessions() as db:
         view=drafting.apply(db,auth(q,db),vid,cid,identifier,ReviewRequest(revision=rev,review_confirmed=True))
         config=next(c for c in view['versions'] if c['id']==cid)
-        assert (config['salary_min'],config['salary_max'],config['work_mode'])==(4000,6000,'')
+        assert (config['salary_min'],config['salary_max'],config['work_mode'])==(None,None,'')
         assert 'Employment Details' not in config['jd'] and 'Company Information' not in config['jd']
 
 

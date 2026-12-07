@@ -22,10 +22,8 @@ commonly required for this title and seniority that are not already in project_t
 assumptions that these are typical expectations for staff to confirm. Reflect the key stack in
 responsibilities and requirements; make a project technology essential only when the project clearly
 depends on it, otherwise desirable.
-Salary: if the saved role details contain salary_min or salary_max, copy them unchanged into salary_range
-(or return null). Otherwise you may propose a realistic market salary_range for this title, seniority and
-location, in the local currency (MYR for Malaysia) as whole numbers per month unless the brief says per year,
-and state in assumptions that it is an estimate for staff to confirm. Return null when you cannot judge it.
+Salary research is a separate staff workflow. Return salary_range as null, or copy an already
+saved staff range unchanged. Never estimate market salary from memory or project documents.
 Match the stated seniority: juniors contribute and learn with guidance; seniors show independent
 ownership appropriate to this role. Do not impose a senior's experience on a junior vacancy.
 Do not invent degrees, certifications, CGPA or experience thresholds, work arrangements, company claims,

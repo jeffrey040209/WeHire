@@ -1,4 +1,4 @@
-import { BadgeCheck, CloudOff, FileText, Image as ImageIcon, LockKeyhole, MessageSquareReply } from "lucide-react";
+import { BadgeCheck, Brain, CloudOff, FileText, Image as ImageIcon, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
@@ -17,7 +17,7 @@ const tones = ["from-indigo-400 to-indigo-700", "from-sky-400 to-blue-700", "fro
 const capabilities = [
   { label: "Resume Submission", text: "Explore approved vacancies, select a role and upload your PDF or DOCX resume.", icon: <FileText /> },
   { label: "DISC Result Upload", text: "Optionally attach a completed external DISC result screenshot to the same application.", icon: <ImageIcon /> },
-  { label: "Clarification Response", text: "Answer mandatory-rule questions with Yes, No or Need to discuss.", icon: <MessageSquareReply /> },
+  { label: "IQ Test Result Upload", text: "Optionally attach a completed IQ test result to the same application.", icon: <Brain /> },
 ];
 
 async function CandidateAccount() {
@@ -54,7 +54,7 @@ async function CandidateAccount() {
       <Stagger as="section" aria-labelledby="ready-heading" className={cn(cardClass, "mt-5 p-6 sm:p-8")} delay={0.25}>
         <Item className="flex items-start gap-4">
           <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-100"><BadgeCheck className="size-5" /></span>
-          <div><h2 id="ready-heading" className="text-lg font-semibold">Your account is ready</h2><p className="mt-1.5 text-sm leading-7 text-slate-500">Choose an approved vacancy and apply directly to upload your resume. Mandatory-rule questions are available with your resume submission; DISC upload remains planned. Your account does not provide access to other candidates’ information.</p></div>
+          <div><h2 id="ready-heading" className="text-lg font-semibold">Your account is ready</h2><p className="mt-1.5 text-sm leading-7 text-slate-500">Choose an approved vacancy and apply directly to upload your resume. Mandatory-rule questions are available with your resume submission; DISC and IQ test result uploads remain planned. Your account does not provide access to other candidates’ information.</p></div>
         </Item>
         <Stagger as="ul" className="mt-6 grid gap-3" delay={0.4} gap={0.08}>
           {capabilities.map(({ label, text, icon }, index) => <Item as="li" key={label} lift className="spotlight flex flex-col gap-3 rounded-2xl border border-slate-200/70 bg-slate-50 p-4 transition-shadow hover:shadow-card sm:flex-row sm:items-center sm:justify-between">
@@ -62,7 +62,7 @@ async function CandidateAccount() {
               <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-md [&_svg]:size-[18px] ${tones[index]}`}>{icon}</span>
               <div><p className="text-sm font-medium text-slate-900"><span className="mr-2 font-mono text-xs text-slate-400">0{index + 1}</span>{label}</p><p className="mt-0.5 text-sm leading-6 text-slate-500">{text}</p></div>
             </div>
-            {index===0?<div className="flex shrink-0 flex-wrap gap-2"><Link href="/candidate/vacancies" className={buttonClass({size:"sm"})}>Explore vacancies</Link><Link href="/candidate/resume" className={buttonClass({size:"sm",variant:"secondary"})}>Your resume uploads</Link></div>:index===2?<Link href="/candidate/resume#mandatory-questions" className={buttonClass({size:"sm",variant:"secondary"})}>Answer questions</Link>:<Badge tone="neutral" className="w-fit sm:shrink-0"><LockKeyhole aria-hidden className="size-3" />Not available yet</Badge>}
+            {index===0?<div className="flex shrink-0 flex-wrap gap-2"><Link href="/candidate/vacancies" className={buttonClass({size:"sm"})}>Explore vacancies</Link><Link href="/candidate/resume" className={buttonClass({size:"sm",variant:"secondary"})}>Your resume uploads</Link></div>:<Badge tone="neutral" className="w-fit sm:shrink-0"><LockKeyhole aria-hidden className="size-3" />Not available yet</Badge>}
           </Item>)}
         </Stagger>
       </Stagger>

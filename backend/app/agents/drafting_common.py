@@ -53,7 +53,7 @@ def validate(proposal, snapshot, passages):
     if snapshot.kind == "vacancy":
         brief = snapshot.brief
         salary = proposal.salary_range
-        if salary and (brief.salary_min is not None or brief.salary_max is not None) and (
+        if salary and (
                 salary.minimum, salary.maximum, salary.currency, salary.period) != (
                 brief.salary_min, brief.salary_max, brief.salary_currency, brief.salary_period):
             raise ValueError("unsupported_salary")

@@ -1,5 +1,5 @@
 from app.crud import jobs as _persistence
-from app.services import review, rag_indexing, drafting
+from app.services import review, rag_indexing, drafting, salary
 from app.services import recruitment_pipeline
 """Idempotent enqueue and fenced state transitions. No slow work inside transactions."""
 from dataclasses import dataclass, field
@@ -69,6 +69,13 @@ def enqueue(db, auth, request, idempotency_key):
 
 
 FAILURE_MESSAGES = {
+    "research_configuration": "Configure the server-side Tavily API key",
+    "research_budget": "Research search allowance exhausted; no paid upgrade is performed",
+    "research_temporary": "Search provider is temporarily unavailable or rate limited",
+    "research_request": "Search provider rejected the request",
+    "research_response": "Search response was invalid or exceeded limits",
+    "research_interrupted": "Search call was interrupted; usage may be unknown",
+
     "draft_inputs_changed": "Draft inputs or project sources changed; generate a fresh proposal",
     "rag_inputs_unavailable": "Project document is unavailable",
     "rag_parse_failed": "Document text is unreadable, truncated or exceeds processing limits",
@@ -100,7 +107,7 @@ FAILURE_MESSAGES = {
 def stored_result(job, result):
     if result is None or job.status != "succeeded":
         return None
-    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise"}:
+    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research"}:
         return handlers.TASKS[job.task_type].result_schema.model_validate(result.data).model_dump(mode="json")
     return result.data
 
@@ -241,7 +248,7 @@ def complete(db, lease, data):
     if lease.task_type == "library.index":
         candidate = store.get(db, lease.job_id)
         if candidate is not None: rag_indexing.store.document(db, candidate.payload["document_id"], candidate.requested_by_id, lock=True)
-    if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise"}:
+    if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research"}:
         # Global order is vacancy -> job (enqueue/apply use the same order).
         # Re-evaluate the lease using database time AFTER acquiring both locks.
         candidate = store.get(db, lease.job_id)
@@ -277,13 +284,15 @@ def complete(db, lease, data):
         validated = review.finish(db,job,validated)
     if job.task_type == "library.index":
         validated = rag_indexing.finish(db, job, validated)
+    if job.task_type == "salary.research":
+        validated = salary.finish(db, job, validated)
     if job.task_type in drafting.store.TASKS:
         validated = drafting.finish(db, job, validated)
     if store.result(db, job.id) is None:
         store.add_result(db, job.id, validated)
     succeed_existing(db, job, current)
     db.flush()
-    if job.task_type != "library.index" and job.task_type not in drafting.store.TASKS: recruitment_pipeline.on_job(db,job)
+    if job.task_type != "library.index": recruitment_pipeline.on_job(db,job)
     # Caller commits result, terminal status and audit event in the SAME transaction.
     db.flush()
     return True

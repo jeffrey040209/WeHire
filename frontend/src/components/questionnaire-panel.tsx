@@ -29,6 +29,11 @@ export function QuestionnairePanel({ vacancyId, configurationId }: { vacancyId: 
       if (mounted.current) { setData(result); setSelectedId(previous => result.questionnaires.some(item => item.id === previous) ? previous : result.questionnaires[0]?.id ?? null); setError(""); }
     } catch (e) { if (mounted.current) { setData(null); setError(e instanceof Error ? e.message : "Unable to load questionnaires."); } }
   }, [base]);
+  useEffect(() => {
+    const refresh = () => { void load(); };
+    window.addEventListener("wehire:workflow-updated", refresh);
+    return () => window.removeEventListener("wehire:workflow-updated", refresh);
+  }, [load]);
   useEffect(() => { mounted.current = true; const timer = setTimeout(() => void load(), 0); return () => { mounted.current = false; clearTimeout(timer); }; }, [load]);
   const running = Boolean(data?.jobs.some(job => ["queued", "running"].includes(job.status)));
   useEffect(() => { if (!running) return; const timer = setInterval(() => void load(), 2500); return () => clearInterval(timer); }, [load, running]);

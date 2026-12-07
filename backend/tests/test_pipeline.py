@@ -103,3 +103,212 @@ def test_vacancy_human_gates_then_question_publication(queue,monkeypatch,with_ru
             auth=SimpleNamespace(user=job_store.user(db,q.user_id),roles=frozenset({'hr'}))
             questionnaires.publish(db,auth,vid,cid,publication.id,PublishRequest(review_confirmed=True))
             assert run.status=='ready'
+
+@pytest.mark.parametrize('research_salary',[False,True])
+@pytest.mark.parametrize('with_rules',[False,True])
+def test_complete_preparation_drafting_salary_interviews_and_human_gates(queue,monkeypatch,research_salary,with_rules):
+    from test_drafting_postgresql import setup, auth, model
+    from test_drafting import proposal
+    from test_salary import tool_plan, interpretation, source_rows
+    from app.services import drafting, salary
+    from app.schemas.pipeline import PreparationRequest
+    from app.schemas.drafting import ReviewRequest
+    from app.schemas.salary import ResearchReview
+    from app.agents.model_client import AlibabaProvider
+    from app.tools.tavily_search import TavilySearch
+    from pydantic import SecretStr
+    q=queue;vid,cid,revision=setup(q,monkeypatch)
+    monkeypatch.setattr(pipeline,'enabled',lambda:True)
+    for module in (pipeline,scorecards,questionnaires,salary):monkeypatch.setattr(module,'get_settings',lambda:q.settings)
+    q.settings.tavily_api_key=SecretStr('synthetic')
+    salary_options=dict(revision=revision,public_search_confirmed=True,experience_min=0,experience_max=2) if research_salary else None
+    request=PreparationRequest(revision=revision,short_brief='Hire a junior backend engineer.',question_count=1,salary=salary_options)
+    with q.sessions() as db:
+        started=pipeline.start(db,auth(q,db),vid,cid,request);db.commit();rid=started['id']
+        assert pipeline.start(db,auth(q,db),vid,cid,request)['id']==rid
+        run=db.get(RecruitmentRun,rid);draft_job=run.stage_job_id
+        assert job_store.get(db,draft_job).task_type=='vacancy.generate'
+    model(monkeypatch,proposal());worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
+    with q.sessions() as db:
+        run=db.get(RecruitmentRun,rid);assert run.status=='awaiting_vacancy_review'
+        assert db.scalar(select(func.count()).select_from(ProcessingJob))==1
+        # No model may auto-apply the proposal; the human service owns this transition.
+        drafting.apply(db,auth(q,db),vid,cid,draft_job,ReviewRequest(revision=revision,review_confirmed=True))
+        run=db.get(RecruitmentRun,rid)
+        assert job_store.get(db,run.stage_job_id).task_type==('salary.research' if research_salary else 'scorecard.generate')
+    if research_salary:
+        monkeypatch.setattr(AlibabaProvider,'request_tools',lambda self,snapshot,*args:tool_plan(snapshot))
+        monkeypatch.setattr(TavilySearch,'search',lambda self,query,context:{'results':[{'url':row.url,'title':row.title,'content':row.excerpt} for row in source_rows()]})
+        model(monkeypatch,interpretation().model_dump(mode='json'));assert worker.tick()
+        with q.sessions() as db:
+            run=db.get(RecruitmentRun,rid);assert run.status=='awaiting_salary_review'
+            salary_job=run.stage_job_id;config=db.get(VacancyConfiguration,cid)
+            salary.review(db,auth(q,db),vid,cid,salary_job,ResearchReview(revision=config.revision,action='approve',reason='Reviewed evidence',review_confirmed=True))
+            assert run.status=='awaiting_salary_review'
+            salary.review(db,auth(q,db),vid,cid,salary_job,ResearchReview(revision=config.revision,action='apply',reason='Apply approved pay',review_confirmed=True))
+            assert job_store.get(db,run.stage_job_id).task_type=='scorecard.generate'
+    scorecard=scorecard_output()
+    if with_rules: scorecard['mandatory_rules']=[{'name':'Availability','requirement':'Accept full-time work.'}]
+    model(monkeypatch,scorecard);assert worker.tick()
+    with q.sessions() as db:
+        run=db.get(RecruitmentRun,rid);assert run.status=='awaiting_scorecard_review'
+        config=db.get(VacancyConfiguration,cid)
+        scorecards.apply(db,auth(q,db),vid,cid,run.stage_job_id,ApplyRequest(revision=config.revision,review_confirmed=True))
+        vacancies.approve(db,vacancies.scoped(db,vid,q.user_id),config,config.revision,q.user_id)
+        assert job_store.get(db,run.stage_job_id).task_type==('questionnaire.generate' if with_rules else 'interview.generate')
+        rules=questionnaires.rules(db,cid)
+    if with_rules:
+        model(monkeypatch,{'questions':[{'rule_id':rules[0].rule_id,'question':'Can you accept full-time work?','combination':'all'}],'review_flags':[]})
+        assert worker.tick()
+        with q.sessions() as db:
+            run=db.get(RecruitmentRun,rid);assert run.status=='awaiting_question_review'
+            publication=questionnaires.store.by_job(db,run.stage_job_id)
+            questionnaires.publish(db,SimpleNamespace(user=job_store.user(db,q.user_id),roles=frozenset({'hr'})),vid,cid,publication.id,PublishRequest(review_confirmed=True))
+            assert job_store.get(db,run.stage_job_id).task_type=='interview.generate'
+    model(monkeypatch,{'questions':[{'question':'How would you test an API?', 'topic':'Testing','purpose':'Assess debugging approach','criterion_ids':[], 'expected_indicators':['Check normal and failure cases.'],'follow_ups':[]}],'assumptions':[]})
+    assert worker.tick()
+    with q.sessions() as db:
+        run=db.get(RecruitmentRun,rid);assert run.status=='awaiting_interview_review'
+        config=db.get(VacancyConfiguration,cid)
+        drafting.save_interviews(db,auth(q,db),vid,cid,run.stage_job_id,ReviewRequest(revision=config.revision,review_confirmed=True))
+        assert run.status=='ready'
+        count=db.scalar(select(func.count()).select_from(ProcessingJob))
+        pipeline.advance(db,run);db.commit()
+        assert run.status=='ready' and db.scalar(select(func.count()).select_from(ProcessingJob))==count
+        assert db.scalar(select(func.count()).select_from(GraphCheckpoint).where(GraphCheckpoint.run_id==rid))>5
+
+
+def test_preparation_concurrent_start_and_conflicting_plan(queue,monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from test_drafting_postgresql import setup, auth
+    from app.schemas.pipeline import PreparationRequest
+    q=queue;vid,cid,revision=setup(q,monkeypatch)
+    monkeypatch.setattr(pipeline,'enabled',lambda:True)
+    request=PreparationRequest(revision=revision,short_brief='Build the backend.')
+    def start_once(_):
+        with q.sessions() as db:
+            result=pipeline.start(db,auth(q,db),vid,cid,request);db.commit();return result['id']
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        assert len(set(pool.map(start_once,range(3))))==1
+    with q.sessions() as db:
+        assert db.scalar(select(func.count()).select_from(ProcessingJob))==1
+        with pytest.raises(jobs.JobError):
+            pipeline.start(db,auth(q,db),vid,cid,request.model_copy(update={'question_count':3}))
+
+
+def test_manual_drafting_uses_auxiliary_graph_without_auto_applying(queue,monkeypatch):
+    from test_drafting_postgresql import setup, auth, model
+    from test_drafting import proposal
+    from app.services import drafting
+    from app.schemas.drafting import DraftRequest, ReviewRequest
+    q=queue;vid,cid,revision=setup(q,monkeypatch)
+    monkeypatch.setattr(pipeline,'enabled',lambda:True)
+    with q.sessions() as db:
+        job=drafting.enqueue(db,auth(q,db),vid,cid,'vacancy',DraftRequest(revision=revision,short_brief='Build backend'),'manual-graph-001')
+        run=db.scalar(select(RecruitmentRun));rid=run.id
+        assert run.kind=='auxiliary' and run.status=='processing'
+    model(monkeypatch,proposal());worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
+    with q.sessions() as db:
+        run=db.get(RecruitmentRun,rid);assert run.status=='awaiting_vacancy_review'
+        drafting.apply(db,auth(q,db),vid,cid,job['id'],ReviewRequest(revision=revision,review_confirmed=True))
+        assert run.status=='ready'
+        assert db.scalar(select(func.count()).select_from(ProcessingJob))==1
+
+
+def test_new_preparation_does_not_duplicate_pending_manual_work(queue,monkeypatch):
+    from test_drafting_postgresql import setup, auth
+    from app.services import drafting
+    from app.schemas.drafting import DraftRequest
+    from app.schemas.pipeline import PreparationRequest
+    q=queue;vid,cid,revision=setup(q,monkeypatch)
+    # Older manual jobs may predate automatic graph enrollment.
+    with q.sessions() as db:
+        drafting.enqueue(db,auth(q,db),vid,cid,'vacancy',DraftRequest(revision=revision,short_brief='Build backend'),'pre-graph-001')
+    monkeypatch.setattr(pipeline,'enabled',lambda:True)
+    with q.sessions() as db:
+        with pytest.raises(jobs.JobError):
+            pipeline.start(db,auth(q,db),vid,cid,PreparationRequest(revision=revision,short_brief='Build backend'))
+        db.rollback()
+        assert db.scalar(select(func.count()).select_from(ProcessingJob))==1
+
+
+def test_preparation_api_permissions_csrf_validation_and_replay(harness,monkeypatch):
+    from app.services import drafting
+    from pydantic import SecretStr
+    h=harness;vacancy,version,_=created(h)
+    monkeypatch.setattr(pipeline,'enabled',lambda:True)
+    monkeypatch.setattr(drafting,'get_settings',lambda:h.settings)
+    h.settings.dashscope_api_key=SecretStr('synthetic')
+    url=f"/staff/vacancies/{vacancy['id']}/pipeline-runs/configurations/{version['id']}/start"
+    payload={'revision':version['revision'],'short_brief':'Build backend services.'}
+    assert h.client.post(url,json=payload).status_code==403
+    assert h.client.post(url,headers=headers(h,'bob'),json=payload).status_code==403
+    assert h.client.post(url,headers=headers(h,'manager'),json=payload).status_code==404
+    head=headers(h)
+    assert h.client.post(url,headers=head,json={**payload,'candidate_user_id':1}).status_code==422
+    assert h.client.post(url,headers=head,json={**payload,'salary':{'revision':version['revision'],'public_search_confirmed':False,'experience_min':0,'experience_max':2}}).status_code==422
+    result=h.client.post(url,headers=head,json=payload)
+    assert result.status_code==202,result.text
+    assert result.json()['automated_preparation']
+    replay=h.client.post(url,headers=head,json=payload)
+    assert replay.status_code==202 and replay.json()['id']==result.json()['id']
+    assert h.db.scalar(select(func.count()).select_from(ProcessingJob))==1
+
+
+def test_human_apply_while_automation_paused_records_gate_without_queuing(queue,monkeypatch):
+    from test_drafting_postgresql import setup, auth, model
+    from test_drafting import proposal
+    from app.services import drafting
+    from app.schemas.pipeline import PreparationRequest
+    from app.schemas.drafting import ReviewRequest
+    q=queue;vid,cid,revision=setup(q,monkeypatch)
+    monkeypatch.setattr(pipeline,'enabled',lambda:True)
+    monkeypatch.setattr(scorecards,'get_settings',lambda:q.settings)
+    with q.sessions() as db:
+        result=pipeline.start(db,auth(q,db),vid,cid,PreparationRequest(revision=revision,short_brief='Build backend'));db.commit();rid=result['id']
+    model(monkeypatch,proposal());worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
+    monkeypatch.setattr(pipeline,'enabled',lambda:False)
+    with q.sessions() as db:
+        run=db.get(RecruitmentRun,rid)
+        drafting.apply(db,auth(q,db),vid,cid,run.stage_job_id,ReviewRequest(revision=revision,review_confirmed=True))
+        assert run.state['draft_applied'] and run.status=='blocked'
+        assert db.scalar(select(func.count()).select_from(ProcessingJob))==1
+    monkeypatch.setattr(pipeline,'enabled',lambda:True)
+    with q.sessions() as db:
+        run=db.get(RecruitmentRun,rid);pipeline.advance(db,run);db.commit()
+        assert run.status=='processing' and job_store.get(db,run.stage_job_id).task_type=='scorecard.generate'
+
+
+def test_failed_drafting_resume_creates_one_new_stage_and_preserves_failed_job(queue,monkeypatch):
+    from test_drafting_postgresql import setup, auth, model
+    from app.schemas.pipeline import PreparationRequest
+    from app.api.routes.pipeline import resume
+    q=queue;vid,cid,revision=setup(q,monkeypatch)
+    monkeypatch.setattr(pipeline,'enabled',lambda:True)
+    with q.sessions() as db:
+        result=pipeline.start(db,auth(q,db),vid,cid,PreparationRequest(revision=revision,short_brief='Build backend'));db.commit()
+        rid=result['id'];old=result['job_id']
+    model(monkeypatch,{})  # Both bounded responses fail, without a live provider call.
+    worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
+    with q.sessions() as db:
+        assert job_store.get(db,old).status=='failed'
+        identity=SimpleNamespace(user=job_store.user(db,q.user_id),roles=frozenset({'hr'}))
+        first=resume(vid,rid,identity,db);second=resume(vid,rid,identity,db)
+        assert first['job_id']==second['job_id'] and first['job_id']!=old
+        assert db.scalar(select(func.count()).select_from(ProcessingJob))==2
+        assert job_store.get(db,old).status=='failed'
+
+
+def test_unrelated_manual_stage_cannot_bypass_pending_proposal_review(queue,monkeypatch):
+    from test_drafting_postgresql import setup, auth, model
+    from test_drafting import proposal
+    from app.schemas.pipeline import PreparationRequest
+    q=queue;vid,cid,revision=setup(q,monkeypatch)
+    monkeypatch.setattr(pipeline,'enabled',lambda:True)
+    with q.sessions() as db:
+        pipeline.start(db,auth(q,db),vid,cid,PreparationRequest(revision=revision,short_brief='Build backend'));db.commit()
+    model(monkeypatch,proposal());worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
+    with q.sessions() as db:
+        with pytest.raises(jobs.JobError):pipeline.guard_manual(db,cid,stage='scorecard')
+        with pytest.raises(jobs.JobError):pipeline.guard_manual(db,cid,stage='salary')
+        assert db.scalar(select(func.count()).select_from(ProcessingJob))==1

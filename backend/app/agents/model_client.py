@@ -8,6 +8,7 @@ from typing import Literal
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, convert_to_messages, convert_to_openai_messages
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.utils.function_calling import convert_to_openai_tool
 from langchain_core.prompts import ChatPromptTemplate
 from langsmith import tracing_context
 from app.core.config import get_settings
@@ -68,11 +69,19 @@ class AlibabaChatModel(BaseChatModel):
             "temperature": self.temperature, "max_tokens": self.max_tokens,
             "timeout": self.timeout, "max_retries": self.max_retries}
 
-    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
-        if stop or kwargs:
+    def bind_tools(self, tools, *, tool_choice="auto", **kwargs):
+        if kwargs:
             raise ProviderError("provider_request")
-        content = self._request(convert_to_openai_messages(messages))
-        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=content))])
+        return self.bind(tools=[convert_to_openai_tool(tool) for tool in tools], tool_choice=tool_choice)
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        if stop or set(kwargs) - {"tools", "tool_choice"}:
+            raise ProviderError("provider_request")
+        if kwargs:
+            message = self._request(convert_to_openai_messages(messages), **kwargs)
+        else:
+            message = AIMessage(content=self._request(convert_to_openai_messages(messages)))
+        return ChatResult(generations=[ChatGeneration(message=message)])
 
 
 class AlibabaProvider:
@@ -95,7 +104,18 @@ class AlibabaProvider:
             response = model.invoke(rendered, config={"callbacks": []})
             return response.content
 
-    def _request(self, messages, context, model):
+    def request_tools(self, snapshot, messages, context, tools):
+        """One accounted request using LangChain's native tool-call contract."""
+        with tracing_context(enabled=False, parent=False):
+            model = AlibabaChatModel(snapshot.model,
+                lambda rendered, **options: self._request(rendered, context, model, **options),
+                api_key=self.settings.dashscope_api_key, base_url=snapshot.base_url,
+                temperature=snapshot.temperature, max_tokens=snapshot.max_tokens,
+                timeout=snapshot.timeout_seconds, max_retries=0)
+            return model.bind_tools(tools, tool_choice="required").invoke(
+                convert_to_messages(messages), config={"callbacks": []})
+
+    def _request(self, messages, context, model, *, tools=None, tool_choice=None):
         if not model.api_key or not model.api_key.get_secret_value() or not valid_endpoint(model.base_url):
             raise ProviderError("provider_configuration")
         context.check()
@@ -107,6 +127,9 @@ class AlibabaProvider:
         body = {"model": model.model_name, "messages": messages,
                 "response_format": {"type": "json_object"}, "enable_thinking": False,
                 "max_tokens": model.max_tokens}
+        if tools is not None:
+            body.pop("response_format", None)
+            body.update(tools=tools, tool_choice=tool_choice)
         if model.temperature is not None:
             body["temperature"] = model.temperature
         request_id=None
@@ -140,6 +163,20 @@ class AlibabaProvider:
             if status != 200:
                 raise ProviderError("provider_request")
             choice = data["choices"][0]
+            if tools is not None:
+                if choice.get("finish_reason") != "tool_calls":
+                    raise ProviderError("invalid_model_output")
+                message = choice["message"]
+                calls = message.get("tool_calls")
+                if not isinstance(calls, list) or not calls or len(calls) > 3:
+                    raise ProviderError("invalid_model_output")
+                parsed = []
+                for call in calls:
+                    arguments = json.loads(call["function"]["arguments"])
+                    if not isinstance(arguments, dict) or not isinstance(call["id"], str):
+                        raise ProviderError("invalid_model_output")
+                    parsed.append({"name": call["function"]["name"], "args": arguments, "id": call["id"]})
+                return AIMessage(content=message.get("content") or "", tool_calls=parsed)
             if choice.get("finish_reason") != "stop":
                 raise ProviderError("invalid_model_output")
             value = choice["message"]["content"]

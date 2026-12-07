@@ -78,7 +78,7 @@ def record(db, auth, vacancy_id, config_id, kind, job_id, *, lock=False):
     return vacancy, config, job
 
 
-def enqueue(db, auth, vacancy_id, config_id, kind, request, key):
+def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True):
     vacancy, config = source(db, auth.user.id, vacancy_id, config_id, kind, lock=True, application_id=request.application_id)
     fingerprint = jobs.digest(json.dumps({"kind": kind, "config_id": config_id, **request.model_dump()}, sort_keys=True))
     prior = job_store.by_key(db, auth.user.id, vacancy_id, jobs.digest(key))
@@ -92,9 +92,10 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key):
             raise jobs.JobError(422, "Vacancy drafting does not accept an application")
         if not request.short_brief.strip():
             raise jobs.JobError(422, "Provide a short role brief")
-        recruitment_pipeline.guard_manual(db, config.id)
+        if commit: recruitment_pipeline.guard_manual(db, config.id, stage="vacancy_draft")
         frozen = vacancy_context.snapshot(db, vacancy, config, auth.user.id)
     else:
+        if commit and request.application_id is None: recruitment_pipeline.guard_manual(db, config.id, stage="interview")
         if config.revision != request.revision:
             raise jobs.JobError(409, "Configuration changed; reload")
         frozen = None
@@ -128,7 +129,8 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key):
     if not created:
         raise jobs.JobError(409, "Concurrent generation request; retry the original key")
     audit.job_event(db, job, "job.enqueued")
-    db.commit()
+    if commit: recruitment_pipeline.on_auxiliary(db, job)
+    (db.commit() if commit else db.flush())
     return view(db, auth, job)
 
 
@@ -224,15 +226,12 @@ def apply(db, auth, vacancy_id, config_id, job_id, request):
     values = {**snapshot.brief.model_dump(), "title": proposal.title, "jd": jd, "responsibilities": responsibilities}
     # Seniority, location, employment type and work mode belong to staff.
     # Ignore legacy model role_details even when a staff field is blank.
-    salary = proposal.salary_range
-    if salary and values["salary_min"] is None and values["salary_max"] is None:
-        values.update(salary_min=salary.minimum, salary_max=salary.maximum,
-            salary_currency=salary.currency, salary_period=salary.period)
+    # Advertised salary is edited by staff or applied through the researched salary workflow.
     vacancy_store.save_brief(db, vacancy, config, values, invalidate_scorecard=True)
     store.create_receipt(db, job_id=job.id, configuration_id=config.id,
         applied_revision=config.revision, applied_by=auth.user.id)
     audit.record(db, "draft.applied", actor_id=auth.user.id, vacancy_id=vacancy.id, configuration_id=config.id, job_id=job.id)
-    # Applying a proposal is separate from submitting it for scorecard preparation/approval.
+    recruitment_pipeline.on_reviewed_stage(db, job, "vacancy_draft", auth.user.id)
     db.commit()
     return vacancies.vacancy_view(db, vacancy)
 
@@ -246,6 +245,7 @@ def save_interviews(db, auth, vacancy_id, config_id, job_id, request):
         store.save_set(row, auth.user.id, job_store.clock(db))
         audit.record(db, "interview.saved", actor_id=auth.user.id, vacancy_id=vacancy_id,
             configuration_id=config_id, application_id=job.application_id, job_id=job.id)
+        recruitment_pipeline.on_reviewed_stage(db, job, "interview", auth.user.id)
         db.commit()
     return view(db, auth, job)
 
@@ -256,7 +256,7 @@ def prepare(db, auth, vacancy_id, config_id, request):
     errors = vacancies.brief_errors(vacancies.content(db, config))
     if errors:
         raise jobs.JobError(422, "; ".join(errors))
-    recruitment_pipeline.guard_manual(db, config.id)
+    recruitment_pipeline.guard_manual(db, config.id, stage="scorecard")
     if not recruitment_pipeline.enabled():
         raise jobs.JobError(409, "Recruitment automation is disabled; use the existing Scorecard controls")
     recruitment_pipeline.on_brief(db, vacancy, config, auth.user.id)

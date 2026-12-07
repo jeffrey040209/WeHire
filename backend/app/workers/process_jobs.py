@@ -22,6 +22,7 @@ from app.db.session import dispose_engine, session_scope
 from app.services import jobs, audit
 from app.services.document_processing import ProcessingError
 from app.services.llm_calls import Recorder, CallLoggingError
+from app.tools.tavily_search import SearchError
 from app.workers.handlers import TASKS, LeaseLost, PermanentTaskError, TaskTimedOut, TransientTaskError, WorkerStopping
 
 log = logging.getLogger("wehire.worker")
@@ -131,6 +132,8 @@ class Worker:
             log.info("Lease lost for job %s; stale execution discarded", lease.job_id)
         except CallLoggingError as error:
             self.fail(lease, error.code, retry=False)
+        except SearchError as error:
+            self.fail(lease, error.code, retry=error.retry)
         except ProcessingError as error:
             self.fail(lease, error.code, retry=False)
         except ProviderError as error:

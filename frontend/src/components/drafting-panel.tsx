@@ -43,7 +43,7 @@ function ProposalDetails({ proposal, version }: { proposal: VacancyProposal; ver
   if (!salary) return null;
   const chip = "inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-200";
   return <ul aria-label="Proposed role details" className="mt-3 flex flex-wrap gap-2">
-    {salary && <li className={chip}><Wallet aria-hidden className="size-3.5 text-brand-500" /><span className="text-slate-500">{staffSalary ? "Salary" : "Suggested salary"}</span>{formatSalary({ salary_min: salary.minimum, salary_max: salary.maximum, salary_currency: salary.currency, salary_period: salary.period })}</li>}
+    {salary && <li className={chip}><Wallet aria-hidden className="size-3.5 text-brand-500" /><span className="text-slate-500">{staffSalary ? "Saved salary" : "Historical unsourced estimate — not applied"}</span>{formatSalary({ salary_min: salary.minimum, salary_max: salary.maximum, salary_currency: salary.currency, salary_period: salary.period })}</li>}
   </ul>;
 }
 
@@ -64,6 +64,11 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, context
     try { const data = await request<{ items: Job[] }>(`${base}/${kind}/jobs`); setJobs(data.items); }
     catch (e) { setError((e as Error).message); }
   }, [base, kind]);
+  useEffect(() => {
+    const refresh = () => { void load(); };
+    window.addEventListener("wehire:workflow-updated", refresh);
+    return () => window.removeEventListener("wehire:workflow-updated", refresh);
+  }, [load]);
   useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load]);
   useEffect(() => { if (!running) return; const timer = setInterval(() => void load(), 2500); return () => clearInterval(timer); }, [running, load]);
   async function generate(revise = false) {

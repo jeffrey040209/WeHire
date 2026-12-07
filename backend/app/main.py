@@ -26,6 +26,7 @@ from app.api.routes.admin import router as admin_router
 from app.api.routes.vacancies import router as vacancies_router
 from app.api.routes.vacancy_context import router as vacancy_context_router
 from app.api.routes.setup import router as setup_router
+from app.api.routes.salary import router as salary_router
 from app.core.config import get_settings
 from app.db.session import dispose_engine
 
@@ -56,6 +57,7 @@ app.include_router(admin_router)
 app.include_router(vacancies_router)
 app.include_router(vacancy_context_router)
 app.include_router(drafting_router)
+app.include_router(salary_router)
 app.include_router(jobs_router)
 app.include_router(scorecards_router)
 app.include_router(documents_router)

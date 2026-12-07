@@ -578,7 +578,7 @@ Authenticated candidate vacancy browsing and self-application are implemented. J
 | Schema migrations | Alembic | Reproducible changes to tables, constraints, indexes and extensions. | Baseline, identity/admin, vacancy/scorecard and background-job/audit migrations implemented. |
 | Project RAG | pgvector extension and Python integration | Similarity search over permission-scoped project passages. | Proposed; extension and Python dependency not installed. |
 | Agent orchestration | LangGraph | Stateful nodes, conditional routing, parallel checks and human review pauses. | Proposed; not installed. |
-| Model and tool integrations | Provider SDKs; optional LangChain integrations | Structured model calls, embeddings and approved external research tools. | Alibaba Model Studio scorecard adapter implemented using HTTPX; model/region/key are server-configurable. Local Qwen embedding/reranking selected; research provider remains to select. |
+| Model and tool integrations | Provider SDKs; optional LangChain integrations | Structured model calls, embeddings and approved external research tools. | Alibaba Model Studio scorecard adapter implemented using HTTPX; model/region/key are server-configurable. Local Qwen embedding/reranking selected; Tavily Basic Search is the selected salary research tool. |
 | Text document parsing | `pypdf`, defusedxml, pypdfium2 and Pillow | Extract readable text and source locations from PDF and DOCX uploads. | pypdf installed for bounded structural validation. Shared source-mapped PDF/DOCX parser, structured evidence extraction and bounded same-model vision OCR implemented; see Step 9 limitations. |
 | Image and scanned-document processing | Pillow plus an OCR engine or vision-capable model | Validate images and read scanned resumes or DISC screenshots. | Proposed; OCR/vision provider to select and evaluate. |
 | Authentication | WeHire-managed accounts, hashlib SHA-256, opaque cookie sessions | Password verification, session expiry/revocation and record permissions. | Implemented, including administrator-managed passwords; self-service recovery and MFA planned. |
@@ -786,7 +786,7 @@ vacancy draft is implemented (see *Vacancy project context*); the Vacancy Drafti
 
 - **Tech stack:** Salary Research Agent using the selected LLM SDK and approved web-search/research tools;
   Python numerical calculations; PostgreSQL for source URLs, dates, proposals and approvals;
-  Next.js for the evidence and salary review screen. Research provider is not selected yet.
+  Next.js for the evidence and salary review screen; Tavily Basic Search supplies public excerpts.
 - **Build:** approved external source lookup, comparable-role filtering,
   normalisation of pay basis and comparison with the internal band and budget.
 - **Responsible:** Salary Research Agent, calculation service and assigned HR or hiring-manager approver.
@@ -1098,7 +1098,7 @@ JD/responsibilities proposals and role-based interview-question drafting.
 
 ## AI-assisted market salary research
 
-A planned **Salary Research Agent** researches current external salary sources to
+The implemented **Salary Research Agent** uses Tavily Basic Search and the configured Alibaba chat model to research external salary excerpts and
 propose a market-informed range for the selected role and experience level. This
 is a vacancy-planning estimate, not an individual candidate's pay decision.
 
@@ -1931,7 +1931,7 @@ status and administrator-access changes.
   or session token and does not set a login cookie.
 - Candidates sign in separately using `/sign-in` and then open `/candidate`.
   This page confirms their own authenticated account and links to Resume Submission.
-  DISC Result Upload remains planned; mandatory-rule Clarification Response is implemented within Resume Submission.
+  DISC Result Upload and IQ Test Result Upload are shown as planned cards; mandatory-rule Clarification Response is implemented within Resume Submission (no separate dashboard card).
   Candidates browse approved vacancies and self-apply to create or reuse their own application. Resume uploads use that ownership record. No application-status tracking or automatic AI processing is introduced by submission. Administrators retain application review and archival, not manual linking.
 - Staff accounts are created in **Admin → Team & accounts → Create account**.
   Choose HR or hiring manager; assign vacancies in **Staff assignments**. Role
@@ -2500,8 +2500,11 @@ and mobile layout. These checks do not establish live-model semantic accuracy.
 
 Two independent StateGraphs share the event coordinator in `services/recruitment_pipeline.py`:
 
-- `workflows/vacancy_graph.py`: inspect → scorecard task → wait for staff review/application/approval;
-  approval → question task → wait for publication → ready. No mandatory rules skips questions.
+- `workflows/vacancy_graph.py`: explicit full preparation → vacancy drafting → staff applies proposal →
+  optional salary research → staff applies or dismisses research → scorecard → staff review/application/
+  approval → mandatory questions → staff publication → optional interview questions → staff saves set → ready.
+  Each agent stage has its own checkpointed route and durable worker task. No mandatory rules skips questions.
+  Existing brief-only scorecard preparation remains available without opting into the full plan.
 - `workflows/screening_graph.py`: inspect → extraction task (parser/OCR/evidence validation) →
   matching task (rating/citation validation and Decimal calculation) → recommendation task → ready
   for staff review, retaining complete/partial scoring and separate mandatory eligibility.
@@ -2538,7 +2541,7 @@ a saved candidate upload remains blocked until assigned staff explicitly resumes
 ### Persistence, scope and recovery
 
 `recruitment_runs` stores numeric run identities, pinned configuration/document/application
-references, actor, current task and reference-only state. `recruitment_checkpoints` stores private
+references, actor, current task, staff-selected preparation options and stage-completion references. Checkpoints retain reference-only execution state. `recruitment_checkpoints` stores private
 LangGraph checkpoints and pending writes. No public checkpoint endpoint exists. The transactional
 saver buffers LangGraph executor writes, then persists them on the invoking SQLAlchemy thread in
 the SAME transaction as domain changes and next-stage enqueue. A crash before commit rolls back
@@ -2932,12 +2935,11 @@ employment facts" form was removed. Unknown details remain missing-details quest
 minimum years, company policies or benefits should be invented. Junior/senior expectations differ.
 Structured role metadata (including work mode: on-site/hybrid/remote) can fill blanks only when
 explicitly supported by staff brief/revision text; it cannot overwrite existing saved metadata.
-**Salary range:** staff may type it (currency, minimum, maximum, per month/year). If it is empty, the
-model may suggest a market estimate (local currency, e.g. MYR) and must say so in assumptions; it is
-shown as "Suggested salary" and fills the empty range only when the proposal is applied. When staff
-entered a range, a different model range is rejected (`unsupported_salary`). This is an unsourced
-estimate, not the planned Salary Research Agent. Human review is required: prompts/schema/source
-checks do not establish semantic accuracy or fairness.
+**Salary range:** staff may enter it manually, or use the separate Market salary research panel.
+Ordinary vacancy drafting preserves saved compensation and cannot invent or apply an estimated range.
+Research proposals require source evidence, deterministic calculations and explicit staff approval before
+application to a draft. Historical unsourced estimates remain visible but are not applied. Human review
+is required: prompts/schema/source checks do not establish semantic accuracy or fairness.
 
 Generate → monitor queued/running/failed status → inspect proposal, assumptions, missing details
 and quotations → request plain-language revisions → confirm review → **Apply proposal to draft**.
@@ -3036,3 +3038,161 @@ Citation diagnostics now distinguish `unknown_chunk_id` from `quote_not_found`, 
 Vacancy drafting source selection: the current provider output contract contains `citations: [{"chunk_id": 123}]` only. The backend resolves IDs against the retrieved passages, deduplicates IDs, and attaches original passage text in the existing stored/API `quote` field. Unknown IDs still fail and receive bounded repair feedback. Prior saved proposals remain readable with their original quotations; no historical rows are rewritten. Source selection does not prove semantic correctness, and drafts require staff review.
 
 Vacancy role-setting ownership: seniority, location, employment type and work mode are staff-controlled form fields. They are included in the AI input context but excluded from the model output schema/example. Missing settings are listed for staff confirmation. Applying a proposal preserves these fields, including blanks, and ignores role metadata in historical AI proposals. Salary handling remains separate and unchanged.
+
+
+## Step 18 — Market salary research (implemented)
+
+**Flow:** saved staff role → explicit research request → LangChain model tool calls →
+two validated Tavily Basic Search queries →
+public excerpts with source URLs/dates → Salary Research Agent interpretation → deterministic
+normalisation and range → assigned HR/hiring-manager approval → explicit apply to a draft.
+The vacancy page's **Market salary research** panel accepts a years-of-experience range, currency,
+pay period and optional internal salary band. Staff confirm the saved public role details can be
+searched; private JDs, project documents, applicant data and internal bands are never search inputs.
+Public title/seniority/location/employment settings are read from the saved role, not supplied user IDs.
+This workflow is independent of screening and never changes candidate scores, DISC or outcomes.
+
+### Tool and cost controls
+
+- `app/tools/tavily_search.py` exposes a LangChain StructuredTool named `tavily_basic_search`.
+  The chat model uses `bind_tools()` and returns native `AIMessage.tool_calls`. Before executing any
+  search, the backend validates the entire plan: only this tool, exactly the frozen public queries,
+  unique call IDs, no extra arguments. Each tool result becomes a matching `ToolMessage` for the
+  interpretation request. There is no unrestricted tool loop or automatic fallback to direct searches.
+  Tool selection consumes one additional recorded model request per worker attempt, even when search
+  returns no usable evidence. Interpretation/repairs retain separate token records; external tracing
+  and hidden retries remain disabled. Live Alibaba deployment tool-call support remains unverified.
+  The Salary Research Agent invokes a bounded set of server-built queries; there is no unrestricted
+  tool loop. Future tools can use this folder without expanding this tool's permissions.
+- A server-side `TAVILY_API_KEY` is required. The root `.env` contains an empty placeholder; set your
+  own key privately. No additional Python SDK or paid built-in Alibaba search is enabled.
+- Basic search only, two queries per research request, five results per query, disabled automatic
+  search parameters/answer generation/raw page content. Advanced Search, Research, Extract, Crawl
+  and automatic paid fallback are not used. The Alibaba interpretation call still consumes tokens.
+- `TAVILY_MONTHLY_SEARCH_LIMIT=1000` is an atomic, conservative **local** UTC-month call-reservation
+  cap (set 0 to block search). It is not a billing reconciliation or a guarantee of remaining Tavily
+  credits: other applications using the same account and uncertain network calls also matter.
+  Keep the Tavily account on its free Researcher plan and **pay-as-you-go disabled** for a provider-side
+  hard stop. One Basic call is currently one credit; the provider may change its plan/terms.
+- `research_tool_calls` records every attempted request, safe status/error and reported credits when
+  available (NULL means unknown), with public source snippets only. Each outbound call reserves a
+  budget slot first; uncertain calls are not refunded locally. Successful searches are reused within
+  that job after worker retries. Crashes can cause external requests to repeat; no exactly-once
+  provider billing claim is made. `llm_calls` separately records model requests/repairs and token usage.
+
+### Evidence and calculation rules
+
+- Excerpts are explicitly labelled **search excerpts**, not verified full pages. Only URLs returned by
+  this job's searches are accepted; no arbitrary URL-fetch tool is exposed. Publication dates are
+  preserved when provided, otherwise unknown. Retrieval date is recorded separately.
+- Structured extraction requires source IDs, a matching quote with numeric range, explicit currency
+  and monthly/annual period, compensation basis, comparability rationale and limitations. Unsupported
+  numbers/references fail bounded validation/repair. The model's semantic comparability judgment still
+  needs staff review; a valid quotation does not establish market accuracy.
+- Only comparable, explicit positive **base/basic pay**, same-currency samples enter the range.
+  Total compensation/unspecified basis, other currencies and duplicate source hosts are excluded.
+  At least `SALARY_MIN_SOURCES=2` distinct source hosts are required (configurable 2–5). Host deduplication does not prove
+  that publishers are independent or that syndicated listings are distinct observations.
+- Backend Decimal arithmetic converts monthly/annual periods, rounds each converted endpoint half-up
+  to two decimals, takes the median lower and upper endpoints separately, then rounds to whole
+  advertised units half-up. No FX, hourly conversion, experience uplift or invented sample is used.
+  Insufficient evidence returns NULL endpoints and cannot be approved/applied.
+- Internal-band conflicts are calculated deterministically and require explicit acknowledgement plus
+  a review reason. Internal bands are optional staff inputs, not inferred from advertised salary.
+  Research expires for review after `SALARY_RESEARCH_FRESH_DAYS=30`, or immediately when its pinned
+  role/revision changes. Older sources may still be outdated; inspect dates and limitations.
+- Both assigned HR and hiring managers can approve/dismiss. Applying requires prior approval and a
+  draft configuration. Existing salary is never automatically overwritten; scorecard/role fields are
+  preserved. Approved configurations and historical proposals/reviews are immutable.
+- Ordinary vacancy drafting no longer invents or auto-applies unsourced salary ranges. Manual salary
+  entry still works; researched salary goes through this separate approval/application workflow.
+
+### Files, APIs and local setup
+
+Schemas/models/CRUD: `schemas/salary.py`, `models/salary.py`, `crud/salary.py`.
+Execution: `tools/tavily_search.py`, `agents/salary_research.py`, `prompts/salary_research.py`,
+`services/salary.py`, `services/salary_scoring.py` and the existing worker registry.
+UI: `components/salary-research-panel.tsx` on the vacancy Role brief tab.
+
+Prefix: `/staff/vacancies/{vacancy_id}/versions/{version_id}/salary-research`
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/jobs` | Enqueue research; requires CSRF, public-search confirmation and request key. |
+| GET | `/jobs` | Authorised history and server configuration availability. |
+| GET | `/jobs/{job_id}` | Status, sources, calculations, tool/LLM usage, reviews and warnings. |
+| POST | `/jobs/{job_id}/review` | Explicit approve/dismiss/apply with review reason and current revision. |
+
+Migration `0024_salary_research` adds `salary_research`, `salary_reviews`,
+`research_tool_calls`, and `research_tool_budgets`. All use integer IDs and trailing timestamps.
+No existing tables/data are reset. Migrations remain explicit:
+
+```bash
+docker compose build backend frontend
+docker compose stop backend worker
+docker compose up -d --wait postgres
+docker compose run --rm --no-deps backend uv run --locked alembic upgrade head
+docker compose up -d backend worker frontend
+```
+
+Set `TAVILY_API_KEY` in the shared root `.env` before recreating services; plain restart does not
+reload changed Compose environment values. `TAVILY_TIMEOUT_SECONDS=20` bounds each search call.
+No live Tavily/Alibaba calls are part of automated validation. A real key/account quota and source
+coverage still need a deliberate live acceptance check. The initial implementation may often report
+insufficient evidence because searchable snippets do not explicitly establish base pay.
+
+
+### Complete agent integration: full preparation and retained manual paths
+
+In the vacancy editor, open **Automatic recruitment workflow → Prepare this vacancy automatically**.
+Save staff-owned metadata and select optional project documents first. Enter the short brief, choose
+optional salary research (with public-search consent and experience/currency), and choose whether
+interview questions should be generated after approval/publication. **Start preparation** is an explicit
+opt-in; it does not approve content, process historical records, or trigger on each keystroke.
+For an existing complete manual brief, uncheck vacancy drafting to start at salary/scorecard preparation.
+
+`POST /staff/vacancies/{vacancy_id}/pipeline-runs/configurations/{configuration_id}/start`
+accepts `revision`, `short_brief`, `draft_vacancy`, optional `salary` (the existing ResearchRequest),
+`draft_interviews` and `question_count` (1–15). Authentication, assignment and CSRF are required.
+Equivalent plan replays reuse the run; concurrent starts are serialized under the vacancy lock.
+A different plan cannot duplicate pending configuration-level jobs, including older manual tasks.
+Use Postman's **Recruitment workflow / Start preparation** with `version_id`, `revision` and
+`allow_pipeline_start=true`. Existing review/apply/approve/publish/save APIs remain the only human gates.
+
+| Component | Automated graph integration | Human boundary |
+| --- | --- | --- |
+| Vacancy Drafting Agent | `vacancy_draft` route; existing authorised RAG retrieval in the worker | Review/revise and explicitly apply to draft |
+| Salary Research Agent and Tavily tool | Optional `salary` route; bounded native LangChain tool calls | Approve then apply, or dismiss; no silent salary write |
+| Scorecard Drafting Agent | `scorecard` route after role/salary steps | Apply and approve configuration |
+| Clarification Agent | `questions` route after configuration approval | Publish immutable mandatory questionnaire |
+| Interview Question Drafting Agent | Optional `interview` route after publication/no-rule branch | Review/revise and save question set |
+| OCR and Evidence Extraction Agents | Screening extraction stage; OCR only when needed | Unreadable/failed input remains a processing issue |
+| Matching and Recommendation Agents | Screening matching/calculation/recommendation stages | Final shortlist/hold/reject remains staff-owned |
+| Deterministic Eligibility Agent | Candidate answer submission evaluates confirmations independently | Unknowns remain unresolved; no points or automatic rejection |
+| Document indexing and retrieval | Existing background ingestion pipeline and scoped retrieval inside drafting | No historical bulk reindex/research triggered by preparation |
+
+Independent manual vacancy/salary/interview generation now creates an auxiliary checkpointed run;
+completion and explicit review actions update its status without silently initiating unrelated work.
+Manual revisions within full preparation rejoin the same run. Application-specific interview requests
+retain an independent application scope and do not replace the vacancy's role-level interview stage.
+Manual APIs/UI remain available when automation is disabled. Already queued historical tasks without
+runs are not bulk adopted. Workflow updates refresh the visible proposal/scorecard/question panels.
+
+The existing recruitment tables/JSON state support these routes; this integration adds no migration
+beyond the separately added salary migration `0024`. Apply pending migrations explicitly before
+restarting backend/worker. Workers must be restarted to load the graph and handler changes.
+Changed role revisions block a pending preparation plan; they do not silently apply old proposals.
+Use an explicit fresh start for changed inputs, or Resume/retry for an unchanged failed automated stage.
+Auxiliary failures use the existing task-generation/revision controls. All provider calls remain in
+leased jobs, with bounded retries, one call-accounting row per request, no hidden tracing and no worker
+occupied at human waiting states. External calls may repeat after uncertain failures.
+
+Quality Validation and DISC agents are not added here. Mandatory eligibility remains independent;
+there is no salary-based candidate scoring, automatic rejection or candidate-facing interview output.
+
+Integration verification (mocked providers only): full backend suite 889 passed / 5 skipped; after
+final recovery/gate changes, focused pipeline/vacancy/drafting/salary/scorecard/questionnaire checks
+90 passed / 1 skipped. Frontend lint/build and synthetic Chrome checks passed, covering explicit
+start, public-search consent, automatic proposal discovery, review navigation and mobile layout.
+Compose configuration and one-off backend graph/handler imports passed. Live Alibaba/Tavily calls,
+real RAG-model execution and development database migrations were not run by this task.

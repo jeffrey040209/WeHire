@@ -88,9 +88,9 @@
   --color-slate-100: rgb(255 255 255 / 0.065);
   --color-slate-200: rgb(255 255 255 / 0.11);
   --color-slate-300: rgb(255 255 255 / 0.2);
-  --color-slate-400: #a0979f;
-  --color-slate-500: #b1a9b4;
-  --color-slate-600: #c0b9c3;
+  --color-slate-400: #aba3ad;
+  --color-slate-500: #bdb6c0;
+  --color-slate-600: #cbc5ce;
   --color-slate-700: #d5cfd8;
   --color-slate-800: #e8e3ea;
   --color-slate-900: #f5f2f6;
@@ -131,9 +131,9 @@
   --color-sky-200: oklch(68.5% 0.169 237.323 / 0.32);
   --color-sky-700: oklch(82.8% 0.111 230.318);
 
-  --color-canvas: #1a1824;
-  --color-surface: rgb(255 255 255 / 0.05);
-  --color-surface-solid: rgb(36 32 46 / 0.97);
+  --color-canvas: #13111c;
+  --color-surface: rgb(255 255 255 / 0.045);
+  --color-surface-solid: rgb(30 27 40 / 0.97);
   --color-field: rgb(255 255 255 / 0.055);
 
   --shadow-card: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 18px 40px -20px rgb(0 0 0 / 0.7);
@@ -229,6 +229,10 @@
   [data-mode="dark"] .glass {
     border-color: rgb(255 255 255 / 0.085);
     box-shadow: var(--shadow-card);
+    /* Darker tint + gentler saturation so the backdrop orbs don't wash the card purple. */
+    background: linear-gradient(rgb(255 255 255 / 0.045), rgb(255 255 255 / 0.03)), rgb(14 12 22 / 0.4);
+    -webkit-backdrop-filter: blur(22px) saturate(115%);
+    backdrop-filter: blur(22px) saturate(115%);
   }
   .glass-solid {
     border: 1px solid rgb(255 255 255 / 0.8);
@@ -271,10 +275,10 @@
     background-size: 56px 56px;
     mask-image: radial-gradient(ellipse at 50% 0%, black 10%, transparent 70%);
   }
-  [data-mode="dark"] .ambient .orb-1 { background: rgb(176 150 255 / 0.25); }
-  [data-mode="dark"] .ambient .orb-2 { background: rgb(200 160 230 / 0.12); }
-  [data-mode="dark"] .ambient .orb-3 { background: rgb(140 150 250 / 0.2); }
-  [data-mode="dark"] .ambient .orb-4 { background: rgb(90 170 210 / 0.12); }
+  [data-mode="dark"] .ambient .orb-1 { background: rgb(176 150 255 / 0.16); }
+  [data-mode="dark"] .ambient .orb-2 { background: rgb(200 160 230 / 0.08); }
+  [data-mode="dark"] .ambient .orb-3 { background: rgb(140 150 250 / 0.12); }
+  [data-mode="dark"] .ambient .orb-4 { background: rgb(90 170 210 / 0.08); }
   [data-mode="dark"] .ambient::after {
     background-image:
       linear-gradient(to right, rgb(255 255 255 / 0.03) 1px, transparent 1px),
@@ -545,3 +549,13 @@ select:disabled {
     transition: none;
   }
 }
+
+/*
+ * Dark mode: light-mode "frosted white" panels (bg-white/30–70) would render as pale grey slabs under
+ * light text. Map them to a subtle lift instead. Unlayered so it outranks the utility; elements that
+ * declare their own dark:bg-* keep it.
+ */
+[data-mode="dark"] :is(.bg-white\/30, .bg-white\/40):not([class*="dark:bg-"]) { background-color: rgb(255 255 255 / 0.03); }
+[data-mode="dark"] :is(.bg-white\/50, .bg-white\/60):not([class*="dark:bg-"]) { background-color: rgb(255 255 255 / 0.045); }
+[data-mode="dark"] .bg-white\/70:not([class*="dark:bg-"]) { background-color: rgb(255 255 255 / 0.06); }
+[data-mode="dark"] :is(.hover\:bg-white\/60, .hover\:bg-white\/80):not([class*="dark:"]):hover { background-color: rgb(255 255 255 / 0.08); }

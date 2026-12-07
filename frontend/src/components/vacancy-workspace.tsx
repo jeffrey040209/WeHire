@@ -1,11 +1,13 @@
 "use client";
 
-import { Archive, ArrowLeft, ArrowRight, Bot, BriefcaseBusiness, Calculator, Check, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, type LucideIcon } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, Bot, BriefcaseBusiness, Building2, Calculator, Check, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { AppHeader } from "@/components/app-frame";
 import { PipelineStatus } from "@/components/pipeline-status";
+import { DraftingPanel } from "@/components/drafting-panel";
+import { ProjectContext } from "@/components/project-context";
 import { QuestionnairePanel } from "@/components/questionnaire-panel";
 import { ScorecardGenerator } from "@/components/scorecard-generator";
 import { UserMenu } from "@/components/user-menu";
@@ -15,11 +17,11 @@ import { Reveal, RollingNumber, popHidden, popShown, popSpring, popTransition } 
 import { buttonClass, cardClass, cn, inputClass, interactiveCardClass } from "@/components/ui/styles";
 import { adminRequest as request } from "@/lib/admin-api";
 import type { Identity } from "@/lib/api";
-import { editableBrief, type Brief, type Configuration, type Vacancy } from "@/lib/vacancies";
+import { SALARY_CURRENCIES, WORK_MODES, editableBrief, formatSalary, workModeLabel, type Brief, type Configuration, type Vacancy } from "@/lib/vacancies";
 import { formatDateTime } from "@/lib/datetime";
 
 const base = "/staff/vacancies";
-const labelClass = "mb-1.5 block text-sm font-medium text-slate-700";
+const labelClass = "block text-sm font-medium text-slate-700";
 const textareaClass = cn(inputClass, "py-3 leading-6");
 const statusTone = { draft: "warning", approved: "success", archived: "neutral" } as const;
 const selectClass = cn(inputClass, "h-11");
@@ -61,10 +63,9 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
       { href: "/staff", label: "Workspace", icon: <LayoutDashboard /> },
       { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness />, current: true },
       { href: "/staff/resumes", label: "Resumes", icon: <FileText /> },
-      { href: "/staff/documents", label: "Documents", icon: <FileText /> },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
-    <main id="main" className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+    <main id="main" className="mx-auto max-w-[74rem] px-4 py-8 sm:px-6 sm:py-10">
       {active !== null ? <VacancyEditor key={active} id={active} onBack={() => open(null)} /> : <>
         <Reveal className="flex flex-wrap items-end justify-between gap-5">
           <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Manual setup · Internal only</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review its assumptions and route the draft to HR for approval.</p></div>
@@ -98,11 +99,12 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
   const [vacancy, setVacancy] = useState<Vacancy | null>(null);
   const [versionId, setVersionId] = useState<number | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
-  const [tab, setTab] = useState<"brief" | "scorecard" | "preview" | "questions">("brief");
+  const [tab, setTab] = useState<"brief" | "scorecard" | "preview" | "questions" | "interview">("brief");
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [contextReady, setContextReady] = useState(false);
   const [confirm, confirmation] = useConfirm();
   const version = vacancy?.versions?.find(v => v.id === versionId);
   const locked = version?.status !== "draft" || vacancy?.status === "archived";
@@ -132,7 +134,10 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
   }
   function change(values: Partial<Brief>) { setBrief(current => current ? { ...current, ...values } : current); setDirty(true); setNotice(""); }
   if (!vacancy) return <div className="space-y-5"><button onClick={onBack} className={buttonClass({ variant: "ghost" })}><ArrowLeft aria-hidden />All vacancies</button>{error ? <Alert action={<button onClick={() => void load()} className="underline">Retry</button>}>{error}</Alert> : <div role="status" className="flex items-center gap-3 py-20"><Spinner />Loading configuration…</div>}</div>;
-  const validInputs = Boolean(brief?.title.trim());
+  const salaryError = brief && brief.salary_min != null && brief.salary_max != null && brief.salary_min > brief.salary_max ? "Minimum salary cannot exceed the maximum." : "";
+  const validInputs = Boolean(brief?.title.trim()) && !salaryError;
+  // Salary is advertised pay, not scorecard evidence: only role-context edits retire the scorecard.
+  const contextDirty = Boolean(dirty && brief && version && (["title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode"] as const).some(key => brief[key] !== editableBrief(version)[key]));
   const approveReady = !dirty && version && !version.approval_errors.length && !locked;
 
   return <>
@@ -147,31 +152,44 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
     <PipelineStatus vacancyId={id} configurationId={version?.id} />
     {error && <Alert className="mt-5" action={<button onClick={() => void load()} className="shrink-0 underline">Reload</button>}>{error}</Alert>}
     {notice && <Alert tone="success" className="mt-5">{notice}</Alert>}
-    <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_290px] xl:gap-8">
       <div className="min-w-0">
-        <div className="glass mb-4 flex flex-wrap items-center gap-1 rounded-full p-1.5" role="tablist" aria-label="Vacancy editor">
-          {([["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye], ["questions", "Mandatory questions", ClipboardList]] as const).map(([value, label, Icon]) => <button key={value} id={`tab-${value}`} role="tab" aria-controls={`panel-${value}`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onKeyDown={event => {
-            const tabs = ["brief", "scorecard", "preview", "questions"] as const;
+        <div className="glass mb-6 flex flex-wrap items-center gap-1 rounded-[1.75rem] p-1.5 xl:flex-nowrap xl:rounded-full" role="tablist" aria-label="Vacancy editor">
+          {([["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye], ["questions", "Mandatory questions", ClipboardList], ["interview", "Interview questions", MessagesSquare]] as const).map(([value, label, Icon]) => <button key={value} id={`tab-${value}`} role="tab" aria-controls={`panel-${value}`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onKeyDown={event => {
+            const tabs = ["brief", "scorecard", "preview", "questions", "interview"] as const;
             const index = tabs.indexOf(value);
             const next = event.key === "ArrowRight" ? tabs[(index + 1) % tabs.length] : event.key === "ArrowLeft" ? tabs[(index + tabs.length - 1) % tabs.length] : event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length - 1] : null;
             if (next) { event.preventDefault(); setTab(next); document.getElementById(`tab-${next}`)?.focus(); }
-          }} onClick={() => setTab(value)} className={cn("relative flex flex-1 items-center justify-center gap-2 rounded-full px-3 py-2.5 text-sm font-medium transition-colors", tab === value ? "text-slate-900" : "text-slate-500 hover:text-slate-900")}>{tab === value && <motion.span aria-hidden layoutId="vacancy-tab" transition={{ type: "spring", stiffness: 480, damping: 36 }} className="absolute inset-0 rounded-full bg-white shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:ring-white/10" />}<Icon aria-hidden className="relative size-4" /><span className="relative">{label}</span></button>)}
+          }} onClick={() => setTab(value)} className={cn("relative flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium transition-colors", tab === value ? "text-slate-900" : "text-slate-500 hover:text-slate-900")}>{tab === value && <motion.span aria-hidden layoutId="vacancy-tab" transition={{ type: "spring", stiffness: 480, damping: 36 }} className="absolute inset-0 rounded-full bg-white shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:ring-white/10" />}<Icon aria-hidden className="relative size-4" /><span className="relative">{label}</span></button>)}
         </div>
         {brief ? <section id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
           <motion.div key={tab} initial={popHidden} animate={popShown} transition={popTransition()}>
-          {locked && tab !== "questions" && <Alert tone="info" className="mb-4"><LockKeyhole aria-hidden className="mr-2 inline size-4" />{vacancy.status === "archived" ? "Archived vacancy. Configuration history is read-only." : "Approved snapshot. Create a new draft to make changes."}</Alert>}
-          {tab === "brief" && <fieldset disabled={locked || busy} className={cn(cardClass, "min-w-0 space-y-5 p-5 sm:p-7")}>
+          {locked && tab !== "questions" && <Alert tone="info" className="mb-6"><LockKeyhole aria-hidden className="mr-2 inline size-4" />{vacancy.status === "archived" ? "Archived vacancy. Configuration history is read-only." : "Approved snapshot. Create a new draft to make changes."}</Alert>}
+          {tab === "brief" && <div className="space-y-6">
+          {version && <>
+            <ProjectContext key={version.id} vacancyId={id} versionId={version.id} onReady={setContextReady} />
+            <DraftingPanel vacancyId={id} version={version} kind="vacancy" dirty={dirty} contextReady={contextReady} onApplied={record => accept(record, version.id)} />
+          </>}
+          <fieldset disabled={locked || busy} className={cn(cardClass, "min-w-0 space-y-6 p-5 sm:p-7")}>
             <div><h2 className="text-lg font-semibold">Define the role</h2><p className="mt-1 text-sm text-slate-500">Be specific about the work and the level of ownership.</p></div>
-            <label className={labelClass}>Role title<input aria-label="Role title" value={brief.title} maxLength={200} onChange={e => change({ title: e.target.value })} className={cn(inputClass, "mt-2 h-11")} /></label>
-            <div className="grid gap-4 sm:grid-cols-2"><label className={labelClass}>Seniority<select aria-label="Seniority" value={brief.seniority} onChange={e => change({ seniority: e.target.value })} className={cn(selectClass, "mt-2")}><option value="">Choose level</option>{["intern", "junior", "mid", "senior", "lead", "manager"].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</select></label><label className={labelClass}>Employment type<select aria-label="Employment type" value={brief.employment_type} onChange={e => change({ employment_type: e.target.value })} className={cn(selectClass, "mt-2")}><option value="">Choose type</option>{["full_time", "part_time", "contract", "internship", "temporary"].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1).replaceAll("_", " ")}</option>)}</select></label></div>
-            <label className={labelClass}>Location<input aria-label="Location" value={brief.location} maxLength={200} onChange={e => change({ location: e.target.value })} placeholder="e.g. Kuala Lumpur · Hybrid" className={cn(inputClass, "mt-2 h-11")} /></label>
-            <label className={labelClass}>Job description<textarea aria-label="Job description" value={brief.jd} maxLength={20000} rows={6} onChange={e => change({ jd: e.target.value })} placeholder="Describe the purpose of this role and its contribution to the team…" className={cn(textareaClass, "mt-2")} /></label>
-            <label className={labelClass}>Responsibilities<textarea aria-label="Responsibilities" value={brief.responsibilities} maxLength={20000} rows={5} onChange={e => change({ responsibilities: e.target.value })} placeholder="What will this person own and deliver?" className={cn(textareaClass, "mt-2")} /></label>
-            <div className="flex flex-col gap-4 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <Field label="Role title"><input aria-label="Role title" value={brief.title} maxLength={200} onChange={e => change({ title: e.target.value })} className={cn(inputClass, "h-11")} /></Field>
+            <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
+              <Field label="Seniority"><select aria-label="Seniority" value={brief.seniority} onChange={e => change({ seniority: e.target.value })} className={selectClass}><option value="">Choose level</option>{["intern", "junior", "mid", "senior", "lead", "manager"].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</select></Field>
+              <Field label="Employment type"><select aria-label="Employment type" value={brief.employment_type} onChange={e => change({ employment_type: e.target.value })} className={selectClass}><option value="">Choose type</option>{["full_time", "part_time", "contract", "internship", "temporary"].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1).replaceAll("_", " ")}</option>)}</select></Field>
+              <Field label="Location"><input aria-label="Location" value={brief.location} maxLength={200} onChange={e => change({ location: e.target.value })} placeholder="e.g. Kuala Lumpur" className={cn(inputClass, "h-11")} /></Field>
+              <Field label="Work mode" hint="Optional"><select aria-label="Work mode" value={brief.work_mode} onChange={e => change({ work_mode: e.target.value })} className={selectClass}><option value="">Choose work mode</option>{WORK_MODES.map(([v, text]) => <option key={v} value={v}>{text}</option>)}</select></Field>
+            </div>
+            <SalaryField brief={brief} error={salaryError} onChange={change} />
+            <Field label="Job description"><textarea aria-label="Job description" value={brief.jd} maxLength={20000} rows={6} onChange={e => change({ jd: e.target.value })} placeholder="Describe the purpose of this role and its contribution to the team…" className={textareaClass} /></Field>
+            <Field label="Responsibilities"><textarea aria-label="Responsibilities" value={brief.responsibilities} maxLength={20000} rows={5} onChange={e => change({ responsibilities: e.target.value })} placeholder="What will this person own and deliver?" className={textareaClass} /></Field>
+            <div className="flex flex-col gap-4 border-t border-slate-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs leading-5 text-slate-500">Junior and senior roles should use different responsibilities, criteria and evidence anchors.</p>
               {!locked && version && <button type="button" disabled={busy || !validInputs || !dirty} onClick={() => void run(`/versions/${version.id}`, "PUT", { ...brief!, revision: version.revision })} className={buttonClass({ className: "shrink-0 self-end sm:self-auto" })}>{busy ? <Spinner /> : <Save aria-hidden />}Save role brief</button>}
             </div>
-          </fieldset>}
+          </fieldset>
+          </div>}
+
+          {tab === "interview" && (version?.status === "approved" ? <DraftingPanel vacancyId={id} version={version} kind="interview" /> : <Alert tone="info">Approve a vacancy configuration before drafting interview questions.</Alert>)}
           {tab === "scorecard" && <div className="space-y-3">
             {version && <>
               <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardGenerator key={version.id} vacancyId={id} version={version} dirty={dirty} locked={locked} onApplied={record => { accept(record, version.id); setNotice("AI proposal applied. HR approval is still required."); }} /></div>
@@ -179,7 +197,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
           </div>}
           {tab === "questions" && (version?.status === "approved" ? <QuestionnairePanel key={version.id} vacancyId={id} configurationId={version.id} /> : <Alert tone="info">Approve the vacancy configuration before generating mandatory-rule questions.</Alert>)}
           {tab === "preview" && <div className={cn(cardClass, "space-y-6 p-5 sm:p-7")}>
-            <div><Badge tone="brand">{dirty ? "Unsaved preview" : `Version ${version?.version}`}</Badge><h2 className="mt-4 text-2xl font-semibold">{brief.title}</h2><div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"><span className="inline-flex items-center gap-1.5 text-slate-500"><MapPin aria-hidden className="size-4" />{brief.location || "Location needed"}</span><span aria-hidden className="hidden h-4 w-px bg-slate-200 sm:block" /><ul aria-label="Role details" className="flex flex-wrap gap-2"><MetaChip icon={TrendingUp} label="Level" value={brief.seniority} missing="Level needed" /><MetaChip icon={BriefcaseBusiness} label="Type" value={brief.employment_type.replaceAll("_", " ")} missing="Type needed" /></ul></div></div>
+            <div><Badge tone="brand">{dirty ? "Unsaved preview" : `Version ${version?.version}`}</Badge><h2 className="mt-4 text-2xl font-semibold">{brief.title}</h2><div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"><span className="inline-flex items-center gap-1.5 text-slate-500"><MapPin aria-hidden className="size-4" />{brief.location || "Location needed"}</span><span aria-hidden className="hidden h-4 w-px bg-slate-200 sm:block" /><ul aria-label="Role details" className="flex flex-wrap gap-2"><MetaChip icon={TrendingUp} label="Level" value={brief.seniority} missing="Level needed" /><MetaChip icon={BriefcaseBusiness} label="Type" value={brief.employment_type.replaceAll("_", " ")} missing="Type needed" />{brief.work_mode && <MetaChip icon={Building2} label="Work mode" value={workModeLabel(brief.work_mode)} missing="" />}{formatSalary(brief) && <MetaChip icon={Wallet} label="Salary" value={formatSalary(brief)} missing="" plain />}</ul></div></div>
             {([ ["Job description", brief.jd], ["Responsibilities", brief.responsibilities] ] as const).map(([title, value]) => <section key={title}><h3 className="text-sm font-semibold">{title}</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">{value || "Not yet provided"}</p></section>)}
             <div className="border-t border-slate-200/70 pt-6"><ScorecardReview version={version} dirty={dirty} /></div>
             <Alert tone="info">This is an internal vacancy preview. It does not publish a public job or run candidate screening.</Alert>
@@ -194,7 +212,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
             <div className="flex items-start gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><FileText aria-hidden className="size-4" /></span><div><p className="text-sm font-medium">Role brief</p><p aria-live="polite" className="mt-1 text-xs text-slate-500">{dirty ? "Unsaved changes" : version?.role_brief_errors.length ? "Draft saved · details can be completed later" : "Saved and complete"}</p></div></div>
             <div className="flex items-start gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><ClipboardCheck aria-hidden className="size-4" /></span><div><p className="text-sm font-medium">Scorecard</p><p className="mt-1 text-xs text-slate-500">{dirty ? "Save role changes before review" : version?.scorecard_state === "ready" ? `${version.weight_total}% allocated · ready for review` : version?.scorecard_state === "needs_review" ? "Saved scorecard needs validation" : "Awaiting AI generation"}</p></div></div>
           </div>
-          {dirty && version?.criteria.length ? <p className="mt-4 text-xs leading-5 text-amber-700">Changing role details will retire this draft’s scorecard and require regeneration. Approved versions remain unchanged.</p> : null}
+          {contextDirty && version?.criteria.length ? <p className="mt-4 text-xs leading-5 text-amber-700">Changing role details will retire this draft’s scorecard and require regeneration. Approved versions remain unchanged.</p> : null}
           {!dirty && version && version.scorecard_state === "awaiting_generation" && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">Your role brief can be saved now. Preparation starts automatically when a complete role brief is saved. Review proposals in the Scorecard tab. No manual weight or anchor entry is required.</p>}
           {!dirty && version && version.scorecard_state !== "awaiting_generation" && version.approval_errors.length > 0 && <ul className="mt-4 space-y-2">{version.approval_errors.map(e => <li key={e} className="flex gap-2 text-xs leading-5 text-slate-500"><ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 text-amber-500" />{e}</li>)}</ul>}
           {!locked && version && <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: "This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.", confirmLabel: "Approve version" })) void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision }, "HR approval recorded. This version is now immutable."); }} className={buttonClass({ className: "mt-5 w-full" })}><ShieldCheck aria-hidden />Approve version</button>}
@@ -267,12 +285,37 @@ function ScorecardReview({ version, dirty }: { version?: Configuration; dirty: b
   </section>;
 }
 
+/** Form field: one fixed-height label row so every title sits the same distance from its control. */
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return <label className="block min-w-0">
+    <span className="flex h-5 items-center justify-between gap-3 text-sm font-medium text-slate-700">{label}{hint && <span className="text-xs font-normal text-slate-400">{hint}</span>}</span>
+    <span className="mt-2 block">{children}</span>
+  </label>;
+}
+
+/** Advertised pay: staff can type it, or leave it empty for an AI draft to suggest. */
+function SalaryField({ brief, error, onChange }: { brief: Brief; error: string; onChange: (values: Partial<Brief>) => void }) {
+  const id = useId();
+  const amount = (value: string) => { const digits = value.replace(/[^\d]/g, ""); return digits ? Math.min(Number(digits), 1_000_000_000) : null; };
+  const shown = (value: number | null) => value == null ? "" : value.toLocaleString("en-US");
+  return <div role="group" aria-labelledby={`${id}-label`} className="min-w-0">
+    <span className="flex h-5 items-center justify-between gap-3 text-sm font-medium text-slate-700"><span id={`${id}-label`}>Salary range</span><span className="text-xs font-normal text-slate-400">Optional · AI can suggest one</span></span>
+    <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1fr)_9rem]">
+      <select aria-label="Salary currency" value={brief.salary_currency} onChange={e => onChange({ salary_currency: e.target.value })} className={selectClass}>{SALARY_CURRENCIES.map(code => <option key={code} value={code}>{code}</option>)}</select>
+      <input aria-label="Minimum salary" inputMode="numeric" placeholder="Minimum" value={shown(brief.salary_min)} onChange={e => onChange({ salary_min: amount(e.target.value) })} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} className={cn(inputClass, "h-11 tabular-nums")} />
+      <input aria-label="Maximum salary" inputMode="numeric" placeholder="Maximum" value={shown(brief.salary_max)} onChange={e => onChange({ salary_max: amount(e.target.value) })} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} className={cn(inputClass, "h-11 tabular-nums")} />
+      <select aria-label="Salary period" value={brief.salary_period} onChange={e => onChange({ salary_period: e.target.value })} className={selectClass}><option value="month">per month</option><option value="year">per year</option></select>
+    </div>
+    {error && <p id={`${id}-error`} role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
+  </div>;
+}
+
 /** One labelled role attribute (level, employment type); an empty value shows as a warning. */
-function MetaChip({ icon: Icon, label, value, missing }: { icon: LucideIcon; label: string; value: string; missing: string }) {
+function MetaChip({ icon: Icon, label, value, missing, plain }: { icon: LucideIcon; label: string; value: string; missing: string; plain?: boolean }) {
   return <li className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset", value ? "bg-surface text-slate-700 ring-slate-200" : "bg-amber-50 text-amber-800 ring-amber-200/70")}>
     <Icon aria-hidden className={cn("size-3.5", value ? "text-brand-500" : "")} />
     <span className="text-slate-500">{label}</span>
-    <span className="capitalize">{value || missing}</span>
+    <span className={plain ? "" : "capitalize"}>{value || missing}</span>
   </li>;
 }
 

@@ -202,3 +202,24 @@ def test_partial_usage_keeps_missing_total_null_and_preserves_zero(queue,monkeyp
         assert data["llm_usage"]["reported_totals"]["total_tokens"] is None
         assert data["llm_usage"]["unknown_usage_calls"]==1
         assert data["llm_calls"][0]["usage_consistent"] is None
+
+
+def test_validation_diagnostics_are_independent_immutable_and_in_summary(queue, monkeypatch):
+    q = queue
+    vid, cid = prepare(q, monkeypatch)
+    identifier = submit(q, vid, cid)
+    lease = claim(q, identifier)
+    recorder = Recorder(q.sessions, lease)
+    snap = GenerationSnapshot.model_validate(lease.payload)
+    call_id = recorder.start(snap, 1, None)
+    recorder.response(call_id, response(usage=usage()))
+    recorder.finish(call_id, 'completed', 'failed', 'invalid_model_output', 10,
+        validation_errors=[{'type': 'missing', 'path': ['title'], 'input': 'SECRET'}])
+    # A duplicate terminal callback cannot replace the first diagnostic or usage.
+    recorder.finish(call_id, 'completed', 'failed', 'invalid_model_output', 99,
+        validation_errors=[{'type': 'invalid_citation'}])
+    with q.sessions() as db:
+        row = summary(db, identifier)['llm_calls'][0]
+        assert row['validation_errors'] == [{'type': 'missing', 'path': ['title']}]
+        assert row['total_tokens'] == 125 and row['duration_ms'] == 10
+        assert store.result(db, identifier) is None

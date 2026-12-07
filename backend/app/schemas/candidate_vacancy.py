@@ -9,6 +9,11 @@ class CandidateVacancy(BaseModel):
     seniority: str
     location: str
     employment_type: str
+    work_mode: str = ""
+    salary_min: int | None = None
+    salary_max: int | None = None
+    salary_currency: str = "MYR"
+    salary_period: str = "month"
 
 class VacancyPage(BaseModel):
     items: list[CandidateVacancy]

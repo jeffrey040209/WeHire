@@ -40,7 +40,6 @@ async function StaffWorkspace() {
     { href: "/staff", label: "Workspace", icon: <LayoutDashboard />, current: true },
     { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness /> },
     { href: "/staff/resumes", label: "Resumes", icon: <FileSearch /> },
-    { href: "/staff/documents", label: "Documents", icon: <FileSearch /> },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
   ];
   const tiles = [

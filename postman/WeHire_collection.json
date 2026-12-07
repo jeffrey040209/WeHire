@@ -144,7 +144,7 @@
       "key": "registration_password",
       "value": "",
       "type": "string",
-      "description": "Original candidate password, 6–128 characters; set privately and never export it."
+      "description": "Original candidate password, 6\u2013128 characters; set privately and never export it."
     },
     {
       "key": "allow_vacancy_changes",
@@ -468,6 +468,32 @@
       "key": "library_job_id",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "allow_context_changes",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "context_selection_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "drafting_job_id",
+      "value": ""
+    },
+    {
+      "key": "interview_job_id",
+      "value": ""
+    },
+    {
+      "key": "vacancy_draft_request_key",
+      "value": ""
+    },
+    {
+      "key": "interview_draft_request_key",
+      "value": ""
     }
   ],
   "item": [
@@ -2957,7 +2983,7 @@
               }
             ],
             "url": "{{base_url}}/staff/vacancies",
-            "description": "Role fields only: title, jd, responsibilities, seniority, location, employment_type. Save Brief also needs revision. Scorecard fields are rejected. Scorecard generation is planned.",
+            "description": "Role fields only: title, jd, responsibilities, seniority, location, employment_type, optional work_mode (on_site/hybrid/remote) and optional salary_min, salary_max, salary_currency (ISO code, default MYR), salary_period (month/year). Save Brief also needs revision. Salary-only edits keep the draft scorecard. Scorecard fields are rejected. Scorecard generation is planned.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"title\": \"Senior Backend Engineer\",\n  \"jd\": \"Build reliable internal APIs.\",\n  \"responsibilities\": \"Own API design and delivery.\",\n  \"seniority\": \"senior\",\n  \"location\": \"Kuala Lumpur\",\n  \"employment_type\": \"full_time\"\n}",
@@ -3051,10 +3077,10 @@
               }
             ],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}",
-            "description": "Role fields only: title, jd, responsibilities, seniority, location, employment_type. Save Brief also needs revision. Scorecard fields are rejected. Scorecard generation is planned.",
+            "description": "Role fields only: title, jd, responsibilities, seniority, location, employment_type, optional work_mode (on_site/hybrid/remote) and optional salary_min, salary_max, salary_currency (ISO code, default MYR), salary_period (month/year). Save Brief also needs revision. Salary-only edits keep the draft scorecard. Scorecard fields are rejected. Scorecard generation is planned.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Senior Backend Engineer\",\n  \"jd\": \"Build reliable internal APIs.\",\n  \"responsibilities\": \"Own API design and delivery.\",\n  \"seniority\": \"senior\",\n  \"location\": \"Kuala Lumpur\",\n  \"employment_type\": \"full_time\",\n  \"revision\": {{draft_revision}}\n}",
+              "raw": "{\n  \"title\": \"Senior Backend Engineer\",\n  \"jd\": \"Build reliable internal APIs.\",\n  \"responsibilities\": \"Own API design and delivery.\",\n  \"seniority\": \"senior\",\n  \"location\": \"Kuala Lumpur\",\n  \"employment_type\": \"full_time\",\n  \"work_mode\": \"hybrid\",\n  \"salary_min\": 8000,\n  \"salary_max\": 12000,\n  \"salary_currency\": \"MYR\",\n  \"salary_period\": \"month\",\n  \"revision\": {{draft_revision}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3774,7 +3800,7 @@
     },
     {
       "name": "AI Scorecards",
-      "description": "Generate → poll Proposals/Status → review → optionally Revise → explicitly Apply → existing HR Approve. Source changes require fresh generation. Writes disabled by default.",
+      "description": "Generate \u2192 poll Proposals/Status \u2192 review \u2192 optionally Revise \u2192 explicitly Apply \u2192 existing HR Approve. Source changes require fresh generation. Writes disabled by default.",
       "item": [
         {
           "name": "Staff Login",
@@ -5194,7 +5220,7 @@
     },
     {
       "name": "Mandatory Answers",
-      "description": "Candidate Login → Questions → Confirm Requirements only if unbound → Questions → edit eligibility_answers → Save Answers → History. Then Staff Login → Eligibility. Set allow_mandatory_answers=true for intentional writes. New updates: Questions first, edit answers, new_idempotency_key=true. Retries keep the original payload, previous ID and key. No paid provider calls.",
+      "description": "Candidate Login \u2192 Questions \u2192 Confirm Requirements only if unbound \u2192 Questions \u2192 edit eligibility_answers \u2192 Save Answers \u2192 History. Then Staff Login \u2192 Eligibility. Set allow_mandatory_answers=true for intentional writes. New updates: Questions first, edit answers, new_idempotency_key=true. Retries keep the original payload, previous ID and key. No paid provider calls.",
       "item": [
         {
           "name": "Login",
@@ -6294,6 +6320,556 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "Project context",
+      "item": [
+        {
+          "name": "Context documents",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/context-documents",
+            "description": "Assigned HR/hiring manager only. Selections reference the caller's own library documents; other staff see a redacted private entry. Approved/archived versions return 409. Response includes per-item state (ready/processing/failed/outdated/unavailable/private) and drafting readiness; drafting.available reports the implemented drafting feature; selected inputs must be Ready."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"context listing returned\",function(){pm.expect(pm.response.code).to.equal(200);const data=pm.response.json();pm.expect(data.items).to.be.an(\"array\");pm.expect(data.drafting).to.have.property(\"inputs_ready\");});",
+                  "if(pm.response.code===200){const data=pm.response.json();const mine=(data.items||[]).filter(i=>i.owned);const pick=mine.find(i=>String(i.document_id)===String(pm.variables.get(\"library_document_id\")))||mine[mine.length-1];if(pick){pm.collectionVariables.set(\"context_selection_id\",pick.id);if(pm.environment.has(\"context_selection_id\"))pm.environment.set(\"context_selection_id\",pick.id);}}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Select document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"document_id\": {{library_document_id}}\n}"
+            },
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/context-documents",
+            "description": "Assigned HR/hiring manager only. Selections reference the caller's own library documents; other staff see a redacted private entry. Approved/archived versions return 409. Pins the latest library version. Re-selecting is idempotent. Upload through Documents \u2192 Upload first; no file is copied."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(message){pm.execution.skipRequest();throw new Error(message);}",
+                  "if(String(pm.variables.get(\"allow_context_changes\"))!==\"true\")fail(\"Set allow_context_changes=true after reviewing the vacancy draft and document.\");",
+                  "for(const name of [\"vacancy_id\",\"version_id\"])if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(name)||\"\")))fail(\"Set \"+name+\" to an assigned draft configuration.\");",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^https?:\\/\\//.test(base)||!/^https?:\\/\\/[^/]+$/.test(origin))fail(\"Set base_url and the allowed frontend origin.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(error,response){",
+                  " if(error||!response||response.code!==200)fail(\"Sign in as staff on the same base_url first.\");",
+                  " const token=response.json().csrf_token;if(!/^[a-f0-9]{64}$/.test(token))fail(\"Invalid CSRF response.\");",
+                  " pm.request.headers.upsert({key:\"X-CSRF-Token\",value:token});pm.request.headers.upsert({key:\"Origin\",value:origin});",
+                  "});",
+                  "if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(\"library_document_id\")||\"\")))fail(\"Set library_document_id first (run Select or Context documents).\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"context listing returned\",function(){pm.expect(pm.response.code).to.equal(200);const data=pm.response.json();pm.expect(data.items).to.be.an(\"array\");pm.expect(data.drafting).to.have.property(\"inputs_ready\");});",
+                  "if(pm.response.code===200){const data=pm.response.json();const mine=(data.items||[]).filter(i=>i.owned);const pick=mine.find(i=>String(i.document_id)===String(pm.variables.get(\"library_document_id\")))||mine[mine.length-1];if(pick){pm.collectionVariables.set(\"context_selection_id\",pick.id);if(pm.environment.has(\"context_selection_id\"))pm.environment.set(\"context_selection_id\",pick.id);}}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Use latest version",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/context-documents/{{context_selection_id}}/use-latest",
+            "description": "Assigned HR/hiring manager only. Selections reference the caller's own library documents; other staff see a redacted private entry. Approved/archived versions return 409. Owner only. Re-pins an outdated selection explicitly; history is retained."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(message){pm.execution.skipRequest();throw new Error(message);}",
+                  "if(String(pm.variables.get(\"allow_context_changes\"))!==\"true\")fail(\"Set allow_context_changes=true after reviewing the vacancy draft and document.\");",
+                  "for(const name of [\"vacancy_id\",\"version_id\"])if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(name)||\"\")))fail(\"Set \"+name+\" to an assigned draft configuration.\");",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^https?:\\/\\//.test(base)||!/^https?:\\/\\/[^/]+$/.test(origin))fail(\"Set base_url and the allowed frontend origin.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(error,response){",
+                  " if(error||!response||response.code!==200)fail(\"Sign in as staff on the same base_url first.\");",
+                  " const token=response.json().csrf_token;if(!/^[a-f0-9]{64}$/.test(token))fail(\"Invalid CSRF response.\");",
+                  " pm.request.headers.upsert({key:\"X-CSRF-Token\",value:token});pm.request.headers.upsert({key:\"Origin\",value:origin});",
+                  "});",
+                  "if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(\"context_selection_id\")||\"\")))fail(\"Set context_selection_id first (run Select or Context documents).\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"context listing returned\",function(){pm.expect(pm.response.code).to.equal(200);const data=pm.response.json();pm.expect(data.items).to.be.an(\"array\");pm.expect(data.drafting).to.have.property(\"inputs_ready\");});",
+                  "if(pm.response.code===200){const data=pm.response.json();const mine=(data.items||[]).filter(i=>i.owned);const pick=mine.find(i=>String(i.document_id)===String(pm.variables.get(\"library_document_id\")))||mine[mine.length-1];if(pick){pm.collectionVariables.set(\"context_selection_id\",pick.id);if(pm.environment.has(\"context_selection_id\"))pm.environment.set(\"context_selection_id\",pick.id);}}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove selection",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/context-documents/{{context_selection_id}}",
+            "description": "Assigned HR/hiring manager only. Selections reference the caller's own library documents; other staff see a redacted private entry. Approved/archived versions return 409. Removes the reference only; the library document is not archived. Idempotent."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(message){pm.execution.skipRequest();throw new Error(message);}",
+                  "if(String(pm.variables.get(\"allow_context_changes\"))!==\"true\")fail(\"Set allow_context_changes=true after reviewing the vacancy draft and document.\");",
+                  "for(const name of [\"vacancy_id\",\"version_id\"])if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(name)||\"\")))fail(\"Set \"+name+\" to an assigned draft configuration.\");",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^https?:\\/\\//.test(base)||!/^https?:\\/\\/[^/]+$/.test(origin))fail(\"Set base_url and the allowed frontend origin.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(error,response){",
+                  " if(error||!response||response.code!==200)fail(\"Sign in as staff on the same base_url first.\");",
+                  " const token=response.json().csrf_token;if(!/^[a-f0-9]{64}$/.test(token))fail(\"Invalid CSRF response.\");",
+                  " pm.request.headers.upsert({key:\"X-CSRF-Token\",value:token});pm.request.headers.upsert({key:\"Origin\",value:origin});",
+                  "});",
+                  "if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(\"context_selection_id\")||\"\")))fail(\"Set context_selection_id first (run Select or Context documents).\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"context listing returned\",function(){pm.expect(pm.response.code).to.equal(200);const data=pm.response.json();pm.expect(data.items).to.be.an(\"array\");pm.expect(data.drafting).to.have.property(\"inputs_ready\");});",
+                  "if(pm.response.code===200){const data=pm.response.json();const mine=(data.items||[]).filter(i=>i.owned);const pick=mine.find(i=>String(i.document_id)===String(pm.variables.get(\"library_document_id\")))||mine[mine.length-1];if(pick){pm.collectionVariables.set(\"context_selection_id\",pick.id);if(pm.environment.has(\"context_selection_id\"))pm.environment.set(\"context_selection_id\",pick.id);}}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AI Drafting",
+      "description": "Generate \u2192 poll Status/History \u2192 review \u2192 revise or explicitly Apply/Save. Interview uses an approved configuration. Request keys retained for retries; set new_idempotency_key=true for a different operation or payload.",
+      "item": [
+        {
+          "name": "Vacancy Generate",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/drafting/vacancy/jobs",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\": {{revision}}, \"short_brief\": \"Hire a junior AI engineer for our chatbot project.\", \"question_count\": 8}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(m){pm.execution.skipRequest();throw new Error(m);}",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(\"revision\")||\"\")))fail(\"Set the current configuration revision.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(e,r){if(e||!r||r.code!==200)fail(\"Sign in as staff first.\");pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});pm.request.headers.upsert({key:\"Origin\",value:origin});});",
+                  "const keyName=\"vacancy_draft_request_key\";",
+                  "if(pm.variables.get(\"new_idempotency_key\")===\"true\"||!pm.variables.get(keyName)){const key=pm.variables.replaceIn(\"{{$guid}}\");pm.collectionVariables.set(keyName,key);if(pm.environment.has(keyName))pm.environment.set(keyName,key);}",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:String(pm.variables.get(keyName))});",
+                  "pm.collectionVariables.set(\"new_idempotency_key\",\"false\");if(pm.environment.has(\"new_idempotency_key\"))pm.environment.set(\"new_idempotency_key\",\"false\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===202){const id=pm.response.json().id;pm.collectionVariables.set(\"drafting_job_id\",id);if(pm.environment.has(\"drafting_job_id\"))pm.environment.set(\"drafting_job_id\",id);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vacancy History",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/drafting/vacancy/jobs",
+            "header": [],
+            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation."
+          },
+          "response": [],
+          "event": []
+        },
+        {
+          "name": "Vacancy Status",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/drafting/vacancy/jobs/{{drafting_job_id}}",
+            "header": [],
+            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation."
+          },
+          "response": [],
+          "event": []
+        },
+        {
+          "name": "Vacancy Revise",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/drafting/vacancy/jobs",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\": {{revision}}, \"short_brief\": \"Hire a junior AI engineer for our chatbot project.\", \"question_count\": 8, \"parent_job_id\": {{drafting_job_id}}, \"instruction\": \"Use simpler wording while preserving the approved role.\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(m){pm.execution.skipRequest();throw new Error(m);}",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(\"revision\")||\"\")))fail(\"Set the current configuration revision.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(e,r){if(e||!r||r.code!==200)fail(\"Sign in as staff first.\");pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});pm.request.headers.upsert({key:\"Origin\",value:origin});});",
+                  "const keyName=\"vacancy_draft_request_key\";",
+                  "if(pm.variables.get(\"new_idempotency_key\")===\"true\"||!pm.variables.get(keyName)){const key=pm.variables.replaceIn(\"{{$guid}}\");pm.collectionVariables.set(keyName,key);if(pm.environment.has(keyName))pm.environment.set(keyName,key);}",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:String(pm.variables.get(keyName))});",
+                  "pm.collectionVariables.set(\"new_idempotency_key\",\"false\");if(pm.environment.has(\"new_idempotency_key\"))pm.environment.set(\"new_idempotency_key\",\"false\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===202){const id=pm.response.json().id;pm.collectionVariables.set(\"drafting_job_id\",id);if(pm.environment.has(\"drafting_job_id\"))pm.environment.set(\"drafting_job_id\",id);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vacancy Apply",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/drafting/vacancy/jobs/{{drafting_job_id}}/apply",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\": {{revision}}, \"review_confirmed\": true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(m){pm.execution.skipRequest();throw new Error(m);}",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(\"revision\")||\"\")))fail(\"Set the current configuration revision.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(e,r){if(e||!r||r.code!==200)fail(\"Sign in as staff first.\");pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});pm.request.headers.upsert({key:\"Origin\",value:origin});});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===200){const d=pm.response.json();const v=(d.versions||[]).find(v=>String(v.id)===String(pm.variables.get(\"version_id\")));if(v){pm.collectionVariables.set(\"revision\",v.revision);if(pm.environment.has(\"revision\"))pm.environment.set(\"revision\",v.revision);}}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Interview Generate",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/drafting/interview/jobs",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\": {{revision}}, \"short_brief\": \"Hire a junior AI engineer for our chatbot project.\", \"question_count\": 8}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(m){pm.execution.skipRequest();throw new Error(m);}",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(\"revision\")||\"\")))fail(\"Set the current configuration revision.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(e,r){if(e||!r||r.code!==200)fail(\"Sign in as staff first.\");pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});pm.request.headers.upsert({key:\"Origin\",value:origin});});",
+                  "const keyName=\"interview_draft_request_key\";",
+                  "if(pm.variables.get(\"new_idempotency_key\")===\"true\"||!pm.variables.get(keyName)){const key=pm.variables.replaceIn(\"{{$guid}}\");pm.collectionVariables.set(keyName,key);if(pm.environment.has(keyName))pm.environment.set(keyName,key);}",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:String(pm.variables.get(keyName))});",
+                  "pm.collectionVariables.set(\"new_idempotency_key\",\"false\");if(pm.environment.has(\"new_idempotency_key\"))pm.environment.set(\"new_idempotency_key\",\"false\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===202){const id=pm.response.json().id;pm.collectionVariables.set(\"interview_job_id\",id);if(pm.environment.has(\"interview_job_id\"))pm.environment.set(\"interview_job_id\",id);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Interview History",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/drafting/interview/jobs",
+            "header": [],
+            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation."
+          },
+          "response": [],
+          "event": []
+        },
+        {
+          "name": "Interview Status",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/drafting/interview/jobs/{{interview_job_id}}",
+            "header": [],
+            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation."
+          },
+          "response": [],
+          "event": []
+        },
+        {
+          "name": "Interview Revise",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/drafting/interview/jobs",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\": {{revision}}, \"short_brief\": \"Hire a junior AI engineer for our chatbot project.\", \"question_count\": 8, \"parent_job_id\": {{interview_job_id}}, \"instruction\": \"Use simpler wording while preserving the approved role.\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(m){pm.execution.skipRequest();throw new Error(m);}",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(\"revision\")||\"\")))fail(\"Set the current configuration revision.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(e,r){if(e||!r||r.code!==200)fail(\"Sign in as staff first.\");pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});pm.request.headers.upsert({key:\"Origin\",value:origin});});",
+                  "const keyName=\"interview_draft_request_key\";",
+                  "if(pm.variables.get(\"new_idempotency_key\")===\"true\"||!pm.variables.get(keyName)){const key=pm.variables.replaceIn(\"{{$guid}}\");pm.collectionVariables.set(keyName,key);if(pm.environment.has(keyName))pm.environment.set(keyName,key);}",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:String(pm.variables.get(keyName))});",
+                  "pm.collectionVariables.set(\"new_idempotency_key\",\"false\");if(pm.environment.has(\"new_idempotency_key\"))pm.environment.set(\"new_idempotency_key\",\"false\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===202){const id=pm.response.json().id;pm.collectionVariables.set(\"interview_job_id\",id);if(pm.environment.has(\"interview_job_id\"))pm.environment.set(\"interview_job_id\",id);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Interview Save",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/drafting/interview/jobs/{{interview_job_id}}/save",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\": {{revision}}, \"review_confirmed\": true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(m){pm.execution.skipRequest();throw new Error(m);}",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(\"revision\")||\"\")))fail(\"Set the current configuration revision.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(e,r){if(e||!r||r.code!==200)fail(\"Sign in as staff first.\");pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});pm.request.headers.upsert({key:\"Origin\",value:origin});});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Submit Preparation",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/drafting/prepare",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"revision\": {{revision}}, \"review_confirmed\": true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(m){pm.execution.skipRequest();throw new Error(m);}",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(\"revision\")||\"\")))fail(\"Set the current configuration revision.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(e,r){if(e||!r||r.code!==200)fail(\"Sign in as staff first.\");pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});pm.request.headers.upsert({key:\"Origin\",value:origin});});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===200){const d=pm.response.json();const v=(d.versions||[]).find(v=>String(v.id)===String(pm.variables.get(\"version_id\")));if(v){pm.collectionVariables.set(\"revision\",v.revision);if(pm.environment.has(\"revision\"))pm.environment.set(\"revision\",v.revision);}}"
+                ]
+              }
+            }
+          ],
+          "response": []
         }
       ]
     }

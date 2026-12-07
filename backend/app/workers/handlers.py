@@ -73,3 +73,13 @@ def index_document(context, payload):
 
 
 TASKS["library.index"] = TaskDefinition(IndexSnapshot, IndexResult, index_document)
+
+
+def draft_proposal(context, snapshot):
+    return drafting.process(context, snapshot)
+
+
+from app.services import drafting
+from app.schemas.drafting import DraftSnapshot, DraftResult
+for name in ("vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise"):
+    TASKS[name] = TaskDefinition(DraftSnapshot, DraftResult, draft_proposal)

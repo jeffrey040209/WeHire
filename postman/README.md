@@ -111,6 +111,10 @@ draft discard/recreation and archive. It signs in using `staff_email`/`staff_pas
 
 - Public create/update bodies contain role details only. Update also needs `revision`.
   `criteria`, `mandatory_rules`, policies, owners and approval fields are rejected.
+- Optional `work_mode` (`on_site`/`hybrid`/`remote`) and salary range (`salary_min`, `salary_max`,
+  `salary_currency` such as `MYR`, `salary_period` `month`/`year`; minimum ≤ maximum, otherwise 422).
+  Salary-only edits keep the draft scorecard; work-mode edits retire it like other role changes.
+  Vacancy drafting no longer needs a `facts` object.
 - No scorecard entry is required to save a brief. AI generation/revision/application endpoints are in the AI Scorecards folder.
 - Detail returns `role_brief_errors`, `scorecard_errors`, `scorecard_state` and
   `scorecard_generation_available=true`. Saving is independent of final approval readiness.
@@ -280,3 +284,22 @@ new_idempotency_key=true only for a new operation, replacement or deliberate rei
 Local Qwen embedding/reranking are selected in the shared root environment. Start the native
 `model_service` first, recreate backend/worker to load settings, and explicitly reindex old documents.
 The collection calls the authorised staff APIs, not the private model service directly.
+
+## Project context — vacancy draft document selection
+
+Sign in as assigned HR/hiring manager. Set `vacancy_id` and a **draft** `version_id`, upload or choose
+your own document in Documents (sets `library_document_id`), then set `allow_context_changes=true`.
+Run Context documents → Select document → Context documents (poll until the item is `ready`).
+`context_selection_id` is saved automatically. Use latest version re-pins an `outdated` selection;
+Remove selection deletes only the reference and never archives the document. CSRF is automatic; these
+endpoints need no Idempotency-Key because select/remove are idempotent. Approved or archived versions
+return 409; another staff member's document returns 404. `drafting.available` is now `true`; all selected sources must be Ready for document-backed drafting.
+
+**AI Drafting (Step 17):** use an assigned staff session and set vacancy_id, version_id (configuration
+ID) and its current revision. Vacancy Generate accepts a short brief; selected project context is
+loaded from the saved selections. Poll Vacancy Status/History, then review and explicitly Apply.
+Apply refreshes revision. Submit Preparation reuses the existing scorecard workflow. Interview
+Generate/Revise requires an approved configuration; optionally add application_id pinned to it.
+Poll Interview Status and explicitly Save after review. Generated keys persist for retries; set
+new_idempotency_key=true before a changed body or intentional new generation. CSRF is fetched
+automatically. No candidate answers, interview scores or automatic hiring decisions are created.

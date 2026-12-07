@@ -184,10 +184,11 @@ class CallContext:
                 self.logging_failed=True
                 raise
 
-    def finish(self, status, validation, error=None):
+    def finish(self, status, validation, error=None, *, validation_errors=None):
         if self.finished or self.logging_failed:return
         self.finished=True
         if self.recorder is not None:
             self.recorder.finish(self.identifier,status,validation,error,
-                max(0,int((time.monotonic()-self.started)*1000)))
+                max(0,int((time.monotonic()-self.started)*1000)),
+                **({"validation_errors": validation_errors} if validation_errors is not None else {}))
 

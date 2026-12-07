@@ -1,0 +1,144 @@
+"""Structured vacancy and interview proposals; no model-owned approval fields."""
+from typing import Annotated, Literal
+from pydantic import Field, StringConstraints, model_validator
+from app.schemas.vacancy import Input, RoleBriefInput, AnchorInput, RevisionInput
+from app.schemas.vacancy_context import ContextSnapshot
+
+Text = Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class EmployerFacts(Input):
+    """Legacy request/snapshot field; the UI no longer sends it and new prompts ignore it."""
+    company_information: str = Field(default="", max_length=2000)
+    contract_type: str = Field(default="", max_length=200)
+    work_mode: str = Field(default="", max_length=200)
+    working_days: str = Field(default="", max_length=200)
+    benefits: list[Text] = Field(default_factory=list, max_length=15)
+
+
+class SourceCitation(Input):
+    chunk_id: int = Field(gt=0, strict=True)
+    # Original source passage is attached by the backend, not written by the model.
+    quote: Annotated[str, StringConstraints(strip_whitespace=False)] = Field(min_length=1, max_length=1000000)
+
+
+class RoleMetadata(Input):
+    seniority: Literal["", "intern", "junior", "mid", "senior", "lead", "manager"] = ""
+    location: str = Field(default="", max_length=200)
+    employment_type: Literal["", "full_time", "part_time", "contract", "internship", "temporary"] = ""
+    work_mode: Literal["", "on_site", "hybrid", "remote"] = ""
+
+
+class SalaryRange(Input):
+    minimum: int = Field(ge=0, le=1_000_000_000, strict=True)
+    maximum: int = Field(ge=0, le=1_000_000_000, strict=True)
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    period: Literal["month", "year"]
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if self.minimum > self.maximum:
+            raise ValueError("Minimum salary cannot exceed maximum salary")
+        return self
+
+
+class VacancyContent(Input):
+    title: str = Field(min_length=1, max_length=200)
+    salary_range: SalaryRange | None = None
+    about_role: str = Field(min_length=1, max_length=6000)
+    responsibilities: list[Text] = Field(min_length=1, max_length=15)
+    essential_requirements: list[Text] = Field(min_length=1, max_length=15)
+    desirable_requirements: list[Text] = Field(max_length=15)
+    skill_tags: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(max_length=20)
+    assumptions: list[Text] = Field(max_length=20)
+    missing_details: list[Text] = Field(max_length=20)
+    citations: list[SourceCitation] = Field(max_length=30)
+
+
+class VacancyProposal(VacancyContent):
+    # Read historical results without allowing these model values to modify staff inputs.
+    role_details: RoleMetadata = Field(default_factory=RoleMetadata)
+
+
+class SourceSelection(Input):
+    chunk_id: int = Field(gt=0, strict=True)
+
+
+class VacancyModelProposal(VacancyContent):
+    """Provider contract: select source IDs; never ask the LLM to copy text."""
+    citations: list[SourceSelection] = Field(max_length=30)
+
+
+class InterviewCriterion(Input):
+    criterion_id: int = Field(gt=0, strict=True)
+    name: Text
+    description: str = Field(max_length=4000)
+    weight: str
+    anchors: list[AnchorInput]
+
+
+class InterviewQuestion(Input):
+    question: Text
+    topic: str = Field(min_length=1, max_length=200)
+    purpose: Text
+    criterion_ids: list[Annotated[int, Field(gt=0, strict=True)]] = Field(max_length=30)
+    expected_indicators: list[Text] = Field(min_length=1, max_length=8)
+    follow_ups: list[Text] = Field(max_length=4)
+
+
+class InterviewProposal(Input):
+    questions: list[InterviewQuestion] = Field(min_length=1, max_length=15)
+    assumptions: list[Text] = Field(max_length=20)
+
+
+class DraftRequest(RevisionInput):
+    short_brief: str = Field(default="", max_length=4000)
+    instruction: str = Field(default="", max_length=4000)
+    parent_job_id: int | None = Field(default=None, gt=0, strict=True)
+    application_id: int | None = Field(default=None, gt=0, strict=True)
+    question_count: int = Field(default=8, ge=1, le=15, strict=True)
+    facts: EmployerFacts = Field(default_factory=EmployerFacts)
+
+    @model_validator(mode="after")
+    def revision_pair(self):
+        if bool(self.instruction) != bool(self.parent_job_id):
+            raise ValueError("Revision requires an instruction and parent job")
+        return self
+
+
+class DraftSnapshot(Input):
+    kind: Literal["vacancy", "interview"]
+    configuration_id: int = Field(gt=0, strict=True)
+    source_revision: int = Field(gt=0, strict=True)
+    brief: RoleBriefInput
+    short_brief: str = Field(max_length=4000)
+    facts: EmployerFacts
+    criteria: list[InterviewCriterion] = Field(default_factory=list, max_length=50)
+    question_count: int = Field(default=8, ge=1, le=15)
+    context: ContextSnapshot | None = None
+    provider: Literal["alibaba"] = "alibaba"
+    model: str
+    base_url: str
+    repair_attempts: int = Field(ge=0, le=2)
+    timeout_seconds: int = Field(ge=1, le=60)
+    temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
+    max_tokens: int = Field(ge=1, le=32768)
+    parent_job_id: int | None = None
+    instruction: str = ""
+    previous_proposal: dict | None = None
+
+
+class DraftResult(Input):
+    kind: Literal["vacancy", "interview"]
+    configuration_id: int
+    source_revision: int
+    provider: Literal["alibaba"]
+    model: str
+    proposal: dict
+    source_references: list[dict] = Field(default_factory=list)
+    model_calls: int = Field(ge=1, le=3)
+    stale_at_completion: bool = False
+
+
+class ReviewRequest(RevisionInput):
+    review_confirmed: Literal[True]

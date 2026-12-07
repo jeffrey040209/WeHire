@@ -65,8 +65,9 @@ def test_populated_upgrade_preserves_results_files_and_accounting(postgres_engin
             role=db.scalar(select(Role).where(Role.name=="hr"))
             if role is None:role=Role(name="hr");db.add(role);db.flush()
             db.add_all([UserRole(user_id=user.id,role_id=role.id),VacancyAssignment(user_id=user.id,vacancy_id=vacancy.id)])
-            configuration=VacancyConfiguration(vacancy_id=vacancy.id,version=1,title="Retained role")
-            db.add(configuration);db.flush()
+            # Raw SQL: the 0009 schema predates later configuration columns in the current ORM model.
+            configuration=SimpleNamespace(id=db.scalar(text("""INSERT INTO vacancy_configurations(vacancy_id,version,title,created_at)
+                VALUES (:vacancy,1,'Retained role','2024-01-02T03:04:05+00:00') RETURNING id"""),{"vacancy":vacancy.id}))
             application=Application(candidate_user_id=user.id,vacancy_id=vacancy.id);db.add(application);db.flush()
             document=Document(application_id=application.id,configuration_id=configuration.id,version=1,
                 original_filename="original.pdf",file_type="pdf",media_type="application/pdf",size_bytes=9,
@@ -102,6 +103,9 @@ def test_populated_upgrade_preserves_results_files_and_accounting(postgres_engin
             user_id,job_id,doc_id,config_id=ids
             assert db.scalar(select(DocumentContent.file_bytes).where(DocumentContent.document_id==doc_id))==b"original!"
             assert db.get(Document,doc_id).version==1 and db.get(VacancyConfiguration,config_id).version==1
+            kept=db.get(VacancyConfiguration,config_id)
+            assert kept.created_at.isoformat()=="2024-01-02T03:04:05+00:00" and kept.deleted_at is None
+            assert (kept.work_mode,kept.salary_min,kept.salary_currency,kept.salary_period)==("",None,"MYR","month")
             assert db.get(EvidenceExtraction,extraction_id).parser_version=="source-parser-v1"
             call=db.get(LLMCall,call_id);assert call.total_tokens==125 and call.status=="completed"
             assert db.get(ProcessingJob,job_id).payload["prompt_version"]=="old-prompt"

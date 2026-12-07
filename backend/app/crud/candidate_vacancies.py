@@ -2,7 +2,8 @@
 from sqlalchemy import func, or_, select
 from app.models import Application, Vacancy, VacancyConfiguration, VacancyLifecycle
 
-SAFE_FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type")
+SAFE_FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode",
+    "salary_min", "salary_max", "salary_currency", "salary_period")
 
 def published():
     # The stable vacancy title may describe a newer draft: project only the latest APPROVED version.

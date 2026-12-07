@@ -7,6 +7,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.drafting import router as drafting_router
 from app.api.routes.library import router as library_router
 from app.api.routes.review import router as review_router
 from app.api.routes.pipeline import router as pipeline_router
@@ -23,6 +24,7 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.access import router as access_router
 from app.api.routes.admin import router as admin_router
 from app.api.routes.vacancies import router as vacancies_router
+from app.api.routes.vacancy_context import router as vacancy_context_router
 from app.api.routes.setup import router as setup_router
 from app.core.config import get_settings
 from app.db.session import dispose_engine
@@ -52,6 +54,8 @@ app.include_router(access_router)
 app.include_router(setup_router)
 app.include_router(admin_router)
 app.include_router(vacancies_router)
+app.include_router(vacancy_context_router)
+app.include_router(drafting_router)
 app.include_router(jobs_router)
 app.include_router(scorecards_router)
 app.include_router(documents_router)

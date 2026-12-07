@@ -63,7 +63,6 @@ export function StaffResumeWorkspace({ user, initialVacancy }: { user: Identity;
       { href: "/staff", label: "Workspace", icon: <LayoutDashboard /> },
       { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness /> },
       { href: "/staff/resumes", label: "Resumes", icon: <FileSearch />, current: true },
-      { href: "/staff/documents", label: "Documents", icon: <FileText /> },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
     <main id="main" className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">

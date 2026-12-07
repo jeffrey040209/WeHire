@@ -21,7 +21,8 @@ class AlibabaProvider(SharedAlibabaProvider):
 
 def draft(context, snapshot, *, provider=None):
     provider = provider or AlibabaProvider()
-    content = render_prompt(PROMPT, brief=snapshot.brief.model_dump(),
+    # Salary is advertised pay, not scorecard evidence; keep it out of the scorecard prompt.
+    content = render_prompt(PROMPT, brief=snapshot.brief.model_dump(exclude={"salary_min", "salary_max", "salary_currency", "salary_period"}),
         revision_request=snapshot.instruction,
         previous_proposal=snapshot.previous_proposal.model_dump(mode="json") if snapshot.previous_proposal else None,
         output_schema=Proposal.model_json_schema(), synthetic_example=synthetic_example())

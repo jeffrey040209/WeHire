@@ -246,3 +246,22 @@ def test_postgres_enforces_immutable_approved_contents(harness):
         h.db.add(EligibilityRule(configuration_id=record.id, position=10, name="Injected rule", requirement="Blocked")); h.db.flush()
     with pytest.raises(IntegrityError), h.db.begin_nested():
         soft_delete(h.db, record); h.db.flush()
+
+
+def test_salary_edits_keep_scorecard_but_work_mode_is_role_context(harness):
+    h = harness
+    vacancy, version, head = created(h, with_scorecard=True)
+    url = f"{BASE}/{vacancy['id']}/versions/{version['id']}"
+    bad = [{"salary_min": 9000, "salary_max": 5000}, {"salary_min": -1}, {"salary_currency": "myr"},
+           {"salary_period": "week"}, {"work_mode": "office"}]
+    for change in bad:
+        assert h.client.put(url, headers=head, json={**brief(), **change, "revision": version["revision"]}).status_code == 422
+    pay = {"salary_min": 4000, "salary_max": 6000, "salary_currency": "MYR", "salary_period": "month"}
+    response = h.client.put(url, headers=head, json={**brief(), **pay, "revision": version["revision"]})
+    assert response.status_code == 200, response.text
+    saved = response.json()["versions"][0]
+    assert {key: saved[key] for key in pay} == pay and saved["criteria"] == version["criteria"]
+    assert saved["scorecard_state"] == "ready" and saved["revision"] == version["revision"] + 1
+    response = h.client.put(url, headers=head, json={**brief(), **pay, "work_mode": "hybrid", "revision": saved["revision"]})
+    changed = response.json()["versions"][0]
+    assert changed["work_mode"] == "hybrid" and changed["criteria"] == [] and changed["salary_min"] == 4000

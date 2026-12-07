@@ -17,7 +17,7 @@ def current(db, job):
     payload = GenerationSnapshot.model_validate(job.payload)
     config = vacancy_store.configuration(db, job.vacancy_id, payload.configuration_id)
     return bool(config and config.status == "draft" and config.revision == payload.source_revision and
-        all(getattr(config, key) == value for key, value in payload.brief.model_dump().items()))
+        all(getattr(config, key) == value for key, value in payload.brief.model_dump(include=set(vacancies.CONTEXT_FIELDS)).items()))
 
 
 def view(db, auth, job):
@@ -60,7 +60,7 @@ def enqueue(db, auth, vacancy_id, config_id, request, key,*,commit=True):
             raise jobs.JobError(409, "Parent proposal is unavailable or stale; generate a fresh proposal")
         previous = GenerationResult.model_validate(result.data).proposal
     payload = GenerationSnapshot(configuration_id=config.id, source_revision=config.revision,
-        brief={key: getattr(config, key) for key in vacancies.BRIEF_FIELDS},
+        brief={key: getattr(config, key) for key in vacancies.CONTEXT_FIELDS},
         model=settings.scorecard_model, base_url=settings.dashscope_base_url,
         repair_attempts=settings.scorecard_repair_attempts, timeout_seconds=settings.scorecard_timeout_seconds,
         temperature=settings.llm_temperature,max_tokens=settings.llm_max_tokens,

@@ -2,12 +2,13 @@
 
 import { useCallback,useEffect,useRef,useState } from "react";
 import Link from "next/link";
-import { ArrowLeft,Download,FileText,LockKeyhole,UploadCloud } from "lucide-react";
+import { ArrowLeft,Download,FileText,LockKeyhole } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
 import { MandatoryAnswers } from "@/components/mandatory-answers";
 import { UserMenu } from "@/components/user-menu";
 import { Alert,Badge,Spinner } from "@/components/ui/feedback";
 import { Reveal } from "@/components/ui/motion";
+import { UploadPill } from "@/components/ui/upload-pill";
 import { buttonClass,cardClass,cn,inputClass } from "@/components/ui/styles";
 import { API_URL,type Identity } from "@/lib/api";
 import { adminRequest as request } from "@/lib/admin-api";
@@ -39,10 +40,10 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
   const [bindings,setBindings]=useState<Binding[]>([]);const [application,setApplication]=useState(initialApplicationId??"");
   const [maxBytes,setMaxBytes]=useState(10485760);const [versions,setVersions]=useState<Resume[]>([]);
   const [file,setFile]=useState<File|null>(null);const [progress,setProgress]=useState(0);
-  const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(true);const [historyLoading,setHistoryLoading]=useState(false);
+  const [busy,setBusy]=useState(false);const [uploaded,setUploaded]=useState(false);const [loading,setLoading]=useState(true);const [historyLoading,setHistoryLoading]=useState(false);
   const [error,setError]=useState("");const [notice,setNotice]=useState("");const [downloading,setDownloading]=useState<number|null>(null);
   const [preview,setPreview]=useState<TextPreview|null>(null);const [reading,setReading]=useState<number|null>(null);
-  const pendingKey=useRef<string|null>(null);const input=useRef<HTMLInputElement>(null);
+  const pendingKey=useRef<string|null>(null);
   const selected=bindings.find(b=>String(b.application_id)===application);
   const loadContexts=useCallback(async()=>{
     setLoading(true);try{const data=await request<{items:Binding[];max_bytes:number}>("/candidate/resume-contexts");setBindings(data.items);setMaxBytes(data.max_bytes);setApplication(current=>initialApplicationId?(data.items.some(b=>String(b.application_id)===initialApplicationId)?initialApplicationId:""):data.items.some(b=>String(b.application_id)===current)?current:data.items[0]?String(data.items[0].application_id):"");setError(initialApplicationId&&!data.items.some(b=>String(b.application_id)===initialApplicationId)?"This application is unavailable. Select a vacancy to continue.":"");}
@@ -73,7 +74,7 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
       const result=await transfer(`/applications/${application}/resumes`,file,pendingKey.current,csrf.csrf_token,setProgress);
       const history=await request<{items:Resume[]}>(`/applications/${application}/resumes`);setVersions(history.items);
       setNotice(result.duplicate?"This resume is already saved. No duplicate version was created.":`Resume received successfully · version ${result.document.version}.`);
-      pendingKey.current=null;setFile(null);if(input.current)input.current.value="";
+      pendingKey.current=null;setFile(null);setUploaded(true);
     }catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
   async function readText(item:Resume){
@@ -102,14 +103,9 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
           <h2 className="text-lg font-semibold">Upload your resume</h2><p className="mt-1 text-sm leading-6 text-slate-500">PDF or DOCX · maximum {(maxBytes/1048576).toFixed(0)} MB · no password protection</p>
           <label className="mt-6 block text-sm font-medium" htmlFor="resume-application">Role for this submission</label><select id="resume-application" disabled={busy} value={application} onChange={e=>{setApplication(e.target.value);setVersions([]);setPreview(null);choose(null);}} className={cn(inputClass,"mt-2 h-12")}><option value="" disabled>Choose your application</option>{bindings.map(b=><option key={b.application_id} value={b.application_id}>{b.role_title}</option>)}</select>
           {!selected?.can_submit&&<Alert tone="info" className="mt-4">New uploads are closed for this application. Your saved resumes remain available below.</Alert>}
-          <form onSubmit={e=>{e.preventDefault();void submit();}}>
-            <label htmlFor="resume-file" className={cn("mt-5 flex min-h-48 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-brand-200 bg-brand-50/40 p-6 text-center transition hover:border-brand-400 focus-within:ring-4 focus-within:ring-brand-100",busy||!selected?.can_submit?"pointer-events-none opacity-50":"")}>
-              <UploadCloud aria-hidden className="size-10 text-brand-500"/><span className="mt-3 text-sm font-semibold">{file?file.name:"Choose your resume"}</span><span className="mt-2 text-xs leading-6 text-slate-500">{file?`${(file.size/1024).toFixed(1)} KB · ready to submit`:"Choose one PDF or DOCX file"}</span>
-              <input ref={input} id="resume-file" aria-label="Resume file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" disabled={busy||!selected?.can_submit} onChange={e=>choose(e.target.files?.[0]??null)} className="mt-4 block w-full text-xs text-slate-500 file:mr-3 file:rounded-full file:border-0 file:bg-brand-100 file:px-4 file:py-2 file:font-medium file:text-brand-700"/>
-            </label>
-            {busy&&<div className="mt-5" role="status" aria-live="polite"><div role="progressbar" aria-label="Resume upload progress" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-brand-100"><div style={{width:`${progress}%`}} className="h-full rounded-full bg-brand-600 transition-all"/></div><p className="mt-2 text-xs text-slate-500">{progress===100?"Upload transferred. Validating and saving…":`Uploading… ${progress}%`}</p></div>}
-            <button disabled={busy||!file||!selected?.can_submit} className={buttonClass({className:"mt-5 w-full"})}>{busy?<Spinner/>:<UploadCloud aria-hidden/>}{versions.length?"Submit replacement resume":"Submit resume"}</button>
-          </form>
+          <UploadPill className="mt-3" label="Resume file" accept={[".pdf",".docx"]} hint="Drop your resume" file={file} progress={progress}
+            status={busy?"uploading":uploaded?"done":file?"ready":"idle"} disabled={busy||!selected?.can_submit} actionLabel={versions.length?"Submit replacement":"Submit resume"} doneLabel="Resume received"
+            onFile={choose} onClear={()=>choose(null)} onUpload={()=>void submit()} onReject={setError} onDoneComplete={()=>setUploaded(false)}/>
           <p className="mt-4 flex items-start gap-2 text-xs leading-6 text-slate-500"><LockKeyhole aria-hidden className="mt-1 size-3 shrink-0"/>Only your account and authorised recruitment staff can access these files.</p>
         </section>
         <section className={cn(cardClass,"p-5 sm:p-7")} aria-label="Submitted resumes"><h2 className="text-lg font-semibold">Your submitted files</h2><p className="mt-1 text-sm leading-6 text-slate-500">Earlier versions remain available when you replace your resume.</p>

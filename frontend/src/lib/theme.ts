@@ -1,5 +1,6 @@
 /**
  * Colour-mode preference ("light" | "dark" | "system"), stored in localStorage.
+ * "system" (the laptop option) is the default and always renders the light theme; only "dark" is dark.
  * The resolved mode is written to <html data-mode>, which globals.css reads.
  * Safe to import from client components only (touches window/document at call time).
  */
@@ -8,11 +9,10 @@ export type ThemePreference = "light" | "dark" | "system";
 export type ColorMode = "light" | "dark";
 
 const KEY = "wehire-theme";
-const DARK_QUERY = "(prefers-color-scheme: dark)";
 const listeners = new Set<() => void>();
 
 /** Runs in <head> before first paint so the stored mode never flashes. Keep in sync with resolve(). */
-export const themeScript = `(function(){try{var p=localStorage.getItem("${KEY}");var d=p==="dark"||(p!=="light"&&matchMedia("${DARK_QUERY}").matches);var r=document.documentElement;r.setAttribute("data-mode",d?"dark":"light");r.style.colorScheme=d?"dark":"light"}catch(e){}})()`;
+export const themeScript = `(function(){try{var p=localStorage.getItem("${KEY}");var d=p==="dark";var r=document.documentElement;r.setAttribute("data-mode",d?"dark":"light");r.style.colorScheme=d?"dark":"light"}catch(e){}})()`;
 
 export function getPreference(): ThemePreference {
   try {
@@ -22,8 +22,7 @@ export function getPreference(): ThemePreference {
 }
 
 export function resolve(preference: ThemePreference): ColorMode {
-  if (preference !== "system") return preference;
-  return window.matchMedia(DARK_QUERY).matches ? "dark" : "light";
+  return preference === "dark" ? "dark" : "light";
 }
 
 function apply(mode: ColorMode) {
@@ -57,17 +56,14 @@ export function setPreference(preference: ThemePreference, origin?: { x: number;
   listeners.forEach(listener => listener());
 }
 
-/** Subscribes to preference changes from this tab, other tabs and the OS setting. */
+/** Subscribes to preference changes from this tab and other tabs. */
 export function subscribe(listener: () => void) {
   listeners.add(listener);
-  const media = window.matchMedia(DARK_QUERY);
   const sync = () => { apply(resolve(getPreference())); listener(); };
   const storage = (event: StorageEvent) => { if (event.key === KEY || event.key === null) sync(); };
-  media.addEventListener("change", sync);
   window.addEventListener("storage", storage);
   return () => {
     listeners.delete(listener);
-    media.removeEventListener("change", sync);
     window.removeEventListener("storage", storage);
   };
 }

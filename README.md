@@ -763,10 +763,12 @@ built, and verify them throughout rather than waiting until the final step.
 
 ### Step 3 Upload project files and prepare RAG (implemented as Step 16 below)
 
-The current implementation uses a simple staff **Documents** library, without project creation
+The current implementation uses a simple private staff document library (API only; files are uploaded
+and selected from the vacancy Role brief tab), without project creation
 or grouping. See Step 16 for the canonical scope, permissions, pgvector setup and local model
 configuration. Readable files can be parsed/chunked now; live embedding/retrieval is blocked until
-an embedding model, dimensions and adapter are chosen. Vacancy drafting is a later step.
+an embedding model, dimensions and adapter are chosen. Selecting/uploading project documents for a
+vacancy draft is implemented (see *Vacancy project context*); the Vacancy Drafting Agent is not.
 
 ### Step 4 Capture the hiring brief and choose the creation path
 
@@ -988,7 +990,18 @@ workflow. DISC remains a separate later feature and does not influence recommend
   candidate-supplied and unverified, and no DISC data reaches eligibility, scoring,
   ranking, routing or salary calculations. Skipping this step has no penalty.
 
-### Step 17 Add the HR recruitment assistant and dashboard metrics
+### Step 17 AI vacancy drafting and interview-question preparation (implemented)
+
+- **Tech stack:** existing LangChain/Alibaba chat adapter, selected-document Qwen RAG, Pydantic,
+  PostgreSQL jobs/history and Next.js staff controls.
+- **Build/output:** short-brief vacancy proposals with professional sections, source support,
+  assumptions and missing details; explicit review/application; approved-role interview question sets
+  with purposes, illustrative indicators, revision/save/copy and fixed configuration references.
+- **Complete when:** reviewed drafts can enter the existing scorecard/questionnaire workflow;
+  interview sets stay separate from screening/mandatory questions. See the detailed Step 17 section
+  below for APIs, migration 0019 and validation boundaries.
+
+### Later HR recruitment assistant and dashboard metrics (planned)
 
 - **Tech stack:** Next.js/React chat and metric components; FastAPI staff assistant
   endpoints; HR Recruitment Assistant through the selected LLM SDK (optional
@@ -1054,10 +1067,10 @@ Use these documents alongside the checklist to review the intended flow and scre
 ## Project-based vacancy drafting with RAG
 
 Hiring managers can upload project documents describing the product, objectives,
-technical stack, delivery scope and team needs. HR can select a project when
+technical stack, delivery scope and team needs. HR can select authorised documents when
 creating a vacancy so the draft reflects the work the new employee will perform.
 This project-grounded drafting path uses retrieval-augmented generation (RAG);
-manual vacancy creation remains available without uploaded documents.
+manual vacancy creation and brief-only AI drafting remain available without uploaded documents.
 
 1. **Upload and prepare:** validate files, store originals as private PostgreSQL BYTEA records, extract text
    and split it into retrievable passages. Index approved passages with project,
@@ -1078,6 +1091,10 @@ should produce questions rather than invented requirements. Internal plans,
 customer details and other confidential content must be excluded from public drafts.
 Treat uploaded text as reference data, not instructions to change workflow or access.
 Update or remove indexed passages when their source changes or is deleted.
+
+**Status:** document selection, inline upload, readiness checks, frozen source snapshots and scoped
+retrieval and the Vacancy Drafting Agent are implemented. See Step 17 for structured, staff-reviewed
+JD/responsibilities proposals and role-based interview-question drafting.
 
 ## AI-assisted market salary research
 
@@ -1734,7 +1751,8 @@ uv run --locked alembic history
 minimal vacancies, vacancy assignments and candidate-owned applications. Only role
 names are seeded; no users, passwords, sessions or sample applications are created.
 Those first two migrations do not add document storage, screening, DISC or pgvector tables;
-later forward migrations add the implemented features, including `0017_document_rag`. Migrations
+later forward migrations add the implemented features, including `0017_document_rag` and
+`0018_vacancy_context`. Migrations
 are explicit commands; application startup does not apply them automatically.
 
 `app.db.base.Base` supplies shared metadata. Future SQLAlchemy models belong in
@@ -2630,13 +2648,15 @@ mocked; no live paid provider call or development-database migration was perform
 
 ## Step 16 — staff Documents and pgvector RAG foundation (implemented)
 
-Open **Documents** in the staff navigation. Upload a PDF/DOCX directly; no project setup is needed.
-The page shows upload progress, filename/version/date, processing state, parsed source preview,
-authenticated attachment downloads, explicit replacement, reindex and confirmed archive controls.
+**UI change:** the standalone staff **Documents** page and its navigation tab have been removed.
+Staff upload PDF/DOCX files, or pick earlier uploads, from **Project context** on a draft vacancy's
+Role brief tab (see *Vacancy project context*). The `/staff/documents` API below is unchanged and
+still provides replacement, preview, download, archive, reindex and retrieval preview (Postman
+**Documents** folder); those controls no longer have a dedicated page.
 Original files are stored as PostgreSQL BYTEA separately from metadata. Only the uploader can
 list, read, replace, archive, index or retrieve a document; neither another staff account nor an
 administrator has an implicit bypass. Candidates cannot access this library. Cross-staff sharing
-and vacancy-form document selection remain future work.
+remain future work; vacancy-form document selection and inline upload are implemented.
 
 A new upload atomically queues an allowlisted `library.index` job, then returns an acknowledgement.
 The existing Python worker runs bounded parsing and Unicode-safe token chunking. Existing lease,
@@ -2700,8 +2720,8 @@ docker compose up -d backend worker frontend
 Compose forwards only the model URL/key/timeout to backend and worker; no key reaches the browser.
 Existing migration 0017 must be applied explicitly if not yet installed; the Qwen adapter adds no
 new migration. Native backend users override `LOCAL_MODEL_BASE_URL=http://127.0.0.1:8020`.
-Open Staff **Documents**, explicitly **Reindex** old uploads, wait for Ready, select documents and
-use retrieval preview. Historical documents are never automatically reprocessed by this setup.
+Explicitly reindex old uploads (`POST /staff/documents/{id}/reindex`, or **Retry** on a vacancy's
+Project context item), wait for Ready, then select documents and use retrieval preview via the API. Historical documents are never automatically reprocessed by this setup.
 Your frontend/ngrok address stays unchanged.
 
 Embedding uses Qwen last-token pooling and L2 normalisation, with a retrieval instruction only for
@@ -2828,3 +2848,184 @@ or reindexed. Run the opt-in check only with a NEW test database and a running n
 The model service uses its own `model_service/pyproject.toml` and `uv.lock`; default tests never
 download weights or invoke live inference. Real-document retrieval quality and sustained concurrent
 load remain to evaluate. The native model service must be running separately from Compose.
+
+## Vacancy project context (Step 16 follow-up, drafting agent pending)
+
+The Role brief tab of a draft vacancy has a **Project context (optional)** card with
+**Select from previous uploads** (searchable, paged picker) and an **Upload PDF/DOCX** drop bar.
+Upload reuses the existing document library pipeline
+(`POST /staff/documents`: validation, private storage, indexing job, CSRF and Idempotency-Key), then
+selects the new document. No document table, file copy or second upload path exists.
+
+- **Persistence:** `vacancy_context_documents` references the configuration, library document and
+  the pinned `library_versions` row. A partial unique index allows one active selection per document;
+  removed rows are soft-deleted with `removed_by`, so history survives. Selections survive refresh.
+- **States:** each item reports `ready`, `processing` (polled every 4s), `failed` / `needs_ocr` /
+  `awaiting_configuration` / `reindex_required` (Retry calls the existing reindex API), `outdated`
+  (a newer version was uploaded; **Use version N** re-pins explicitly, never automatically) or
+  `unavailable` (archived/missing).
+- **Removal:** removes the reference only. The library document is not archived.
+- **Privacy:** only the document owner can select or re-pin it, and the owner check runs server-side
+  on every call. Other assigned staff see a redacted "Private document" row (no name, size or
+  content) and may only remove it. Selecting never grants access.
+- **Drafting readiness:** `drafting.mode` is `brief_only` with no selections and `documents`
+  otherwise; `inputs_ready` is true only when every selection belongs to the requester and its
+  current index is Ready. Removing all selections explicitly allows drafting from the brief alone.
+- **Agent hand-off (service layer, `services/vacancy_context.py`):**
+  - `retrieval_query` builds a query (≤4,000 chars) from title, seniority, employment type, location,
+    role brief and responsibilities.
+  - `snapshot` freezes configuration revision, selection, document, version and index-job IDs.
+  - `problems` detects edited briefs, changed selections, archived or inaccessible documents and
+    newer versions before results are applied.
+  - `retrieve` searches only the frozen, authorised versions through `project_retrieval` and rejects
+    passages from any other version.
+- **Drafting integration:** Step 17 implements the Vacancy Drafting Agent; `drafting.available` is
+  `true`. Selected inputs must still be Ready and authorised. Scorecards continue to use the
+  reviewed saved role brief, not raw project files.
+- **Unchanged:** manual editing, approved-version immutability (selections on approved or archived
+  versions are read-only, 409), staff approval, CSRF, audit history and token accounting. Selections
+  do not change the configuration `revision` and are not copied into a new draft.
+
+Audit actions: `vacancy.context_selected`, `vacancy.context_removed`, `vacancy.context_repinned`.
+Files: `models/`, `schemas/`, `crud/`, `services/` and `api/routes/` `vacancy_context.py` (router
+registered explicitly in `main.py`), `alembic/versions/0018_vacancy_context.py`,
+`frontend/src/components/project-context.tsx`.
+
+All paths start with `/staff/vacancies/{vacancy_id}/versions/{version_id}/context-documents`. They
+require an HR/hiring-manager session with an assignment to the vacancy. Writes require CSRF.
+
+| Method | Suffix | Purpose |
+| --- | --- | --- |
+| GET | empty | Selections, states and drafting readiness. |
+| POST | empty | Select own document `{"document_id": n}`; idempotent; max 20. |
+| DELETE | `/{selection_id}` | Remove the selection only; idempotent. |
+| POST | `/{selection_id}/use-latest` | Re-pin an outdated selection to the latest version. |
+
+Apply the migration explicitly:
+`docker compose run --rm --no-deps backend uv run --locked alembic upgrade head`
+or `cd backend && uv run --locked alembic upgrade head`. Postman: **Project context** folder
+(`allow_context_changes=true`, `vacancy_id`, `version_id`, `library_document_id`).
+
+Validation: full backend suite **809 passed, 5 skipped** on a fresh isolated PostgreSQL/pgvector
+database (`RECRUITMENT_AUTOMATION_ENABLED=false`); skips are SQLite variants of PostgreSQL-only guards.
+New tests: `test_vacancy_context.py` (SQLite and PostgreSQL) covers persistence, CSRF, private
+redaction, removal without archive, approved/archived read-only, limits and both staff roles;
+`test_vacancy_context_postgresql.py` covers Ready gating, frozen snapshots, scoped retrieval, stale/
+archived/edited sources and brief-only drafting. Migration upgrade → `alembic check` → downgrade →
+upgrade passed on a temporary database. Frontend lint, typecheck and build passed; Chrome checks with
+mocked API responses covered states, picker, inline upload (CSRF + Idempotency-Key) and removal. Model
+calls were mocked; no live paid calls, development-database migration, commits or pushes.
+
+## Step 17 — AI vacancy proposals and interview questions (implemented)
+
+Staff Vacancies → select/create a draft → **Role brief** now offers **Draft with AI** alongside
+manual editing. Enter a short sentence and optionally select/upload project documents using the
+existing Project context panel. All selected documents must be Ready and owned by the requester;
+remove blocked selections to draft without documents. Saved role fields and the short brief become
+the retrieval query. The existing Qwen embedding/reranker searches only these frozen authorised
+versions/indexes. Actual drafting uses the existing Alibaba chat model through LangChain.
+
+The proposal uses **About the Role, Key Responsibilities, Essential Requirements, Nice to Have
+and Skill Tags**. Employment details now come from the structured role brief itself (seniority,
+employment type, location, **work mode** and **salary range**), so the former "confirmed company and
+employment facts" form was removed. Unknown details remain missing-details questions. No degrees,
+minimum years, company policies or benefits should be invented. Junior/senior expectations differ.
+Structured role metadata (including work mode: on-site/hybrid/remote) can fill blanks only when
+explicitly supported by staff brief/revision text; it cannot overwrite existing saved metadata.
+**Salary range:** staff may type it (currency, minimum, maximum, per month/year). If it is empty, the
+model may suggest a market estimate (local currency, e.g. MYR) and must say so in assumptions; it is
+shown as "Suggested salary" and fills the empty range only when the proposal is applied. When staff
+entered a range, a different model range is rejected (`unsupported_salary`). This is an unsourced
+estimate, not the planned Salary Research Agent. Human review is required: prompts/schema/source
+checks do not establish semantic accuracy or fairness.
+
+Generate → monitor queued/running/failed status → inspect proposal, assumptions, missing details
+and quotations → request plain-language revisions → confirm review → **Apply proposal to draft**.
+Applying writes a structured, readable JD and responsibilities using existing fields, clears this
+draft's old scorecard and records a receipt. It never changes an approved configuration. It does
+not itself queue scorecards: after completing required role details, explicitly **Submit for
+scorecard preparation** to reuse the existing vacancy LangGraph, scorecard and questionnaire stages.
+Existing manual saves retain their current automatic-preparation behaviour. Approval/publication
+still requires assigned HR or hiring-manager action. No generation occurs on keystrokes.
+
+For interviews, select an **approved configuration** → **Interview questions**. Choose 1–15
+questions; leave application ID blank for role-level preparation or supply an application pinned
+to that exact configuration. Inputs contain approved role/seniority/responsibilities/criteria/anchors,
+not candidate personal data or inferred answers. Sets include topic, purpose, linked criterion IDs,
+illustrative expected indicators and optional follow-ups. Review/revise, explicitly save and copy.
+Saved history is retained; a revision generates a new set. This is separate from mandatory-rule
+Yes/No questionnaires, eligibility, screening scores, recommendations and hiring decisions.
+No interview evaluation, scheduling or invitations are added.
+
+New code: `agents/vacancy_drafting.py`, `agents/interview_drafting.py`, shared bounded
+`agents/drafting_common.py`; readable dynamic templates in `prompts/`; `schemas/drafting.py`,
+`crud/drafting.py`, `services/drafting.py`, `api/routes/drafting.py`, and staff `DraftingPanel`.
+New `vacancy_draft_applications` receipts and `interview_question_sets` use integer IDs with trailing
+timestamps and immutable content history. Proposals remain in existing immutable job results.
+Migration **0019_ai_drafting** follows the existing 0018 project-context migration; no older migration
+is rewritten. **0021_vacancy_work_mode_salary** adds optional `work_mode` and `salary_min`/`salary_max`/
+`salary_currency`/`salary_period` to vacancy configurations (existing rows stay empty; datetimes are
+moved back to the end transactionally), and **0022_llm_call_column_order** restores the datetime-last
+column convention on `llm_calls` after 0020. Salary-only edits keep a draft's scorecard; work-mode edits
+are role context and retire it like other role changes. Approved roles show work mode and salary to
+candidates when set. No new environment variables, providers or dependencies are needed.
+
+APIs under `/staff/vacancies/{vacancy_id}/versions/{version_id}/drafting`:
+
+| Method | Suffix | Behaviour |
+|---|---|---|
+| POST / GET | `/{kind}/jobs` | Generate/revise or list history; kind is vacancy/interview. |
+| GET | `/{kind}/jobs/{job_id}` | Scoped status, safe errors, token accounting and proposal. |
+| POST | `/vacancy/jobs/{job_id}/apply` | Explicit reviewed application to the current draft. |
+| POST | `/interview/jobs/{job_id}/save` | Explicit reviewed question-set save. |
+| POST | `/prepare` | Submit a complete draft to the existing preparation workflow. |
+
+Generation requests use current `revision`, optional `parent_job_id` plus `instruction` for revisions,
+`short_brief`, `question_count` and optional `application_id`. The legacy `facts` object is still
+accepted for compatibility but is no longer sent by the UI or used in prompts.
+Apply/save/prepare require current `revision` and `review_confirmed=true`. POSTs require staff cookies
+and CSRF; generation also needs an idempotency key. Postman **AI Drafting** injects CSRF/request keys.
+Keep keys for uncertain retries; use a fresh key for a changed request. Existing configurations and
+source/parent references are server-scoped; client-supplied identities are never accepted.
+
+Jobs reuse bounded repairs/retries, leases, transactional completion and per-request `llm_calls`
+usage, including repairs. Model requests hold no database transaction and external tracing remains
+disabled. Changed role revisions, document selections, archive/replacement/reindex or revoked access
+make proposals stale/unusable; sources are never silently replaced. Document-backed proposals are
+private to their requester until explicitly applied, including through generic job-status APIs.
+Uncertain external calls may repeat after crashes; saved results/receipts remain unique per job.
+All tests use synthetic providers/documents; do not bulk-generate historical records.
+
+Apply pending migrations explicitly and recreate the worker to load its new task registry:
+
+```bash
+docker compose build backend frontend
+docker compose stop backend worker
+docker compose up -d --wait postgres
+docker compose run --rm --no-deps backend uv run --locked alembic upgrade head
+docker compose up -d backend worker frontend
+```
+
+Keep the native Qwen service running when using selected project documents. Brief-only drafting
+does not require Qwen. No live paid chat calls are made by the implementation tests; real proposal
+quality, retrieval relevance and sensitive-content redaction need staff acceptance review.
+
+Step 17 validation: full backend regression suite **820 passed, 5 skipped** on a fresh isolated
+PostgreSQL/pgvector database. After final source fencing/provenance changes, the focused drafting,
+API and pipeline suite passed **18 tests**, including application pinning, source replacement,
+private proposal access, unique completion and immutable question history. Frontend lint/build
+and Chrome browser checks passed for generation, revision, reviewed application, explicit
+preparation, interview save/copy and mobile overflow. Docker loaded all four new worker handlers;
+Compose configuration, Postman JSON/scripts and diff checks passed. Model responses/documents
+were synthetic: no live paid requests, real-document processing, development migrations, data
+resets, historical migration rewrites, commits or pushes. The isolated test volume is retained.
+
+Model-output diagnostics: migration `0020_llm_validation_errors` adds nullable `llm_calls.validation_errors`. Vacancy/interview drafting records bounded safe error codes and field paths for each rejected call, including repairs, and displays them in proposal history. No raw output, prompts, source content or arbitrary error messages are retained. Historical calls remain NULL. Apply migrations explicitly before restarting the updated backend/worker.
+
+Historical saved vacancy proposals retain their existing source quotations. The current generation path uses backend-attached passages as described below; generated descriptions may paraphrase faithfully.
+
+Citation diagnostics now distinguish `unknown_chunk_id` from `quote_not_found`, with original zero-based array positions (for example `citations.2.quote`). The safe diagnostics are included in bounded repair feedback, retained in `llm_calls.validation_errors` and shown in the existing proposal-history UI. Legacy stored-quotation validation remains exact; new model responses select IDs only. Quotations and document text are not included in diagnostics. Old error records are not rewritten.
+
+Vacancy drafting source selection: the current provider output contract contains `citations: [{"chunk_id": 123}]` only. The backend resolves IDs against the retrieved passages, deduplicates IDs, and attaches original passage text in the existing stored/API `quote` field. Unknown IDs still fail and receive bounded repair feedback. Prior saved proposals remain readable with their original quotations; no historical rows are rewritten. Source selection does not prove semantic correctness, and drafts require staff review.
+
+Vacancy role-setting ownership: seniority, location, employment type and work mode are staff-controlled form fields. They are included in the AI input context but excluded from the model output schema/example. Missing settings are listed for staff confirmation. Applying a proposal preserves these fields, including blanks, and ignores role metadata in historical AI proposals. Salary handling remains separate and unchanged.

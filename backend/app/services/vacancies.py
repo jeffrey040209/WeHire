@@ -12,7 +12,8 @@ from app.crud import vacancies as store
 from app.services import audit
 from app.schemas.vacancy import ConfigurationInput, UpdateRoleBriefInput
 
-FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type", "missing_evidence_policy")
+FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode",
+          "salary_min", "salary_max", "salary_currency", "salary_period", "missing_evidence_policy")
 
 
 class VacancyError(Exception):
@@ -64,10 +65,16 @@ def content(db, record):
 
 
 BRIEF_FIELDS = FIELDS[:-1]
+# Optional fields: work mode and the advertised salary range never block approval.
+REQUIRED_BRIEF_FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type")
+SALARY_FIELDS = ("salary_min", "salary_max", "salary_currency", "salary_period")
+# Role context that scorecards are built from. Pay is advertised information, not an evaluation input,
+# so editing it keeps an existing scorecard.
+CONTEXT_FIELDS = tuple(field for field in BRIEF_FIELDS if field not in SALARY_FIELDS)
 
 
 def brief_errors(data):
-    return [f"Complete {key.replace('_', ' ')}" for key in BRIEF_FIELDS if not data[key].strip()]
+    return [f"Complete {key.replace('_', ' ')}" for key in REQUIRED_BRIEF_FIELDS if not data[key].strip()]
 
 
 def scorecard_errors(data):
@@ -104,7 +111,7 @@ def version_view(db, record):
     if receipt:
         job = jobs.get(db, receipt.job_id)
         result = jobs.result(db, receipt.job_id)
-        if job and result and all(getattr(record, k) == v for k, v in job.payload["brief"].items()):
+        if job and result and all(getattr(record, k) == v for k, v in job.payload["brief"].items() if k in CONTEXT_FIELDS):
             provenance = {**result.data, "job_id": job.id, "applied_by": receipt.applied_by,
                           "applied_revision": receipt.applied_revision}
     return {"generation_provenance": provenance, "id": record.id, "version": record.version, "revision": record.revision, "status": record.status,
@@ -174,7 +181,8 @@ def save_brief(db, vacancy, record, payload, *, actor_id=None):
     editable(vacancy)
     ensure_draft(record, payload.revision)
     values = payload.model_dump(include=set(BRIEF_FIELDS))
-    changed = any(getattr(record, key) != value for key, value in values.items())
+    # Only role-context changes invalidate the scorecard; a salary-only edit keeps it.
+    changed = any(getattr(record, key) != values[key] for key in CONTEXT_FIELDS)
     store.save_brief(db, vacancy, record, values, invalidate_scorecard=changed)
     audit.record(db, "vacancy.brief_saved", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
     recruitment_pipeline.on_brief(db,vacancy,record,actor_id)

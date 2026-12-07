@@ -1,5 +1,5 @@
 from app.crud import jobs as _persistence
-from app.services import review, rag_indexing
+from app.services import review, rag_indexing, drafting
 from app.services import recruitment_pipeline
 """Idempotent enqueue and fenced state transitions. No slow work inside transactions."""
 from dataclasses import dataclass, field
@@ -69,6 +69,7 @@ def enqueue(db, auth, request, idempotency_key):
 
 
 FAILURE_MESSAGES = {
+    "draft_inputs_changed": "Draft inputs or project sources changed; generate a fresh proposal",
     "rag_inputs_unavailable": "Project document is unavailable",
     "rag_parse_failed": "Document text is unreadable, truncated or exceeds processing limits",
     "rag_invalid_vectors": "Embedding output has invalid dimensions or values",
@@ -99,7 +100,7 @@ FAILURE_MESSAGES = {
 def stored_result(job, result):
     if result is None or job.status != "succeeded":
         return None
-    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend"}:
+    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise"}:
         return handlers.TASKS[job.task_type].result_schema.model_validate(result.data).model_dump(mode="json")
     return result.data
 
@@ -110,6 +111,8 @@ def status(db, auth, identifier):
         if job.requested_by_id != auth.user.id or not scope_valid(db, job): raise JobError(404, "Job not found")
     elif job is None or store.scoped_vacancy(db, auth.user.id, job.vacancy_id) is None or (
         job.application_id is not None and store.application(db, job.application_id, job.vacancy_id) is None):
+        raise JobError(404, "Job not found")
+    if job.task_type in drafting.store.TASKS and not drafting.visible(db, job, auth.user.id):
         raise JobError(404, "Job not found")
     result = store.result(db, job.id)
     return {**llm_calls.summary(db, job.id),"id": job.id, "task_type": job.task_type, "vacancy_id": job.vacancy_id,
@@ -238,7 +241,7 @@ def complete(db, lease, data):
     if lease.task_type == "library.index":
         candidate = store.get(db, lease.job_id)
         if candidate is not None: rag_indexing.store.document(db, candidate.payload["document_id"], candidate.requested_by_id, lock=True)
-    if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend"}:
+    if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise"}:
         # Global order is vacancy -> job (enqueue/apply use the same order).
         # Re-evaluate the lease using database time AFTER acquiring both locks.
         candidate = store.get(db, lease.job_id)
@@ -247,6 +250,10 @@ def complete(db, lease, data):
     if lease.task_type in {"resume.extract", "resume.match", "resume.recommend"}:
         candidate = store.get(db, lease.job_id)
         if candidate is not None:document_store.application(db,candidate.application_id,lock=True)
+    if lease.task_type in drafting.store.TASKS:
+        candidate = store.get(db, lease.job_id)
+        if candidate is not None:
+            drafting.lock_sources(db, candidate)
     job, current = owned(db, lease)
     if job is None:
         return False
@@ -270,11 +277,13 @@ def complete(db, lease, data):
         validated = review.finish(db,job,validated)
     if job.task_type == "library.index":
         validated = rag_indexing.finish(db, job, validated)
+    if job.task_type in drafting.store.TASKS:
+        validated = drafting.finish(db, job, validated)
     if store.result(db, job.id) is None:
         store.add_result(db, job.id, validated)
     succeed_existing(db, job, current)
     db.flush()
-    if job.task_type != "library.index": recruitment_pipeline.on_job(db,job)
+    if job.task_type != "library.index" and job.task_type not in drafting.store.TASKS: recruitment_pipeline.on_job(db,job)
     # Caller commits result, terminal status and audit event in the SAME transaction.
     db.flush()
     return True

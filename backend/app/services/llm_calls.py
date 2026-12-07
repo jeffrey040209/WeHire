@@ -15,6 +15,36 @@ SAFE_ERRORS=frozenset({"provider_configuration","provider_temporary","provider_r
                       "call_interrupted","call_execution_failed"})
 
 
+DIAGNOSTIC_TYPES = frozenset({"missing", "extra_forbidden", "string_type", "string_too_short",
+    "string_too_long", "list_type", "too_short", "too_long", "int_type", "int_parsing", "greater_than",
+    "literal_error", "model_type", "json_invalid", "value_error", "duplicate_citation", "invalid_citation",
+    "duplicate_item", "question_count_mismatch", "duplicate_question", "invalid_criterion_id",
+    "unsupported_role_details", "unsupported_salary", "invalid_model_output", "unknown_chunk_id", "quote_not_found"})
+DIAGNOSTIC_FIELDS = frozenset({"title", "about_role", "responsibilities", "essential_requirements",
+    "desirable_requirements", "role_details", "seniority", "location", "employment_type", "work_mode",
+    "salary_range", "minimum", "maximum", "currency", "period", "skill_tags",
+    "assumptions", "missing_details", "citations", "chunk_id", "quote", "questions", "question",
+    "topic", "purpose", "criterion_ids", "expected_indicators", "follow_ups"})
+
+
+def safe_validation_errors(errors):
+    """Persist only bounded code-controlled diagnostics, never values or error messages."""
+    if not isinstance(errors, list):
+        return None
+    result = []
+    for item in errors[:20]:
+        if not isinstance(item, dict):
+            continue
+        code = item.get("type")
+        entry = {"type": code if isinstance(code, str) and code in DIAGNOSTIC_TYPES else "invalid_model_output"}
+        path = item.get("path")
+        if isinstance(path, (list, tuple)):
+            entry["path"] = [part if (type(part) is int and 0 <= part <= 10000) or
+                (isinstance(part, str) and part in DIAGNOSTIC_FIELDS) else "unknown_field" for part in path[:12]]
+        result.append(entry)
+    return result
+
+
 class CallLoggingError(Exception):
     """Safe worker-facing failure. Never include a DB exception or request data."""
     def __init__(self, code="llm_logging_failed"):
@@ -46,7 +76,7 @@ class Recorder:
         self.sessions,self.lease=sessions,lease
 
     def start(self, snapshot, number, parent_id=None, *, agent_name="scorecard_drafting", purpose=None):
-        if agent_name not in {"scorecard_drafting", "evidence_extraction", "resume_ocr", "clarification", "matching", "recommendation"}:
+        if agent_name not in {"scorecard_drafting", "evidence_extraction", "resume_ocr", "clarification", "matching", "recommendation", "vacancy_drafting", "interview_drafting"}:
             raise CallLoggingError("llm_call_conflict")
         if purpose not in {None, "recommendation", "matching", "extraction", "transcription", "repair", "generation", "revision"}:
             raise CallLoggingError("llm_call_conflict")
@@ -79,10 +109,11 @@ class Recorder:
     def response(self, identifier, data, header_request_id=None):
         self._write(identifier,response_metadata(data,header_request_id),response=True)
 
-    def finish(self, identifier, status, validation, error_code, duration_ms):
+    def finish(self, identifier, status, validation, error_code, duration_ms, *, validation_errors=None):
         self._write(identifier,{"status":status,"validation_status":validation,
             "error_code":error_code if error_code in SAFE_ERRORS else "call_execution_failed" if error_code else None,
-            "duration_ms":nonnegative_integer(duration_ms)},response=False)
+            "duration_ms":nonnegative_integer(duration_ms),
+            "validation_errors":safe_validation_errors(validation_errors) if validation == "failed" else None},response=False)
 
     def _write(self, identifier, values, *, response):
         # Intentionally NO lease check: a billable response may arrive after lease expiry.
@@ -125,7 +156,7 @@ def summary(db, job_id):
     totals={key:sum(values) if (values:=[getattr(r,key) for r in rows if getattr(r,key) is not None]) else None for key in TOKEN_FIELDS}
     fields=("id","job_id","attempt","agent_name","call_number","call_purpose","parent_call_id","configuration_id",
         "source_revision","provider","requested_model","returned_model","provider_request_id",
-        "status","validation_status","error_code","duration_ms",*TOKEN_FIELDS)
+        "status","validation_status","error_code","validation_errors","duration_ms",*TOKEN_FIELDS)
     return {"llm_calls":[{**{key:getattr(r,key) for key in fields},"usage_consistent":consistent(r),
         **{key:display_datetime(getattr(r,key)) for key in ("started_at","response_received_at","completed_at","created_at","updated_at")}}
         for r in rows],"llm_usage":{"call_count":len(rows),"reported_totals":totals,

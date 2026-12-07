@@ -18,3 +18,6 @@ from app.db import soft_delete as _soft_delete  # noqa: F401 -- register Session
 __all__ = ["ScreeningRecommendation", "ScreeningDecision", "RecruitmentRun", "GraphCheckpoint", "ScreeningResult", "ApplicationScreeningContext", "EligibilitySubmission", "CandidateMandatoryAnswer", "Questionnaire", "QuestionnaireItem", "EvidenceExtraction", "EvidenceSource", "CandidateEvidence", "Document","DocumentContent","ResumeUploadReceipt","LLMCall", "ScorecardApplication", "AuditEvent", "JobResult", "ProcessingJob", "WorkerPresence", "VacancyLifecycle", "EligibilityRule", "RatingAnchor", "ScreeningCriterion", "VacancyConfiguration", "Administrator", "AdminSetup", "Application", "AuthSession", "LoginRateLimit", "Role", "User", "UserRole", "Vacancy", "VacancyAssignment"]
 
 from app.models.library import (LibraryDocument, LibraryVersion, LibraryContent, LibraryReceipt, LibraryIndex, LibraryChunk, LibraryEmbedding, LibraryModelCall)
+from app.models.vacancy_context import VacancyContextDocument  # noqa: E402,F401 -- after library models it references
+
+from app.models.drafting import VacancyDraftApplication, InterviewQuestionSet

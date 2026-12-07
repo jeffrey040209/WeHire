@@ -9,7 +9,7 @@ import { getPreference, setPreference, subscribe, type ThemePreference } from "@
 const options = [
   { value: "light", label: "Light theme", Icon: Sun },
   { value: "dark", label: "Dark theme", Icon: Moon },
-  { value: "system", label: "Match system theme", Icon: Laptop },
+  { value: "system", label: "Default theme (light)", Icon: Laptop },
 ] as const satisfies readonly { value: ThemePreference; label: string; Icon: typeof Sun }[];
 
 /** Current preference; null during server render and hydration (storage is client-only). */
@@ -17,7 +17,7 @@ function useThemePreference() {
   return useSyncExternalStore(subscribe, getPreference, () => null);
 }
 
-/** Keeps "System" in sync with OS changes and other tabs on pages without a toggle. */
+/** Keeps the theme in sync with other tabs on pages without a toggle. */
 export function ThemeWatcher() {
   useEffect(() => subscribe(() => {}), []);
   return null;

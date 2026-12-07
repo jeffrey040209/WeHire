@@ -1,0 +1,262 @@
+"""Staff-reviewed drafting, frozen inputs and fenced background completion."""
+import json
+from app.agents import vacancy_drafting, interview_drafting
+from app.agents.drafting_common import validate as validate_proposal
+from app.agents.model_client import configured
+from app.core.config import get_settings
+from app.core.datetime_display import display_datetime
+from app.crud import drafting as store, jobs as job_store, vacancies as vacancy_store, library as library_store
+from app.schemas.drafting import DraftSnapshot, DraftResult, VacancyProposal, InterviewProposal
+from app.services import jobs, vacancies, vacancy_context, application_context, recruitment_pipeline, audit
+from app.services.document_processing import ProcessingError
+from app.workers import handlers
+
+
+def source(db, user_id, vacancy_id, config_id, kind, *, lock=False, application_id=None):
+    vacancy = vacancies.scoped(db, vacancy_id, user_id, lock=lock)
+    vacancies.editable(vacancy)
+    config = vacancies.get_version(db, vacancy, config_id)
+    if kind == "interview":
+        if config.status != "approved":
+            raise jobs.JobError(409, "Interview questions require an approved configuration")
+        if application_id:
+            application = job_store.application(db, application_id, vacancy_id)
+            if application is None:
+                raise jobs.JobError(404, "Application not found")
+            pinned = application_context.pinned(db, application)
+            if pinned is None or pinned.id != config.id:
+                raise jobs.JobError(409, "Use this application's pinned approved configuration")
+    return vacancy, config
+
+
+def visible(db, job, user_id):
+    # RAG-derived draft proposals remain private to the source owner until explicitly applied.
+    return job.payload.get("kind") != "vacancy" or not (job.payload.get("context") or {}).get("sources") or job.requested_by_id == user_id
+
+
+def lock_sources(db, job):
+    """Vacancy lock precedes document locks; hold source stability through apply/completion."""
+    frozen = job.payload.get("context") or {}
+    for identifier in sorted({s["document_id"] for s in frozen.get("sources", [])}):
+        library_store.document(db, identifier, job.requested_by_id, lock=True)
+
+
+def current(db, job):
+    snapshot = DraftSnapshot.model_validate(job.payload)
+    try:
+        _, config = source(db, job.requested_by_id, job.vacancy_id, snapshot.configuration_id,
+            snapshot.kind, application_id=job.application_id)
+        if config.revision != snapshot.source_revision:
+            return False
+        if snapshot.context and vacancy_context.problems(db, snapshot.context, config, job.requested_by_id):
+            return False
+        return True
+    except (jobs.JobError, vacancies.VacancyError, vacancy_context.ContextError, application_context.ContextError):
+        return False
+
+
+def view(db, auth, job):
+    if not visible(db, job, auth.user.id):
+        raise jobs.JobError(404, "Draft not found")
+    data = jobs.status(db, auth, job.id)
+    receipt = store.receipt(db, job.id)
+    question_set = store.question_set(db, job.id)
+    data["inputs"] = {key: job.payload[key] for key in ("short_brief", "facts", "question_count")}
+    data.update(stale=not current(db, job), applied_revision=receipt.applied_revision if receipt else None,
+        saved=bool(question_set and question_set.saved_by),
+        saved_at=display_datetime(question_set.saved_at) if question_set else None)
+    return data
+
+
+def record(db, auth, vacancy_id, config_id, kind, job_id, *, lock=False):
+    job = job_store.get(db, job_id)
+    if job is None or job.task_type not in (f"{kind}.generate", f"{kind}.revise") or job.vacancy_id != vacancy_id or job.payload.get("configuration_id") != config_id:
+        raise jobs.JobError(404, "Draft job not found")
+    vacancy, config = source(db, auth.user.id, vacancy_id, config_id, kind, lock=lock, application_id=job.application_id)
+    if not visible(db, job, auth.user.id):
+        raise jobs.JobError(404, "Draft not found")
+    return vacancy, config, job
+
+
+def enqueue(db, auth, vacancy_id, config_id, kind, request, key):
+    vacancy, config = source(db, auth.user.id, vacancy_id, config_id, kind, lock=True, application_id=request.application_id)
+    fingerprint = jobs.digest(json.dumps({"kind": kind, "config_id": config_id, **request.model_dump()}, sort_keys=True))
+    prior = job_store.by_key(db, auth.user.id, vacancy_id, jobs.digest(key))
+    if prior:
+        if prior.deleted_at or prior.payload_hash != fingerprint or prior.task_type not in (f"{kind}.generate", f"{kind}.revise"):
+            raise jobs.JobError(409, "Request key belongs to different work")
+        return view(db, auth, prior)
+    if kind == "vacancy":
+        vacancies.ensure_draft(config, request.revision)
+        if request.application_id:
+            raise jobs.JobError(422, "Vacancy drafting does not accept an application")
+        if not request.short_brief.strip():
+            raise jobs.JobError(422, "Provide a short role brief")
+        recruitment_pipeline.guard_manual(db, config.id)
+        frozen = vacancy_context.snapshot(db, vacancy, config, auth.user.id)
+    else:
+        if config.revision != request.revision:
+            raise jobs.JobError(409, "Configuration changed; reload")
+        frozen = None
+    settings = get_settings()
+    if not configured(settings):
+        raise jobs.JobError(503, "Configure the existing Alibaba chat provider")
+    previous = None
+    if request.parent_job_id:
+        _, _, parent = record(db, auth, vacancy_id, config_id, kind, request.parent_job_id)
+        result = job_store.result(db, parent.id)
+        receipt = store.receipt(db, parent.id)
+        if parent.status != "succeeded" or result is None or not (current(db, parent) or receipt and receipt.applied_revision == config.revision):
+            raise jobs.JobError(409, "Parent draft is unavailable or stale")
+        if parent.application_id != request.application_id:
+            raise jobs.JobError(409, "Revision must retain its application scope")
+        previous = DraftResult.model_validate(result.data).proposal
+    criteria = [{"criterion_id": c.id, "name": c.name, "description": c.description, "weight": str(c.weight),
+        "anchors": [{"rating": a.rating, "description": a.description} for a in vacancy_store.anchors(db, c.id)]}
+        for c in vacancy_store.criteria(db, config.id)] if kind == "interview" else []
+    snapshot = DraftSnapshot(kind=kind, configuration_id=config.id, source_revision=config.revision,
+        brief={k: getattr(config, k) for k in vacancies.BRIEF_FIELDS}, short_brief=request.short_brief,
+        facts=request.facts, criteria=criteria, question_count=request.question_count, context=frozen,
+        model=settings.scorecard_model, base_url=settings.dashscope_base_url,
+        repair_attempts=settings.scorecard_repair_attempts, timeout_seconds=settings.scorecard_timeout_seconds,
+        temperature=settings.llm_temperature, max_tokens=settings.llm_max_tokens,
+        parent_job_id=request.parent_job_id, instruction=request.instruction, previous_proposal=previous)
+    job, created = job_store.insert_once(db, {"requested_by_id": auth.user.id, "vacancy_id": vacancy_id,
+        "application_id": request.application_id, "task_type": f"{kind}.revise" if previous else f"{kind}.generate",
+        "payload": snapshot.model_dump(mode="json"), "payload_hash": fingerprint, "idempotency_hash": jobs.digest(key),
+        "status": "queued", "attempts": 0, "max_attempts": settings.job_max_attempts, "available_at": job_store.clock(db)})
+    if not created:
+        raise jobs.JobError(409, "Concurrent generation request; retry the original key")
+    audit.job_event(db, job, "job.enqueued")
+    db.commit()
+    return view(db, auth, job)
+
+
+def process(context, snapshot):
+    recorder = getattr(context, "llm_recorder", None)
+    if recorder is None:
+        raise ProcessingError("draft_inputs_changed")
+    with context.data_sessions() as db:
+        job = job_store.get(db, recorder.lease.job_id)
+        if not current(db, job):
+            raise ProcessingError("draft_inputs_changed")
+        passages = []
+        if snapshot.context and snapshot.context.sources:
+            config = vacancy_store.configuration(db, job.vacancy_id, snapshot.configuration_id)
+            try:
+                # Retrieval closes transactions around model calls; records remain references only.
+                frozen = snapshot.context.model_copy(update={"query": (snapshot.short_brief + "\n" + snapshot.context.query)[:4000]})
+                passages = vacancy_context.retrieve(db, frozen, config, job.requested_by_id, context=context)["items"]
+            except vacancy_context.ContextError as error:
+                if error.status >= 500:
+                    raise handlers.TransientTaskError() from None
+                raise ProcessingError("draft_inputs_changed") from None
+    context.check()
+    if snapshot.kind == "vacancy":
+        return vacancy_drafting.draft(context, snapshot, passages=passages)
+    return interview_drafting.draft(context, snapshot)
+
+
+def finish(db, job, raw):
+    snapshot = DraftSnapshot.model_validate(job.payload)
+    result = DraftResult.model_validate(raw)
+    if any(getattr(result, k) != getattr(snapshot, k) for k in ("kind", "configuration_id", "source_revision", "provider", "model")):
+        raise ValueError("Draft provenance mismatch")
+    schema = VacancyProposal if snapshot.kind == "vacancy" else InterviewProposal
+    proposal = schema.model_validate(result.proposal)
+    passages = []
+    if snapshot.context:
+        for source_ref in snapshot.context.sources:
+            index = library_store.index_for_job(db, source_ref.index_job_id)
+            if index is None or index.version_id != source_ref.version_id:
+                raise ValueError("Frozen index unavailable")
+            passages.extend({"chunk_id": c.id, "text": c.text, "document_id": source_ref.document_id,
+                "version_id": source_ref.version_id, "location": c.location, "page": c.page}
+                for c in library_store.source_chunks(db, index.id))
+        allowed = {c["chunk_id"]: c for c in passages}
+        if any(r.get("chunk_id") not in allowed or any(r.get(key) != allowed[r["chunk_id"]][key]
+                for key in ("document_id", "version_id", "location", "page")) for r in result.source_references):
+            raise ValueError("Invalid source provenance")
+    elif result.source_references:
+        raise ValueError("Unexpected source provenance")
+    validate_proposal(proposal, snapshot, passages)
+    result.proposal = proposal.model_dump()
+    result.stale_at_completion = not current(db, job)
+    if snapshot.kind == "interview" and store.question_set(db, job.id) is None:
+        store.create_set(db, job_id=job.id, configuration_id=snapshot.configuration_id,
+            application_id=job.application_id, data=result.proposal)
+    audit.record(db, "draft.proposal_saved", actor_id=job.requested_by_id, vacancy_id=job.vacancy_id,
+        configuration_id=snapshot.configuration_id, application_id=job.application_id, job_id=job.id)
+    return result.model_dump(mode="json")
+
+
+def render_vacancy(proposal, snapshot):
+    sections = [("About the Role", proposal.about_role),
+        ("Requirements", "\n".join(f"• {x}" for x in proposal.essential_requirements)),
+        ("Nice to Have", "\n".join(f"• {x}" for x in proposal.desirable_requirements)),
+        ("Skill Tags", " | ".join(proposal.skill_tags))]
+    # Legacy jobs may carry employer facts; new requests leave them empty so these sections are omitted.
+    facts = snapshot.facts
+    details = [("Type", facts.contract_type), ("Work Mode", facts.work_mode), ("Working Days", facts.working_days)]
+    sections += [("Employment Details", "\n".join(f"{name}: {value}" for name, value in details if value)),
+        ("What You'll Gain", "\n".join(f"• {x}" for x in facts.benefits)), ("Company Information", facts.company_information)]
+    return "\n\n".join(f"{name}\n{text}" for name, text in sections if text)
+
+
+def apply(db, auth, vacancy_id, config_id, job_id, request):
+    vacancy, config, job = record(db, auth, vacancy_id, config_id, "vacancy", job_id, lock=True)
+    lock_sources(db, job)
+    receipt = store.receipt(db, job.id)
+    if receipt and receipt.applied_revision == config.revision:
+        return vacancies.vacancy_view(db, vacancy)
+    vacancies.ensure_draft(config, request.revision)
+    result = job_store.result(db, job.id)
+    if not current(db, job) or job.status != "succeeded" or result is None or receipt:
+        raise jobs.JobError(409, "Draft is unavailable, stale or already applied")
+    snapshot = DraftSnapshot.model_validate(job.payload)
+    proposal = VacancyProposal.model_validate(DraftResult.model_validate(result.data).proposal)
+    jd = render_vacancy(proposal, snapshot)
+    responsibilities = "\n".join(f"• {x}" for x in proposal.responsibilities)
+    if len(jd) > 20000 or len(responsibilities) > 20000:
+        raise jobs.JobError(422, "Draft exceeds vacancy field limits; request a shorter revision")
+    values = {**snapshot.brief.model_dump(), "title": proposal.title, "jd": jd, "responsibilities": responsibilities}
+    # Seniority, location, employment type and work mode belong to staff.
+    # Ignore legacy model role_details even when a staff field is blank.
+    salary = proposal.salary_range
+    if salary and values["salary_min"] is None and values["salary_max"] is None:
+        values.update(salary_min=salary.minimum, salary_max=salary.maximum,
+            salary_currency=salary.currency, salary_period=salary.period)
+    vacancy_store.save_brief(db, vacancy, config, values, invalidate_scorecard=True)
+    store.create_receipt(db, job_id=job.id, configuration_id=config.id,
+        applied_revision=config.revision, applied_by=auth.user.id)
+    audit.record(db, "draft.applied", actor_id=auth.user.id, vacancy_id=vacancy.id, configuration_id=config.id, job_id=job.id)
+    # Applying a proposal is separate from submitting it for scorecard preparation/approval.
+    db.commit()
+    return vacancies.vacancy_view(db, vacancy)
+
+
+def save_interviews(db, auth, vacancy_id, config_id, job_id, request):
+    _, config, job = record(db, auth, vacancy_id, config_id, "interview", job_id, lock=True)
+    row = store.question_set(db, job.id)
+    if config.revision != request.revision or not current(db, job) or job.status != "succeeded" or row is None:
+        raise jobs.JobError(409, "Question set is unavailable or stale")
+    if row.saved_by is None:
+        store.save_set(row, auth.user.id, job_store.clock(db))
+        audit.record(db, "interview.saved", actor_id=auth.user.id, vacancy_id=vacancy_id,
+            configuration_id=config_id, application_id=job.application_id, job_id=job.id)
+        db.commit()
+    return view(db, auth, job)
+
+
+def prepare(db, auth, vacancy_id, config_id, request):
+    vacancy, config = source(db, auth.user.id, vacancy_id, config_id, "vacancy", lock=True)
+    vacancies.ensure_draft(config, request.revision)
+    errors = vacancies.brief_errors(vacancies.content(db, config))
+    if errors:
+        raise jobs.JobError(422, "; ".join(errors))
+    recruitment_pipeline.guard_manual(db, config.id)
+    if not recruitment_pipeline.enabled():
+        raise jobs.JobError(409, "Recruitment automation is disabled; use the existing Scorecard controls")
+    recruitment_pipeline.on_brief(db, vacancy, config, auth.user.id)
+    db.commit()
+    return vacancies.vacancy_view(db, vacancy)

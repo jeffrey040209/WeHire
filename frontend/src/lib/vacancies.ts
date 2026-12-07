@@ -4,7 +4,8 @@ export type Criterion = { name: string; description: string; weight: string; anc
 /** Human-editable role details only. Scorecards are not part of public write payloads. */
 export type Brief = {
   title: string; jd: string; responsibilities: string; seniority: string; location: string;
-  employment_type: string;
+  employment_type: string; work_mode: string;
+  salary_min: number | null; salary_max: number | null; salary_currency: string; salary_period: string;
 };
 export type Configuration = Brief & {
   id: number; version: number; revision: number; status: "draft" | "approved";
@@ -24,5 +25,20 @@ export function editableBrief(version: Configuration): Brief {
   return {
     title: version.title, jd: version.jd, responsibilities: version.responsibilities,
     seniority: version.seniority, location: version.location, employment_type: version.employment_type,
+    work_mode: version.work_mode ?? "", salary_min: version.salary_min ?? null, salary_max: version.salary_max ?? null,
+    salary_currency: version.salary_currency || "MYR", salary_period: version.salary_period || "month",
   };
+}
+export const WORK_MODES = [["on_site", "On-site"], ["hybrid", "Hybrid"], ["remote", "Remote"]] as const;
+export const SALARY_CURRENCIES = ["MYR", "SGD", "USD", "EUR", "GBP", "AUD", "IDR", "THB", "PHP", "VND", "INR", "CNY", "HKD", "JPY"];
+export function workModeLabel(value: string) {
+  return WORK_MODES.find(([key]) => key === value)?.[1] ?? "";
+}
+/** "MYR 4,000 – 6,000 / month"; empty when no salary was given. */
+export function formatSalary(value: { salary_min: number | null; salary_max: number | null; salary_currency: string; salary_period: string }) {
+  const { salary_min: min, salary_max: max } = value;
+  if (min == null && max == null) return "";
+  const n = (x: number) => x.toLocaleString("en-US");
+  const amount = min != null && max != null ? (min === max ? n(min) : `${n(min)} – ${n(max)}`) : min != null ? `From ${n(min)}` : `Up to ${n(max as number)}`;
+  return `${value.salary_currency} ${amount} / ${value.salary_period === "year" ? "year" : "month"}`;
 }

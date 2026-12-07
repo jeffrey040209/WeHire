@@ -7,7 +7,8 @@ from test_documents import upload,text_pdf
 from app.models import Application,Document,DocumentContent
 from app.db.soft_delete import soft_delete
 
-SAFE={'id','title','jd','responsibilities','seniority','location','employment_type'}
+SAFE={'id','title','jd','responsibilities','seniority','location','employment_type','work_mode',
+      'salary_min','salary_max','salary_currency','salary_period'}
 
 def approved(h):
     vacancy,version,head=created(h,with_scorecard=True)

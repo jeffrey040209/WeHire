@@ -117,7 +117,9 @@ def save_brief(db: Session, vacancy, record, values: dict, *, invalidate_scoreca
     if invalidate_scorecard:
         replace_contents(db, record, values, [], [])
     else:
-        # A no-op save must not silently remove an existing valid scorecard.
+        # Saves that leave role context unchanged (e.g. a salary-only edit) keep the existing scorecard.
+        for key, value in values.items():
+            setattr(record, key, value)
         record.revision += 1
         db.flush()
 

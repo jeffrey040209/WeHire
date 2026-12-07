@@ -1,7 +1,8 @@
 """Retained per-request accounting; terminal calls and reported usage cannot be rewritten."""
 from datetime import datetime
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Identity, Integer, String, UniqueConstraint, event, inspect, func
+from sqlalchemy import JSON, BigInteger, CheckConstraint, DateTime, ForeignKey, Identity, Integer, String, UniqueConstraint, event, inspect, func
 from sqlalchemy.orm import Mapped, Session, mapped_column
+from sqlalchemy.dialects.postgresql import JSONB
 from app.db.base import Base, SoftDeleteMixin
 
 SOURCE_FIELDS = ("job_id", "attempt", "agent_name", "call_number", "call_purpose", "parent_call_id",
@@ -37,6 +38,7 @@ class LLMCall(SoftDeleteMixin, Base):
     status: Mapped[str] = mapped_column(String(16), default="started", server_default="started")
     validation_status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
     error_code: Mapped[str | None] = mapped_column(String(40))
+    validation_errors: Mapped[list | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
     duration_ms: Mapped[int | None] = mapped_column(BigInteger)
     input_tokens: Mapped[int | None] = mapped_column(BigInteger)
     output_tokens: Mapped[int | None] = mapped_column(BigInteger)

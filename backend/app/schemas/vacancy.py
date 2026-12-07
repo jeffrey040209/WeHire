@@ -39,6 +39,17 @@ class RoleBriefInput(Input):
     seniority: Literal["", "intern", "junior", "mid", "senior", "lead", "manager"] = ""
     location: str = Field(default="", max_length=200)
     employment_type: Literal["", "full_time", "part_time", "contract", "internship", "temporary"] = ""
+    work_mode: Literal["", "on_site", "hybrid", "remote"] = ""
+    salary_min: int | None = Field(default=None, ge=0, le=1_000_000_000)
+    salary_max: int | None = Field(default=None, ge=0, le=1_000_000_000)
+    salary_currency: str = Field(default="MYR", pattern=r"^[A-Z]{3}$")
+    salary_period: Literal["month", "year"] = "month"
+
+    @model_validator(mode="after")
+    def salary_order(self):
+        if self.salary_min is not None and self.salary_max is not None and self.salary_min > self.salary_max:
+            raise ValueError("Minimum salary cannot exceed maximum salary")
+        return self
 
 
 class UpdateRoleBriefInput(RoleBriefInput):

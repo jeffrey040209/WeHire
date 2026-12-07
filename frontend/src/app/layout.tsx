@@ -21,10 +21,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f2f4" },
-    { media: "(prefers-color-scheme: dark)", color: "#1a1824" },
-  ],
+  // The default theme is light regardless of the OS colour scheme (see lib/theme.ts).
+  themeColor: "#f6f2f4",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

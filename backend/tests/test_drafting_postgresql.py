@@ -1,0 +1,242 @@
+"""Worker and transactional drafting tests on isolated PostgreSQL; synthetic providers only."""
+import json
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+import pytest
+from pydantic import SecretStr
+from sqlalchemy import select, func, text
+from sqlalchemy.exc import IntegrityError
+from test_jobs_postgresql import queue  # noqa: F401
+from test_admin_concurrency import isolated_admin_engine  # noqa: F401
+from test_drafting import proposal
+from test_vacancies import brief, seed_scorecard
+from app.agents import drafting_common
+from app.core.security import role_names
+from app.crud import jobs as job_store, drafting as store, vacancies as vacancy_store
+from app.models import LLMCall, VacancyAssignment, User
+from app.models.drafting import VacancyDraftApplication, InterviewQuestionSet
+from app.schemas.vacancy import RoleBriefInput, UpdateRoleBriefInput
+from app.schemas.drafting import DraftRequest, ReviewRequest
+from app.services import drafting, vacancies, jobs, vacancy_context, recruitment_pipeline
+from app.workers.process_jobs import Worker
+
+
+def setup(q, monkeypatch, approved=False):
+    q.settings.dashscope_api_key=SecretStr('synthetic-key')
+    monkeypatch.setattr(drafting,'get_settings',lambda:q.settings)
+    monkeypatch.setattr(vacancy_context,'get_settings',lambda:q.settings)
+    monkeypatch.setattr(recruitment_pipeline,'enabled',lambda:False)
+    with q.sessions() as db:
+        result=vacancies.create(db,RoleBriefInput(**brief()),q.user_id)
+        vid=result['id'];cid=result['versions'][0]['id']
+        if approved:
+            result=seed_scorecard(db,vid,cid,q.user_id)
+            config=vacancy_store.configuration(db,vid,cid)
+            vacancies.approve(db,vacancies.scoped(db,vid,q.user_id),config,config.revision,q.user_id)
+        revision=vacancy_store.configuration(db,vid,cid).revision
+    return vid,cid,revision
+
+
+def auth(q,db):return SimpleNamespace(user=job_store.user(db,q.user_id))
+
+
+def enqueue(q,vid,cid,rev,kind='vacancy',key='draft-worker-001',**kwargs):
+    with q.sessions() as db:
+        return drafting.enqueue(db,auth(q,db),vid,cid,kind,
+            DraftRequest(revision=rev,short_brief='Build a junior AI chatbot team.',**kwargs),key)['id']
+
+
+def run(q):
+    worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
+
+
+def model(monkeypatch,output):
+    def generate(self,snapshot,messages,ctx):
+        ctx.record_response({'id':'synthetic-request','model':snapshot.model,
+            'usage':{'prompt_tokens':20,'completion_tokens':30,'total_tokens':50}})
+        return json.dumps(output)
+    monkeypatch.setattr(drafting_common.AlibabaProvider,'generate',generate)
+
+
+def test_vacancy_concurrent_idempotency_apply_is_reviewed_and_does_not_prepare(queue,monkeypatch):
+    q=queue;vid,cid,rev=setup(q,monkeypatch);model(monkeypatch,proposal())
+    with ThreadPoolExecutor(max_workers=3) as pool:ids=list(pool.map(lambda _:enqueue(q,vid,cid,rev),range(3)))
+    assert len(set(ids))==1
+    run(q)
+    with q.sessions() as db:
+        job=job_store.get(db,ids[0]);assert job.status=='succeeded'
+        calls=list(db.scalars(select(LLMCall).where(LLMCall.job_id==job.id)))
+        assert len(calls)==1 and calls[0].agent_name=='vacancy_drafting' and calls[0].total_tokens==50
+        view=drafting.apply(db,auth(q,db),vid,cid,job.id,ReviewRequest(revision=rev,review_confirmed=True))
+        config=next(c for c in view['versions'] if c['id']==cid)
+        assert 'About the Role' in config['jd'] and 'Requirements' in config['jd'] and config['criteria']==[]
+        assert config['status']=='draft' and db.scalar(select(func.count()).select_from(VacancyDraftApplication))==1
+        assert db.scalar(select(func.count()).select_from(job_store.ProcessingJob))==1
+        # Replay applies no additional changes even with the original source revision.
+        assert drafting.apply(db,auth(q,db),vid,cid,job.id,ReviewRequest(revision=rev,review_confirmed=True))['id']==vid
+        with pytest.raises(ValueError):
+            with db.begin_nested():
+                store.receipt(db,job.id).applied_revision=99
+                db.flush()
+
+
+def test_stale_brief_and_unassigned_access_cannot_apply(queue,monkeypatch):
+    q=queue;vid,cid,rev=setup(q,monkeypatch);model(monkeypatch,proposal());identifier=enqueue(q,vid,cid,rev)
+    run(q)
+    with q.sessions() as db:
+        vacancy=vacancies.scoped(db,vid,q.user_id);config=vacancy_store.configuration(db,vid,cid)
+        vacancies.save_brief(db,vacancy,config,UpdateRoleBriefInput(**{**brief(),'jd':'Changed role'},revision=rev),actor_id=q.user_id)
+        with pytest.raises(jobs.JobError):drafting.apply(db,auth(q,db),vid,cid,identifier,ReviewRequest(revision=config.revision,review_confirmed=True))
+        other=User(email='unassigned@example.com',password_hash='synthetic');db.add(other);db.flush()
+        with pytest.raises(vacancies.VacancyError):drafting.source(db,other.id,vid,cid,'vacancy')
+
+
+def test_approved_interview_history_save_revision_and_no_vacancy_edit(queue,monkeypatch):
+    q=queue;vid,cid,rev=setup(q,monkeypatch,True)
+    question={'question':'How would you debug an API?','topic':'Debugging','purpose':'Explore investigation.',
+        'criterion_ids':[],'expected_indicators':['Reproduce the issue.'],'follow_ups':['What would you inspect next?']}
+    model(monkeypatch,{'questions':[question],'assumptions':[]})
+    identifier=enqueue(q,vid,cid,rev,'interview',question_count=1);run(q)
+    with q.sessions() as db:
+        assert store.question_set(db,identifier).saved_by is None
+        result=drafting.save_interviews(db,auth(q,db),vid,cid,identifier,ReviewRequest(revision=rev,review_confirmed=True))
+        assert result['saved'] and vacancy_store.configuration(db,vid,cid).revision==rev
+        assert db.scalar(select(func.count()).select_from(InterviewQuestionSet))==1
+        # Saved sets cannot have their content rewritten.
+        with pytest.raises(ValueError):
+            with db.begin_nested():
+                store.question_set(db,identifier).data={}
+                db.flush()
+    revised=enqueue(q,vid,cid,rev,'interview','draft-revision-001',question_count=1,parent_job_id=identifier,instruction='Make it practical.')
+    run(q)
+    with q.sessions() as db:
+        assert store.question_set(db,revised) and store.question_set(db,identifier).saved_by==q.user_id
+        assert db.scalar(select(func.count()).select_from(InterviewQuestionSet))==2
+
+
+def test_invalid_question_output_repairs_and_stops_without_saved_set(queue,monkeypatch):
+    q=queue;vid,cid,rev=setup(q,monkeypatch,True);model(monkeypatch,{'questions':[],'assumptions':[]})
+    identifier=enqueue(q,vid,cid,rev,'interview');run(q)
+    with q.sessions() as db:
+        assert job_store.get(db,identifier).status=='failed' and store.question_set(db,identifier) is None
+        assert db.scalar(select(func.count()).select_from(LLMCall).where(LLMCall.job_id==identifier))==2
+
+
+def test_migration_installs_history_guards(postgres_engine):
+    with postgres_engine.connect() as db:
+        names=set(db.scalars(text("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal")))
+        assert {'guard_vacancy_draft_receipts','guard_interview_history'} <= names
+
+
+def test_rag_sources_citations_privacy_and_replacement(queue,monkeypatch):
+    from test_vacancy_context_postgresql import setup as context_setup, scope, drain
+    from test_library_postgresql import upload
+    q=queue;_,vid,cid=context_setup(q,monkeypatch)
+    q.settings.dashscope_api_key=SecretStr('synthetic-key')
+    monkeypatch.setattr(drafting,'get_settings',lambda:q.settings)
+    selected=upload(q)
+    drain(q)
+    with q.sessions() as db:
+        vacancy_context.select(db,*scope(q,db,vid,cid),selected.doc,q.user_id)
+    def generate(self,snapshot,messages,ctx):
+        content=messages[1]['content']
+        passages=json.loads(content.split('Authorised project passages: ',1)[1].split('\nRevision request:',1)[0])
+        assert passages and all(p['document_id']==selected.doc for p in passages)
+        output=proposal()
+        output['citations'] = [{'chunk_id': passages[0]['chunk_id']}] * 2
+        return json.dumps(output)
+    monkeypatch.setattr(drafting_common.AlibabaProvider,'generate',generate)
+    identifier=enqueue(q,vid,cid,1);run(q)
+    with q.sessions() as db:
+        job=job_store.get(db,identifier)
+        assert job.status=='succeeded',job.failure_code
+        stored = job_store.result(db,identifier).data
+        assert stored['source_references']
+        citations = stored['proposal']['citations']
+        assert len(citations) == 1
+        assert len(citations[0]['quote']) >= 25
+        other=User(email='assigned-other@example.com',password_hash='synthetic');db.add(other);db.flush()
+        db.add(VacancyAssignment(user_id=other.id,vacancy_id=vid));db.commit()
+        with pytest.raises(jobs.JobError):jobs.status(db,SimpleNamespace(user=other),identifier)
+    upload(q,key='rag-replacement-001',document_id=selected.doc)
+    with q.sessions() as db:
+        with pytest.raises(jobs.JobError):drafting.apply(db,auth(q,db),vid,cid,identifier,ReviewRequest(revision=1,review_confirmed=True))
+
+
+def test_application_interviews_use_pinned_configuration_and_no_candidate_data(queue,monkeypatch):
+    from app.models import Application
+    from app.services import application_context
+    q=queue;vid,cid,rev=setup(q,monkeypatch,True)
+    with q.sessions() as db:
+        person=User(email='candidate-only@example.com',password_hash='synthetic');db.add(person);db.flush()
+        application=Application(candidate_user_id=person.id,vacancy_id=vid);db.add(application);db.flush()
+        config=vacancy_store.configuration(db,vid,cid)
+        application_context.pin(db,application,config,person.id,'self_application');db.commit();aid=application.id
+    question={'question':'How would you debug an API?','topic':'Debugging','purpose':'Explore investigation.',
+        'criterion_ids':[],'expected_indicators':['Reproduce the issue.'],'follow_ups':[]}
+    model(monkeypatch,{'questions':[question],'assumptions':[]})
+    identifier=enqueue(q,vid,cid,rev,'interview',question_count=1,application_id=aid)
+    run(q)
+    with q.sessions() as db:
+        assert store.question_set(db,identifier).application_id==aid
+        payload=job_store.get(db,identifier).payload
+        assert 'candidate-only@example.com' not in json.dumps(payload) and 'candidate_user_id' not in payload
+        with pytest.raises(jobs.JobError):drafting.source(db,q.user_id,vid,cid,'interview',application_id=999999)
+
+
+def test_completion_replay_cannot_duplicate_question_sets(queue,monkeypatch):
+    from test_evidence_postgresql import claim, context
+    from app.schemas.drafting import DraftSnapshot
+    q=queue;vid,cid,rev=setup(q,monkeypatch,True)
+    question={'question':'How would you debug an API?','topic':'Debugging','purpose':'Explore investigation.',
+        'criterion_ids':[],'expected_indicators':['Reproduce the issue.'],'follow_ups':[]}
+    model(monkeypatch,{'questions':[question],'assumptions':[]})
+    identifier=enqueue(q,vid,cid,rev,'interview',question_count=1)
+    lease=claim(q,identifier)
+    result=drafting.process(context(q,lease),DraftSnapshot.model_validate(lease.payload))
+    with q.sessions() as db:
+        assert jobs.complete(db,lease,result);db.commit()
+    with q.sessions() as db:
+        assert jobs.complete(db,lease,result) is False
+        assert db.scalar(select(func.count()).select_from(InterviewQuestionSet))==1
+
+
+def test_apply_fills_salary_but_preserves_blank_staff_work_mode(queue,monkeypatch):
+    q=queue;vid,cid,rev=setup(q,monkeypatch)
+    salary={'minimum':4000,'maximum':6000,'currency':'MYR','period':'month'}
+    model(monkeypatch,{**proposal(),'salary_range':salary})
+    with q.sessions() as db:
+        identifier=drafting.enqueue(db,auth(q,db),vid,cid,'vacancy',
+            DraftRequest(revision=rev,short_brief='Hybrid junior AI chatbot team.'),'draft-salary-001')['id']
+    run(q)
+    with q.sessions() as db:
+        view=drafting.apply(db,auth(q,db),vid,cid,identifier,ReviewRequest(revision=rev,review_confirmed=True))
+        config=next(c for c in view['versions'] if c['id']==cid)
+        assert (config['salary_min'],config['salary_max'],config['work_mode'])==(4000,6000,'')
+        assert 'Employment Details' not in config['jd'] and 'Company Information' not in config['jd']
+
+
+@pytest.mark.parametrize('settings', [
+    {'seniority':'junior','location':'Maluri','employment_type':'full_time','work_mode':'on_site'},
+    {'seniority':'','location':'','employment_type':'','work_mode':''},
+])
+def test_apply_legacy_role_details_cannot_fill_or_replace_staff_settings(queue, monkeypatch, settings):
+    q=queue;vid,cid,rev=setup(q,monkeypatch)
+    with q.sessions() as db:
+        config=vacancy_store.configuration(db,vid,cid)
+        for key,value in settings.items(): setattr(config,key,value)
+        db.commit()
+    model(monkeypatch,proposal())
+    identifier=enqueue(q,vid,cid,rev)
+    run(q)
+    with q.sessions() as db:
+        # Simulate a historically saved successful proposal carrying model metadata.
+        result=job_store.result(db,identifier)
+        data={**result.data,'proposal':{**result.data['proposal'],'role_details':{
+            'seniority':'senior','location':'Penang','employment_type':'contract','work_mode':'remote'}}}
+        # Use the apply boundary with a historical view; do not alter append-only job results.
+        original_result=job_store.result
+        monkeypatch.setattr(job_store,'result',lambda db,job_id: SimpleNamespace(data=data) if job_id==identifier else original_result(db,job_id))
+        view=drafting.apply(db,auth(q,db),vid,cid,identifier,ReviewRequest(revision=rev,review_confirmed=True))
+        config=next(c for c in view['versions'] if c['id']==cid)
+        assert all(config[key]==value for key,value in settings.items())

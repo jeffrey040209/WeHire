@@ -25,6 +25,10 @@ class VacancyConfiguration(SoftDeleteMixin, Base):
         CheckConstraint("version > 0 AND revision > 0", name="positive_versions"),
         CheckConstraint("status IN ('draft', 'approved')", name="configuration_status"),
         CheckConstraint("missing_evidence_policy = 'clarify_then_manual_review'", name="missing_evidence_policy"),
+        CheckConstraint("work_mode IN ('', 'on_site', 'hybrid', 'remote')", name="work_mode"),
+        CheckConstraint("salary_period IN ('month', 'year')", name="salary_period"),
+        CheckConstraint("(salary_min IS NULL OR salary_min >= 0) AND (salary_max IS NULL OR salary_max >= 0) "
+                        "AND (salary_min IS NULL OR salary_max IS NULL OR salary_min <= salary_max)", name="salary_range"),
         CheckConstraint("(status = 'draft' AND approved_by IS NULL AND approved_at IS NULL) OR (status = 'approved' AND approved_by IS NOT NULL AND approved_at IS NOT NULL)", name="approval_record"),
         Index("uq_vacancy_active_draft", "vacancy_id", unique=True,
               postgresql_where=text("status = 'draft' AND deleted_at IS NULL"),
@@ -41,6 +45,12 @@ class VacancyConfiguration(SoftDeleteMixin, Base):
     seniority: Mapped[str] = mapped_column(String(32), default="", server_default="")
     location: Mapped[str] = mapped_column(String(200), default="", server_default="")
     employment_type: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    work_mode: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    # Optional advertised pay range in whole currency units; typed by staff or applied from a reviewed AI proposal.
+    salary_min: Mapped[int | None] = mapped_column(Integer)
+    salary_max: Mapped[int | None] = mapped_column(Integer)
+    salary_currency: Mapped[str] = mapped_column(String(3), default="MYR", server_default="MYR")
+    salary_period: Mapped[str] = mapped_column(String(8), default="month", server_default="month")
     missing_evidence_policy: Mapped[str] = mapped_column(String(40), default="clarify_then_manual_review", server_default="clarify_then_manual_review")
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))

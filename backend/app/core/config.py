@@ -4,7 +4,7 @@ import re
 from typing import Literal
 from pathlib import Path
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -48,6 +48,38 @@ class Settings(BaseSettings):
     llm_max_tokens: int = Field(default=8000, ge=1, le=32768)
     scorecard_repair_attempts: int = Field(default=1, ge=0, le=2)
     scorecard_timeout_seconds: int = Field(default=45, ge=1, le=60)
+
+    local_model_base_url: str = "http://127.0.0.1:8020"
+    local_model_api_key: SecretStr | None = None
+    local_model_timeout_seconds: int = Field(default=90, ge=1, le=300)
+
+    embedding_provider: str = ""
+    embedding_model: str = ""
+    embedding_dimensions: int | None = Field(default=None, ge=1, le=16000)
+    rerank_provider: str = ""
+    rerank_model: str = ""
+    rag_rerank_enabled: bool = False
+    rag_chunk_size: int = Field(default=512, ge=32, le=4096)
+    rag_chunk_overlap: int = Field(default=64, ge=0, le=2048)
+    rag_retrieval_top_k: int = Field(default=12, ge=1, le=100)
+    rag_final_top_n: int = Field(default=5, ge=1, le=100)
+    rag_context_max_tokens: int = Field(default=4000, ge=32, le=32000)
+    rag_upload_max_bytes: int = Field(default=10485760, ge=1024, le=26214400)
+    rag_max_text_chars: int = Field(default=200000, ge=1000, le=1000000)
+    rag_max_chunks: int = Field(default=1000, ge=1, le=2000)
+
+    @field_validator("embedding_dimensions", mode="before")
+    @classmethod
+    def empty_embedding_dimensions(cls, value):
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def valid_rag_settings(self):
+        if self.rag_chunk_overlap >= self.rag_chunk_size:
+            raise ValueError("RAG overlap must be smaller than chunk size")
+        if self.rag_final_top_n > self.rag_retrieval_top_k:
+            raise ValueError("RAG final count cannot exceed retrieval count")
+        return self
 
     app_env: Literal["development", "test", "production"] = "development"
     recruitment_automation_enabled: bool = False

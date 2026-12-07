@@ -6,7 +6,7 @@ import { PipelineStatus } from "@/components/pipeline-status";
 import { EligibilityReview } from "@/components/eligibility-review";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, Download, FileSearch, FileText, LayoutDashboard, RefreshCw, ShieldCheck, UsersRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, ChevronDown, ChevronsDownUp, ChevronsUpDown, Download, FileSearch, FileText, LayoutDashboard, RefreshCw, ShieldCheck, UsersRound } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
 import { UserMenu } from "@/components/user-menu";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
@@ -15,6 +15,7 @@ import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 import { API_URL, type Identity } from "@/lib/api";
 import { evidenceRequest as request, type ApplicationList, type StaffApplication, type ResumeDocument, type ExtractionJob, type EvidenceResponse, type EvidenceRun, type EvidenceFact } from "@/lib/resume-evidence";
 import { formatDateTime } from "@/lib/datetime";
+import { Citation } from "@/components/ui/evidence";
 
 const tones = { queued: "brand", running: "brand", succeeded: "success", failed: "danger" } as const;
 const labels = { skills: "Skills", employment: "Employment", projects: "Projects", education: "Education" } as const;
@@ -32,10 +33,12 @@ export function StaffResumeWorkspace({ user, initialVacancy }: { user: Identity;
 
   useEffect(() => {
     let cancelled = false;
-    request<{ vacancies: { id: number; title: string }[] }>("/staff/access").then(data => {
+    request<{ vacancies: { id: number; title: string; status: string }[] }>("/staff/access").then(data => {
       if (cancelled) return;
-      setVacancies(data.vacancies);
-      setVacancy(data.vacancies.some(item => item.id === initialVacancy) ? initialVacancy : data.vacancies[0]?.id ?? null);
+      // Archived vacancies are read-only history; keep them out of the review picker.
+      const active = data.vacancies.filter(item => item.status !== "archived");
+      setVacancies(active);
+      setVacancy(active.some(item => item.id === initialVacancy) ? initialVacancy : active[0]?.id ?? null);
       setReady(true); setLoading(false);
     }).catch(error => { if (!cancelled) { setError(error.message); setLoading(false); } });
     return () => { cancelled = true; };
@@ -60,7 +63,8 @@ export function StaffResumeWorkspace({ user, initialVacancy }: { user: Identity;
       { href: "/staff", label: "Workspace", icon: <LayoutDashboard /> },
       { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness /> },
       { href: "/staff/resumes", label: "Resumes", icon: <FileSearch />, current: true },
-      ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
+      { href: "/staff/documents", label: "Documents", icon: <FileText /> },
+    ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
     <main id="main" className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">
       <Reveal className="feature-panel relative overflow-hidden rounded-[2rem] p-7 text-white sm:p-10">
@@ -73,7 +77,7 @@ export function StaffResumeWorkspace({ user, initialVacancy }: { user: Identity;
       <div className={cn(cardClass, "mt-5 flex flex-wrap items-end gap-4 p-5")}>
         <div className="w-full min-w-0 sm:w-auto sm:flex-1"><label className="mb-2 block text-sm font-medium" htmlFor="review-vacancy">Vacancy</label>
           <select id="review-vacancy" value={vacancy ?? ""} disabled={!vacancies.length} onChange={event => changeVacancy(Number(event.target.value))} className={cn(inputClass, "h-12")}>
-            {!vacancies.length && <option value="">No assigned vacancies</option>}{vacancies.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+            {!vacancies.length && <option value="">No active assigned vacancies</option>}{vacancies.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
           </select></div>
         <button type="button" disabled={loading || vacancy === null} onClick={reload} className={buttonClass({ variant: "secondary", size: "lg", className: "w-full sm:w-auto" })}><RefreshCw aria-hidden />Refresh applications</button>
       </div>
@@ -213,7 +217,7 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
         </select>
       </section>
       {run.superseded_at_completion && <Alert tone="warning">A newer resume was uploaded before this result finished. Treat this as historical evidence.</Alert>}
-      <EvidenceCards run={run} />
+      <EvidenceCards key={run.id} run={run} />
       <MatchingPanel key={`${document.id}:${run.id}`} applicationId={document.application_id} documentId={document.id} extractionId={run.id} enabled={latest && canExtract && !evidence?.superseded} />
     </> : !loading && <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center"><FileSearch aria-hidden className="mx-auto size-9 text-brand-300" /><p className="mt-3 text-sm text-slate-500">No saved evidence for this resume yet.</p></div>}
   </div>;
@@ -221,20 +225,39 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
 
 function EvidenceCards({ run }: { run: EvidenceRun }) {
   const [category, setCategory] = useState<keyof typeof labels>("skills");
+  // Skills lists are long, so their cards start collapsed; other categories start open.
+  const [expanded, setExpanded] = useState(() => new Set(run.evidence.filter(item => item.category !== "skills").map(item => item.id)));
   const facts = run.evidence.filter(item => item.category === category);
-  return <section aria-label="Extracted professional evidence"><div className="flex flex-wrap gap-2" aria-label="Evidence categories">{(Object.keys(labels) as (keyof typeof labels)[]).map(key => <button key={key} type="button" aria-pressed={category === key} onClick={() => setCategory(key)} className={buttonClass({ variant: category === key ? "primary" : "secondary", size: "sm" })}>{labels[key]} <span className="opacity-70">{run.evidence.filter(item => item.category === key).length}</span></button>)}</div>
-    {!facts.length ? <p className="mt-4 rounded-2xl bg-slate-50 p-5 text-sm text-slate-500">No {labels[category].toLowerCase()} evidence was extracted. Missing information remains unknown.</p> : <div className="mt-4 space-y-4">{facts.map(fact => <FactCard key={fact.id} fact={fact} run={run} />)}</div>}
+  const allOpen = facts.length > 0 && facts.every(fact => expanded.has(fact.id));
+  function toggle(id: number) {
+    setExpanded(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  }
+  function setAll(open: boolean) {
+    setExpanded(current => { const next = new Set(current); for (const fact of facts) { if (open) next.add(fact.id); else next.delete(fact.id); } return next; });
+  }
+  return <section aria-label="Extracted professional evidence"><div className="flex flex-wrap items-center gap-2"><div className="flex flex-wrap gap-2" aria-label="Evidence categories">{(Object.keys(labels) as (keyof typeof labels)[]).map(key => <button key={key} type="button" aria-pressed={category === key} onClick={() => setCategory(key)} className={buttonClass({ variant: category === key ? "primary" : "secondary", size: "sm" })}>{labels[key]} <span className="opacity-70">{run.evidence.filter(item => item.category === key).length}</span></button>)}</div>
+      {facts.length > 1 && <button type="button" onClick={() => setAll(!allOpen)} className={buttonClass({ variant: "ghost", size: "sm", className: "ml-auto" })}>{allOpen ? <ChevronsDownUp aria-hidden /> : <ChevronsUpDown aria-hidden />}{allOpen ? "Collapse all" : "Expand all"}</button>}</div>
+    {!facts.length ? <p className="mt-4 rounded-2xl bg-slate-50 p-5 text-sm text-slate-500">No {labels[category].toLowerCase()} evidence was extracted. Missing information remains unknown.</p> : <div className="mt-4 space-y-2.5">{facts.map(fact => <FactCard key={fact.id} fact={fact} run={run} open={expanded.has(fact.id)} onToggle={() => toggle(fact.id)} />)}</div>}
     <p className="mt-5 text-xs leading-6 text-slate-500">Quotations show where information came from. They do not independently verify a candidate’s claims or guarantee an AI summary is accurate. Screening scores and DISC results are separate.</p>
   </section>;
 }
 
-function FactCard({ fact, run }: { fact: EvidenceFact; run: EvidenceRun }) {
+function FactCard({ fact, run, open, onToggle }: { fact: EvidenceFact; run: EvidenceRun; open: boolean; onToggle: () => void }) {
   const title = fact.fields.name ?? fact.fields.title ?? fact.fields.qualification ?? labels[fact.category];
-  return <article className="rounded-2xl border border-slate-200/70 bg-white/40 p-4 sm:p-5"><h4 className="font-semibold">{Array.isArray(title) ? title.join(", ") : title}</h4>
-    <dl className="mt-3 space-y-2">{Object.entries(fact.fields).map(([key,value]) => <div key={key} className="grid gap-1 text-sm sm:grid-cols-[7rem_minmax(0,1fr)]"><dt className="capitalize text-slate-500">{key.replaceAll("_", " ")}</dt><dd className="min-w-0 whitespace-pre-wrap break-words leading-6">{Array.isArray(value) ? value.join(", ") || "Not stated" : value ?? "Not stated"}</dd></div>)}</dl>
-    <div className="mt-4 space-y-3 border-t border-slate-200/70 pt-4">{fact.citations.map((citation,index) => {
+  const bodyId = `fact-${fact.id}`;
+  const sources = fact.citations.length;
+  return <article className={cn("rounded-2xl border border-slate-200/70 bg-white/40 transition-colors", open ? "bg-white/60" : "hover:bg-white/60")}>
+    <h4><button type="button" aria-expanded={open} aria-controls={bodyId} onClick={onToggle} className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left sm:px-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
+      <span className="min-w-0 flex-1 truncate font-semibold">{Array.isArray(title) ? title.join(", ") : title}</span>
+      {!open && <span className="shrink-0 text-xs text-slate-400">{sources} {sources === 1 ? "source" : "sources"}</span>}
+      <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-slate-400 transition-transform duration-200", open && "rotate-180 text-brand-500")} />
+    </button></h4>
+    {open && <div id={bodyId} className="px-4 pb-4 sm:px-5 sm:pb-5">
+    <dl className="space-y-2">{Object.entries(fact.fields).map(([key,value]) => <div key={key} className="grid gap-1 text-sm sm:grid-cols-[7rem_minmax(0,1fr)]"><dt className="capitalize text-slate-500">{key.replaceAll("_", " ")}</dt><dd className="min-w-0 whitespace-pre-wrap break-words leading-6">{Array.isArray(value) ? value.join(", ") || "Not stated" : value ?? "Not stated"}</dd></div>)}</dl>
+    <div className="mt-4 space-y-2.5 border-t border-slate-200/70 pt-4">{fact.citations.map((citation,index) => {
       const source = run.sources.find(item => item.id === citation.source_id && item.segment_key === citation.segment_key);
-      return <div key={index}><p className="text-xs font-medium text-brand-600">{source?.location ?? citation.segment_key}{source?.method === "vision_ocr" ? " · OCR transcription" : " · Parsed text"}</p><blockquote className="mt-2 whitespace-pre-wrap break-words border-l-2 border-brand-200 pl-3 text-sm leading-7 text-slate-600">{citation.quote}</blockquote>{source && <details className="mt-2 text-xs"><summary className="cursor-pointer font-medium text-slate-500">View source context</summary><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 text-xs leading-6">{source.text}</pre></details>}</div>;
+      return <Citation key={index} location={source?.location ?? citation.segment_key} method={source?.method === "vision_ocr" ? "OCR transcription" : "Parsed text"} quote={citation.quote} sourceText={source?.text} />;
     })}</div>
+    </div>}
   </article>;
 }

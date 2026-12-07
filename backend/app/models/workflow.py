@@ -1,7 +1,7 @@
 """PostgreSQL-backed jobs, fenced execution, immutable results and audit references."""
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, JSON, String, UniqueConstraint, event, inspect, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, JSON, String, UniqueConstraint, event, inspect, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -25,12 +25,16 @@ class ProcessingJob(SoftDeleteMixin, Base):
         CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="job_status"),
         CheckConstraint("attempts >= 0 AND max_attempts BETWEEN 1 AND 10 AND attempts <= max_attempts", name="job_attempts"),
         CheckConstraint("(status = 'running' AND lease_token_hash IS NOT NULL AND worker_id IS NOT NULL AND lease_expires_at IS NOT NULL AND run_deadline_at IS NOT NULL) OR (status <> 'running' AND lease_token_hash IS NULL AND lease_expires_at IS NULL AND run_deadline_at IS NULL)", name="job_lease"),
+        CheckConstraint("(task_type = 'library.index' AND vacancy_id IS NULL AND application_id IS NULL) OR (task_type <> 'library.index' AND vacancy_id IS NOT NULL)", name="job_domain_scope"),
+        Index("uq_library_job_request", "requested_by_id", "idempotency_hash", unique=True,
+              postgresql_where=text("vacancy_id IS NULL"),
+              sqlite_where=text("vacancy_id IS NULL")),
         Index("ix_job_queue", "status", "available_at", "id"),
         Index("ix_job_expired_leases", "status", "lease_expires_at"),
     )
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
     requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
-    vacancy_id: Mapped[int] = mapped_column(ForeignKey("vacancies.id", ondelete="RESTRICT"), index=True)
+    vacancy_id: Mapped[int | None] = mapped_column(ForeignKey("vacancies.id", ondelete="RESTRICT"), index=True)
     application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id", ondelete="RESTRICT"))
     task_type: Mapped[str] = mapped_column(String(64))
     payload: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))

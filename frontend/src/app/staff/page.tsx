@@ -31,16 +31,20 @@ async function StaffWorkspace() {
   if (accessResponse.status === 403) redirect("/access-denied");
   if (!identityResponse.ok || !accessResponse.ok) return <StatePanel icon={<CloudOff />} title="Workspace unavailable" message="Unable to load your workspace. Please try again." retryHref="/staff" />;
   const user: Identity = await identityResponse.json();
-  const { vacancies }: { vacancies: { id: number; title: string }[] } = await accessResponse.json();
+  const { vacancies: assigned }: { vacancies: { id: number; title: string; status: string }[] } = await accessResponse.json();
+  // Only approved (active) vacancies are shown here; drafts and archived ones stay under Vacancies.
+  const vacancies = assigned.filter(v => v.status === "approved");
+  const hidden = assigned.length - vacancies.length;
 
   const nav = [
     { href: "/staff", label: "Workspace", icon: <LayoutDashboard />, current: true },
     { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness /> },
     { href: "/staff/resumes", label: "Resumes", icon: <FileSearch /> },
+    { href: "/staff/documents", label: "Documents", icon: <FileSearch /> },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
   ];
   const tiles = [
-    { label: "Assigned vacancies", value: vacancies.length, detail: vacancies.length === 1 ? "Vacancy you can access" : "Vacancies you can access", icon: <BriefcaseBusiness />, tone: "from-amber-400 to-orange-600" },
+    { label: "Active vacancies", value: vacancies.length, detail: `Approved${hidden ? ` · ${hidden} draft or archived` : ""}`, icon: <BriefcaseBusiness />, tone: "from-amber-400 to-orange-600" },
     { label: "Your roles", value: user.roles.length, detail: user.roles.map(roleLabel).join(" · ") || "No roles", icon: <UsersRound />, tone: "from-sky-400 to-indigo-600" },
   ];
   const tints = ["from-violet-500/25", "from-amber-500/25", "from-sky-500/25", "from-emerald-500/25", "from-fuchsia-500/25"];
@@ -93,7 +97,7 @@ async function StaffWorkspace() {
 
       <Stagger as="section" aria-labelledby="assigned-heading" className={cn(cardClass, "mt-5 overflow-hidden")} delay={0.4}>
         <Item className="flex items-center justify-between gap-4 border-b border-slate-200/70 px-5 py-4 sm:px-6">
-          <div><h2 id="assigned-heading" className="text-base font-semibold">Assigned vacancies</h2><p className="mt-0.5 text-sm text-slate-500">Vacancies your administrator has given you access to.</p></div>
+          <div><h2 id="assigned-heading" className="text-base font-semibold">Active vacancies</h2><p className="mt-0.5 text-sm text-slate-500">Approved vacancies assigned to you.{hidden > 0 && <> {hidden} draft or archived {hidden === 1 ? "vacancy is" : "vacancies are"} in <Link href="/staff/vacancies" className="font-medium text-brand-600 hover:underline">Vacancies</Link>.</>}</p></div>
           <Link href="/staff/vacancies" className={buttonClass({ variant: "soft", size: "sm" })}>Manage vacancies<ArrowUpRight aria-hidden /></Link>
         </Item>
         {vacancies.length ? <Stagger as="ul" className="grid gap-3 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3" delay={0.5} gap={0.05}>
@@ -103,12 +107,13 @@ async function StaffWorkspace() {
               <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/70 text-slate-700 shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:text-white dark:ring-white/10"><BriefcaseBusiness className="size-[18px]" /></span>
               <div className="min-w-0"><Link href={`/staff/vacancies?id=${v.id}`} className="break-words font-medium leading-6 text-slate-900 after:absolute after:inset-0 hover:underline">{v.title}</Link><p className="mt-0.5 font-mono text-xs text-slate-500">#{v.id}</p></div>
             </div>
-            <div className="relative mt-4 flex items-center justify-between"><Badge tone="success" dot>Assigned access</Badge><ArrowUpRight aria-hidden className="size-4 text-slate-400 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-slate-900" /></div>
+            <div className="relative mt-4 flex items-center justify-between"><Badge tone="success" dot>Approved</Badge><ArrowUpRight aria-hidden className="size-4 text-slate-400 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-slate-900" /></div>
           </Item>)}
         </Stagger> : <Item className="px-6 py-14 text-center">
           <span aria-hidden className="mx-auto grid size-14 place-items-center rounded-2xl bg-slate-100 text-slate-400 motion-safe:animate-float"><Inbox className="size-6" /></span>
-          <p className="mt-5 font-medium text-slate-800">No vacancies assigned yet</p>
-          <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">Your administrator can assign vacancies to your account.</p>
+          <p className="mt-5 font-medium text-slate-800">{assigned.length ? "No approved vacancies yet" : "No vacancies assigned yet"}</p>
+          <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">{assigned.length ? `You have ${assigned.length} draft or archived ${assigned.length === 1 ? "vacancy" : "vacancies"}. Approved ones appear here.` : "Your administrator can assign vacancies to your account."}</p>
+          {assigned.length > 0 && <Link href="/staff/vacancies" className={buttonClass({ variant: "soft", className: "mt-6" })}><BriefcaseBusiness aria-hidden />Open vacancies</Link>}
           {user.is_admin && <Link href="/admin" className={buttonClass({ variant: "soft", className: "mt-6" })}><ShieldCheck aria-hidden />Open administration</Link>}
         </Item>}
       </Stagger>

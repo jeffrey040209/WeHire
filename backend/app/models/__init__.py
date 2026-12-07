@@ -16,3 +16,5 @@ from app.models.workflow import AuditEvent, JobResult, ProcessingJob, WorkerPres
 from app.db import soft_delete as _soft_delete  # noqa: F401 -- register Session listeners
 
 __all__ = ["ScreeningRecommendation", "ScreeningDecision", "RecruitmentRun", "GraphCheckpoint", "ScreeningResult", "ApplicationScreeningContext", "EligibilitySubmission", "CandidateMandatoryAnswer", "Questionnaire", "QuestionnaireItem", "EvidenceExtraction", "EvidenceSource", "CandidateEvidence", "Document","DocumentContent","ResumeUploadReceipt","LLMCall", "ScorecardApplication", "AuditEvent", "JobResult", "ProcessingJob", "WorkerPresence", "VacancyLifecycle", "EligibilityRule", "RatingAnchor", "ScreeningCriterion", "VacancyConfiguration", "Administrator", "AdminSetup", "Application", "AuthSession", "LoginRateLimit", "Role", "User", "UserRole", "Vacancy", "VacancyAssignment"]
+
+from app.models.library import (LibraryDocument, LibraryVersion, LibraryContent, LibraryReceipt, LibraryIndex, LibraryChunk, LibraryEmbedding, LibraryModelCall)

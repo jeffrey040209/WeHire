@@ -10,7 +10,8 @@ from app.schemas.evidence import ExtractionSnapshot, ExtractionResult
 from app.schemas.jobs import DemoPayload, DemoResult
 from app.schemas.scorecard import GenerationSnapshot, GenerationResult
 from app.schemas.questionnaire import QuestionnaireSnapshot,QuestionnaireResult
-from app.services import evidence
+from app.services import evidence, rag_indexing
+from app.schemas.library import IndexSnapshot, IndexResult
 
 
 class TransientTaskError(Exception):
@@ -66,3 +67,9 @@ TASKS.update({name: TaskDefinition(QuestionnaireSnapshot,QuestionnaireResult,cla
 TASKS["resume.match"] = TaskDefinition(MatchingSnapshot, MatchingResult, matching.run)
 
 TASKS["resume.recommend"] = TaskDefinition(RecommendationSnapshot, RecommendationResult, recommendation.run)
+
+def index_document(context, payload):
+    return rag_indexing.process(context, payload)
+
+
+TASKS["library.index"] = TaskDefinition(IndexSnapshot, IndexResult, index_document)

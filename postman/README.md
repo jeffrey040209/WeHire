@@ -267,3 +267,16 @@ review_confirmed=true and allow_review_decisions=true before Save decision. Chan
 409 and require renewed review. CSRF and request keys are injected automatically; keep the same key
 for retries, and set new_idempotency_key=true only for a new operation. Review counts/filters are
 page-scoped and do not imply ranking. No applicant follow-up or automatic hiring decision is sent.
+
+## Documents — Step 16 RAG foundation
+
+Sign in as HR/hiring manager, open Documents, set allow_library_writes=true deliberately, and select
+a PDF/DOCX for Upload. IDs are saved automatically. Poll Job status, then Text preview/Download.
+Without an embedding adapter/model/dimensions, Awaiting embedding configuration is expected;
+retrieval returns 503. No project, vacancy or candidate ID is needed. Only uploader-owned files are
+visible. Replace retains versions; Archive immediately removes the file from retrieval. Reindex
+uses the current settings. Keys and CSRF are automatic; keep keys for retries and set
+new_idempotency_key=true only for a new operation, replacement or deliberate reindex attempt.
+Local Qwen embedding/reranking are selected in the shared root environment. Start the native
+`model_service` first, recreate backend/worker to load settings, and explicitly reindex old documents.
+The collection calls the authorised staff APIs, not the private model service directly.

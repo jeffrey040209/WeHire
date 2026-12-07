@@ -578,7 +578,7 @@ Authenticated candidate vacancy browsing and self-application are implemented. J
 | Schema migrations | Alembic | Reproducible changes to tables, constraints, indexes and extensions. | Baseline, identity/admin, vacancy/scorecard and background-job/audit migrations implemented. |
 | Project RAG | pgvector extension and Python integration | Similarity search over permission-scoped project passages. | Proposed; extension and Python dependency not installed. |
 | Agent orchestration | LangGraph | Stateful nodes, conditional routing, parallel checks and human review pauses. | Proposed; not installed. |
-| Model and tool integrations | Provider SDKs; optional LangChain integrations | Structured model calls, embeddings and approved external research tools. | Alibaba Model Studio scorecard adapter implemented using HTTPX; model/region/key are server-configurable. Embedding/research providers remain to select. |
+| Model and tool integrations | Provider SDKs; optional LangChain integrations | Structured model calls, embeddings and approved external research tools. | Alibaba Model Studio scorecard adapter implemented using HTTPX; model/region/key are server-configurable. Local Qwen embedding/reranking selected; research provider remains to select. |
 | Text document parsing | `pypdf`, defusedxml, pypdfium2 and Pillow | Extract readable text and source locations from PDF and DOCX uploads. | pypdf installed for bounded structural validation. Shared source-mapped PDF/DOCX parser, structured evidence extraction and bounded same-model vision OCR implemented; see Step 9 limitations. |
 | Image and scanned-document processing | Pillow plus an OCR engine or vision-capable model | Validate images and read scanned resumes or DISC screenshots. | Proposed; OCR/vision provider to select and evaluate. |
 | Authentication | WeHire-managed accounts, hashlib SHA-256, opaque cookie sessions | Password verification, session expiry/revocation and record permissions. | Implemented, including administrator-managed passwords; self-service recovery and MFA planned. |
@@ -601,12 +601,12 @@ The vector index contains project passage embeddings, not the original files.
 | File or information | PostgreSQL representation | Processing technology | Access and usage |
 | --- | --- | --- | --- |
 | Resume PDF or DOCX | `documents` metadata linked to an application; `document_contents.file_bytes BYTEA`. | PDF/DOCX parser; OCR/vision for scanned pages; Evidence Extraction Agent. | Owning candidate and authorised staff; extracted job evidence supports screening. |
-| Project PDF or DOCX | Project-linked `documents` record, version and `BYTEA` content. | Parser/OCR, passage splitting, embedding model and pgvector retrieval. | Permitted project members and assigned HR; authorised passages support vacancy drafts. |
+| Project PDF or DOCX | Staff-owned `library_documents`, immutable versions and separate `library_contents` BYTEA. | Safe parser, token chunks and pgvector foundation; models/adapters await selection. Scans are flagged for OCR. | Uploader-only access initially; future vacancy drafting can consume selected authorised passages. |
 | DISC screenshot PNG or JPG | Application-linked `documents` record and `BYTEA` content. | Image validation, OCR/vision, field review and DISC Interpretation Agent. | Owning candidate and authorised staff; separate from screening and company RAG. |
 | Resume evidence | `evidence_extractions`, `evidence_sources` and `candidate_evidence` records with document/version and actual page/structural references. | Evidence Extraction Agent and schema validation. | Scoped screening and HR review. |
 | Screening criteria and scores | Versioned `scorecards`, `scorecard_criteria`, `screening_results` and per-criterion ratings. | Matching Agent proposes ratings; backend calculates totals. | HR views scores and outcomes; candidate forms show submission acknowledgements only. |
 | DISC fields and explanation | Separate `disc_reports` records with document reference, reported fields, source regions, uncertainty and AI version. | DISC Interpretation Agent; preserve human corrections separately. | Never included in screening scores, ranking, queues or salary calculations. |
-| Project RAG passages | `project_chunks` with text, document/version reference, project scope and a pgvector embedding. | Embedding model and permission-filtered similarity search. | Backend enforces project access before returning context to a model. |
+| Project RAG passages | `library_chunks`, `library_indexes` and separate `library_embeddings`, with document/version/source references. | Local Qwen adapters and permission-filtered exact cosine search; reindex after configuration. | Backend checks uploader ownership and selected active document versions before model calls/search. |
 | Salary evidence and proposal | `salary_research` records with ranges, source URLs/dates, basis, assumptions and approval state. | Approved research tools, Salary Research Agent and deterministic calculations. | HR/manager access; private source files never sent to public search. |
 | Workflow and audit history | `processing_jobs`, `job_results`, `worker_presences`, `audit_events` and `llm_calls`; `recruitment_runs` and private `recruitment_checkpoints` are implemented. | LangGraph, backend worker and audit service. | Restricted staff access; avoid copying file bytes or full private documents into logs. |
 
@@ -761,18 +761,12 @@ built, and verify them throughout rather than waiting until the final step.
 - **Complete when:** failed work can resume safely, repeated requests do not create
   duplicate results, and each action has a restricted audit trail.
 
-### Step 3 Upload project files and prepare RAG
+### Step 3 Upload project files and prepare RAG (implemented as Step 16 below)
 
-- **Tech stack:** Next.js/Tailwind project library; FastAPI multipart uploads; PostgreSQL BYTEA originals;
-  pypdf/python-docx for text extraction and OCR/vision where required; embedding model plus
-  pgvector for authorised project passages. Parsing and embedding providers remain to be
-  configured.
-- **Build:** the manager's project library, file validation, text extraction,
-  pgvector passage indexing, project access filters and source-version handling.
-- **Responsible:** Project Knowledge Service.
-- **Output:** authorised project passages with document and page references.
-- **Complete when:** HR can retrieve relevant project context, inaccessible files
-  never reach the model, and source updates or deletion update the index.
+The current implementation uses a simple staff **Documents** library, without project creation
+or grouping. See Step 16 for the canonical scope, permissions, pgvector setup and local model
+configuration. Readable files can be parsed/chunked now; live embedding/retrieval is blocked until
+an embedding model, dimensions and adapter are chosen. Vacancy drafting is a later step.
 
 ### Step 4 Capture the hiring brief and choose the creation path
 
@@ -979,7 +973,7 @@ The review/outcome work previously described here is now implemented in Step 14 
 This retained number avoids renumbering later plan references; it does not add a second review
 workflow. DISC remains a separate later feature and does not influence recommendations.
 
-### Step 16 Attach and explain the optional DISC result
+### Optional DISC upload and interpretation (planned, separate from Step 16)
 
 - **Tech stack:** Next.js DISC upload form and HR review tab; FastAPI ownership/file checks; PostgreSQL BYTEA image
   and separate DISC records; Pillow plus selected OCR/vision tool; DISC Interpretation Agent
@@ -1653,8 +1647,8 @@ cp -n .env.example .env
 Edit root `.env` privately and replace `POSTGRES_PASSWORD=change-me` before startup.
 The default host port is `54312` to avoid a PostgreSQL service already using `5432`.
 Choose a different `POSTGRES_PORT` if necessary; Docker binds only to `127.0.0.1`.
-The image is pinned to PostgreSQL major version 17 (`postgres:17`); minor image
-updates stay within that major. Do not change the major version on an existing
+The Compose image is now pinned to `pgvector/pgvector:0.8.7-pg17-bookworm` with an image
+digest. PostgreSQL remains major version 17 and uses the same `postgres_data` volume. Do not change the major version on an existing
 data volume without a planned PostgreSQL upgrade.
 
 ```bash
@@ -1739,7 +1733,8 @@ uv run --locked alembic history
 `0002_identity` adds users, roles, user-role links, sessions, login-rate counters,
 minimal vacancies, vacancy assignments and candidate-owned applications. Only role
 names are seeded; no users, passwords, sessions or sample applications are created.
-No document storage, screening, DISC or pgvector tables are included. Migrations
+Those first two migrations do not add document storage, screening, DISC or pgvector tables;
+later forward migrations add the implemented features, including `0017_document_rag`. Migrations
 are explicit commands; application startup does not apply them automatically.
 
 `app.db.base.Base` supplies shared metadata. Future SQLAlchemy models belong in
@@ -2632,3 +2627,204 @@ PostgreSQL variants ran). Twenty-two focused migration/worker/graph checks passe
 Docker image using a fresh test database. Frontend lint/build and synthetic Chrome category,
 filter, confirmation/history, queued-status and mobile-layout checks passed. LLM responses were
 mocked; no live paid provider call or development-database migration was performed.
+
+## Step 16 — staff Documents and pgvector RAG foundation (implemented)
+
+Open **Documents** in the staff navigation. Upload a PDF/DOCX directly; no project setup is needed.
+The page shows upload progress, filename/version/date, processing state, parsed source preview,
+authenticated attachment downloads, explicit replacement, reindex and confirmed archive controls.
+Original files are stored as PostgreSQL BYTEA separately from metadata. Only the uploader can
+list, read, replace, archive, index or retrieve a document; neither another staff account nor an
+administrator has an implicit bypass. Candidates cannot access this library. Cross-staff sharing
+and vacancy-form document selection remain future work.
+
+A new upload atomically queues an allowlisted `library.index` job, then returns an acknowledgement.
+The existing Python worker runs bounded parsing and Unicode-safe token chunking. Existing lease,
+retry, deadline and fencing controls apply. Library jobs have no vacancy/application: migration
+0017 allows a null vacancy only for this task type and adds a scoped partial unique request index.
+Existing recruitment task scopes remain mandatory. No fake vacancy or recruitment run is created.
+
+### Local Qwen embedding and reranking
+
+Selected: `Qwen/Qwen3-Embedding-0.6B` (1,024 dimensions) and `Qwen/Qwen3-Reranker-0.6B`.
+The separate native macOS service in `model_service/` loads both once, outside the backend Docker
+image. PyTorch selects Apple MPS when available, otherwise CPU; compatibility/speed must be tested
+on the actual host. Float32, small batches and one concurrent request limit memory use.
+
+Configure the shared root `.env` (never commit the real key):
+
+```env
+EMBEDDING_PROVIDER=local_qwen
+EMBEDDING_MODEL=Qwen/Qwen3-Embedding-0.6B
+EMBEDDING_DIMENSIONS=1024
+RERANK_PROVIDER=local_qwen
+RERANK_MODEL=Qwen/Qwen3-Reranker-0.6B
+RAG_RERANK_ENABLED=true
+LOCAL_MODEL_BASE_URL=http://host.docker.internal:8020
+LOCAL_MODEL_API_KEY=<random-private-key-at-least-32-characters>
+LOCAL_MODEL_TIMEOUT_SECONDS=90
+LOCAL_MODEL_DEVICE=auto
+LOCAL_MODEL_BATCH_SIZE=2
+LOCAL_MODEL_MAX_TOKENS=2048
+RAG_CHUNK_SIZE=512
+RAG_CHUNK_OVERLAP=64
+RAG_RETRIEVAL_TOP_K=12
+RAG_FINAL_TOP_N=5
+RAG_CONTEXT_MAX_TOKENS=4000
+RAG_UPLOAD_MAX_BYTES=10485760
+RAG_MAX_TEXT_CHARS=200000
+RAG_MAX_CHUNKS=1000
+```
+
+From the repository root, start the native service in a dedicated terminal:
+
+```bash
+cd model_service
+uv sync --locked
+uv run --locked python run.py
+```
+
+First launch downloads both public model repositories into Hugging Face's normal cache outside
+Git. Allow several GB of free disk space and internet access. Later launches reuse the cache.
+Keep the terminal running. This uses local inference, not a hosted paid model API.
+The service binds port **8020** on `0.0.0.0` for Docker Desktop access, requires a private bearer
+key, disables docs/access logs and must not be exposed through ngrok. Restrict host network access
+with your firewall as appropriate. Run one process, without reload or extra Uvicorn workers.
+
+In another terminal, from the repository root:
+
+```bash
+docker compose up -d backend worker frontend
+```
+
+Compose forwards only the model URL/key/timeout to backend and worker; no key reaches the browser.
+Existing migration 0017 must be applied explicitly if not yet installed; the Qwen adapter adds no
+new migration. Native backend users override `LOCAL_MODEL_BASE_URL=http://127.0.0.1:8020`.
+Open Staff **Documents**, explicitly **Reindex** old uploads, wait for Ready, select documents and
+use retrieval preview. Historical documents are never automatically reprocessed by this setup.
+Your frontend/ngrok address stays unchanged.
+
+Embedding uses Qwen last-token pooling and L2 normalisation, with a retrieval instruction only for
+queries. Documents remain plain text. Reranking uses query/passage yes/no logits and returns a
+validated permutation of the retrieved passages; passage relevance is not applicant ranking.
+Each model's tokenizer checks input limits; overlong inputs fail rather than truncate silently.
+Busy/unavailable embedding requests use existing bounded worker retries. Synchronous search returns
+safe errors. The overall job deadline still applies; measure hardware speed before increasing
+`JOB_MAX_RUNTIME_SECONDS` for larger files. Missing credentials leave processing configuration-blocked.
+Private service endpoints are authenticated GET `/health`, POST `/embed` and POST `/rerank`.
+Existing staff APIs, document ownership and CSRF remain unchanged.
+
+Scanned or mixed scanned/text PDFs are **Scanned pages need OCR**, never silently indexed as
+complete. This step does not call the résumé OCR LLM for project files; an explicit OCR integration
+is still needed for scans. Empty, malformed, truncated or excessive source text fails safely.
+The shared validator rejects encrypted files, active content and unsafe DOCX archives, but it is
+not antivirus scanning (`security_status=validated_unscanned`).
+
+Chunk windows use the explicit `cl100k_base` tokenizer, with source segment/location/page and exact
+character offsets. This is a chunking configuration, not a claim about the embedding model's
+billable tokenizer. Vocabulary is cached at image build, so processing needs no vocabulary download.
+Reported usage is never estimated from these chunk counts. Size/overlap, counts and dimensions are
+validated; final counts cannot exceed retrieval top-k. PDF page references are real; DOCX references
+use paragraph/table/header/footer paths rather than invented page numbers.
+
+### Retrieval and publication behaviour
+
+After the local service is configured and running, reindex explicitly. Each generation retains its
+embedding provider/model/dimensions, tokenizer and chunk parameters. Changing those inputs blocks
+use of incompatible indexes until reindexing; changing retrieval counts does not require it.
+The pgvector column is dimension-unbounded at DDL level with per-row dimension checks; no default
+embedding dimension is assumed. Exact cosine search is implemented. Model-specific fixed-dimension
+HNSW/IVFFlat indexes are deferred until model selection and measured need.
+
+Retrieval accepts explicitly selected document IDs and a query. Ownership, active version, Ready
+status and embedding profile are checked before query embedding, inside SQL before similarity
+ordering/limiting, and again after external operations. A changed source/index returns 409.
+Results contain source text, original filename/version, chunk/location/page references and cosine
+similarity (not confidence). Final passages obey the configured token budget. Reranking is optional,
+enabled in the local Qwen configuration, and retains a provider-independent extension point; enabling it without an adapter/model
+returns 503 rather than quietly skipping it. It cannot enlarge the authorised candidate set.
+
+Replacement immediately excludes the earlier version, preserving its original bytes and index
+history. Reindex clears the active publication pointer before work starts; failure never publishes
+a partial vector set. Completion inserts all chunks/vectors and publishes the current index in the
+same fenced transaction as job/audit completion. Stale workers cannot overwrite newer publication.
+Archive immediately excludes all versions from access/retrieval; no delete endpoint exists.
+
+`library_model_calls` records actual embedding request purpose, provider/model, job/attempt and
+input/total tokens using short independent transactions. Local usage is actual attention-mask token counts including query instructions and excluding padding, not hosted billing usage. Missing usage stays null; text,
+query content and credentials are not logged. Calls may repeat after uncertain failures/crashes,
+so accounting is not a complete billing guarantee. Query embeddings have no background job ID.
+The existing chat `llm_calls` table is unchanged. Document-job status adds `embedding_calls`.
+
+### Tables and APIs
+
+New tables: `library_documents`, `library_versions`, `library_contents`, `library_receipts`,
+`library_indexes`, `library_chunks`, `library_embeddings` and `library_model_calls`. Integer IDs
+start at 1; timestamps are at the end. Sources, upload receipts and index generations have append-only
+history guards. Active document archive uses soft deletion. SQLAlchemy/SQL operations live in
+`crud/library.py`; business rules/transactions remain in library/indexing/retrieval services.
+
+All paths below start with `/staff/documents`; staff sessions are required, and writes/preview search
+require CSRF. Upload, replacement and reindex require an automatically retained Idempotency-Key.
+
+| Method | Suffix | Purpose |
+| --- | --- | --- |
+| GET | empty | Paginated private document list and configuration status. |
+| POST | empty | Multipart file upload and atomic indexing enqueue. |
+| GET | `/{document_id}` | Version and processing history. |
+| POST | `/{document_id}/versions` | Upload a replacement, retaining older versions. |
+| GET | `/{document_id}/versions/{version_id}/download` | Private attachment download. |
+| GET | `/{document_id}/versions/{version_id}/preview` | Parsed chunk/source preview, including configuration-blocked files. |
+| POST | `/{document_id}/archive` | Soft archive and immediate retrieval exclusion. |
+| POST | `/{document_id}/reindex` | Explicit indexing attempt with current settings. |
+| GET | `/{document_id}/jobs/{job_id}` | Scoped job status and actual embedding call records. |
+| POST | `/retrieval-preview` | Selected-document source retrieval; no vacancy drafting. |
+
+### Explicit setup and validation
+
+Compose preserves PostgreSQL 17, the existing data directory and named volume. It uses the verified
+multi-architecture `pgvector/pgvector:0.8.7-pg17-bookworm` image pinned to a digest. Do not change the
+major version or remove/reset an existing volume. Apply migrations explicitly; startup does not.
+
+```sh
+docker compose config --quiet
+docker compose build backend frontend
+docker compose stop backend worker
+docker compose up -d --wait postgres
+docker compose run --rm --no-deps backend uv run --locked alembic upgrade head
+docker compose up -d backend worker frontend
+```
+
+Migration `0017_document_rag` installs `vector` and adds the library tables/scope constraints; the
+migration role must have permission to create the extension. A missing extension binary means the
+PostgreSQL service is still using an image without pgvector. For local host execution, run
+`cd backend && uv sync --locked` after dependencies change. Model selection can remain blank while
+testing uploads and text previews. Use the **Documents** Postman folder for the same flow.
+
+No vacancy drafting, salary research or candidate RAG is included. Default automated tests mock
+model responses. Local Qwen adapters are implemented; scanned-file OCR and ANN performance tuning
+remain future work. Synthetic live checks do not establish quality for real company documents.
+
+Step 16 validation: full backend suite **780 passed, 4 skipped** with automation disabled only in
+its isolated test subprocess. The four skips are SQLite variants of PostgreSQL-only guards; the
+PostgreSQL variants ran. Containerised RAG/worker/graph/populated-migration checks **48 passed,
+1 skipped**. Additional optional-reranking and unknown-usage checks passed with synthetic adapters.
+Frontend lint/build and Chrome checks passed for upload, pending configuration, source preview,
+replacement history, archive confirmation, administrator navigation and mobile layout. Postman
+JSON/scripts passed automatic CSRF/request-key checks. A separate pgvector Compose database retained
+original bytes and vector search results after restart. All model calls were mocked; no live paid
+embedding/OCR/reranking requests, development-database migrations, volume resets, commits or pushes
+were performed. Use `RECRUITMENT_AUTOMATION_ENABLED=false uv run --locked pytest` with a NEW empty
+`TEST_DATABASE_URL` to isolate tests from an enabled development automation setting.
+
+Local Qwen verification: backend regression suite **791 passed, 4 skipped** against a fresh isolated
+PostgreSQL/pgvector database; native service contract/concurrency tests **2 passed**. An opt-in
+synthetic live test passed indexing, query embeddings, pgvector retrieval, reranking and persisted
+actual input-token counts. Both real models ran on Apple MPS, returned 1,024-dimensional embeddings
+and ranked the relevant synthetic passage first. Docker-to-native authenticated health returned 200.
+No real project/candidate documents were processed and the development database was not migrated
+or reindexed. Run the opt-in check only with a NEW test database and a running native service:
+`cd backend && LOCAL_QWEN_LIVE_TESTS=true RECRUITMENT_AUTOMATION_ENABLED=false uv run --locked pytest tests/test_local_models_postgresql.py`.
+The model service uses its own `model_service/pyproject.toml` and `uv.lock`; default tests never
+download weights or invoke live inference. Real-document retrieval quality and sustained concurrent
+load remain to evaluate. The native model service must be running separately from Compose.

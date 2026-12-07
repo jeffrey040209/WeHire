@@ -1,11 +1,11 @@
 """Deterministic, append-only audit references. No prompts, payloads or exception text."""
 from app.crud import audit as _persistence
 
-ACTIONS = frozenset({"review.recommended", "review.decided", "pipeline.created", "pipeline.advanced", "application.configuration_bound", "eligibility.answers_submitted", "eligibility.evaluated", "eligibility.answers_replayed", "questionnaire.drafted", "questionnaire.published", "application.self_applied", "application.reused", "worker.started", "worker.stopped", "job.enqueued", "job.enqueue_replayed", "job.started", "job.retry_scheduled",
+ACTIONS = frozenset({"library.uploaded", "library.archived", "library.reindex_requested", "library.indexed", "library.retrieved","review.recommended", "review.decided", "pipeline.created", "pipeline.advanced", "application.configuration_bound", "eligibility.answers_submitted", "eligibility.evaluated", "eligibility.answers_replayed", "questionnaire.drafted", "questionnaire.published", "application.self_applied", "application.reused", "worker.started", "worker.stopped", "job.enqueued", "job.enqueue_replayed", "job.started", "job.retry_scheduled",
     "job.succeeded", "job.failed", "job.lease_expired", "vacancy.created", "vacancy.brief_saved",
     "vacancy.draft_created", "vacancy.approved", "vacancy.draft_discarded", "vacancy.archived", "scorecard.proposal_saved", "scorecard.applied", "resume.matching_saved", "resume.evidence_saved", "resume.submitted", "resume.replaced", "resume.upload_replayed", "resume.duplicate_received"})
 STATES = frozenset({"queued", "running", "succeeded", "failed"})
-REASONS = frozenset({"demo_transient", "demo_failed", "handler_unavailable", "invalid_payload",
+REASONS = frozenset({"rag_inputs_unavailable", "rag_parse_failed", "rag_invalid_vectors", "rag_embedding_failed","demo_transient", "demo_failed", "handler_unavailable", "invalid_payload",
     "lease_expired", "scope_revoked", "task_timeout", "worker_shutdown", "execution_failed", "llm_logging_failed", "llm_call_conflict", "provider_configuration", "provider_request", "provider_temporary", "invalid_model_output", "document_unavailable", "parse_failed", "source_limit", "ocr_unavailable", "ocr_page_limit", "render_failed", "unreadable_scan", "no_source_text"})
 
 

@@ -34,7 +34,8 @@ def get(db, identifier, *, lock=False):
 def insert_once(db, values):
     insert = pg_insert if db.bind.dialect.name == "postgresql" else sqlite_insert
     identifier = db.scalar(insert(ProcessingJob).values(**values).on_conflict_do_nothing(
-        index_elements=["requested_by_id", "vacancy_id", "idempotency_hash"]).returning(ProcessingJob.id))
+        index_elements=["requested_by_id", "vacancy_id", "idempotency_hash"] if values["vacancy_id"] is not None else ["requested_by_id", "idempotency_hash"],
+        **({"index_where": ProcessingJob.vacancy_id.is_(None)} if values["vacancy_id"] is None else {})).returning(ProcessingJob.id))
     if identifier is not None:
         return get(db, identifier), True
     row = db.scalar(select(ProcessingJob).where(ProcessingJob.requested_by_id == values["requested_by_id"],

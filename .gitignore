@@ -29,3 +29,7 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Local model caches (prefer the default Hugging Face cache outside this repository)
+model_service/.cache/
+model_service/models/

@@ -1,5 +1,5 @@
 from app.crud import jobs as _persistence
-from app.services import review
+from app.services import review, rag_indexing
 from app.services import recruitment_pipeline
 """Idempotent enqueue and fenced state transitions. No slow work inside transactions."""
 from dataclasses import dataclass, field
@@ -36,6 +36,8 @@ def scope_valid(db, job):
     user = store.user(db, job.requested_by_id)
     if user is None or not role_names(db, user.id).intersection({"hr", "hiring_manager"}):
         return False
+    if job.task_type == "library.index":
+        return job.vacancy_id is None and job.application_id is None and rag_indexing.store.document(db, job.payload.get("document_id"), user.id) is not None
     vacancy = store.scoped_vacancy(db, user.id, job.vacancy_id)
     return vacancy is not None and vacancy.status != "archived" and (
         job.application_id is None or store.application(db, job.application_id, job.vacancy_id) is not None)
@@ -67,6 +69,10 @@ def enqueue(db, auth, request, idempotency_key):
 
 
 FAILURE_MESSAGES = {
+    "rag_inputs_unavailable": "Project document is unavailable",
+    "rag_parse_failed": "Document text is unreadable, truncated or exceeds processing limits",
+    "rag_invalid_vectors": "Embedding output has invalid dimensions or values",
+    "rag_embedding_failed": "Embedding provider request failed",
     "demo_transient": "Temporary demonstration failure", "demo_failed": "Demonstration failed",
     "handler_unavailable": "Task handler is unavailable", "invalid_payload": "Task data failed validation",
     "lease_expired": "Worker lease expired", "scope_revoked": "Required access is no longer available",
@@ -100,7 +106,9 @@ def stored_result(job, result):
 
 def status(db, auth, identifier):
     job = store.get(db, identifier)
-    if job is None or store.scoped_vacancy(db, auth.user.id, job.vacancy_id) is None or (
+    if job is not None and job.task_type == "library.index":
+        if job.requested_by_id != auth.user.id or not scope_valid(db, job): raise JobError(404, "Job not found")
+    elif job is None or store.scoped_vacancy(db, auth.user.id, job.vacancy_id) is None or (
         job.application_id is not None and store.application(db, job.application_id, job.vacancy_id) is None):
         raise JobError(404, "Job not found")
     result = store.result(db, job.id)
@@ -147,6 +155,7 @@ def retry_or_fail(db, job, code, current, *, retry=True):
         code = "execution_failed"
     before = job.status
     llm_calls.interrupt_open(db, job.id, job.attempts)
+    if job.task_type == "library.index": rag_indexing.store.interrupt_calls(db, job.id, job.attempts)
     _persistence.assign_value(job, ('failure_code',), code)
     clear_lease(job)
     if retry and job.attempts < job.max_attempts:
@@ -162,6 +171,7 @@ def retry_or_fail(db, job, code, current, *, retry=True):
 
 def succeed_existing(db, job, current):
     llm_calls.interrupt_open(db, job.id, job.attempts)
+    if job.task_type == "library.index": rag_indexing.store.interrupt_calls(db, job.id, job.attempts)
     before = job.status
     _persistence.assign_values(job, ('status', 'completed_at', 'failure_code'), ('succeeded', current, None))
     clear_lease(job)
@@ -225,6 +235,9 @@ def heartbeat(db, lease, *, stopping=False):
 
 
 def complete(db, lease, data):
+    if lease.task_type == "library.index":
+        candidate = store.get(db, lease.job_id)
+        if candidate is not None: rag_indexing.store.document(db, candidate.payload["document_id"], candidate.requested_by_id, lock=True)
     if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend"}:
         # Global order is vacancy -> job (enqueue/apply use the same order).
         # Re-evaluate the lease using database time AFTER acquiring both locks.
@@ -255,11 +268,13 @@ def complete(db, lease, data):
         validated = matching.finish(db, job, validated)
     if job.task_type == "resume.recommend":
         validated = review.finish(db,job,validated)
+    if job.task_type == "library.index":
+        validated = rag_indexing.finish(db, job, validated)
     if store.result(db, job.id) is None:
         store.add_result(db, job.id, validated)
     succeed_existing(db, job, current)
     db.flush()
-    recruitment_pipeline.on_job(db,job)
+    if job.task_type != "library.index": recruitment_pipeline.on_job(db,job)
     # Caller commits result, terminal status and audit event in the SAME transaction.
     db.flush()
     return True

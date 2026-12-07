@@ -5,7 +5,7 @@ import { ArrowRight, Check, RefreshCw } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import type { Configuration, Criterion, Rule, Vacancy } from "@/lib/vacancies";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
-import { buttonClass, inputClass } from "@/components/ui/styles";
+import { autoTextareaClass, buttonClass, inputClass } from "@/components/ui/styles";
 
 type Proposal = { mandatory_rules: Rule[]; criteria: Criterion[]; assumptions: string[]; unsupported_requirements: string[] };
 type Job = { id: number; status: "queued" | "running" | "succeeded" | "failed"; attempts: number; max_attempts: number;
@@ -74,7 +74,7 @@ export function ScorecardGenerator({ vacancyId, version, dirty, locked, onApplie
       {!locked && <>
         {!job.applied_revision && !job.stale && <><label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} className="mt-1" />I reviewed the criteria, assumptions and unsupported requirements for job relevance.</label><button type="button" disabled={unavailable || !reviewed} onClick={() => void apply()} className={buttonClass()}><Check aria-hidden />Apply proposal to draft</button></>}
         {appliedHere && <Alert tone="info">Applied to draft. Assigned staff can approve after completing the role brief and review.</Alert>}
-        {canRevise && <div className="space-y-3 border-t border-brand-100 pt-5"><label className="block text-sm font-medium" htmlFor="scorecard-revision">Request changes in plain language</label><textarea id="scorecard-revision" rows={3} maxLength={4000} value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="e.g. For this junior role, emphasise Python fundamentals and supervised project work." className={inputClass} /><button type="button" disabled={unavailable || !instruction.trim()} onClick={() => void generate(true)} className={buttonClass({ variant: "secondary", className: "group" })}>Revise proposal<ArrowRight aria-hidden className="transition-transform duration-300 group-hover:translate-x-0.5" /></button></div>}
+        {canRevise && <div className="space-y-3 border-t border-brand-100 pt-5"><label className="block text-sm font-medium" htmlFor="scorecard-revision">Request changes in plain language</label><textarea id="scorecard-revision" rows={3} maxLength={4000} value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="e.g. For this junior role, emphasise Python fundamentals and supervised project work." className={autoTextareaClass} /><button type="button" disabled={unavailable || !instruction.trim()} onClick={() => void generate(true)} className={buttonClass({ variant: "secondary", className: "group" })}>Revise proposal<ArrowRight aria-hidden className="transition-transform duration-300 group-hover:translate-x-0.5" /></button></div>}
       </>}
     </>}
     <p className="text-xs leading-5 text-slate-500">Missing evidence remains unknown. AI cannot approve a vacancy. DISC stays separate from screening scores.</p>

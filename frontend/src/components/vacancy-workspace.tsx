@@ -31,7 +31,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState("approved");
   const [active, setActive] = useState<number | null>(initialId);
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -61,7 +61,8 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
       { href: "/staff", label: "Workspace", icon: <LayoutDashboard /> },
       { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness />, current: true },
       { href: "/staff/resumes", label: "Resumes", icon: <FileText /> },
-      ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
+      { href: "/staff/documents", label: "Documents", icon: <FileText /> },
+    ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
     <main id="main" className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       {active !== null ? <VacancyEditor key={active} id={active} onBack={() => open(null)} /> : <>
@@ -139,7 +140,6 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
     <Reveal className="mt-5 flex flex-wrap items-start justify-between gap-5">
       <div><div className="flex flex-wrap items-center gap-2"><p className="font-mono text-xs text-slate-400">VAC-{String(id).padStart(3, "0")}</p><Badge tone={statusTone[vacancy.status]} dot>{vacancy.status}</Badge>{dirty && <Badge tone="warning">Unsaved changes</Badge>}</div><h1 className="mt-3 break-words text-3xl font-semibold tracking-tight">{brief?.title || vacancy.title}</h1><p className="mt-2 text-sm text-slate-500">Internal role configuration · {vacancy.approved_version ? `Approved v${vacancy.approved_version} preserved` : "Not yet approved"}</p></div>
       <div className="flex flex-wrap gap-2">
-        {!locked && version && <button disabled={busy || !validInputs || !dirty} onClick={() => void run(`/versions/${version.id}`, "PUT", { ...brief!, revision: version.revision })} className={buttonClass()}>{busy ? <Spinner /> : <Save aria-hidden />}Save role brief</button>}
         {vacancy.status !== "archived" && !vacancy.draft_id && <button disabled={busy} onClick={() => void run("/drafts", "POST", { source_version_id: version?.id }, "New draft created. Previous approvals are preserved.")} className={buttonClass({ variant: "secondary" })}><Copy aria-hidden />{version ? "Create new draft" : "Start configuration"}</button>}
         {locked && vacancy.draft_id && vacancy.status !== "archived" && <button onClick={() => void switchVersion(vacancy.draft_id!)} className={buttonClass({ variant: "secondary" })}>Open current draft</button>}
       </div>
@@ -163,11 +163,14 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
           {tab === "brief" && <fieldset disabled={locked || busy} className={cn(cardClass, "min-w-0 space-y-5 p-5 sm:p-7")}>
             <div><h2 className="text-lg font-semibold">Define the role</h2><p className="mt-1 text-sm text-slate-500">Be specific about the work and the level of ownership.</p></div>
             <label className={labelClass}>Role title<input aria-label="Role title" value={brief.title} maxLength={200} onChange={e => change({ title: e.target.value })} className={cn(inputClass, "mt-2 h-11")} /></label>
-            <div className="grid gap-4 sm:grid-cols-2"><label className={labelClass}>Seniority<select aria-label="Seniority" value={brief.seniority} onChange={e => change({ seniority: e.target.value })} className={cn(selectClass, "mt-2")}><option value="">Choose level</option>{["intern", "junior", "mid", "senior", "lead", "manager"].map(v => <option key={v} value={v}>{v}</option>)}</select></label><label className={labelClass}>Employment type<select aria-label="Employment type" value={brief.employment_type} onChange={e => change({ employment_type: e.target.value })} className={cn(selectClass, "mt-2")}><option value="">Choose type</option>{["full_time", "part_time", "contract", "internship", "temporary"].map(v => <option key={v} value={v}>{v.replaceAll("_", " ")}</option>)}</select></label></div>
+            <div className="grid gap-4 sm:grid-cols-2"><label className={labelClass}>Seniority<select aria-label="Seniority" value={brief.seniority} onChange={e => change({ seniority: e.target.value })} className={cn(selectClass, "mt-2")}><option value="">Choose level</option>{["intern", "junior", "mid", "senior", "lead", "manager"].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</select></label><label className={labelClass}>Employment type<select aria-label="Employment type" value={brief.employment_type} onChange={e => change({ employment_type: e.target.value })} className={cn(selectClass, "mt-2")}><option value="">Choose type</option>{["full_time", "part_time", "contract", "internship", "temporary"].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1).replaceAll("_", " ")}</option>)}</select></label></div>
             <label className={labelClass}>Location<input aria-label="Location" value={brief.location} maxLength={200} onChange={e => change({ location: e.target.value })} placeholder="e.g. Kuala Lumpur · Hybrid" className={cn(inputClass, "mt-2 h-11")} /></label>
             <label className={labelClass}>Job description<textarea aria-label="Job description" value={brief.jd} maxLength={20000} rows={6} onChange={e => change({ jd: e.target.value })} placeholder="Describe the purpose of this role and its contribution to the team…" className={cn(textareaClass, "mt-2")} /></label>
             <label className={labelClass}>Responsibilities<textarea aria-label="Responsibilities" value={brief.responsibilities} maxLength={20000} rows={5} onChange={e => change({ responsibilities: e.target.value })} placeholder="What will this person own and deliver?" className={cn(textareaClass, "mt-2")} /></label>
-            <p className="text-xs leading-5 text-slate-500">Junior and senior roles should use different responsibilities, criteria and evidence anchors.</p>
+            <div className="flex flex-col gap-4 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs leading-5 text-slate-500">Junior and senior roles should use different responsibilities, criteria and evidence anchors.</p>
+              {!locked && version && <button type="button" disabled={busy || !validInputs || !dirty} onClick={() => void run(`/versions/${version.id}`, "PUT", { ...brief!, revision: version.revision })} className={buttonClass({ className: "shrink-0 self-end sm:self-auto" })}>{busy ? <Spinner /> : <Save aria-hidden />}Save role brief</button>}
+            </div>
           </fieldset>}
           {tab === "scorecard" && <div className="space-y-3">
             {version && <>

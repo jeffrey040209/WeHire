@@ -21,7 +21,7 @@ class CandidateCapability(StrEnum):
 @router.get("/staff/access")
 def staff_access(auth: AuthContext = Depends(require_staff), db: Session = Depends(get_db_session)) -> dict:
     vacancies = _persistence.assigned_vacancies(db, auth.user.id)
-    return {"vacancies": [{"id": v.id, "title": v.title} for v in vacancies]}
+    return {"vacancies": [{"id": v.id, "title": v.title, "status": v.status} for v in vacancies]}
 
 
 @router.get("/staff/applications/{application_id}/access")

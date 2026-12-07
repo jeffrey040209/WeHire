@@ -448,6 +448,26 @@
       "value": "false",
       "type": "string",
       "description": "Set true only after reviewing current inputs."
+    },
+    {
+      "key": "allow_library_writes",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "library_document_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "library_version_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "library_job_id",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -5969,6 +5989,307 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Saved\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Documents",
+      "item": [
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/documents?limit=25&offset=0",
+            "description": "Private to the uploading staff member. No vacancy/application context is required."
+          },
+          "event": []
+        },
+        {
+          "name": "Upload",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/staff/documents",
+            "description": "Select one local PDF/DOCX in form-data; opt in to allow_library_writes. Upload queues parsing automatically. Models remain unselected.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(message){pm.execution.skipRequest();throw new Error(message);}",
+                  "if(String(pm.variables.get(\"allow_library_writes\"))!==\"true\")fail(\"Set allow_library_writes=true after reviewing the selected document/file.\");",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^https?:\\/\\//.test(base)||!/^https?:\\/\\/[^/]+$/.test(origin))fail(\"Set base_url and the allowed frontend origin.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(error,response){",
+                  " if(error||!response||response.code!==200)fail(\"Sign in as staff on the same base_url first.\");",
+                  " const token=response.json().csrf_token;if(!/^[a-f0-9]{64}$/.test(token))fail(\"Invalid CSRF response.\");",
+                  " pm.request.headers.upsert({key:\"X-CSRF-Token\",value:token});pm.request.headers.upsert({key:\"Origin\",value:origin});",
+                  "});",
+                  "const target=pm.variables.replaceIn(pm.request.url.toString());",
+                  "const name=\"library_key_\"+pm.info.requestName.replace(/[^A-Za-z0-9]/g,\"_\");",
+                  "let key=String(pm.variables.get(name)||\"\");",
+                  "if(String(pm.variables.get(\"new_idempotency_key\"))===\"true\"||!/^[A-Za-z0-9._:-]{8,128}$/.test(key)||pm.variables.get(name+\"_target\")!==target)key=pm.variables.replaceIn(\"{{$guid}}\");",
+                  "function save(k,v){pm.collectionVariables.set(k,v);if(pm.environment.has(k))pm.environment.set(k,v);pm.variables.set(k,v);}",
+                  "save(name,key);save(name+\"_target\",target);save(\"new_idempotency_key\",\"false\");",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:key});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===200||pm.response.code===201){const data=pm.response.json();for(const [key,value] of Object.entries({library_document_id:data.id,library_version_id:data.versions?.[0]?.id,library_job_id:data.versions?.[0]?.job_id})){if(value!=null){pm.collectionVariables.set(key,value);if(pm.environment.has(key))pm.environment.set(key,value);}}}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/documents/{{library_document_id}}",
+            "description": "Private to the uploading staff member. No vacancy/application context is required."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===200||pm.response.code===201){const data=pm.response.json();for(const [key,value] of Object.entries({library_document_id:data.id,library_version_id:data.versions?.[0]?.id,library_job_id:data.versions?.[0]?.job_id})){if(value!=null){pm.collectionVariables.set(key,value);if(pm.environment.has(key))pm.environment.set(key,value);}}}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Job status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/documents/{{library_document_id}}/jobs/{{library_job_id}}",
+            "description": "Private to the uploading staff member. No vacancy/application context is required."
+          },
+          "event": []
+        },
+        {
+          "name": "Text preview",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/documents/{{library_document_id}}/versions/{{library_version_id}}/preview",
+            "description": "Private to the uploading staff member. No vacancy/application context is required."
+          },
+          "event": []
+        },
+        {
+          "name": "Download",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/documents/{{library_document_id}}/versions/{{library_version_id}}/download",
+            "description": "Private to the uploading staff member. No vacancy/application context is required."
+          },
+          "event": []
+        },
+        {
+          "name": "Replace",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/staff/documents/{{library_document_id}}/versions",
+            "description": "Private to the uploading staff member. No vacancy/application context is required.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(message){pm.execution.skipRequest();throw new Error(message);}",
+                  "if(String(pm.variables.get(\"allow_library_writes\"))!==\"true\")fail(\"Set allow_library_writes=true after reviewing the selected document/file.\");",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^https?:\\/\\//.test(base)||!/^https?:\\/\\/[^/]+$/.test(origin))fail(\"Set base_url and the allowed frontend origin.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(error,response){",
+                  " if(error||!response||response.code!==200)fail(\"Sign in as staff on the same base_url first.\");",
+                  " const token=response.json().csrf_token;if(!/^[a-f0-9]{64}$/.test(token))fail(\"Invalid CSRF response.\");",
+                  " pm.request.headers.upsert({key:\"X-CSRF-Token\",value:token});pm.request.headers.upsert({key:\"Origin\",value:origin});",
+                  "});",
+                  "const target=pm.variables.replaceIn(pm.request.url.toString());",
+                  "const name=\"library_key_\"+pm.info.requestName.replace(/[^A-Za-z0-9]/g,\"_\");",
+                  "let key=String(pm.variables.get(name)||\"\");",
+                  "if(String(pm.variables.get(\"new_idempotency_key\"))===\"true\"||!/^[A-Za-z0-9._:-]{8,128}$/.test(key)||pm.variables.get(name+\"_target\")!==target)key=pm.variables.replaceIn(\"{{$guid}}\");",
+                  "function save(k,v){pm.collectionVariables.set(k,v);if(pm.environment.has(k))pm.environment.set(k,v);pm.variables.set(k,v);}",
+                  "save(name,key);save(name+\"_target\",target);save(\"new_idempotency_key\",\"false\");",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:key});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===200||pm.response.code===201){const data=pm.response.json();for(const [key,value] of Object.entries({library_document_id:data.id,library_version_id:data.versions?.[0]?.id,library_job_id:data.versions?.[0]?.job_id})){if(value!=null){pm.collectionVariables.set(key,value);if(pm.environment.has(key))pm.environment.set(key,value);}}}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reindex",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/staff/documents/{{library_document_id}}/reindex",
+            "description": "Private to the uploading staff member. No vacancy/application context is required."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(message){pm.execution.skipRequest();throw new Error(message);}",
+                  "if(String(pm.variables.get(\"allow_library_writes\"))!==\"true\")fail(\"Set allow_library_writes=true after reviewing the selected document/file.\");",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^https?:\\/\\//.test(base)||!/^https?:\\/\\/[^/]+$/.test(origin))fail(\"Set base_url and the allowed frontend origin.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(error,response){",
+                  " if(error||!response||response.code!==200)fail(\"Sign in as staff on the same base_url first.\");",
+                  " const token=response.json().csrf_token;if(!/^[a-f0-9]{64}$/.test(token))fail(\"Invalid CSRF response.\");",
+                  " pm.request.headers.upsert({key:\"X-CSRF-Token\",value:token});pm.request.headers.upsert({key:\"Origin\",value:origin});",
+                  "});",
+                  "const target=pm.variables.replaceIn(pm.request.url.toString());",
+                  "const name=\"library_key_\"+pm.info.requestName.replace(/[^A-Za-z0-9]/g,\"_\");",
+                  "let key=String(pm.variables.get(name)||\"\");",
+                  "if(String(pm.variables.get(\"new_idempotency_key\"))===\"true\"||!/^[A-Za-z0-9._:-]{8,128}$/.test(key)||pm.variables.get(name+\"_target\")!==target)key=pm.variables.replaceIn(\"{{$guid}}\");",
+                  "function save(k,v){pm.collectionVariables.set(k,v);if(pm.environment.has(k))pm.environment.set(k,v);pm.variables.set(k,v);}",
+                  "save(name,key);save(name+\"_target\",target);save(\"new_idempotency_key\",\"false\");",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:key});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===202){const id=pm.response.json().id;pm.collectionVariables.set(\"library_job_id\",id);if(pm.environment.has(\"library_job_id\"))pm.environment.set(\"library_job_id\",id);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retrieve",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/staff/documents/retrieval-preview",
+            "description": "Expected 503 until an embedding adapter/model/dimensions are configured. Searches only selected authorised Ready versions; no vacancy drafting.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"document_ids\": [\n    {{library_document_id}}\n  ],\n  \"query\": \"Which technologies does this project use?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(message){pm.execution.skipRequest();throw new Error(message);}",
+                  "if(String(pm.variables.get(\"allow_library_writes\"))!==\"true\")fail(\"Set allow_library_writes=true after reviewing the selected document/file.\");",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^https?:\\/\\//.test(base)||!/^https?:\\/\\/[^/]+$/.test(origin))fail(\"Set base_url and the allowed frontend origin.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(error,response){",
+                  " if(error||!response||response.code!==200)fail(\"Sign in as staff on the same base_url first.\");",
+                  " const token=response.json().csrf_token;if(!/^[a-f0-9]{64}$/.test(token))fail(\"Invalid CSRF response.\");",
+                  " pm.request.headers.upsert({key:\"X-CSRF-Token\",value:token});pm.request.headers.upsert({key:\"Origin\",value:origin});",
+                  "});",
+                  "const target=pm.variables.replaceIn(pm.request.url.toString());",
+                  "const name=\"library_key_\"+pm.info.requestName.replace(/[^A-Za-z0-9]/g,\"_\");",
+                  "let key=String(pm.variables.get(name)||\"\");",
+                  "if(String(pm.variables.get(\"new_idempotency_key\"))===\"true\"||!/^[A-Za-z0-9._:-]{8,128}$/.test(key)||pm.variables.get(name+\"_target\")!==target)key=pm.variables.replaceIn(\"{{$guid}}\");",
+                  "function save(k,v){pm.collectionVariables.set(k,v);if(pm.environment.has(k))pm.environment.set(k,v);pm.variables.set(k,v);}",
+                  "save(name,key);save(name+\"_target\",target);save(\"new_idempotency_key\",\"false\");",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:key});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Archive",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/staff/documents/{{library_document_id}}/archive",
+            "description": "Private to the uploading staff member. No vacancy/application context is required."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(message){pm.execution.skipRequest();throw new Error(message);}",
+                  "if(String(pm.variables.get(\"allow_library_writes\"))!==\"true\")fail(\"Set allow_library_writes=true after reviewing the selected document/file.\");",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^https?:\\/\\//.test(base)||!/^https?:\\/\\/[^/]+$/.test(origin))fail(\"Set base_url and the allowed frontend origin.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(error,response){",
+                  " if(error||!response||response.code!==200)fail(\"Sign in as staff on the same base_url first.\");",
+                  " const token=response.json().csrf_token;if(!/^[a-f0-9]{64}$/.test(token))fail(\"Invalid CSRF response.\");",
+                  " pm.request.headers.upsert({key:\"X-CSRF-Token\",value:token});pm.request.headers.upsert({key:\"Origin\",value:origin});",
+                  "});",
+                  "const target=pm.variables.replaceIn(pm.request.url.toString());",
+                  "const name=\"library_key_\"+pm.info.requestName.replace(/[^A-Za-z0-9]/g,\"_\");",
+                  "let key=String(pm.variables.get(name)||\"\");",
+                  "if(String(pm.variables.get(\"new_idempotency_key\"))===\"true\"||!/^[A-Za-z0-9._:-]{8,128}$/.test(key)||pm.variables.get(name+\"_target\")!==target)key=pm.variables.replaceIn(\"{{$guid}}\");",
+                  "function save(k,v){pm.collectionVariables.set(k,v);if(pm.environment.has(k))pm.environment.set(k,v);pm.variables.set(k,v);}",
+                  "save(name,key);save(name+\"_target\",target);save(\"new_idempotency_key\",\"false\");",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:key});"
                 ]
               }
             }

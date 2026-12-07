@@ -2,6 +2,11 @@ from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import create_engine, pool
+from sqlalchemy.dialects.postgresql.base import ischema_names
+from pgvector.sqlalchemy import Vector
+
+# Restricted test/schema search paths expose the extension as public.vector.
+ischema_names.setdefault("public.vector", Vector)
 
 from app import models  # noqa: F401 -- register future model modules
 from app.db.base import Base

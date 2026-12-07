@@ -11,7 +11,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /workspace/backend
 COPY pyproject.toml uv.lock ./
+ENV TIKTOKEN_CACHE_DIR=/opt/tiktoken-cache
 RUN uv sync --locked
+RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
 COPY . .
 
 EXPOSE 8012

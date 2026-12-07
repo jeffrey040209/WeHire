@@ -10,6 +10,8 @@ class CandidateVacancy(BaseModel):
     location: str
     employment_type: str
     work_mode: str = ""
+    min_cgpa: float | None = None
+    min_experience_years: int | None = None
     salary_min: int | None = None
     salary_max: int | None = None
     salary_currency: str = "MYR"

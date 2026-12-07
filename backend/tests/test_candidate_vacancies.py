@@ -7,7 +7,7 @@ from test_documents import upload,text_pdf
 from app.models import Application,Document,DocumentContent
 from app.db.soft_delete import soft_delete
 
-SAFE={'id','title','jd','responsibilities','seniority','location','employment_type','work_mode',
+SAFE={'id','title','jd','responsibilities','seniority','location','employment_type','work_mode','min_cgpa','min_experience_years',
       'salary_min','salary_max','salary_currency','salary_period'}
 
 def approved(h):

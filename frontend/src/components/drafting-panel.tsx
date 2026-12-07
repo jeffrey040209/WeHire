@@ -11,7 +11,7 @@ type SalaryRange = { minimum: number; maximum: number; currency: string; period:
 
 type Citation = { chunk_id: number; quote: string };
 type VacancyProposal = { title: string; salary_range?: SalaryRange | null; about_role: string; responsibilities: string[]; essential_requirements: string[];
-  desirable_requirements: string[]; skill_tags: string[]; assumptions: string[]; missing_details: string[]; citations: Citation[] };
+  desirable_requirements: string[]; skill_tags: string[]; project_tech_stack?: string[]; common_tech_stack?: string[]; assumptions: string[]; missing_details: string[]; citations: Citation[] };
 type Question = { question: string; topic: string; purpose: string; criterion_ids: number[]; expected_indicators: string[]; follow_ups: string[] };
 type InterviewProposal = { questions: Question[]; assumptions: string[] };
 type Job = { inputs?: { short_brief: string; facts?: { company_information: string; contract_type: string; work_mode: string; working_days: string; benefits: string[] } }; id: number; status: string; stale: boolean; saved: boolean; applied_revision: number | null; failure_reason: string | null;
@@ -21,6 +21,19 @@ type Job = { inputs?: { short_brief: string; facts?: { company_information: stri
 
 function Notes({ title, items }: { title: string; items: string[] }) {
   return items.length ? <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-4"><h4 className="text-sm font-semibold">{title}</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6">{items.map((item, i) => <li key={i}>{item}</li>)}</ul></section> : null;
+}
+
+/** Project technologies (named in selected documents) kept apart from typical role technologies. */
+function TechStack({ project, common }: { project: string[]; common: string[] }) {
+  if (!project.length && !common.length) return null;
+  const group = (label: string, note: string, items: string[], tone: string) => items.length ? <div>
+    <p className="text-xs font-medium text-slate-500">{label} <span className="font-normal text-slate-400">· {note}</span></p>
+    <ul aria-label={label} className="mt-2 flex flex-wrap gap-1.5">{items.map(item => <li key={item} className={cn("rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset", tone)}>{item}</li>)}</ul>
+  </div> : null;
+  return <section><h4 className="font-semibold">Tech Stack</h4><div className="mt-3 space-y-3">
+    {group("From project documents", "named in your selected sources", project, "bg-brand-50 text-brand-700 ring-brand-100")}
+    {group("Common for this role", "typical expectations to confirm", common, "bg-surface text-slate-700 ring-slate-200")}
+  </div></section>;
 }
 
 /** Proposed pay only; role settings always remain controlled by the staff form. */
@@ -114,7 +127,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, context
     {current?.status === "failed" && !current.llm_calls?.some(call => call.validation_errors?.length) && <p className="text-sm text-slate-500">Detailed validation diagnostics are unavailable for this request. Older requests cannot be reconstructed.</p>}
 
     {current?.stale && <Alert tone="info">Source inputs changed, or this proposal was applied. Historical content is retained; generate a fresh proposal before applying again.</Alert>}
-    {vp && <article className="space-y-5 rounded-2xl border border-slate-200 bg-white/50 p-5"><header><h3 className="text-xl font-semibold">{vp.title}</h3><ProposalDetails proposal={vp} version={version} /></header><section><h4 className="font-semibold">About the Role</h4><p className="mt-2 whitespace-pre-wrap text-sm leading-7">{vp.about_role}</p></section>{[["Key Responsibilities", vp.responsibilities], ["Essential Requirements", vp.essential_requirements], ["Nice to Have", vp.desirable_requirements], ["Skill Tags", vp.skill_tags]].map(([title, items]) => <section key={title as string}><h4 className="font-semibold">{title as string}</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-7">{(items as string[]).map((x, i) => <li key={i}>{x}</li>)}</ul></section>)}{current?.inputs?.facts && Object.values(current.inputs.facts).some(value => Array.isArray(value) ? value.length : value) && <>
+    {vp && <article className="space-y-5 rounded-2xl border border-slate-200 bg-white/50 p-5"><header><h3 className="text-xl font-semibold">{vp.title}</h3><ProposalDetails proposal={vp} version={version} /></header><section><h4 className="font-semibold">About the Role</h4><p className="mt-2 whitespace-pre-wrap text-sm leading-7">{vp.about_role}</p></section>{[["Key Responsibilities", vp.responsibilities], ["Essential Requirements", vp.essential_requirements], ["Nice to Have", vp.desirable_requirements]].map(([title, items]) => <section key={title as string}><h4 className="font-semibold">{title as string}</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-7">{(items as string[]).map((x, i) => <li key={i}>{x}</li>)}</ul></section>)}<TechStack project={vp.project_tech_stack ?? []} common={vp.common_tech_stack ?? []} /><section><h4 className="font-semibold">Skill Tags</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-7">{vp.skill_tags.map((x, i) => <li key={i}>{x}</li>)}</ul></section>{current?.inputs?.facts && Object.values(current.inputs.facts).some(value => Array.isArray(value) ? value.length : value) && <>
       {Object.entries(current.inputs.facts).filter(([key, value]) => key !== "benefits" && !!value).map(([key, value]) => <section key={key}><h4 className="font-semibold capitalize">{key.replaceAll("_", " ")}</h4><p className="mt-2 whitespace-pre-wrap text-sm leading-7">{value as string}</p></section>)}
       <Notes title="What you'll gain (staff-confirmed)" items={current.inputs.facts.benefits} />
     </>}<Notes title="Assumptions for review" items={vp.assumptions} /><Notes title="Details to confirm" items={vp.missing_details} />{!!vp.citations.length && <details><summary className="cursor-pointer text-sm font-medium">Project source support</summary>{vp.citations.map(c => <blockquote key={c.chunk_id} className="mt-3 border-l-2 border-brand-200 pl-3 text-sm">Chunk #{c.chunk_id}: {c.quote}</blockquote>)}</details>}</article>}

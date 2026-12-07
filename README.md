@@ -2966,7 +2966,14 @@ Migration **0019_ai_drafting** follows the existing 0018 project-context migrati
 is rewritten. **0021_vacancy_work_mode_salary** adds optional `work_mode` and `salary_min`/`salary_max`/
 `salary_currency`/`salary_period` to vacancy configurations (existing rows stay empty; datetimes are
 moved back to the end transactionally), and **0022_llm_call_column_order** restores the datetime-last
-column convention on `llm_calls` after 0020. Salary-only edits keep a draft's scorecard; work-mode edits
+column convention on `llm_calls` after 0020. **0023_vacancy_cgpa_experience** adds optional
+`min_cgpa` (0.00–4.00, two decimals) and `min_experience_years` (0–50) with the same datetime reordering.
+These thresholds are staff-only role context: editing them retires the draft scorecard, the scorecard
+agent turns each set value into one exact single-condition mandatory rule, and vacancy drafts must state
+them exactly once in the requirements and add no other CGPA/years threshold (checked deterministically,
+`threshold_mismatch`). Drafts also return a **Tech Stack**: `project_tech_stack` (technologies named
+verbatim in the selected project passages, else `unsupported_project_tech`) and `common_tech_stack`
+(typical for the title/seniority, flagged as assumptions). Both render into the applied JD. Salary-only edits keep a draft's scorecard; work-mode edits
 are role context and retire it like other role changes. Approved roles show work mode and salary to
 candidates when set. No new environment variables, providers or dependencies are needed.
 

@@ -5,6 +5,7 @@ export type Criterion = { name: string; description: string; weight: string; anc
 export type Brief = {
   title: string; jd: string; responsibilities: string; seniority: string; location: string;
   employment_type: string; work_mode: string;
+  min_cgpa: number | null; min_experience_years: number | null;
   salary_min: number | null; salary_max: number | null; salary_currency: string; salary_period: string;
 };
 export type Configuration = Brief & {
@@ -27,10 +28,18 @@ export function editableBrief(version: Configuration): Brief {
     seniority: version.seniority, location: version.location, employment_type: version.employment_type,
     work_mode: version.work_mode ?? "", salary_min: version.salary_min ?? null, salary_max: version.salary_max ?? null,
     salary_currency: version.salary_currency || "MYR", salary_period: version.salary_period || "month",
+    min_cgpa: version.min_cgpa ?? null, min_experience_years: version.min_experience_years ?? null,
   };
 }
 export const WORK_MODES = [["on_site", "On-site"], ["hybrid", "Hybrid"], ["remote", "Remote"]] as const;
 export const SALARY_CURRENCIES = ["MYR", "SGD", "USD", "EUR", "GBP", "AUD", "IDR", "THB", "PHP", "VND", "INR", "CNY", "HKD", "JPY"];
+/** "3.00 / 4.00" and "2+ years"; empty when not set. */
+export function formatCgpa(value: number | null | undefined) {
+  return value == null ? "" : `${value.toFixed(2)} / 4.00`;
+}
+export function formatExperience(value: number | null | undefined) {
+  return value == null ? "" : value === 0 ? "No minimum" : `${value}+ year${value === 1 ? "" : "s"}`;
+}
 export function workModeLabel(value: string) {
   return WORK_MODES.find(([key]) => key === value)?.[1] ?? "";
 }

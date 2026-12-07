@@ -13,6 +13,7 @@ from app.services import audit
 from app.schemas.vacancy import ConfigurationInput, UpdateRoleBriefInput
 
 FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode",
+          "min_cgpa", "min_experience_years",
           "salary_min", "salary_max", "salary_currency", "salary_period", "missing_evidence_policy")
 
 

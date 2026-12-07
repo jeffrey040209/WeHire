@@ -114,7 +114,8 @@ draft discard/recreation and archive. It signs in using `staff_email`/`staff_pas
 - Optional `work_mode` (`on_site`/`hybrid`/`remote`) and salary range (`salary_min`, `salary_max`,
   `salary_currency` such as `MYR`, `salary_period` `month`/`year`; minimum ≤ maximum, otherwise 422).
   Salary-only edits keep the draft scorecard; work-mode edits retire it like other role changes.
-  Vacancy drafting no longer needs a `facts` object.
+  Optional `min_cgpa` (0–4.00) and `min_experience_years` (0–50) are staff thresholds; editing them
+  retires the draft scorecard. Vacancy drafting no longer needs a `facts` object.
 - No scorecard entry is required to save a brief. AI generation/revision/application endpoints are in the AI Scorecards folder.
 - Detail returns `role_brief_errors`, `scorecard_errors`, `scorecard_state` and
   `scorecard_generation_available=true`. Saving is independent of final approval readiness.

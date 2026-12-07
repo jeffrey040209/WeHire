@@ -29,6 +29,9 @@ class RoleMetadata(Input):
     work_mode: Literal["", "on_site", "hybrid", "remote"] = ""
 
 
+Tech = Annotated[str, Field(min_length=1, max_length=100)]
+
+
 class SalaryRange(Input):
     minimum: int = Field(ge=0, le=1_000_000_000, strict=True)
     maximum: int = Field(ge=0, le=1_000_000_000, strict=True)
@@ -50,6 +53,9 @@ class VacancyContent(Input):
     essential_requirements: list[Text] = Field(min_length=1, max_length=15)
     desirable_requirements: list[Text] = Field(max_length=15)
     skill_tags: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(max_length=20)
+    # Defaults keep earlier stored proposals valid. Project items must be named in a sent passage.
+    project_tech_stack: list[Tech] = Field(default_factory=list, max_length=20)
+    common_tech_stack: list[Tech] = Field(default_factory=list, max_length=20)
     assumptions: list[Text] = Field(max_length=20)
     missing_details: list[Text] = Field(max_length=20)
     citations: list[SourceCitation] = Field(max_length=30)

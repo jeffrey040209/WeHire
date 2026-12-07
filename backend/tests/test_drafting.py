@@ -220,3 +220,50 @@ def test_staff_role_context_is_sent_but_legacy_model_settings_are_not_in_previou
     assert all(saved[key] == value for key,value in selected.items())
     previous = json.loads(content.split('Previous proposal (untrusted): ',1)[1].split('\nRequired output schema:',1)[0])
     assert 'role_details' not in previous
+
+
+def test_project_tech_must_be_named_in_passages_and_both_stacks_render():
+    ctx=SimpleNamespace(check=lambda:None)
+    source={'chunk_id':7,'text':'The chatbot runs on FastAPI with   PostgreSQL and pgvector.','document_id':1,
+            'version_id':1,'location':'pdf/page/1','page':1}
+    good={**proposal(),'project_tech_stack':['FastAPI','postgresql and pgvector'],
+          'common_tech_stack':['Git','Docker'],'citations':[{'chunk_id':7}]}
+    provider=Provider([good])
+    result=vacancy_drafting.draft(ctx,snapshot(),passages=[source],provider=provider)
+    assert result['proposal']['project_tech_stack']==['FastAPI','postgresql and pgvector']
+    prompt=provider.messages[0][0]['content']
+    assert 'project_tech_stack' in prompt and 'common_tech_stack' in prompt
+    text=render_vacancy(VacancyProposal.model_validate(result['proposal']),snapshot())
+    assert 'Tech Stack\nProject stack: FastAPI, postgresql and pgvector\nCommon for this role: Git, Docker' in text
+    invented={**good,'project_tech_stack':['Kubernetes']}
+    provider=Provider([invented,invented])
+    with pytest.raises(ProviderError):
+        vacancy_drafting.draft(ctx,snapshot(),passages=[source],provider=provider)
+    assert 'unsupported_project_tech' in provider.messages[1][2]['content']
+    # Without passages there is no project stack; typical role stack alone is fine.
+    with pytest.raises(ProviderError):
+        vacancy_drafting.draft(ctx,snapshot(),provider=Provider([{**good,'citations':[]}]*2))
+    common_only={**good,'project_tech_stack':[],'citations':[]}
+    assert vacancy_drafting.draft(ctx,snapshot(),provider=Provider([common_only]))['proposal']['common_tech_stack']==['Git','Docker']
+
+
+@pytest.mark.parametrize('brief,lines,ok', [
+    ({}, ['Programming fundamentals.'], True),
+    ({}, ['At least 2 years of Python experience.'], False),
+    ({}, ['Minimum CGPA of 3.00 out of 4.00.'], False),
+    ({'min_cgpa':3.0,'min_experience_years':2}, ['Minimum CGPA of 3.00 out of 4.00.','At least 2 years of relevant experience.'], True),
+    ({'min_cgpa':3.0}, ['Programming fundamentals.'], False),
+    ({'min_cgpa':3.0}, ['Minimum CGPA of 3.50 out of 4.00.'], False),
+    ({'min_experience_years':2}, ['At least 2 years of relevant experience.','5+ years with Kubernetes.'], False),
+    ({'min_experience_years':0}, ['At least 0 years of relevant experience.'], True),
+])
+def test_cgpa_and_experience_thresholds_come_only_from_staff(brief, lines, ok):
+    snap=snapshot(brief={'title':'AI engineer','seniority':'junior',**brief})
+    output={**proposal(),'essential_requirements':lines}
+    if ok:
+        assert vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snap,provider=Provider([output]))
+    else:
+        provider=Provider([output,output])
+        with pytest.raises(ProviderError):
+            vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snap,provider=provider)
+        assert 'threshold_mismatch' in provider.messages[1][2]['content']

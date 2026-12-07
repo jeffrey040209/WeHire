@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, ArrowRight, Bot, BriefcaseBusiness, Building2, Calculator, Check, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, Bot, BriefcaseBusiness, Building2, Calculator, Check, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, Wallet, GraduationCap, Hourglass, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
@@ -17,7 +17,7 @@ import { Reveal, RollingNumber, popHidden, popShown, popSpring, popTransition } 
 import { buttonClass, cardClass, cn, inputClass, interactiveCardClass } from "@/components/ui/styles";
 import { adminRequest as request } from "@/lib/admin-api";
 import type { Identity } from "@/lib/api";
-import { SALARY_CURRENCIES, WORK_MODES, editableBrief, formatSalary, workModeLabel, type Brief, type Configuration, type Vacancy } from "@/lib/vacancies";
+import { SALARY_CURRENCIES, WORK_MODES, editableBrief, formatCgpa, formatExperience, formatSalary, workModeLabel, type Brief, type Configuration, type Vacancy } from "@/lib/vacancies";
 import { formatDateTime } from "@/lib/datetime";
 
 const base = "/staff/vacancies";
@@ -135,9 +135,11 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
   function change(values: Partial<Brief>) { setBrief(current => current ? { ...current, ...values } : current); setDirty(true); setNotice(""); }
   if (!vacancy) return <div className="space-y-5"><button onClick={onBack} className={buttonClass({ variant: "ghost" })}><ArrowLeft aria-hidden />All vacancies</button>{error ? <Alert action={<button onClick={() => void load()} className="underline">Retry</button>}>{error}</Alert> : <div role="status" className="flex items-center gap-3 py-20"><Spinner />Loading configuration…</div>}</div>;
   const salaryError = brief && brief.salary_min != null && brief.salary_max != null && brief.salary_min > brief.salary_max ? "Minimum salary cannot exceed the maximum." : "";
-  const validInputs = Boolean(brief?.title.trim()) && !salaryError;
+  const cgpaError = brief?.min_cgpa != null && brief.min_cgpa > 4 ? "CGPA must be between 0.00 and 4.00." : "";
+  const experienceError = brief?.min_experience_years != null && brief.min_experience_years > 50 ? "Enter 50 years or fewer." : "";
+  const validInputs = Boolean(brief?.title.trim()) && !salaryError && !cgpaError && !experienceError;
   // Salary is advertised pay, not scorecard evidence: only role-context edits retire the scorecard.
-  const contextDirty = Boolean(dirty && brief && version && (["title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode"] as const).some(key => brief[key] !== editableBrief(version)[key]));
+  const contextDirty = Boolean(dirty && brief && version && (["title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode", "min_cgpa", "min_experience_years"] as const).some(key => brief[key] !== editableBrief(version)[key]));
   const approveReady = !dirty && version && !version.approval_errors.length && !locked;
 
   return <>
@@ -179,6 +181,10 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
               <Field label="Location"><input aria-label="Location" value={brief.location} maxLength={200} onChange={e => change({ location: e.target.value })} placeholder="e.g. Kuala Lumpur" className={cn(inputClass, "h-11")} /></Field>
               <Field label="Work mode" hint="Optional"><select aria-label="Work mode" value={brief.work_mode} onChange={e => change({ work_mode: e.target.value })} className={selectClass}><option value="">Choose work mode</option>{WORK_MODES.map(([v, text]) => <option key={v} value={v}>{text}</option>)}</select></Field>
             </div>
+            <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
+              <Field label="Minimum CGPA" hint="Optional · out of 4.00" error={cgpaError}><CgpaInput value={brief.min_cgpa} invalid={Boolean(cgpaError)} onChange={min_cgpa => change({ min_cgpa })} /></Field>
+              <Field label="Minimum years of experience" hint="Optional" error={experienceError}><input aria-label="Minimum years of experience" inputMode="numeric" placeholder="e.g. 2" value={brief.min_experience_years ?? ""} aria-invalid={Boolean(experienceError)} onChange={e => { const digits = e.target.value.replace(/\D/g, "").slice(0, 3); change({ min_experience_years: digits ? Number(digits) : null }); }} className={cn(inputClass, "h-11 tabular-nums")} /></Field>
+            </div>
             <SalaryField brief={brief} error={salaryError} onChange={change} />
             <Field label="Job description"><textarea aria-label="Job description" value={brief.jd} maxLength={20000} rows={6} onChange={e => change({ jd: e.target.value })} placeholder="Describe the purpose of this role and its contribution to the team…" className={textareaClass} /></Field>
             <Field label="Responsibilities"><textarea aria-label="Responsibilities" value={brief.responsibilities} maxLength={20000} rows={5} onChange={e => change({ responsibilities: e.target.value })} placeholder="What will this person own and deliver?" className={textareaClass} /></Field>
@@ -197,7 +203,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
           </div>}
           {tab === "questions" && (version?.status === "approved" ? <QuestionnairePanel key={version.id} vacancyId={id} configurationId={version.id} /> : <Alert tone="info">Approve the vacancy configuration before generating mandatory-rule questions.</Alert>)}
           {tab === "preview" && <div className={cn(cardClass, "space-y-6 p-5 sm:p-7")}>
-            <div><Badge tone="brand">{dirty ? "Unsaved preview" : `Version ${version?.version}`}</Badge><h2 className="mt-4 text-2xl font-semibold">{brief.title}</h2><div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"><span className="inline-flex items-center gap-1.5 text-slate-500"><MapPin aria-hidden className="size-4" />{brief.location || "Location needed"}</span><span aria-hidden className="hidden h-4 w-px bg-slate-200 sm:block" /><ul aria-label="Role details" className="flex flex-wrap gap-2"><MetaChip icon={TrendingUp} label="Level" value={brief.seniority} missing="Level needed" /><MetaChip icon={BriefcaseBusiness} label="Type" value={brief.employment_type.replaceAll("_", " ")} missing="Type needed" />{brief.work_mode && <MetaChip icon={Building2} label="Work mode" value={workModeLabel(brief.work_mode)} missing="" />}{formatSalary(brief) && <MetaChip icon={Wallet} label="Salary" value={formatSalary(brief)} missing="" plain />}</ul></div></div>
+            <div><Badge tone="brand">{dirty ? "Unsaved preview" : `Version ${version?.version}`}</Badge><h2 className="mt-4 text-2xl font-semibold">{brief.title}</h2><div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"><span className="inline-flex items-center gap-1.5 text-slate-500"><MapPin aria-hidden className="size-4" />{brief.location || "Location needed"}</span><span aria-hidden className="hidden h-4 w-px bg-slate-200 sm:block" /><ul aria-label="Role details" className="flex flex-wrap gap-2"><MetaChip icon={TrendingUp} label="Level" value={brief.seniority} missing="Level needed" /><MetaChip icon={BriefcaseBusiness} label="Type" value={brief.employment_type.replaceAll("_", " ")} missing="Type needed" />{brief.min_cgpa != null && <MetaChip icon={GraduationCap} label="Min. CGPA" value={formatCgpa(brief.min_cgpa)} missing="" plain />}{brief.min_experience_years != null && <MetaChip icon={Hourglass} label="Experience" value={formatExperience(brief.min_experience_years)} missing="" plain />}{brief.work_mode && <MetaChip icon={Building2} label="Work mode" value={workModeLabel(brief.work_mode)} missing="" />}{formatSalary(brief) && <MetaChip icon={Wallet} label="Salary" value={formatSalary(brief)} missing="" plain />}</ul></div></div>
             {([ ["Job description", brief.jd], ["Responsibilities", brief.responsibilities] ] as const).map(([title, value]) => <section key={title}><h3 className="text-sm font-semibold">{title}</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">{value || "Not yet provided"}</p></section>)}
             <div className="border-t border-slate-200/70 pt-6"><ScorecardReview version={version} dirty={dirty} /></div>
             <Alert tone="info">This is an internal vacancy preview. It does not publish a public job or run candidate screening.</Alert>
@@ -286,11 +292,21 @@ function ScorecardReview({ version, dirty }: { version?: Configuration; dirty: b
 }
 
 /** Form field: one fixed-height label row so every title sits the same distance from its control. */
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
   return <label className="block min-w-0">
     <span className="flex h-5 items-center justify-between gap-3 text-sm font-medium text-slate-700">{label}{hint && <span className="text-xs font-normal text-slate-400">{hint}</span>}</span>
     <span className="mt-2 block">{children}</span>
+    {error && <span role="alert" className="mt-2 block text-xs text-red-600">{error}</span>}
   </label>;
+}
+
+/** Up to two decimals; keeps a partially typed value such as "3." visible while editing. */
+function CgpaInput({ value, invalid, onChange }: { value: number | null; invalid: boolean; onChange: (value: number | null) => void }) {
+  const [text, setText] = useState("");
+  const shown = text !== "" && Number(text) === value ? text : value == null ? "" : value.toFixed(2);
+  return <input aria-label="Minimum CGPA" inputMode="decimal" placeholder="e.g. 3.00" value={shown} aria-invalid={invalid}
+    onChange={e => { const next = e.target.value.trim(); if (!/^\d{0,1}(\.\d{0,2})?$/.test(next)) return; setText(next); onChange(next === "" || next === "." ? null : Number(next)); }}
+    className={cn(inputClass, "h-11 tabular-nums")} />;
 }
 
 /** Advertised pay: staff can type it, or leave it empty for an AI draft to suggest. */

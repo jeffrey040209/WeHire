@@ -40,10 +40,18 @@ class RoleBriefInput(Input):
     location: str = Field(default="", max_length=200)
     employment_type: Literal["", "full_time", "part_time", "contract", "internship", "temporary"] = ""
     work_mode: Literal["", "on_site", "hybrid", "remote"] = ""
+    min_cgpa: float | None = Field(default=None, ge=0, le=4, allow_inf_nan=False)
+    min_experience_years: int | None = Field(default=None, ge=0, le=50)
     salary_min: int | None = Field(default=None, ge=0, le=1_000_000_000)
     salary_max: int | None = Field(default=None, ge=0, le=1_000_000_000)
     salary_currency: str = Field(default="MYR", pattern=r"^[A-Z]{3}$")
     salary_period: Literal["month", "year"] = "month"
+
+    @field_validator("min_cgpa")
+    @classmethod
+    def cgpa_precision(cls, value):
+        # Stored as NUMERIC(3,2); round here so saved and snapshotted values compare equal.
+        return None if value is None else round(value, 2)
 
     @model_validator(mode="after")
     def salary_order(self):

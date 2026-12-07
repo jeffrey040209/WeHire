@@ -265,3 +265,17 @@ def test_salary_edits_keep_scorecard_but_work_mode_is_role_context(harness):
     response = h.client.put(url, headers=head, json={**brief(), **pay, "work_mode": "hybrid", "revision": saved["revision"]})
     changed = response.json()["versions"][0]
     assert changed["work_mode"] == "hybrid" and changed["criteria"] == [] and changed["salary_min"] == 4000
+
+
+def test_cgpa_and_experience_are_optional_validated_role_context(harness):
+    h = harness
+    vacancy, version, head = created(h, with_scorecard=True)
+    url = f"{BASE}/{vacancy['id']}/versions/{version['id']}"
+    for change in ({"min_cgpa": 4.5}, {"min_cgpa": -1}, {"min_experience_years": 51}, {"min_experience_years": 1.5}):
+        assert h.client.put(url, headers=head, json={**brief(), **change, "revision": version["revision"]}).status_code == 422
+    response = h.client.put(url, headers=head, json={**brief(), "min_cgpa": 3.256, "min_experience_years": 2, "revision": version["revision"]})
+    assert response.status_code == 200, response.text
+    saved = response.json()["versions"][0]
+    # Thresholds are role context: like other requirement edits they retire the draft scorecard.
+    assert (saved["min_cgpa"], saved["min_experience_years"]) == (3.26, 2) and saved["criteria"] == []
+    assert saved["role_brief_errors"] == []

@@ -64,6 +64,10 @@ Explicitly required work conditions (onsite location, schedule/shifts, travel, s
 licence, legal right to work) are valid mandatory rules when phrased as conditions the
 candidate can confirm; never derive them from the location/employment-type fields alone,
 and never turn them into nationality, age or other protected characteristics.
+Staff-set brief fields min_cgpa (4.00 scale) and min_experience_years are explicit hard
+requirements: when not null, create exactly one single-condition rule for each, keeping the
+exact threshold, e.g. "Must have a minimum CGPA of 3.00 out of 4.00." and "Must have at least
+2 years of relevant professional experience." Null means no threshold; never invent one.
 Write every rule so a candidate can confirm it with Yes / No / Need to discuss:
 1. One rule = one requirement in exactly ONE of these shapes:
    a. a single condition: "Must have X."

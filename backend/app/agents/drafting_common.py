@@ -1,4 +1,5 @@
 """Shared bounded structured generation; no persistence or approval authority."""
+import re
 from pydantic import ValidationError
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
 from app.prompts.rendering import render_prompt
@@ -7,8 +8,25 @@ from app.schemas.drafting import VacancyProposal, VacancyModelProposal, Intervie
 
 SAFE_FIELDS = {"title", "about_role", "responsibilities", "essential_requirements", "desirable_requirements",
     "role_details", "seniority", "location", "employment_type", "work_mode", "salary_range", "minimum", "maximum",
-    "currency", "period", "skill_tags", "assumptions", "missing_details", "citations", "chunk_id", "quote", "questions", "question",
+    "currency", "period", "project_tech_stack", "common_tech_stack", "skill_tags", "assumptions", "missing_details", "citations", "chunk_id", "quote", "questions", "question",
     "topic", "purpose", "criterion_ids", "expected_indicators", "follow_ups"}
+
+
+YEARS = re.compile(r"(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\b", re.IGNORECASE)
+NUMBER = re.compile(r"\d+(?:\.\d+)?")
+
+
+def thresholds_match(proposal, brief):
+    """Requirements must state staff CGPA/years thresholds exactly, and never add their own."""
+    lines = proposal.essential_requirements + proposal.desirable_requirements
+    cgpa = [float(n) for line in lines if "cgpa" in line.lower() or "gpa" in line.lower()
+            for n in NUMBER.findall(line) if float(n) <= 4]
+    years = [float(n) for line in lines for n in YEARS.findall(line)]
+    expected_cgpa = [] if brief.min_cgpa is None else [float(brief.min_cgpa)]
+    expected_years = [] if brief.min_experience_years is None else [float(brief.min_experience_years)]
+    # A 4.00-scale mention ("3.00 out of 4.00") is allowed alongside the threshold itself.
+    cgpa = [n for n in cgpa if not (n == 4.0 and expected_cgpa and expected_cgpa != [4.0])]
+    return sorted(set(cgpa)) == expected_cgpa and sorted(set(years)) == expected_years
 
 
 class CitationValidationError(ValueError):
@@ -40,6 +58,10 @@ def validate(proposal, snapshot, passages):
                 brief.salary_min, brief.salary_max, brief.salary_currency, brief.salary_period):
             raise ValueError("unsupported_salary")
         allowed = {row["chunk_id"]: row["text"] for row in passages}
+        # Project stack must be literally named in an authorised passage sent to this call.
+        source_text = " ".join(" ".join(text.lower().split()) for text in allowed.values())
+        if any(" ".join(item.lower().split()) not in source_text for item in proposal.project_tech_stack):
+            raise ValueError("unsupported_project_tech")
         seen = set()
         citations = []
         errors = []
@@ -59,10 +81,13 @@ def validate(proposal, snapshot, passages):
         if errors:
             raise CitationValidationError(errors)
         proposal.citations = citations
-        for field in ("responsibilities", "essential_requirements", "desirable_requirements", "skill_tags"):
+        for field in ("responsibilities", "essential_requirements", "desirable_requirements", "skill_tags",
+                      "project_tech_stack", "common_tech_stack"):
             values = getattr(proposal, field)
             if len({v.casefold() for v in values}) != len(values):
                 raise ValueError("duplicate_item")
+        if not thresholds_match(proposal, snapshot.brief):
+            raise ValueError("threshold_mismatch")
     else:
         if len(proposal.questions) != snapshot.question_count:
             raise ValueError("question_count_mismatch")
@@ -82,7 +107,7 @@ def feedback(error):
         return [{"type": e["type"], "path": [p if isinstance(p, int) or p in SAFE_FIELDS else "unknown_field" for p in e["loc"]]}
                 for e in error.errors(include_input=False, include_context=False, include_url=False)[:20]]
     return [{"type": str(error) if str(error) in {"duplicate_citation", "invalid_citation", "duplicate_item",
-        "question_count_mismatch", "duplicate_question", "invalid_criterion_id", "unsupported_role_details",
+        "question_count_mismatch", "duplicate_question", "invalid_criterion_id", "unsupported_role_details", "unsupported_project_tech", "threshold_mismatch",
         "unsupported_salary"} else "invalid_model_output"}]
 
 
@@ -95,8 +120,10 @@ def generate(context, snapshot, prompts, *, passages=(), provider=None):
             example={"title": "Junior Backend Engineer", "salary_range": None,
                 "about_role": "Contribute to backend services with guidance.",
                 "responsibilities": ["Implement and test APIs with senior review."],
-                "essential_requirements": ["Demonstrated programming fundamentals."], "desirable_requirements": [],
-                "skill_tags": ["API development"], "assumptions": ["Guided delivery is appropriate for junior seniority."],
+                "essential_requirements": ["Minimum CGPA of 3.00 out of 4.00.", "At least 1 year of relevant experience.",
+                    "Demonstrated programming fundamentals."], "desirable_requirements": [],
+                "skill_tags": ["API development"], "project_tech_stack": [],
+                "common_tech_stack": ["Python", "REST APIs", "PostgreSQL", "Git"], "assumptions": ["Guided delivery is appropriate for junior seniority."],
                 "missing_details": ["Confirm employment arrangements."], "citations": []})
     else:
         values.update(criteria=[c.model_dump() for c in snapshot.criteria], question_count=snapshot.question_count,

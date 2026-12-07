@@ -3,6 +3,7 @@ from sqlalchemy import func, or_, select
 from app.models import Application, Vacancy, VacancyConfiguration, VacancyLifecycle
 
 SAFE_FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode",
+    "min_cgpa", "min_experience_years",
     "salary_min", "salary_max", "salary_currency", "salary_period")
 
 def published():

@@ -27,6 +27,9 @@ class VacancyConfiguration(SoftDeleteMixin, Base):
         CheckConstraint("missing_evidence_policy = 'clarify_then_manual_review'", name="missing_evidence_policy"),
         CheckConstraint("work_mode IN ('', 'on_site', 'hybrid', 'remote')", name="work_mode"),
         CheckConstraint("salary_period IN ('month', 'year')", name="salary_period"),
+        CheckConstraint("min_cgpa IS NULL OR (min_cgpa >= 0 AND min_cgpa <= 4)", name="min_cgpa"),
+        CheckConstraint("min_experience_years IS NULL OR (min_experience_years >= 0 AND min_experience_years <= 50)",
+                        name="min_experience_years"),
         CheckConstraint("(salary_min IS NULL OR salary_min >= 0) AND (salary_max IS NULL OR salary_max >= 0) "
                         "AND (salary_min IS NULL OR salary_max IS NULL OR salary_min <= salary_max)", name="salary_range"),
         CheckConstraint("(status = 'draft' AND approved_by IS NULL AND approved_at IS NULL) OR (status = 'approved' AND approved_by IS NOT NULL AND approved_at IS NOT NULL)", name="approval_record"),
@@ -46,6 +49,9 @@ class VacancyConfiguration(SoftDeleteMixin, Base):
     location: Mapped[str] = mapped_column(String(200), default="", server_default="")
     employment_type: Mapped[str] = mapped_column(String(32), default="", server_default="")
     work_mode: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    # Staff-set eligibility thresholds; NULL means no threshold. CGPA is on a 4.00 scale.
+    min_cgpa: Mapped[float | None] = mapped_column(Numeric(3, 2, asdecimal=False))
+    min_experience_years: Mapped[int | None] = mapped_column(Integer)
     # Optional advertised pay range in whole currency units; typed by staff or applied from a reviewed AI proposal.
     salary_min: Mapped[int | None] = mapped_column(Integer)
     salary_max: Mapped[int | None] = mapped_column(Integer)

@@ -2983,7 +2983,7 @@
               }
             ],
             "url": "{{base_url}}/staff/vacancies",
-            "description": "Role fields only: title, jd, responsibilities, seniority, location, employment_type, optional work_mode (on_site/hybrid/remote) and optional salary_min, salary_max, salary_currency (ISO code, default MYR), salary_period (month/year). Save Brief also needs revision. Salary-only edits keep the draft scorecard. Scorecard fields are rejected. Scorecard generation is planned.",
+            "description": "Role fields only: title, jd, responsibilities, seniority, location, employment_type, optional work_mode (on_site/hybrid/remote), optional min_cgpa (0-4, 2 decimals) and min_experience_years (0-50), and optional salary_min, salary_max, salary_currency (ISO code, default MYR), salary_period (month/year). Save Brief also needs revision. Salary-only edits keep the draft scorecard. Scorecard fields are rejected. Scorecard generation is planned.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"title\": \"Senior Backend Engineer\",\n  \"jd\": \"Build reliable internal APIs.\",\n  \"responsibilities\": \"Own API design and delivery.\",\n  \"seniority\": \"senior\",\n  \"location\": \"Kuala Lumpur\",\n  \"employment_type\": \"full_time\"\n}",
@@ -3077,10 +3077,10 @@
               }
             ],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}",
-            "description": "Role fields only: title, jd, responsibilities, seniority, location, employment_type, optional work_mode (on_site/hybrid/remote) and optional salary_min, salary_max, salary_currency (ISO code, default MYR), salary_period (month/year). Save Brief also needs revision. Salary-only edits keep the draft scorecard. Scorecard fields are rejected. Scorecard generation is planned.",
+            "description": "Role fields only: title, jd, responsibilities, seniority, location, employment_type, optional work_mode (on_site/hybrid/remote), optional min_cgpa (0-4, 2 decimals) and min_experience_years (0-50), and optional salary_min, salary_max, salary_currency (ISO code, default MYR), salary_period (month/year). Save Brief also needs revision. Salary-only edits keep the draft scorecard. Scorecard fields are rejected. Scorecard generation is planned.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Senior Backend Engineer\",\n  \"jd\": \"Build reliable internal APIs.\",\n  \"responsibilities\": \"Own API design and delivery.\",\n  \"seniority\": \"senior\",\n  \"location\": \"Kuala Lumpur\",\n  \"employment_type\": \"full_time\",\n  \"work_mode\": \"hybrid\",\n  \"salary_min\": 8000,\n  \"salary_max\": 12000,\n  \"salary_currency\": \"MYR\",\n  \"salary_period\": \"month\",\n  \"revision\": {{draft_revision}}\n}",
+              "raw": "{\n  \"title\": \"Senior Backend Engineer\",\n  \"jd\": \"Build reliable internal APIs.\",\n  \"responsibilities\": \"Own API design and delivery.\",\n  \"seniority\": \"senior\",\n  \"location\": \"Kuala Lumpur\",\n  \"employment_type\": \"full_time\",\n  \"work_mode\": \"hybrid\",\n  \"min_cgpa\": 3.0,\n  \"min_experience_years\": 2,\n  \"salary_min\": 8000,\n  \"salary_max\": 12000,\n  \"salary_currency\": \"MYR\",\n  \"salary_period\": \"month\",\n  \"revision\": {{draft_revision}}\n}",
               "options": {
                 "raw": {
                   "language": "json"

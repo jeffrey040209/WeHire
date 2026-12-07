@@ -194,6 +194,8 @@ def render_vacancy(proposal, snapshot):
     sections = [("About the Role", proposal.about_role),
         ("Requirements", "\n".join(f"• {x}" for x in proposal.essential_requirements)),
         ("Nice to Have", "\n".join(f"• {x}" for x in proposal.desirable_requirements)),
+        ("Tech Stack", "\n".join(f"{name}: {', '.join(items)}" for name, items in (
+            ("Project stack", proposal.project_tech_stack), ("Common for this role", proposal.common_tech_stack)) if items)),
         ("Skill Tags", " | ".join(proposal.skill_tags))]
     # Legacy jobs may carry employer facts; new requests leave them empty so these sections are omitted.
     facts = snapshot.facts

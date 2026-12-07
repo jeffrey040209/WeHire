@@ -19,10 +19,11 @@ DIAGNOSTIC_TYPES = frozenset({"missing", "extra_forbidden", "string_type", "stri
     "string_too_long", "list_type", "too_short", "too_long", "int_type", "int_parsing", "greater_than",
     "literal_error", "model_type", "json_invalid", "value_error", "duplicate_citation", "invalid_citation",
     "duplicate_item", "question_count_mismatch", "duplicate_question", "invalid_criterion_id",
-    "unsupported_role_details", "unsupported_salary", "invalid_model_output", "unknown_chunk_id", "quote_not_found"})
+    "unsupported_role_details", "unsupported_salary", "unsupported_project_tech", "threshold_mismatch", "invalid_model_output", "unknown_chunk_id", "quote_not_found"})
 DIAGNOSTIC_FIELDS = frozenset({"title", "about_role", "responsibilities", "essential_requirements",
     "desirable_requirements", "role_details", "seniority", "location", "employment_type", "work_mode",
-    "salary_range", "minimum", "maximum", "currency", "period", "skill_tags",
+    "salary_range", "minimum", "maximum", "currency", "period",
+    "project_tech_stack", "common_tech_stack", "skill_tags",
     "assumptions", "missing_details", "citations", "chunk_id", "quote", "questions", "question",
     "topic", "purpose", "criterion_ids", "expected_indicators", "follow_ups"})
 

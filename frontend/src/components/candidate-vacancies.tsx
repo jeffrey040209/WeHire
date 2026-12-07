@@ -3,7 +3,7 @@
 import {useEffect,useState} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
-import {ArrowLeft,ArrowRight,BriefcaseBusiness,Building2,ChevronLeft,ChevronRight,FileUp,Laptop,MapPin,Search,ShieldCheck,Sparkles,Wallet} from "lucide-react";
+import {ArrowLeft,ArrowRight,BriefcaseBusiness,Building2,ChevronLeft,ChevronRight,FileUp,GraduationCap,Hourglass,Laptop,MapPin,Search,ShieldCheck,Sparkles,Wallet} from "lucide-react";
 import {AppHeader} from "@/components/app-frame";
 import {UserMenu} from "@/components/user-menu";
 import {Alert,Badge,Spinner} from "@/components/ui/feedback";
@@ -11,9 +11,9 @@ import {Item,Reveal,Stagger} from "@/components/ui/motion";
 import {buttonClass,cardClass,cn,inputClass} from "@/components/ui/styles";
 import {adminRequest as request} from "@/lib/admin-api";
 import type {Identity} from "@/lib/api";
-import {formatSalary,workModeLabel} from "@/lib/vacancies";
+import {formatCgpa,formatExperience,formatSalary,workModeLabel} from "@/lib/vacancies";
 
-type Vacancy={id:number;title:string;jd:string;responsibilities:string;seniority:string;location:string;employment_type:string;work_mode:string;salary_min:number|null;salary_max:number|null;salary_currency:string;salary_period:string};
+type Vacancy={id:number;title:string;jd:string;responsibilities:string;seniority:string;location:string;employment_type:string;work_mode:string;salary_min:number|null;salary_max:number|null;salary_currency:string;salary_period:string;min_cgpa?:number|null;min_experience_years?:number|null};
 type Listing={items:Vacancy[];total:number;limit:number;offset:number};
 type Applied={application_id:number;vacancy_id:number;created:boolean;resume_url:string};
 const label=(value:string)=>value.replaceAll("_"," ");
@@ -41,7 +41,7 @@ export function CandidateVacancies({user,vacancyId}:{user:Identity;vacancyId?:nu
     catch(e){setError((e as Error).message);}
     finally{setApplying(null);}
   }
-  function metadata(item:Vacancy){return <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500"><span className="inline-flex items-center gap-1.5"><MapPin aria-hidden className="size-3.5"/>{item.location||"Location to be confirmed"}</span><span className="inline-flex items-center gap-1.5 capitalize"><BriefcaseBusiness aria-hidden className="size-3.5"/>{label(item.employment_type)}</span>{item.work_mode&&<span className="inline-flex items-center gap-1.5"><Laptop aria-hidden className="size-3.5"/>{workModeLabel(item.work_mode)}</span>}{formatSalary(item)&&<span className="inline-flex items-center gap-1.5"><Wallet aria-hidden className="size-3.5"/>{formatSalary(item)}</span>}</div>;}
+  function metadata(item:Vacancy){return <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500"><span className="inline-flex items-center gap-1.5"><MapPin aria-hidden className="size-3.5"/>{item.location||"Location to be confirmed"}</span><span className="inline-flex items-center gap-1.5 capitalize"><BriefcaseBusiness aria-hidden className="size-3.5"/>{label(item.employment_type)}</span>{item.work_mode&&<span className="inline-flex items-center gap-1.5"><Laptop aria-hidden className="size-3.5"/>{workModeLabel(item.work_mode)}</span>}{formatSalary(item)&&<span className="inline-flex items-center gap-1.5"><Wallet aria-hidden className="size-3.5"/>{formatSalary(item)}</span>}{item.min_cgpa!=null&&<span className="inline-flex items-center gap-1.5"><GraduationCap aria-hidden className="size-3.5"/>Min. CGPA {formatCgpa(item.min_cgpa)}</span>}{item.min_experience_years!=null&&<span className="inline-flex items-center gap-1.5"><Hourglass aria-hidden className="size-3.5"/>{item.min_experience_years===0?"No minimum experience":`${formatExperience(item.min_experience_years)} experience`}</span>}</div>;}
   return <div data-theme="candidate" className="min-h-dvh text-slate-900">
     <AppHeader caption="Find your next role" account={<UserMenu user={user}/>}/>
     <main id="main" className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6 sm:pt-10">

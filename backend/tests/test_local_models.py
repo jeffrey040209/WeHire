@@ -60,7 +60,7 @@ def test_deadline_blocks_call_and_empty_configuration():
     adapter=LocalQwenEmbedding(settings(),transport=httpx.MockTransport(lambda r:pytest.fail('unexpected request')))
     ctx=context();ctx.deadline=time.monotonic()-1
     with pytest.raises(handlers.TaskTimedOut):adapter.embed(['x'],context=ctx)
-    assert embedding_provider(Settings(_env_file=None)) is None
+    assert embedding_provider(Settings(_env_file=None,embedding_provider="",embedding_model="",embedding_dimensions=None)) is None
 
 
 def test_reranking_permutation_and_empty_passages():

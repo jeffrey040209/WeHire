@@ -137,6 +137,8 @@ def test_requires_approved_vacancy_and_archived_history_remains_readable(harness
     (docx({"word/vbaProject.bin":b"macro"}),"resume.docx",422)])
 def test_invalid_files_never_persist(harness,monkeypatch,data,name,status):
     h=harness;application,path,head=setup(h,monkeypatch)
+    # This check targets format rejection, not cold-start timing under a loaded container.
+    h.settings.resume_validation_timeout_seconds=30
     response=upload(h,path,head,data,name)
     assert response.status_code==status,response.text
     assert h.db.scalar(select(func.count()).select_from(Document))==0

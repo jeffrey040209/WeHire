@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
 import { ArrowUpRight, BriefcaseBusiness, Flag, Hourglass, RefreshCw, TriangleAlert, UserRoundCheck, UsersRound } from "lucide-react";
 import { adminRequest } from "@/lib/admin-api";
 import { Item, RollingNumber, Stagger } from "@/components/ui/motion";
@@ -403,32 +403,161 @@ function Outcomes({ data, scope }: { data: Metrics; scope: string }) {
 
 /* ---------------------------------------------------------------- by vacancy */
 
+/** Colour tracks volume: quieter vacancies sit at teal, the busiest at deep violet. */
+const RAMP = ["#14b8a6", "#0ea5e9", "#6366f1", "#7c3aed"];
+const RAMP_DARK = ["#5eead4", "#7dd3fc", "#a5b4fc", "#c4b5fd"];
+const ramp = (stops: string[], t: number) => {
+  const x = Math.min(1, Math.max(0, t)) * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(x)), f = x - i;
+  return `color-mix(in oklch, ${stops[i]} ${Math.round((1 - f) * 100)}%, ${stops[i + 1]})`;
+};
+const GLIDE = { type: "spring", stiffness: 380, damping: 34 } as const;
+const PLOT = 224, HEAD = 32, TIP_W = 208, TIP_H = 134;
+const DASH = "bg-[repeating-linear-gradient(90deg,currentColor_0_5px,transparent_5px_9px)]";
+
 function ByVacancy({ data }: { data: Metrics }) {
   const reduce = useReducedMotion();
-  const max = Math.max(...data.by_vacancy.map(v => v.count), 1);
-  const total = data.by_vacancy.reduce((sum, v) => sum + v.count, 0);
+  const id = useId();
+  const wrap = useRef<HTMLDivElement>(null);
+  const links = useRef<(HTMLAnchorElement | null)[]>([]);
+  const seen = useInView(wrap, { once: true, amount: 0.25 });
+  const [width, setWidth] = useState(0);
+  const [active, setActive] = useState<number | null>(null);
+  const [focus, setFocus] = useState(0);
+  const [order, setOrder] = useState<"busiest" | "az">("busiest");
+  const hasRows = data.by_vacancy.length > 0;
+  useEffect(() => {
+    const el = wrap.current; if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    ro.observe(el); return () => ro.disconnect();
+  }, [hasRows]);
+  const rows = useMemo(() => [...data.by_vacancy].sort((a, b) => order === "az" ? a.title.localeCompare(b.title) : b.count - a.count || a.title.localeCompare(b.title)), [data.by_vacancy, order]);
+  const rank = useMemo(() => new Map([...data.by_vacancy].sort((a, b) => b.count - a.count).map((v, i) => [v.vacancy_id, i + 1])), [data.by_vacancy]);
+  const total = rows.reduce((sum, v) => sum + v.count, 0);
+  const max = Math.max(...rows.map(v => v.count), 1);
+  const step = Math.max(1, Math.ceil(max / 4));
+  const top = step * Math.ceil(max / step);
+  const ticks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
+  const avg = rows.length ? total / rows.length : 0;
+  const slot = rows.length ? width / rows.length : 0;
+  const bar = slot ? Math.min(slot * 0.62, 64) : 0;
+  // Names fit under columns only when each slot is wide enough; otherwise numbered slots + tooltip.
+  const named = slot >= 72;
+  const tone = (count: number) => ({ "--c": ramp(RAMP, count / max), "--d": ramp(RAMP_DARK, count / max) }) as CSSProperties;
+  const spring = reduce ? { duration: 0 } : GLIDE;
+  const cur = active === null ? null : rows[active] ?? null;
+  const tip = { x: 0, y: 0 };
+  if (cur && active !== null) {
+    // Sit beside the column when there is room; on narrow plots float above it instead.
+    const center = (active + 0.5) * slot, toRight = active < rows.length / 2, barTop = HEAD + PLOT * (1 - cur.count / top);
+    const x = toRight ? center + bar / 2 + 10 : center - bar / 2 - 10 - TIP_W;
+    const beside = x >= 0 && x + TIP_W <= width;
+    tip.x = Math.min(Math.max(0, beside ? x : center - TIP_W / 2), Math.max(0, width - TIP_W));
+    tip.y = beside ? Math.min(Math.max(0, barTop - 6), HEAD + PLOT - TIP_H) : Math.max(0, barTop - TIP_H - 10);
+  }
+  const pick = (e: PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setActive(Math.min(rows.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * rows.length))));
+  };
+  const onKey = (e: KeyboardEvent<HTMLOListElement>) => {
+    const next = ({ ArrowRight: focus + 1, ArrowLeft: focus - 1, Home: 0, End: rows.length - 1 } as Record<string, number>)[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    const i = Math.min(rows.length - 1, Math.max(0, next));
+    setFocus(i); links.current[i]?.focus();
+  };
+  const tabbable = Math.min(focus, rows.length - 1);
+  const plural = (n: number) => n === 1 ? "application" : "applications";
   return (
-    <Panel title="Applications by vacancy" subtitle="Up to 12 busiest vacancies; totals above include every matching application.">
-      {data.by_vacancy.length ? (
-        <ol className="mt-5 grid gap-x-10 gap-y-1 md:grid-cols-2">
-          {data.by_vacancy.map((v, i) => (
-            <li key={v.vacancy_id}>
-              <Link href={`/staff/resumes?vacancy_id=${v.vacancy_id}`} className="group flex items-center gap-4 rounded-xl px-2 py-2.5 transition hover:bg-slate-100/60">
-                <span className="w-6 shrink-0 font-serif text-base italic tabular-nums text-slate-400">{String(i + 1).padStart(2, "0")}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline justify-between gap-3">
-                    <span className="truncate text-sm font-medium group-hover:underline">{v.title}</span>
-                    <span className="shrink-0 text-sm tabular-nums"><strong className="font-semibold">{v.count}</strong><span className="ml-1.5 text-xs text-slate-400">{pct(v.count, total)}%</span></span>
-                  </span>
-                  <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-slate-200/60 dark:bg-white/[0.06]">
-                    <motion.span className="block h-full rounded-full bg-[linear-gradient(90deg,#8b7cf6,#6d5ce8)]" initial={{ width: 0 }} animate={{ width: `${(v.count / max) * 100}%` }}
-                      transition={{ duration: reduce ? 0 : 0.9, delay: reduce ? 0 : 0.15 + i * 0.05, ease }} />
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ol>
+    <Panel title="Applications by vacancy" subtitle="Up to 12 busiest vacancies; totals above include every matching application."
+      aside={total ? (
+        <div className="flex flex-wrap items-center gap-4">
+          <p className="text-sm text-slate-500"><RollingNumber value={total} className="mr-1.5 text-lg font-semibold tabular-nums text-slate-900" />{plural(total)}</p>
+          <div role="radiogroup" aria-label="Sort vacancies" className="flex rounded-full bg-slate-100 p-0.5 text-xs ring-1 ring-inset ring-slate-200/60 dark:bg-white/[0.05] dark:ring-white/10">
+            {(["busiest", "az"] as const).map(k => (
+              <button key={k} type="button" role="radio" aria-checked={order === k} onClick={() => { setOrder(k); setActive(null); }}
+                className={cn("relative rounded-full px-3 py-1 font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-400", order === k ? "text-slate-900" : "text-slate-500 hover:text-slate-700")}>
+                {order === k && <motion.span layoutId={`${id}-sort`} transition={spring} className="absolute inset-0 rounded-full bg-white shadow-sm ring-1 ring-slate-200/80 dark:bg-white/10 dark:ring-white/10" />}
+                <span className="relative">{k === "busiest" ? "Busiest" : "A–Z"}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : undefined}>
+      {rows.length ? (
+        <>
+          <div className="mt-4 flex gap-3">
+            <div aria-hidden className="relative w-6 shrink-0" style={{ height: HEAD + PLOT }}>
+              <div className="absolute inset-x-0 bottom-0" style={{ height: PLOT }}>
+                {ticks.map(t => <span key={t} className="absolute right-0 translate-y-1/2 text-[11px] tabular-nums text-slate-400" style={{ bottom: `${(t / top) * 100}%` }}>{t}</span>)}
+              </div>
+            </div>
+            <div ref={wrap} className="relative min-w-0 flex-1" onPointerMove={pick} onPointerLeave={() => setActive(null)}>
+              <div aria-hidden className="pointer-events-none absolute inset-x-0" style={{ top: HEAD, height: PLOT }}>
+                {ticks.map(t => <span key={t} className={cn("absolute inset-x-0 border-t", t === 0 ? "border-slate-300 dark:border-white/20" : "border-dashed border-slate-200/80 dark:border-white/[0.07]")} style={{ bottom: `${(t / top) * 100}%` }} />)}
+                <motion.span className={cn("absolute inset-x-0 h-px origin-left text-slate-400 dark:text-white/35", DASH)} style={{ bottom: `${(avg / top) * 100}%` }}
+                  initial={{ scaleX: 0 }} animate={{ scaleX: seen ? 1 : 0 }} transition={{ duration: reduce ? 0 : 1, delay: reduce ? 0 : 0.7, ease }} />
+              </div>
+              <ol className="relative flex" onKeyDown={onKey}>
+                {rows.map((v, i) => {
+                  const on = active === i, dim = active !== null && !on, h = (v.count / top) * PLOT;
+                  return (
+                    <motion.li key={v.vacancy_id} layout={reduce ? false : "position"} transition={spring} className="relative flex min-w-0 flex-1 flex-col items-center" style={tone(v.count)}>
+                      {on && <motion.span layoutId={`${id}-spot`} transition={spring} aria-hidden className="absolute inset-x-[6%] -bottom-1 top-1 rounded-2xl bg-slate-900/[0.035] ring-1 ring-inset ring-slate-900/[0.04] dark:bg-white/[0.045] dark:ring-white/[0.06]" />}
+                      <div className="relative flex w-full items-end justify-center" style={{ height: HEAD + PLOT }}>
+                        <motion.span aria-hidden className="absolute inset-x-0 text-center text-xs font-semibold tabular-nums text-slate-700 [text-shadow:0_0_3px_var(--color-surface-solid),0_0_6px_var(--color-surface-solid)]"
+                          initial={{ opacity: 0, bottom: h + 6 }} animate={{ opacity: seen ? (dim ? 0.3 : 1) : 0, bottom: h + 6 }}
+                          transition={{ bottom: spring, opacity: { duration: reduce ? 0 : 0.35, delay: reduce || dim || on ? 0 : 0.45 + i * 0.06 } }}>
+                          <RollingNumber value={v.count} delay={450 + i * 60} />
+                        </motion.span>
+                        <Link ref={el => { links.current[i] = el; }} href={`/staff/resumes?vacancy_id=${v.vacancy_id}`} tabIndex={i === tabbable ? 0 : -1}
+                          aria-label={`${v.title}: ${v.count} ${plural(v.count)}, ${pct(v.count, total)}% of total, rank ${rank.get(v.vacancy_id)} of ${rows.length}`}
+                          onFocus={() => { setActive(i); setFocus(i); }} onBlur={() => setActive(null)}
+                          className="relative flex h-full items-end rounded-t-[10px] outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-4 focus-visible:ring-offset-transparent"
+                          style={{ width: bar || "62%" }}>
+                          <motion.span className={cn("relative block w-full origin-bottom overflow-hidden rounded-t-[10px] bg-[linear-gradient(to_top,color-mix(in_oklch,var(--c)_86%,black),var(--c))] transition-[opacity,box-shadow,filter] duration-300 dark:bg-[linear-gradient(to_top,color-mix(in_oklch,var(--d)_72%,#1e1b28),var(--d))]",
+                            on && "shadow-[0_14px_32px_-10px_var(--c)] brightness-110 dark:shadow-[0_14px_32px_-10px_var(--d)]", dim && "opacity-30")}
+                            initial={{ height: h, scaleY: 0 }} animate={{ height: h, scaleY: seen ? 1 : 0 }}
+                            transition={{ height: spring, scaleY: reduce ? { duration: 0 } : { type: "spring", stiffness: 120, damping: 17, mass: 0.9, delay: 0.15 + i * 0.06 } }}>
+                            <span className="absolute inset-x-0 top-0 h-2/5 bg-gradient-to-b from-white/30 to-transparent dark:from-white/20" />
+                          </motion.span>
+                        </Link>
+                      </div>
+                      <div aria-hidden className={cn("relative mt-2.5 w-full min-w-0 px-1 text-center text-[11px] leading-4 transition-colors", on ? "font-medium text-slate-900" : "text-slate-500")}>
+                        {named ? <span className="line-clamp-2 break-words">{v.title}</span> : <span className="tabular-nums">{String(i + 1).padStart(2, "0")}</span>}
+                      </div>
+                    </motion.li>
+                  );
+                })}
+              </ol>
+              <AnimatePresence>
+                {cur && (
+                  <motion.div key="tip" role="presentation" style={tone(cur.count)}
+                    className="pointer-events-none absolute left-0 top-0 z-20 rounded-2xl border border-slate-200/80 bg-white/95 p-3 shadow-xl shadow-slate-900/10 backdrop-blur-md dark:border-white/10 dark:bg-[#1e1b28]/95 dark:shadow-black/40"
+                    initial={{ opacity: 0, scale: 0.94, x: tip.x, y: tip.y }} animate={{ opacity: 1, scale: 1, x: tip.x, y: tip.y }}
+                    exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.15 } }} transition={spring}>
+                    <div style={{ width: TIP_W - 26 }}>
+                      <div className="flex items-center gap-2">
+                        <span className="size-2.5 shrink-0 rounded-full bg-(--c) ring-2 ring-[color-mix(in_oklch,var(--c)_25%,transparent)] dark:bg-(--d) dark:ring-[color-mix(in_oklch,var(--d)_25%,transparent)]" />
+                        <p className="truncate text-xs font-semibold text-slate-900">{cur.title}</p>
+                      </div>
+                      <p className="mt-2 flex items-baseline gap-1.5"><RollingNumber value={cur.count} delay={0} className="text-2xl font-semibold tracking-tight tabular-nums text-slate-900" /><span className="text-xs text-slate-500">{plural(cur.count)}</span></p>
+                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                        <motion.div className="h-full rounded-full bg-(--c) dark:bg-(--d)" initial={{ width: 0 }} animate={{ width: `${pct(cur.count, total)}%` }} transition={spring} />
+                      </div>
+                      <p className="mt-1.5 flex justify-between text-[11px] tabular-nums text-slate-500"><span>{pct(cur.count, total)}% of total</span><span>Rank {rank.get(cur.vacancy_id)} of {rows.length}</span></p>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-3 text-[11px] text-slate-500 dark:border-white/10">
+            <span className="inline-flex items-center gap-2"><span aria-hidden className={cn("h-px w-6 text-slate-400 dark:text-white/35", DASH)} />Average <strong className="font-semibold tabular-nums text-slate-700">{Number.isInteger(avg) ? avg : avg.toFixed(1)}</strong> per vacancy</span>
+            <span className="inline-flex items-center gap-2">Fewer<span aria-hidden className="h-1.5 w-20 rounded-full bg-[linear-gradient(90deg,#14b8a6,#0ea5e9,#6366f1,#7c3aed)] dark:bg-[linear-gradient(90deg,#5eead4,#7dd3fc,#a5b4fc,#c4b5fd)]" />More</span>
+          </div>
+          <table className="sr-only"><caption>Applications by vacancy</caption><thead><tr><th>Vacancy</th><th>Applications</th><th>Share</th></tr></thead>
+            <tbody>{rows.map(v => <tr key={v.vacancy_id}><td>{v.title}</td><td>{v.count}</td><td>{pct(v.count, total)}%</td></tr>)}</tbody></table>
+        </>
       ) : <Empty />}
     </Panel>
   );

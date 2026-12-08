@@ -91,6 +91,8 @@ def context(q,lease):
     return SimpleNamespace(check=lambda:None,deadline=time.monotonic()+15,data_sessions=q.sessions,llm_recorder=Recorder(q.sessions,lease))
 
 def test_atomic_rollback_stale_lease_and_single_saved_result(queue,monkeypatch):
+    # This test checks rollback/concurrent completion; separate tests explicitly expire leases.
+    queue.settings.worker_lease_seconds=30
     q=queue;case=prepare(q,monkeypatch);identifier=submit(q,case);lease=claim(q,identifier)
     mock(monkeypatch,[output()])
     data=evidence.process(context(q,lease),ExtractionSnapshot.model_validate(lease.payload))

@@ -3,8 +3,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 import time
 from types import SimpleNamespace
+from threading import Lock, get_ident
 import pytest
-from sqlalchemy import select,func,text
+from sqlalchemy import select,func,text,event
 from sqlalchemy.exc import IntegrityError
 from test_jobs_postgresql import queue  # noqa: F401
 from test_admin_concurrency import isolated_admin_engine  # noqa: F401
@@ -21,9 +22,21 @@ from app.schemas.evidence import ParsedDocument
 
 
 class FakeEmbedding:
-    def __init__(self,q):self.q=q;self.calls=0
+    def __init__(self,q):
+        self.q=q;self.calls=0
+        self.connections={}
+        self.lock=Lock()
+        # Heartbeats legitimately use another thread/transaction during a provider call.
+        # Assert that the calling thread released its DB connection, not that the entire pool is idle.
+        def checkout(connection, record, proxy):
+            with self.lock:self.connections[id(record)]=get_ident()
+        def checkin(connection, record):
+            with self.lock:self.connections.pop(id(record),None)
+        event.listen(q.engine,"checkout",checkout)
+        event.listen(q.engine,"checkin",checkin)
     def embed(self,texts,*,context):
-        assert self.q.engine.pool.checkedout()==0,'Provider call must not hold a DB transaction'
+        with self.lock:
+            assert get_ident() not in self.connections.values(),'Provider caller must not hold a DB transaction'
         self.calls+=1
         return EmbeddingResponse(vectors=[[1.,0.,0.] for _ in texts],input_tokens=13,total_tokens=13)
 
@@ -156,6 +169,8 @@ def test_optional_reranker_blocking_order_and_revoked_sources(queue,monkeypatch)
     ctx=SimpleNamespace(check=lambda:None,data_sessions=q.sessions)
     request=RetrievalRequest(document_ids=[one.doc,two.doc],query='Project technologies')
     q.settings.rag_rerank_enabled=True
+    # Explicitly unconfigured, even when Compose inherits local Qwen settings.
+    q.settings.rerank_provider="";q.settings.rerank_model=""
     with q.sessions() as db:
         with pytest.raises(library.LibraryError) as error:project_retrieval.retrieve(db,q.user_id,request,context=ctx)
         assert error.value.status==503

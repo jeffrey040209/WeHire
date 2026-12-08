@@ -3466,3 +3466,13 @@ without emitting or executing it. Other unexpected fields remain rejected. Histo
 and token totals are preserved, including their old repair labels. No database migration is needed.
 After updating, run `docker compose up -d --force-recreate backend worker frontend` to reload settings
 and UI. Automated verification uses mocked providers; no live paid calls are required.
+
+
+### Step 20 — integrated workflow verification
+
+See [workflow verification and recovery](docs/workflow-verification.md) for the coverage matrix,
+repeatable isolated-database runner, runtime commands and remaining acceptance checks. From
+`backend/`, run `uv run --locked python -m scripts.verify_workflow` for the full mocked Docker/
+PostgreSQL/pgvector suite, or add `--suite pipeline` for the connected workflow/recovery checks.
+Each execution creates a new test database and retains it; existing databases and volumes are
+never reset or removed. The fixtures apply/check migrations themselves.

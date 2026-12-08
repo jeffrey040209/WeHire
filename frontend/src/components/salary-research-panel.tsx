@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Search, RefreshCw, Wallet } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
-import type { Configuration, Vacancy } from "@/lib/vacancies";
+import { formatSalary, type Configuration, type Vacancy } from "@/lib/vacancies";
 import { Alert, Spinner } from "@/components/ui/feedback";
 import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 
@@ -12,7 +12,7 @@ type Result = { sources: { source_id: string; url: string; title: string; excerp
   as_of: string; interpretation: { proposal?: {rationale:string;source_ids:string[]} | null; summary: string; limitations: string[]; evidence: Evidence[] };
   calculation: { status: string; minimum: number | null; maximum: number | null; currency: string; period: string; sample_count: number;
     method?:string; benchmark?:{minimum:number|null;maximum:number|null}; benchmark_comparison?:{minimum_difference:string;maximum_difference:string}|null; proposal_issue?:string|null;
-    required_sources: number; internal_band_conflict: boolean; limitations: string[]; excluded: { source_id: string; reason: string }[] } };
+    salary_reference?:{minimum:number;maximum:number;currency:string;period:string;basis:string|null}|null; required_sources: number; internal_band_conflict: boolean; limitations: string[]; excluded: { source_id: string; reason: string }[] } };
 type Job = { id: number; status: string; stale: boolean; failure_reason: string | null; result: Result | null;
   reviews: { action: string; reason: string; created_at: string }[];
   tool_calls: { id: number; status: string; error_code: string | null; reported_credits: number | null }[];
@@ -26,7 +26,6 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
   const [items, setItems] = useState<Job[]>([]), [selected, setSelected] = useState<number | null>(null);
   const [minimum, setMinimum] = useState("0"), [maximum, setMaximum] = useState("2");
   const [currency, setCurrency] = useState(version.salary_currency || "MYR"), [period, setPeriod] = useState("month");
-  const [bandMin, setBandMin] = useState(""), [bandMax, setBandMax] = useState("");
   const [confirmed, setConfirmed] = useState(false), [reviewed, setReviewed] = useState(false), [ack, setAck] = useState(false);
   const [reason, setReason] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [configured, setConfigured] = useState(true);
@@ -47,12 +46,11 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
   const result = current?.result, calculation = result?.calculation;
   const approved = current?.reviews.some(r => r.action === "approve"), dismissed = current?.reviews.some(r => r.action === "dismiss"), applied = current?.reviews.some(r => r.action === "apply");
   const roleMissing = !version.title || !version.seniority || !version.location || !version.employment_type;
-  const invalid = !Number.isInteger(Number(minimum)) || !Number.isInteger(Number(maximum)) || minimum === "" || maximum === "" || Number(minimum) < 0 || Number(maximum) > 60 || Number(minimum) > Number(maximum) || !/^[A-Z]{3}$/.test(currency) ||
-    (!!bandMin !== !!bandMax) || (!!bandMin && (Number(bandMin) < 0 || Number(bandMin) > Number(bandMax)));
+  const invalid = !Number.isInteger(Number(minimum)) || !Number.isInteger(Number(maximum)) || minimum === "" || maximum === "" || Number(minimum) < 0 || Number(maximum) > 60 || Number(minimum) > Number(maximum) || !/^[A-Z]{3}$/.test(currency);
   async function generate() {
     setBusy(true); setError(""); setNotice("");
     const payload = { revision: version.revision, experience_min: Number(minimum), experience_max: Number(maximum), currency, period,
-      internal_min: bandMin || null, internal_max: bandMax || null, public_search_confirmed: true };
+      public_search_confirmed: true };
     const serialized = JSON.stringify(payload);
     if (!submission.current || submission.current.payload !== serialized) submission.current = { payload: serialized, key: crypto.randomUUID() };
     try {
@@ -83,10 +81,11 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
       <label className="text-sm font-medium">Research currency<input className={cn(inputClass, "mt-2 h-11")} maxLength={3} value={currency} onChange={e => setCurrency(e.target.value.toUpperCase())} /></label>
       <label className="text-sm font-medium">Pay period<select className={cn(inputClass, "mt-2 h-11")} value={period} onChange={e => setPeriod(e.target.value)}><option value="month">Monthly</option><option value="year">Annual</option></select></label>
     </div>
-    <details><summary className="cursor-pointer text-sm font-medium">Internal salary band (optional)</summary><p className="mt-2 text-xs text-slate-500">Use the selected currency and period. This band stays on your server and is not sent to search engines.</p><div className="mt-3 grid gap-4 sm:grid-cols-2">
-      <label className="text-sm">Internal minimum<input className={cn(inputClass, "mt-1 h-11")} type="number" min={0} step="0.01" value={bandMin} onChange={e => setBandMin(e.target.value)} /></label>
-      <label className="text-sm">Internal maximum<input className={cn(inputClass, "mt-1 h-11")} type="number" min={0} step="0.01" value={bandMax} onChange={e => setBandMax(e.target.value)} /></label>
-    </div></details>
+    <p className="text-xs leading-6 text-slate-500">{version.salary_min!=null&&version.salary_max!=null
+      ? version.salary_currency===currency&&version.salary_period===period
+        ? `Compare against saved role salary: ${formatSalary(version)}. No second salary entry is needed.`
+        : "Saved role salary uses a different currency or pay period; no salary comparison will be made."
+      : "No saved role salary range. Research can proceed without a salary comparison."}</p>
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />I confirm the saved role title, seniority, location, employment arrangement and experience range may be used in public web searches. Private project documents and applicant data are excluded.</label>
     <div className="flex flex-wrap gap-3"><button type="button" disabled={busy || running || dirty || !confirmed || invalid || roleMissing || !configured} onClick={() => void generate()} className={buttonClass()}>{busy || running ? <Spinner /> : <Search />}Research salary</button><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost" })}><RefreshCw />Refresh research</button></div>
     {!!items.length && <label className="block text-sm font-medium">Research history<select className={cn(inputClass, "mt-2 h-11")} value={current?.id ?? ""} onChange={e => { setSelected(Number(e.target.value)); setReviewed(false); setAck(false); setReason(""); }}><option disabled value="">Select research</option>{items.map(j => <option key={j.id} value={j.id}>Request #{j.id} · {j.status}{j.stale ? " · stale" : ""}</option>)}</select></label>}
@@ -104,7 +103,8 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
       {calculation.benchmark_comparison&&<p className="text-xs text-slate-500">AI minus reference median: minimum {calculation.benchmark_comparison.minimum_difference}, maximum {calculation.benchmark_comparison.maximum_difference} {calculation.currency}. Review differences alongside the rationale.</p>}
       {calculation.proposal_issue&&<Alert tone="info">Proposal requires new research: {calculation.proposal_issue.replaceAll("_"," ")}</Alert>}
       {current.stale && <Alert tone="info">Role inputs changed or this research expired. Generate a new research request before approving or applying it.</Alert>}
-      {calculation.internal_band_conflict && <Alert>Proposed range extends outside the supplied internal salary band. Review and explicitly acknowledge this conflict.</Alert>}
+      {calculation.salary_reference&&<p className="text-sm text-slate-500">{calculation.salary_reference.basis==="saved_role_salary"?"Saved role salary at research time":"Historical salary reference"}: {calculation.salary_reference.currency} {calculation.salary_reference.minimum.toLocaleString()}–{calculation.salary_reference.maximum.toLocaleString()} / {calculation.salary_reference.period}</p>}
+      {calculation.internal_band_conflict && <Alert>Proposed range extends outside the salary reference saved with this research. Review and explicitly acknowledge this conflict.</Alert>}
       <details><summary className="cursor-pointer text-sm font-semibold">Sources, extracted evidence and limitations</summary>
         <ul className="mt-3 space-y-4">{result.sources.map(s => <li key={s.source_id} className="min-w-0 rounded-xl bg-surface p-3 text-sm"><a href={s.url} target="_blank" rel="noopener noreferrer" className="break-words font-medium text-brand-600 underline">{s.title}</a><p className="mt-1 text-xs text-slate-500">{s.source_id} · Published: {s.published_date ?? "unknown"} · Retrieved: {s.retrieved_at}</p><blockquote className="mt-2 whitespace-pre-wrap break-words border-l-2 border-brand-200 pl-3">{s.excerpt}</blockquote>
           {result.interpretation.evidence.filter(e => e.source_id === s.source_id).map(e => <p key={e.source_id} className="mt-2">{e.currency} {e.minimum}–{e.maximum}{e.period === "unspecified" ? " (period not stated)" : `/${e.period}`} · {e.basis} · {e.reason}</p>)}
@@ -115,7 +115,7 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
       </details>
       {!applied && !dismissed && <div className="space-y-3 border-t border-slate-200 pt-4">
         <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} />I reviewed sources, comparability, dates, calculations and limitations.</label>
-        {calculation.internal_band_conflict && <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} />I acknowledge the internal-band conflict.</label>}
+        {calculation.internal_band_conflict && <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} />I acknowledge the salary-reference conflict.</label>}
         <label className="block text-sm">Review reason<textarea className={cn(inputClass, "mt-1 min-h-20 py-2")} maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} /></label>
         <div className="flex flex-wrap gap-2"><button disabled={busy || dirty || !reviewed || !reason.trim() || current.stale || approved || calculation.status !== "proposal" || (calculation.internal_band_conflict && !ack)} onClick={() => void act("approve")} className={buttonClass()}>Approve research</button>
           <button disabled={busy || dirty || !reviewed || !reason.trim() || current.stale || !approved || version.status !== "draft" || (calculation.internal_band_conflict && !ack)} onClick={() => void act("apply")} className={buttonClass({ variant: "secondary" })}>Apply salary to draft</button>

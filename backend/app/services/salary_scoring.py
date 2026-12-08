@@ -1,4 +1,4 @@
-"""Deterministic evidence checks and transparent base-pay aggregation. No FX estimates."""
+"""Source/numeric integrity checks; semantic classifications belong to the LLM. No FX estimates."""
 import re
 from decimal import Decimal, ROUND_HALF_UP
 from statistics import median
@@ -12,18 +12,6 @@ def flat(value):
 
 # Amounts such as "4,000", "RM4000", "4.5k" or "RM 3K" (letters may directly precede the digits).
 AMOUNT=re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(k)?(?![\d])",re.IGNORECASE)
-PERIOD={
-    "month":re.compile(r"per\s+(?:month|mth|mo)\b|\ba\s+month\b|/\s*(?:month|mth|mo|m)\b|\bmonthly\b|\bmths?\b"
-        r"|\bp\.?\s?m\.?(?![a-z])|per\s+mensem|\bsebulan\b|\bbulanan\b|\bmonth\b(?!s?\s*(?:contract|internship|project|probation))"),
-    "year":re.compile(r"per\s+(?:year|yr|annum)\b|\ba\s+year\b|/\s*(?:year|yr|y|annum)\b|\byearly\b|\bannual(?:ly)?\b"
-        r"|\bannum\b|\bp\.?\s?a\.?(?![a-z])|\bsetahun\b|\btahunan\b"),
-}
-CURRENCY_MARKERS={"MYR":(r"\bmyr\b",r"\brm\s*\d",r"\bringgit\b"),"USD":(r"\busd\b",r"us\$",r"\$\s*\d"),
-    "SGD":(r"\bsgd\b",r"s\$"),"EUR":(r"\beur\b","\u20ac"),"GBP":(r"\bgbp\b","\u00a3"),
-    "AUD":(r"\baud\b",r"a\$"),"INR":(r"\binr\b","\u20b9",r"\brs\.?\s*\d"),"IDR":(r"\bidr\b",r"\brp\.?\s*\d"),
-    "PHP":(r"\bphp\b","\u20b1"),"THB":(r"\bthb\b","\u0e3f")}
-TOTAL_PAY=re.compile(r"total\s+(?:pay|compensation|cash|package)|\bbonus|\bcommission|\bote\b|\bctc\b|\bpackage\b|\bincl(?:uding|\.)?\s+(?:bonus|allowance)")
-BASE_PAY=re.compile(r"\bbase\b|\bbasic\b|\bsalary\b|\bsalaries\b|\bgaji\b|\bpay\s+range\b|\bmonthly\s+pay\b")
 
 
 def amounts(text):
@@ -39,19 +27,15 @@ def evidence_issue(item, source):
     """Why one extracted figure cannot enter the benchmark, or None. Issues exclude that figure
     only; they never discard the rest of the research. Checks use the cited source's own text."""
     if source is None: return "unknown_source"
-    excerpt=flat(source.excerpt); context=flat((source.title or "")+" "+source.excerpt); quote=flat(item.quote)
+    excerpt=flat(source.excerpt); quote=flat(item.quote)
     if quote not in excerpt: return "quote_not_in_source"
     if item.minimum>item.maximum: return "reversed_range"
     # Numbers must occur in the quoted text, rather than be inferred or converted by the model.
     numbers=amounts(quote)
     if item.minimum not in numbers or item.maximum not in numbers: return "amount_not_in_quote"
-    markers=CURRENCY_MARKERS.get(item.currency,(r"\b"+item.currency.lower()+r"\b",))
-    if not any(re.search(marker,context) for marker in markers): return "currency_not_stated"
-    if item.period=="unspecified" or not PERIOD[item.period].search(context): return "period_not_stated"
-    other="year" if item.period=="month" else "month"
-    if PERIOD[other].search(quote) and not PERIOD[item.period].search(quote): return "period_not_stated"
-    if item.basis=="base" and (not BASE_PAY.search(context) or (TOTAL_PAY.search(quote) and "base" not in quote and "basic" not in quote)):
-        return "base_salary_not_explicit"
+    # The LLM reads currency, pay period and compensation meaning from source context.
+    # Keep the explicit unknown-period policy; never turn unknown into a monthly/yearly amount.
+    if item.period == "unspecified": return "period_not_stated"
     return None
 
 
@@ -116,6 +100,9 @@ def calculate(interpretation, sources, snapshot):
     return {"status":"proposal" if valid else "insufficient_evidence",
         "minimum":float(proposed_min) if valid else None,"maximum":float(proposed_max) if valid else None,
         "proposal_issue":issue,"benchmark":benchmark,"benchmark_comparison":comparison,
+        "salary_reference": {"minimum":float(snapshot.internal_min),"maximum":float(snapshot.internal_max),
+            "currency":snapshot.currency,"period":snapshot.period,"basis":snapshot.comparison_basis}
+            if snapshot.internal_min is not None and snapshot.internal_max is not None else None,
         "currency":snapshot.currency,"period":snapshot.period,"basis":"base","sample_count":len(rows),
         "required_sources":snapshot.min_sources,"method":"llm_evidence_based_proposal",
         "included":rows,"excluded":excluded,"internal_band_conflict":conflict,

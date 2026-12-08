@@ -41,6 +41,15 @@ def record(db,auth,vid,cid,identifier,*,lock=False):
         raise jobs.JobError(404,"Salary research not found")
     return vacancy,config,job
 
+def salary_reference(config, request):
+    """Use saved role pay only when both limits and their units match the research."""
+    compatible = (config.salary_min is not None and config.salary_max is not None
+        and config.salary_currency == request.currency and config.salary_period == request.period)
+    return {"internal_min": config.salary_min if compatible else None,
+        "internal_max": config.salary_max if compatible else None,
+        "comparison_basis": "saved_role_salary" if compatible else None}
+
+
 def enqueue(db,auth,vid,cid,request,key,*,commit=True):
     _,config=source(db,auth.user.id,vid,cid,lock=True)
     if config.revision!=request.revision: raise jobs.JobError(409,"Role changed; refresh before researching")
@@ -64,7 +73,7 @@ def enqueue(db,auth,vid,cid,request,key,*,commit=True):
     today=aware(job_store.clock(db)).date().isoformat()
     base=f"{role['title']} {role['seniority']} {request.experience_min}-{request.experience_max} years experience {role['location']} {role['employment_type']} {request.currency}"
     queries=[f"{base} base salary job vacancy {today[:4]}", f"{base} salary survey guide {today[:4]}"]
-    snapshot=ResearchSnapshot(**request.model_dump(),configuration_id=cid,source_revision=config.revision,
+    snapshot=ResearchSnapshot(**request.model_dump(),**salary_reference(config,request),configuration_id=cid,source_revision=config.revision,
         role=role,as_of=today,queries=[q[:1000] for q in queries],min_sources=settings.salary_min_sources,
         model=settings.scorecard_model,base_url=settings.dashscope_base_url,temperature=settings.llm_temperature,
         timeout_seconds=settings.scorecard_timeout_seconds,max_tokens=settings.llm_max_tokens,
@@ -160,7 +169,7 @@ def review(db,auth,vid,cid,identifier,request):
     if request.action in {'approve','apply'}:
         if calculation['status']!='proposal': raise jobs.JobError(409,'Insufficient evidence cannot be approved or applied')
         if calculation['internal_band_conflict'] and not request.acknowledge_band_conflict:
-            raise jobs.JobError(409,'Explicitly acknowledge the internal-band conflict')
+            raise jobs.JobError(409,'Explicitly acknowledge the saved salary-reference conflict')
     if request.action=='apply':
         if not any(r.action=='approve' for r in previous): raise jobs.JobError(409,'Approve the research first')
         vacancies.ensure_draft(config,request.revision)

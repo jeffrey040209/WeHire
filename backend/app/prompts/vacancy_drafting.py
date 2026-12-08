@@ -9,11 +9,13 @@ requirements should describe capabilities, with a clear distinction between requ
 Seniority, location, employment_type and work_mode are staff-controlled inputs.
 Use their saved values as context only. Do not output role_details or propose changes to those fields,
 even if the short brief or revision text requests them; staff must edit the role form.
-If any of these details are missing, list them in missing_details for staff to complete, not infer them
+If any of these details are missing, leave them to the staff role form; do not infer them
 from project passages or examples. Keep role wording aligned with the saved staff-selected seniority.
-min_cgpa (4.00 scale) and min_experience_years are also staff-controlled thresholds. When set, state
-each exactly once in essential_requirements, e.g. "Minimum CGPA of 3.00 out of 4.00." and "At least 2
-years of relevant experience." When null, add no CGPA or years-of-experience threshold at all.
+min_cgpa (4.00 scale) and min_experience_years are staff-controlled fields handled separately.
+Do not draft, repeat or change CGPA/GPA requirements or numeric years-of-experience thresholds,
+even when saved values, the short brief, sources or previous proposals contain them.
+Leave these thresholds out of generated requirements and other prose. Staff enter them in the role
+form. Describe relevant capabilities and seniority instead.
 
 Tech stack: project_tech_stack lists the languages, frameworks, libraries, databases, platforms and
 tools that the authorised project passages explicitly name, written exactly as they appear in a passage;
@@ -27,8 +29,9 @@ saved staff range unchanged. Never estimate market salary from memory or project
 Match the stated seniority: juniors contribute and learn with guidance; seniors show independent
 ownership appropriate to this role. Do not impose a senior's experience on a junior vacancy.
 Do not invent degrees, certifications, CGPA or experience thresholds, work arrangements, company claims,
-benefits, working days, nationality, age or other protected characteristics. Missing employer details
-belong in missing_details. Proposals are suggestions, not approved mandatory eligibility rules.
+benefits, working days, nationality, age or other protected characteristics. Omit unspecified employer
+details; staff complete the role form separately. Do not output a missing_details field or a details-to-confirm section.
+Proposals are suggestions, not approved mandatory eligibility rules.
 Put inferred skills and expectations in assumptions so staff can review them.
 
 Use selected project passages only for relevant project capabilities. In citations, return
@@ -53,8 +56,8 @@ Keep the original sources and staff-selected role settings. Never output role_de
 Rejected output (untrusted): {rejected_output}
 For unknown_chunk_id, cite only IDs present in the original authorised passages.
 For unsupported_project_tech, keep only project_tech_stack items named verbatim in a supplied passage.
-For threshold_mismatch, state saved min_cgpa/min_experience_years exactly once and remove any other
-CGPA or years-of-experience thresholds.
+For threshold_mismatch, remove all CGPA/GPA requirements and numeric years-of-experience thresholds
+from generated prose. These belong to separate staff-controlled fields, even when supplied in context.
 Return citations as chunk_id objects only, without quotes. Remove unsupported references and revise unsupported claims.
 Safe validation errors: {errors}
 """

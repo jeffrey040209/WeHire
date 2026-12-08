@@ -62,7 +62,7 @@ def test_missing_basis_and_same_publisher_never_inflate_range():
 
 
 @pytest.mark.parametrize('field,value,reason', [('source_id','invented','unknown_source'),('minimum',Decimal('4500'),'amount_not_in_quote'),
-    ('period','month','period_not_stated'),('period','unspecified','period_not_stated'),('currency','USD','currency_not_stated'),
+    ('period','unspecified','period_not_stated'),('currency','USD','different_currency_no_fx'),
     ('quote','Senior salary RM 9,000 per month','quote_not_in_source'),('minimum',Decimal('90000'),'reversed_range')])
 def test_unsupported_figure_is_excluded_without_failing_the_research(field,value,reason):
     output=interpretation();setattr(output.evidence[1],field,value)
@@ -95,7 +95,8 @@ def test_period_from_other_part_of_excerpt_and_years_of_experience_is_not_a_peri
     assert calculate(Interpretation.model_validate({'evidence':[row],'summary':'s'}),rows,snapshot())['sample_count']==1
     yearly={**row,'period':'year'}
     result=calculate(Interpretation.model_validate({'evidence':[yearly],'summary':'s'}),rows,snapshot())
-    assert result['excluded']==[{'source_id':'source-1','reason':'period_not_stated'}]
+    # Semantic period interpretation belongs to the LLM, not a backend keyword matcher.
+    assert result['excluded']==[] and result['sample_count']==1
 
 
 def test_tavily_only_basic_no_implicit_upgrade():
@@ -165,7 +166,7 @@ def test_request_43_shape_one_unstated_period_does_not_fail_and_schema_repair_na
     rows[1]=rows[1].model_copy(update={'excerpt':'Junior AI Engineer Kuala Lumpur. Salary RM 4,500 - RM 6,500.'})
     guessed=interpretation().model_dump(mode='json')
     guessed['proposal'].update(status='insufficient_evidence',minimum=None,maximum=None,source_ids=[])
-    guessed['evidence'][1].update(minimum='4500',maximum='6500',period='month',quote='Salary RM 4,500 - RM 6,500.')
+    guessed['evidence'][1].update(minimum='4500',maximum='6500',period='unspecified',quote='Salary RM 4,500 - RM 6,500.')
     broken={**guessed,'evidence':[{**guessed['evidence'][0],'period':'weekly'},guessed['evidence'][1]]}
     outputs=iter([json.dumps(broken),json.dumps(guessed)]);calls=[]
     class Provider:
@@ -176,7 +177,7 @@ def test_request_43_shape_one_unstated_period_does_not_fail_and_schema_repair_na
     # Schema error: repair feedback names evidence row 0 and its period field, with no values.
     repair=calls[1][-1]['content']
     assert '"path": ["evidence", 0, "period"]' in repair and 'weekly' not in repair.split('Safe validation feedback:')[1]
-    # The guessed period is excluded for that source only; the research completes.
+    # The model-reported unknown period is excluded for that source only; research completes.
     calc=result['calculation']
     assert calc['excluded']==[{'source_id':'source-2','reason':'period_not_stated'}] and calc['sample_count']==1
     assert calc['status']=='insufficient_evidence'
@@ -228,3 +229,60 @@ def test_repair_receives_invalid_proposal_source_diagnostic():
     result=interpret(SimpleNamespace(check=lambda:None),snapshot(),source_rows(),provider=Provider())
     assert result.proposal.minimum==Decimal('4700')
     assert 'unsupported_proposal_source' in messages[1][-1]['content']
+
+
+@pytest.mark.parametrize('excerpt', [
+    'Full time role in Kuala Lumpur. RM 6,000 – RM 6,500 per month. Junior AI Engineer.',
+    'Compensation information: 6000–6500. Monthly amounts in Malaysian ringgit.',
+    'RM6000–RM6500 monthly. A separate discretionary bonus may also be available.',
+])
+def test_llm_base_pay_classification_is_not_overruled_by_keyword_search(excerpt):
+    rows=source_rows()
+    rows[0]=rows[0].model_copy(update={'title':'Junior AI Engineer vacancy','excerpt':excerpt})
+    value=interpretation()
+    value.evidence[0]=value.evidence[0].model_copy(update={
+        'minimum':Decimal('6000'),'maximum':Decimal('6500'),'quote':excerpt,
+        'reason':'Advertised monthly base pay; any bonus is separate.'})
+    result=calculate(value,rows,snapshot())
+    assert result['excluded']==[] and result['sample_count']==2
+    assert validate_evidence(value,rows,snapshot()) is value
+
+
+def test_llm_role_mismatch_and_total_pay_still_excluded_by_structured_policy():
+    value=interpretation();value.evidence[0].comparable=False
+    assert calculate(value,source_rows(),snapshot())['excluded'][0]['reason']=='not_comparable'
+    value=interpretation();value.evidence[0].basis='total'
+    assert calculate(value,source_rows(),snapshot())['excluded'][0]['reason']=='base_salary_not_explicit'
+
+
+def test_numeric_evidence_integrity_still_rejects_nonpositive_salary():
+    value=interpretation();rows=source_rows()
+    text='Advertised MYR 0–6000 per month.'
+    rows[0]=rows[0].model_copy(update={'excerpt':text})
+    value.evidence[0]=value.evidence[0].model_copy(update={'minimum':Decimal('0'),'maximum':Decimal('6000'),'quote':text})
+    assert calculate(value,rows,snapshot())['excluded'][0]['reason']=='nonpositive_salary'
+
+
+@pytest.mark.parametrize('values,expected', [
+    ({}, (Decimal('4000'),Decimal('6000'))),
+    ({'salary_min':None,'salary_max':None}, (None,None)),
+    ({'salary_max':None}, (None,None)),
+    ({'salary_currency':'USD'}, (None,None)),
+    ({'salary_period':'year'}, (None,None)),
+])
+def test_comparison_uses_saved_role_salary_only_with_matching_units(values,expected):
+    from app.services.salary import salary_reference
+    config=SimpleNamespace(**{'salary_min':Decimal('4000'),'salary_max':Decimal('6000'),
+        'salary_currency':'MYR','salary_period':'month',**values})
+    request=ResearchRequest(revision=1,public_search_confirmed=True,experience_min=0,experience_max=2)
+    result=salary_reference(config,request)
+    assert (result['internal_min'],result['internal_max'])==expected
+    assert result['comparison_basis']==('saved_role_salary' if expected[0] is not None else None)
+
+
+def test_retired_manual_band_fields_are_not_public_research_inputs():
+    with pytest.raises(ValidationError):
+        ResearchRequest(revision=1,public_search_confirmed=True,experience_min=0,experience_max=2,
+            internal_min='1',internal_max='2')
+    historical=snapshot(internal_min=Decimal('4000'),internal_max=Decimal('6000'))
+    assert historical.internal_min==4000 and historical.comparison_basis is None

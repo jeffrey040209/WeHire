@@ -13,20 +13,18 @@ class ResearchRequest(RevisionInput):
     experience_max: int = Field(ge=0, le=60, strict=True)
     currency: str = Field(default="MYR", pattern=r"^[A-Z]{3}$")
     period: Literal["month", "year"] = "month"
-    internal_min: Money | None = None
-    internal_max: Money | None = None
 
     @model_validator(mode="after")
     def ordered(self):
         if self.experience_min > self.experience_max:
             raise ValueError("Experience range is reversed")
-        if (self.internal_min is None) != (self.internal_max is None):
-            raise ValueError("Provide both internal band limits")
-        if self.internal_min is not None and self.internal_min > self.internal_max:
-            raise ValueError("Internal band is reversed")
         return self
 
 class ResearchSnapshot(ResearchRequest):
+    # Frozen server-derived comparison; retained names also read historical snapshots.
+    internal_min: Money | None = None
+    internal_max: Money | None = None
+    comparison_basis: Literal["saved_role_salary"] | None = None
     configuration_id: int
     source_revision: int
     role: dict

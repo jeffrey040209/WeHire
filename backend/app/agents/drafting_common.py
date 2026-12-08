@@ -8,25 +8,16 @@ from app.schemas.drafting import VacancyProposal, VacancyModelProposal, Intervie
 
 SAFE_FIELDS = {"title", "about_role", "responsibilities", "essential_requirements", "desirable_requirements",
     "role_details", "seniority", "location", "employment_type", "work_mode", "salary_range", "minimum", "maximum",
-    "currency", "period", "project_tech_stack", "common_tech_stack", "skill_tags", "assumptions", "missing_details", "citations", "chunk_id", "quote", "questions", "question",
+    "currency", "period", "project_tech_stack", "common_tech_stack", "skill_tags", "assumptions", "citations", "chunk_id", "quote", "questions", "question",
     "topic", "purpose", "criterion_ids", "expected_indicators", "follow_ups"}
 
 
 YEARS = re.compile(r"(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\b", re.IGNORECASE)
-NUMBER = re.compile(r"\d+(?:\.\d+)?")
-
-
 def thresholds_match(proposal, brief):
-    """Requirements must state staff CGPA/years thresholds exactly, and never add their own."""
+    """AI prose leaves CGPA and numeric experience thresholds to staff fields."""
     lines = proposal.essential_requirements + proposal.desirable_requirements
-    cgpa = [float(n) for line in lines if "cgpa" in line.lower() or "gpa" in line.lower()
-            for n in NUMBER.findall(line) if float(n) <= 4]
-    years = [float(n) for line in lines for n in YEARS.findall(line)]
-    expected_cgpa = [] if brief.min_cgpa is None else [float(brief.min_cgpa)]
-    expected_years = [] if brief.min_experience_years is None else [float(brief.min_experience_years)]
-    # A 4.00-scale mention ("3.00 out of 4.00") is allowed alongside the threshold itself.
-    cgpa = [n for n in cgpa if not (n == 4.0 and expected_cgpa and expected_cgpa != [4.0])]
-    return sorted(set(cgpa)) == expected_cgpa and sorted(set(years)) == expected_years
+    return not any(re.search(r"\b(?:cgpa|gpa)\b", line, re.IGNORECASE) or YEARS.search(line)
+                   for line in lines)
 
 
 class CitationValidationError(ValueError):
@@ -120,11 +111,10 @@ def generate(context, snapshot, prompts, *, passages=(), provider=None):
             example={"title": "Junior Backend Engineer", "salary_range": None,
                 "about_role": "Contribute to backend services with guidance.",
                 "responsibilities": ["Implement and test APIs with senior review."],
-                "essential_requirements": ["Minimum CGPA of 3.00 out of 4.00.", "At least 1 year of relevant experience.",
-                    "Demonstrated programming fundamentals."], "desirable_requirements": [],
+                "essential_requirements": ["Demonstrated programming fundamentals."], "desirable_requirements": [],
                 "skill_tags": ["API development"], "project_tech_stack": [],
                 "common_tech_stack": ["Python", "REST APIs", "PostgreSQL", "Git"], "assumptions": ["Guided delivery is appropriate for junior seniority."],
-                "missing_details": ["Confirm employment arrangements."], "citations": []})
+                "citations": []})
     else:
         values.update(criteria=[c.model_dump() for c in snapshot.criteria], question_count=snapshot.question_count,
             example={"question": "How would you investigate a failing API request?", "topic": "Debugging",
@@ -132,7 +122,7 @@ def generate(context, snapshot, prompts, *, passages=(), provider=None):
                 "expected_indicators": ["Reproduce the issue and inspect relevant logs."], "follow_ups": []})
     if snapshot.kind == "vacancy" and values["previous_proposal"]:
         values["previous_proposal"] = {**{key: value for key, value in values["previous_proposal"].items()
-            if key != "role_details"}, "citations": [
+            if key not in {"role_details", "missing_details"}}, "citations": [
             {"chunk_id": c["chunk_id"]} for c in values["previous_proposal"].get("citations", [])]}
     messages = [{"role": "system", "content": prompts.SYSTEM_PROMPT},
                 {"role": "user", "content": render_prompt(prompts.PROMPT, **values)}]

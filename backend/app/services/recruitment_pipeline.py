@@ -271,7 +271,10 @@ def dispatch(db,run,stage,state):
         config = vacancy_store.configuration(db, run.vacancy_id, run.configuration_id)
         options = run.state['options']
         if stage == 'salary':
-            request = ResearchRequest.model_validate({**options['salary'], 'revision': config.revision})
+            # Historical plans may contain the retired manual band inputs. Only ignore those keys.
+            salary_options = {key: value for key, value in options['salary'].items()
+                if key not in {'internal_min', 'internal_max'}}
+            request = ResearchRequest.model_validate({**salary_options, 'revision': config.revision})
             result = salary.enqueue(db, auth, run.vacancy_id, config.id, request, key, commit=False)
         else:
             result = drafting.enqueue(db, auth, run.vacancy_id, config.id,

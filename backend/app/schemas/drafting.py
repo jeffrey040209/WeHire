@@ -57,11 +57,18 @@ class VacancyContent(Input):
     project_tech_stack: list[Tech] = Field(default_factory=list, max_length=20)
     common_tech_stack: list[Tech] = Field(default_factory=list, max_length=20)
     assumptions: list[Text] = Field(max_length=20)
-    missing_details: list[Text] = Field(max_length=20)
     citations: list[SourceCitation] = Field(max_length=30)
 
 
 class VacancyProposal(VacancyContent):
+    @model_validator(mode="before")
+    @classmethod
+    def read_historical_details(cls, value):
+        # Only retire this known historical field; all other extra fields stay forbidden.
+        if isinstance(value, dict):
+            return {key: item for key, item in value.items() if key != "missing_details"}
+        return value
+
     # Read historical results without allowing these model values to modify staff inputs.
     role_details: RoleMetadata = Field(default_factory=RoleMetadata)
 
@@ -135,6 +142,14 @@ class DraftSnapshot(Input):
 
 
 class DraftResult(Input):
+    @model_validator(mode="before")
+    @classmethod
+    def read_historical_proposal(cls, value):
+        if isinstance(value, dict) and value.get("kind") == "vacancy" and isinstance(value.get("proposal"), dict):
+            return {**value, "proposal": {key: item for key, item in value["proposal"].items()
+                                         if key != "missing_details"}}
+        return value
+
     kind: Literal["vacancy", "interview"]
     configuration_id: int
     source_revision: int

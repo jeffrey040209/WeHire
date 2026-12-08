@@ -334,3 +334,8 @@ Assessment completion also includes `processing.disc` and `processing.iq`. `comp
 `received` describe file receipt only; check `processing` for failed, queued, running,
 awaiting_staff, needs_review or succeeded interpretation. A failed latest job must not be
 represented as successful assessment completion. Screenshots remain stored for staff review.
+
+Salary research: omit `internal_min`/`internal_max` from new requests. Save your preferred salary
+once in Define the role. The backend automatically freezes it for comparison when both limits
+and currency/pay period match; otherwise research proceeds without comparison. Stored historical
+research retains its original comparison. No separate internal salary-band form remains.

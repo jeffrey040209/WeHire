@@ -172,7 +172,6 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
           {version && <>
             <ProjectContext key={version.id} vacancyId={id} versionId={version.id} onReady={setContextReady} />
             <DraftingPanel vacancyId={id} version={version} kind="vacancy" dirty={dirty} contextReady={contextReady} onApplied={record => accept(record, version.id)} />
-            <SalaryResearchPanel key={`salary-${version.id}`} vacancyId={id} version={version} dirty={dirty} onApplied={record => accept(record, version.id)} />
           </>}
           <fieldset disabled={locked || busy} className={cn(cardClass, "min-w-0 space-y-6 p-5 sm:p-7")}>
             <div><h2 className="text-lg font-semibold">Define the role</h2><p className="mt-1 text-sm text-slate-500">Be specific about the work and the level of ownership.</p></div>
@@ -195,6 +194,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
               {!locked && version && <button type="button" disabled={busy || !validInputs || !dirty} onClick={() => void run(`/versions/${version.id}`, "PUT", { ...brief!, revision: version.revision })} className={buttonClass({ className: "shrink-0 self-end sm:self-auto" })}>{busy ? <Spinner /> : <Save aria-hidden />}Save role brief</button>}
             </div>
           </fieldset>
+          {version && <SalaryResearchPanel key={`salary-${version.id}`} vacancyId={id} version={version} dirty={dirty} onApplied={record => accept(record, version.id)} />}
           </div>}
 
           {tab === "interview" && (version?.status === "approved" ? <DraftingPanel vacancyId={id} version={version} kind="interview" /> : <Alert tone="info">Approve a vacancy configuration before drafting interview questions.</Alert>)}

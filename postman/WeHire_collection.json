@@ -6989,7 +6989,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"revision\": {{revision}},\n  \"experience_min\": 0,\n  \"experience_max\": 2,\n  \"currency\": \"MYR\",\n  \"period\": \"month\",\n  \"public_search_confirmed\": true,\n  \"internal_min\": null,\n  \"internal_max\": null\n}",
+              "raw": "{\n  \"revision\": {{revision}},\n  \"experience_min\": 0,\n  \"experience_max\": 2,\n  \"currency\": \"MYR\",\n  \"period\": \"month\",\n  \"public_search_confirmed\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7060,7 +7060,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"revision\": {{revision}},\n  \"action\": \"approve\",\n  \"reason\": \"Reviewed comparability, dates, base-pay evidence and internal band.\",\n  \"review_confirmed\": true,\n  \"acknowledge_band_conflict\": false\n}",
+              "raw": "{\n  \"revision\": {{revision}},\n  \"action\": \"approve\",\n  \"reason\": \"Reviewed comparability, dates, base-pay evidence and saved role salary.\",\n  \"review_confirmed\": true,\n  \"acknowledge_band_conflict\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"

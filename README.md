@@ -789,7 +789,7 @@ vacancy draft is implemented (see *Vacancy project context*); the Vacancy Drafti
   Python numerical calculations; PostgreSQL for source URLs, dates, proposals and approvals;
   Next.js for the evidence and salary review screen; Tavily Basic Search supplies public excerpts.
 - **Build:** approved external source lookup, comparable-role filtering,
-  normalisation of pay basis and comparison with the internal band and budget.
+  normalisation of pay basis and comparison with the saved role salary, when its currency and pay period match.
 - **Responsible:** Salary Research Agent, calculation service and assigned HR or hiring-manager approver.
 - **Output:** a proposed range with source URLs, dates, assumptions, limitations
   and approval status; manual compensation entry remains available.
@@ -996,7 +996,7 @@ workflow. DISC and IQ remain separate reported assessments and do not influence 
 - **Tech stack:** existing LangChain/Alibaba chat adapter, selected-document Qwen RAG, Pydantic,
   PostgreSQL jobs/history and Next.js staff controls.
 - **Build/output:** short-brief vacancy proposals with professional sections, source support,
-  assumptions and missing details; explicit review/application; approved-role interview question sets
+  assumptions for review; explicit review/application; approved-role interview question sets
   with purposes, illustrative indicators, revision/save/copy and fixed configuration references.
 - **Complete when:** reviewed drafts can enter the existing scorecard/questionnaire workflow;
   interview sets stay separate from screening/mandatory questions. See the detailed Step 17 section
@@ -1112,7 +1112,7 @@ is a vacancy-planning estimate, not an individual candidate's pay decision.
   Separate base salary from bonuses, equity and benefits; disclose any conversion
   rates, dates or assumptions. Backend code performs numerical calculations.
 - **Recommend:** show a proposed minimum and maximum, supporting benchmarks,
-  confidence or data limitations, and comparison with the approved internal band.
+  confidence or data limitations, and comparison with the saved role salary.
   Sparse, stale or conflicting evidence requires assigned HR or hiring-manager review rather than a fabricated range.
 - **Approve:** assigned HR or hiring managers check internal equity, the role's approved budget and company
   compensation policy. Differences between market evidence and the internal band
@@ -2942,7 +2942,7 @@ Research proposals require source evidence, deterministic calculations and expli
 application to a draft. Historical unsourced estimates remain visible but are not applied. Human review
 is required: prompts/schema/source checks do not establish semantic accuracy or fairness.
 
-Generate → monitor queued/running/failed status → inspect proposal, assumptions, missing details
+Generate → monitor queued/running/failed status → inspect proposal and assumptions
 and quotations → request plain-language revisions → confirm review → **Apply proposal to draft**.
 Applying writes a structured, readable JD and responsibilities using existing fields, clears this
 draft's old scorecard and records a receipt. It never changes an approved configuration. It does
@@ -2973,7 +2973,7 @@ column convention on `llm_calls` after 0020. **0023_vacancy_cgpa_experience** ad
 `min_cgpa` (0.00–4.00, two decimals) and `min_experience_years` (0–50) with the same datetime reordering.
 These thresholds are staff-only role context: editing them retires the draft scorecard, the scorecard
 agent turns each set value into one exact single-condition mandatory rule, and vacancy drafts must state
-them exactly once in the requirements and add no other CGPA/years threshold (checked deterministically,
+no CGPA/GPA or numeric years-of-experience thresholds in generated prose; staff enter these separately (checked deterministically,
 `threshold_mismatch`). Drafts also return a **Tech Stack**: `project_tech_stack` (technologies named
 verbatim in the selected project passages, else `unsupported_project_tech`) and `common_tech_stack`
 (typical for the title/seniority, flagged as assumptions). Both render into the applied JD. Salary-only edits keep a draft's scorecard; work-mode edits
@@ -3105,7 +3105,7 @@ This workflow is independent of screening and never changes candidate scores, DI
 - Historical research retains its original stored median-based proposal and is labelled historical in
   the UI. New queued executions use the current output contract. No historical results are rewritten.
 - Internal-band conflicts are calculated deterministically and require explicit acknowledgement plus
-  a review reason. Internal bands are optional staff inputs, not inferred from advertised salary.
+  a review reason. Comparison limits come from the saved Define the role salary; there are no separate internal-band inputs. Comparison is skipped if either limit is missing or currency/pay period differs.
   Research expires for review after `SALARY_RESEARCH_FRESH_DAYS=30`, or immediately when its pinned
   role/revision changes. Older sources may still be outdated; inspect dates and limitations.
 - Both assigned HR and hiring managers can approve/dismiss. Applying requires prior approval and a
@@ -3324,3 +3324,19 @@ awaiting_staff, queued, running, failed, succeeded or needs_review. Only readabl
 a saved interpretation is labelled interpretation complete. Failed/partial/unreadable/wrong-type
 reports remain visible as needing attention; the candidate checklist polls for transitions and
 never labels file receipt as “Application complete”. No assessment values change screening scores.
+
+Salary evidence semantics: the LLM classifies compensation basis, comparability, currency and
+pay-period meaning from the full supplied title/excerpt, with reasoning and explicit uncertainty.
+Backend keyword/regex dictionaries for those meanings have been removed. Backend checks still
+enforce source IDs, matching quotations/amounts, positive ordered ranges and requested proposal
+currency/period. Structured total/unknown basis, unknown period, non-comparable samples and
+other currencies remain excluded by policy. Historical results are not recalculated automatically.
+
+Salary research no longer asks for an internal salary band. New research snapshots derive their
+comparison limits from the saved vacancy configuration’s `salary_min`/`salary_max`, only with
+matching currency and pay period. These values stay out of Tavily queries and model messages.
+New research request bodies must omit `internal_min`/`internal_max`; old job snapshots/results
+remain readable and only those retired fields are ignored when resuming historical preparation
+plans. Approval and Apply remain explicit; applying replaces the draft salary with the AI proposal.
+The legacy snapshot field names and `internal_band_conflict` response key remain for stored-data
+compatibility; they represent the frozen saved-role reference for new research. No migration needed.

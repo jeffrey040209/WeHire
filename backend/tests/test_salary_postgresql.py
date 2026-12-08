@@ -48,8 +48,12 @@ def work(q):
 
 def test_complete_research_review_and_apply_preserves_role_and_scorecard(queue,monkeypatch):
     q=queue;vid,cid,rev,calls=prepare(q,monkeypatch)
-    identifier=enqueue(q,vid,cid,rev,internal_min=4600,internal_max=6400)
-    assert enqueue(q,vid,cid,rev,internal_min=4600,internal_max=6400)==identifier
+    with q.sessions() as db:
+        config=vacancy_store.configuration(db,vid,cid)
+        config.salary_min=4600;config.salary_max=6400;config.salary_currency='MYR';config.salary_period='month'
+        db.commit()
+    identifier=enqueue(q,vid,cid,rev)
+    assert enqueue(q,vid,cid,rev)==identifier
     work(q)
     with q.sessions() as db:
         _,config,job=salary.record(db,auth(q,db),vid,cid,identifier)

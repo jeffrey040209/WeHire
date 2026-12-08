@@ -13,7 +13,7 @@ def proposal():
         'responsibilities':['Implement and test APIs with review.'],
         'essential_requirements':['Programming fundamentals demonstrated through projects.'],
         'desirable_requirements':['Familiarity with Python.'],'skill_tags':['APIs'],
-        'assumptions':['Guided delivery suits junior seniority.'],'missing_details':['Confirm working arrangements.'],'citations':[]}
+        'assumptions':['Guided delivery suits junior seniority.'],'citations':[]}
 
 
 def snapshot(kind='vacancy',**changes):
@@ -248,11 +248,12 @@ def test_project_tech_must_be_named_in_passages_and_both_stacks_render():
     ({}, ['Programming fundamentals.'], True),
     ({}, ['At least 2 years of Python experience.'], False),
     ({}, ['Minimum CGPA of 3.00 out of 4.00.'], False),
-    ({'min_cgpa':3.0,'min_experience_years':2}, ['Minimum CGPA of 3.00 out of 4.00.','At least 2 years of relevant experience.'], True),
-    ({'min_cgpa':3.0}, ['Programming fundamentals.'], False),
+    ({'min_cgpa':3.0,'min_experience_years':2}, ['Minimum CGPA of 3.00 out of 4.00.','At least 2 years of relevant experience.'], False),
+    ({'min_cgpa':3.0}, ['Programming fundamentals.'], True),
     ({'min_cgpa':3.0}, ['Minimum CGPA of 3.50 out of 4.00.'], False),
     ({'min_experience_years':2}, ['At least 2 years of relevant experience.','5+ years with Kubernetes.'], False),
-    ({'min_experience_years':0}, ['At least 0 years of relevant experience.'], True),
+    ({'min_experience_years':0}, ['At least 0 years of relevant experience.'], False),
+    ({'min_cgpa':3.0,'min_experience_years':2}, ['Programming fundamentals.'], True),
 ])
 def test_cgpa_and_experience_thresholds_come_only_from_staff(brief, lines, ok):
     snap=snapshot(brief={'title':'AI engineer','seniority':'junior',**brief})
@@ -264,3 +265,18 @@ def test_cgpa_and_experience_thresholds_come_only_from_staff(brief, lines, ok):
         with pytest.raises(ProviderError):
             vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snap,provider=provider)
         assert 'threshold_mismatch' in provider.messages[1][2]['content']
+
+
+def test_retired_details_are_absent_from_model_contract_and_historical_reads():
+    from app.schemas.drafting import VacancyModelProposal, DraftResult
+
+    assert "missing_details" not in VacancyModelProposal.model_json_schema()["properties"]
+    old = {**proposal(), "missing_details": ["Confirm employment details."]}
+    assert "missing_details" not in VacancyProposal.model_validate(old).model_dump()
+    with pytest.raises(ValidationError):
+        VacancyModelProposal.model_validate(old)
+    with pytest.raises(ValidationError):
+        VacancyProposal.model_validate({**old, "unexpected": True})
+    result = vacancy_drafting.draft(SimpleNamespace(check=lambda: None), snapshot(), provider=Provider([proposal()]))
+    historical = DraftResult.model_validate({**result, "proposal": old})
+    assert "missing_details" not in historical.model_dump()["proposal"]

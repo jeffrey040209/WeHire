@@ -22,7 +22,7 @@ const SPARKS = Array.from({ length: 14 }, (_, i) => {
 
 /** Acknowledges a saved human decision. The live region stays mounted so screen readers announce it. */
 export function DecisionToast({ notice, onDismiss }: { notice: DecisionNotice | null; onDismiss: () => void }) {
-  return <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-4 z-[70] flex justify-center px-4 sm:top-6">
+  return <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[5.5rem] z-[70] flex justify-end px-4 sm:inset-x-auto sm:bottom-24 sm:right-6 sm:w-[26rem] sm:px-0">
     <AnimatePresence>{notice && <Toast key={notice.id} notice={notice} onDismiss={onDismiss} />}</AnimatePresence>
   </div>;
 }
@@ -44,9 +44,9 @@ function Toast({ notice, onDismiss }: { notice: DecisionNotice; onDismiss: () =>
   const blur = (event: FocusEvent<HTMLDivElement>) => { if (!event.currentTarget.contains(event.relatedTarget)) resume(); };
 
   return <motion.div
-    initial={{ opacity: 0, y: -72, scale: 0.86, filter: "blur(10px)" }}
-    animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-    exit={{ opacity: 0, y: -36, scale: 0.94, filter: "blur(6px)", transition: { duration: 0.22, ease: "easeIn" } }}
+    initial={{ opacity: 0, x: 48, y: 24, scale: 0.9, filter: "blur(10px)" }}
+    animate={{ opacity: 1, x: 0, y: 0, scale: 1, filter: "blur(0px)" }}
+    exit={{ opacity: 0, x: 40, scale: 0.94, filter: "blur(6px)", transition: { duration: 0.22, ease: "easeIn" } }}
     transition={{ type: "spring", stiffness: 420, damping: 30, mass: 0.9 }}
     onMouseEnter={pause} onMouseLeave={resume} onFocus={pause} onBlur={blur}
     className="glass-solid pointer-events-auto relative w-full max-w-[26rem] overflow-hidden rounded-3xl ring-1 ring-slate-200/80"

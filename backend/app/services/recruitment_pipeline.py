@@ -13,6 +13,7 @@ from app.crud import jobs as job_store,evidence as evidence_store,questionnaires
 from app.schemas.scorecard import GenerationRequest
 from app.schemas.questionnaire import GenerationRequest as QuestionRequest
 from app.schemas.review import RecommendationRequest
+from app.schemas.quality import QualityRequest
 from app.schemas.drafting import DraftRequest
 from app.schemas.salary import ResearchRequest
 from app.schemas.pipeline import PreparationRequest
@@ -248,7 +249,25 @@ def inspect(db,run):
         return {'route':'questions','status':'pending'}
     document=_persistence.document_for_run(db, run)
     if document is None or document.configuration_id!=run.configuration_id:raise jobs.JobError(409,'Pinned document unavailable')
-    if stage and stage.task_type=='resume.recommend':return {'route':'finished','status':'ready','job_id':stage.id}
+    if stage and stage.task_type=='resume.validate':
+        from app.services import quality
+        checked=quality.store.by_job(db,stage.id)
+        if checked is None:raise jobs.JobError(409,'Validation result unavailable')
+        if checked.rerun_target and run.state.get('quality_round',0)==0:
+            # One bounded rerun of the stage the validator found unreliable, with its critical notes.
+            from app.prompts.quality_validation import feedback
+            _persistence.assign_value(run,('state',),{**run.state,'quality_round':1,'quality_rerun':checked.rerun_target,
+                'quality_feedback':feedback(checked.data['issues'])})
+            if checked.rerun_target=='matching':
+                screening=review.store.screening(db,review.store.recommendation(db,checked.recommendation_id).screening_result_id)
+                return {'route':'match','status':'pending','extraction_id':screening.extraction_id}
+            return {'route':'recommend','status':'pending','screening_result_id':review.store.recommendation(db,checked.recommendation_id).screening_result_id}
+        return {'route':'finished','status':'ready','job_id':stage.id}
+    if stage and stage.task_type=='resume.recommend':
+        recommended=review.store.by_job(db,stage.id)
+        if recommended is None:raise jobs.JobError(409,'Recommendation unavailable')
+        if recommended.category=='processing_issue':return {'route':'finished','status':'ready','job_id':stage.id}
+        return {'route':'validate','status':'pending','job_id':stage.id,'recommendation_id':recommended.id}
     if stage and stage.task_type=='resume.match':
         completed=matching.store.result(db,stage.id)
         if completed is None:raise jobs.JobError(409,'Matching result unavailable')
@@ -266,6 +285,9 @@ def inspect(db,run):
 
 def dispatch(db,run,stage,state):
     auth=actor(db,run);key=f'pipeline-{run.id}-{stage}-{run.state.get("generation",0)}'
+    round_=run.state.get('quality_round',0)
+    if round_:key+=f'-q{round_}'
+    rerun=run.state.get('quality_feedback',[]) if round_ else []
     if stage in {'vacancy_draft', 'interview', 'salary'}:
         from app.services import drafting, salary
         config = vacancy_store.configuration(db, run.vacancy_id, run.configuration_id)
@@ -290,8 +312,14 @@ def dispatch(db,run,stage,state):
     elif stage=='recommend':
         completed=review.store.screening(db,state['screening_result_id'])
         if completed is None:raise jobs.JobError(409,'Matching result unavailable')
-        result=review.enqueue(db,auth,run.application_id,RecommendationRequest(screening_result_id=completed.id),key,commit=False)
-    else:result=matching.enqueue(db,auth,run.application_id,run.document_id,MatchingRequest(extraction_id=state['extraction_id']),key,commit=False)
+        result=review.enqueue(db,auth,run.application_id,RecommendationRequest(screening_result_id=completed.id),key,commit=False,
+            quality_feedback=rerun if run.state.get('quality_rerun')=='recommendation' else ())
+    elif stage=='validate':
+        from app.services import quality
+        result=quality.enqueue(db,auth,run.application_id,QualityRequest(recommendation_id=state['recommendation_id']),key,commit=False,
+            round=round_,allow_rerun=round_==0)
+    else:result=matching.enqueue(db,auth,run.application_id,run.document_id,MatchingRequest(extraction_id=state['extraction_id']),key,commit=False,
+        quality_feedback=rerun if run.state.get('quality_rerun')=='matching' else ())
     _persistence.assign_value(run, ('stage_job_id',), result['id'])
     return {'status':'processing','job_id':result['id'],'error':None}
 
@@ -303,7 +331,7 @@ def advance(db,run):
     _persistence.lock_run(db, run)
     config=vacancy_store.configuration(db,run.vacancy_id,run.configuration_id)
     _persistence.assign_value(run, ('state',), {**run.state,'revision':config.revision if config else None})
-    routes=['vacancy_draft','salary','scorecard','questions','interview'] if run.kind=='vacancy' else [] if run.kind in {'auxiliary','assessment'} else ['extract','match','recommend']
+    routes=['vacancy_draft','salary','scorecard','questions','interview'] if run.kind=='vacancy' else [] if run.kind in {'auxiliary','assessment'} else ['extract','match','recommend','validate']
     end='finished' if run.kind in {'screening','assessment'} else 'waiting'
     nodes={'inspect':lambda state:inspect(db,run),end:lambda state:{}}
     nodes.update({stage:(lambda state,stage=stage:dispatch(db,run,stage,state)) for stage in routes})
@@ -311,7 +339,7 @@ def advance(db,run):
     saver=TransactionalSaver(db,run.id)
     graph=(assessment_graph if run.kind=='assessment' else screening_graph if run.kind=='screening' else vacancy_graph).build(nodes,saver)
     with tracing_context(enabled=False,parent=False):
-        result=graph.invoke({'run_id':run.id,**{k:v for k,v in run.state.items() if k in {'status','job_id','extraction_id','screening_result_id','error'}}},
+        result=graph.invoke({'run_id':run.id,**{k:v for k,v in run.state.items() if k in {'status','job_id','extraction_id','screening_result_id','recommendation_id','error'}}},
         {'configurable':{'thread_id':str(run.id)},'durability':'sync'},durability='sync')
     saver.flush()
     _persistence.assign_value(run, ('status',), result['status']);_persistence.assign_value(run, ('state',), {**run.state,**result})
@@ -371,4 +399,4 @@ def on_manual(db,job):
     document=_persistence.document_for_job(db, job) if job.application_id else None
     run=new(db,'screening' if document else 'vacancy',job.vacancy_id,job.payload['configuration_id'],job.requested_by_id,document=document)
     _persistence.assign_value(run, ('actor_id',), job.requested_by_id);_persistence.assign_value(run, ('stage_job_id',), job.id);_persistence.assign_value(run, ('status',), 'processing')
-    _persistence.assign_value(run, ('state',), {**run.state,'screening_result_id':None,'revision':job.payload['source_revision'],'expected_revision':job.payload['source_revision'],'generation':run.state.get('generation',0)+1})
+    _persistence.assign_value(run, ('state',), {**run.state,'screening_result_id':None,'quality_round':0,'quality_rerun':None,'quality_feedback':[],'revision':job.payload['source_revision'],'expected_revision':job.payload['source_revision'],'generation':run.state.get('generation',0)+1})

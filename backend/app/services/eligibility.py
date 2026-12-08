@@ -4,7 +4,7 @@ from app.crud import eligibility as _persistence
 from app.agents.eligibility import evaluate
 from app.core.datetime_display import display_datetime
 from app.crud import eligibility as store,documents as documents_store,questionnaires as questionnaire_store,candidate_vacancies
-from app.services import audit,documents,application_context,questionnaires,experience_check
+from app.services import audit,documents,application_context,questionnaires
 
 
 class EligibilityError(Exception):
@@ -157,7 +157,5 @@ def staff(db,application_id,user_id):
     return {"application_id":app.id,"configuration_id":info["config"].id if info["config"] else None,
         "questionnaire_id":info["publication"].id if info["publication"] else None,
         "submission_id":info["latest"].id if info["latest"] else None,"requirements_changed":info["requirements_changed"],
-        "resume_configuration_mismatch":info["file_mismatch"],
-        # Staff-only: candidate-confirmed experience is cross-checked against resume dates.
-        "current":experience_check.apply(db,app.id,info["config"],evaluation(info)),
+        "resume_configuration_mismatch":info["file_mismatch"],"current":evaluation(info),
         "history":history_view(db,application_id,staff=True)}

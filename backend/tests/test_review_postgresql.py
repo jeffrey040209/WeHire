@@ -98,5 +98,9 @@ def test_recommendation_retry_keeps_matching_result(queue,monkeypatch):
         assert store.get(db,run.stage_job_id).status=='queued'
         assert store.get(db,run.stage_job_id).payload['screening_result_id']==pinned
         assert db.scalar(select(func.count()).select_from(ProcessingJob).where(ProcessingJob.task_type=='resume.match'))==count
+    from app.services import quality
+    monkeypatch.setattr(quality,'get_settings',lambda:q.settings)
     mock(monkeypatch,[result()]);assert worker.tick()
+    with q.sessions() as db:assert store.get(db,db.get(RecruitmentRun,rid).stage_job_id).task_type=='resume.validate'
+    mock(monkeypatch,[{'issues':[]}]);assert worker.tick()
     with q.sessions() as db:assert db.get(RecruitmentRun,rid).status=='ready'

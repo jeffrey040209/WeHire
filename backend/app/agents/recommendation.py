@@ -24,7 +24,8 @@ def run(context,snapshot,*,provider=None):
     content=render_prompt(PROMPT,role_context=snapshot.role_context.model_dump(),
         criteria=[c.model_dump(mode="json") for c in snapshot.criteria],calculation=snapshot.calculation,
         evidence=[e.model_dump() for e in snapshot.evidence],sources=[s.model_dump() for s in snapshot.sources],
-        eligibility=snapshot.eligibility,categories=DEFINITIONS,output_schema=Recommendation.model_json_schema(),synthetic_example=synthetic_example())
+        eligibility=snapshot.eligibility,categories=DEFINITIONS,output_schema=Recommendation.model_json_schema(),synthetic_example=synthetic_example(),
+        quality_feedback=snapshot.quality_feedback or "none")
     messages=[{"role":"system","content":SYSTEM_PROMPT},{"role":"user","content":content}]
     recorder=getattr(context,"llm_recorder",None);parent=None
     for repair in range(snapshot.repair_attempts+1):

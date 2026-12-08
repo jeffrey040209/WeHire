@@ -1,5 +1,5 @@
 """Register all models and their ORM soft-delete policy."""
-from app.models.review import ScreeningRecommendation, ScreeningDecision
+from app.models.review import ScreeningRecommendation, ScreeningDecision, ScreeningValidation
 from app.models.pipeline import RecruitmentRun, GraphCheckpoint
 from app.models.screening import ScreeningResult
 from app.models.eligibility import ApplicationScreeningContext, EligibilitySubmission, CandidateMandatoryAnswer
@@ -32,6 +32,7 @@ __all__ = [
     "AssistantMessage",
     "AssistantToolCall",
     "ScreeningRecommendation",
+    "ScreeningValidation",
     "ScreeningDecision",
     "RecruitmentRun",
     "GraphCheckpoint",

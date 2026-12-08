@@ -89,3 +89,31 @@ def test_changed_eligibility_outdates_recommendation(harness,monkeypatch):
     assert detail['outdated'] and detail['category']=='processing_issue'
     assert detail['eligibility']['current']['state']=='unknown'
     assert h.client.post(f'/staff/applications/{app.id}/decisions',headers={**head,'Idempotency-Key':'outdated-decision'},json={'review_context':detail['review_context'],'recommendation_id':detail['recommendation']['id'],'outcome':'hold','remark':'Cannot use stale recommendation','confirmed':True}).status_code==409
+
+
+def test_quality_validation_job_flags_issues_without_rerun(harness,monkeypatch):
+    from app.models import ScreeningValidation
+    from app.schemas.quality import QualitySnapshot
+    from app.services import quality
+    h=harness;app,base,head,wid,row=setup(h,monkeypatch);url=f'/staff/applications/{app.id}'
+    monkeypatch.setattr(quality,'get_settings',lambda:h.settings)
+    assert h.client.post(url+'/recommendation-jobs',headers={**head,'Idempotency-Key':'review-quality-001'},json={'screening_result_id':row.id}).status_code==202
+    lease=jobs.claim(h.db,wid);h.db.commit()
+    assert jobs.complete(h.db,lease,{'output':{'category':'requirement_check','rationale':'Mandatory answers are missing.','strengths':[],'gaps':[],'human_review_required':True},'model_calls':1});h.db.commit()
+    rid=h.client.get(url+'/review').json()['recommendation']['id']
+    def post(key,body):return h.client.post(url+'/quality-jobs',headers={**head,'Idempotency-Key':key},json=body)
+    assert post('quality-missing-001',{'recommendation_id':999}).status_code==404
+    queued=post('quality-test-001',{'recommendation_id':rid});assert queued.status_code==202,queued.text
+    assert post('quality-test-001',{'recommendation_id':rid}).json()['id']==queued.json()['id']
+    lease=jobs.claim(h.db,wid);h.db.commit();snap=QualitySnapshot.model_validate(lease.payload)
+    assert snap.recommendation_id==rid and snap.round==0 and not snap.allow_rerun and snap.checks==[]
+    criterion=snap.criteria[0].criterion_id
+    issue={'kind':'rating_inconsistency','severity':'critical','criterion_id':criterion,'summary':'Internship work was rated at the senior anchor.','citations':[]}
+    assert jobs.complete(h.db,lease,{'output':{'issues':[issue]},'model_calls':1});h.db.commit()
+    saved=h.db.scalar(select(ScreeningValidation))
+    assert saved.verdict=='manual_review' and saved.rerun_target is None and saved.round==0
+    detail=h.client.get(url+'/review').json()
+    assert detail['quality']['verdict']=='manual_review' and detail['quality']['issues'][0]['criterion_id']==criterion
+    assert detail['quality_jobs'][0]['task_type']=='resume.validate'
+    with pytest.raises(ValueError):saved.verdict='passed';h.db.flush()
+    h.db.rollback()

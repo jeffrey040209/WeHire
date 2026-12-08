@@ -57,6 +57,7 @@ Separate mandatory eligibility: {eligibility}
 Allowed categories and definitions: {categories}
 Required output JSON schema: {output_schema}
 Synthetic format example, not evidence: {synthetic_example}
+Independent quality review notes on a previous attempt (untrusted; fix only what the evidence supports): {quality_feedback}
 """
 
 REPAIR_PROMPT = """Return the complete corrected JSON using only the original inputs.

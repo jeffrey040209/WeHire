@@ -1,4 +1,4 @@
-import { BadgeCheck, Brain, CloudOff, FileText, Image as ImageIcon } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, ClipboardList, CloudOff, ListChecks, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
@@ -12,12 +12,21 @@ import { Avatar, UserMenu } from "@/components/user-menu";
 import type { Identity } from "@/lib/api";
 import { SERVER_API_URL } from "@/lib/server-api";
 
-const tones = ["from-indigo-400 to-indigo-700", "from-sky-400 to-blue-700", "from-fuchsia-400 to-purple-700"];
+const serif = { fontFamily: 'Georgia, "Times New Roman", ui-serif, serif' } as const;
 
-const capabilities = [
-  { label: "Resume Submission", text: "Explore approved vacancies, select a role and upload your PDF or DOCX resume.", icon: <FileText /> },
-  { label: "DISC Result Upload", text: "Upload the required completed DISC result screenshots for the same application.", icon: <ImageIcon /> },
-  { label: "IQ Test Result Upload", text: "Upload required screenshots of a completed IQ test result to the same application.", icon: <Brain /> },
+const notes = [
+  { icon: ListChecks, title: "Mandatory questions", text: "Answered together with your resume." },
+  { icon: ClipboardList, title: "DISC and IQ results", text: "Required to complete each application." },
+  { icon: LockKeyhole, title: "Private to you", text: "Only you can see your application." },
+];
+
+const steps = [
+  { label: "Resume submission", tag: "Start here", text: "Explore approved vacancies, choose a role and upload your PDF or DOCX resume.",
+    actions: [{ href: "/candidate/vacancies", label: "Explore vacancies" }, { href: "/candidate/resume", label: "Your uploads" }] },
+  { label: "DISC result", tag: "After your resume", text: "Take a DISC test, then upload screenshots of your completed result for the same application.",
+    actions: [{ href: "/candidate/assessments/disc", label: "Upload DISC result" }], tests: assessmentLinks.disc },
+  { label: "IQ test result", tag: "After your resume", text: "Complete an IQ test, then upload screenshots of your result for the same application.",
+    actions: [{ href: "/candidate/assessments/iq", label: "Upload IQ result" }], tests: assessmentLinks.iq },
 ];
 
 async function CandidateAccount() {
@@ -51,18 +60,33 @@ async function CandidateAccount() {
         </div>
       </Stagger>
 
-      <Stagger as="section" aria-labelledby="ready-heading" className={cn(cardClass, "mt-5 p-6 sm:p-8")} delay={0.25}>
-        <Item className="flex items-start gap-4">
-          <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-100"><BadgeCheck className="size-5" /></span>
-          <div><h2 id="ready-heading" className="text-lg font-semibold">Your account is ready</h2><p className="mt-1.5 text-sm leading-7 text-slate-500">Choose an approved vacancy and apply directly to upload your resume. Mandatory-rule questions are available with your resume submission; both DISC and IQ result screenshots are required after your resume upload to complete each application. Your account does not provide access to other candidates’ information.</p></div>
+      <Stagger as="section" aria-labelledby="ready-heading" className={cn(cardClass, "mt-5 p-6 sm:p-10")} delay={0.25}>
+        <Item>
+          <div className="max-w-xl">
+            <p className="flex items-center gap-1.5 text-sm font-medium text-brand-600"><BadgeCheck aria-hidden className="size-4" strokeWidth={1.8} />Account verified</p>
+            <h2 id="ready-heading" className="mt-2 text-[1.65rem] font-semibold leading-tight tracking-tight text-slate-900">Your account is ready</h2>
+            <p className="mt-2 text-[0.95rem] leading-7 text-slate-500">Three steps complete an application. Start with your resume for an approved vacancy, then add your DISC and IQ results to the same application.</p>
+          </div>
         </Item>
-        <Stagger as="ul" className="mt-6 grid gap-3" delay={0.4} gap={0.08}>
-          {capabilities.map(({ label, text, icon }, index) => <Item as="li" key={label} lift className="spotlight flex flex-col gap-3 rounded-2xl border border-slate-200/70 bg-slate-50 p-4 transition-shadow hover:shadow-card sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3.5">
-              <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-md [&_svg]:size-[18px] ${tones[index]}`}>{icon}</span>
-              <div><p className="text-sm font-medium text-slate-900"><span className="mr-2 font-mono text-xs text-slate-400">0{index + 1}</span>{label}</p><p className="mt-0.5 text-sm leading-6 text-slate-500">{text}</p></div>
+        <Item as="ul" className="mt-6 grid divide-y divide-slate-200/80 rounded-2xl border border-slate-200/80 bg-white/55 sm:grid-cols-3 sm:divide-x sm:divide-y-0 dark:divide-white/10 dark:border-white/10 dark:bg-white/[0.03]" aria-label="Before you start">
+          {notes.map(({ icon: Icon, title, text }) => <li key={title} className="flex items-start gap-3 px-4 py-3.5">
+            <Icon aria-hidden className="mt-0.5 size-[18px] shrink-0 text-brand-600 dark:text-[#cfc6ff]" strokeWidth={1.5} />
+            <div><p className="text-sm font-semibold text-slate-800">{title}</p><p className="mt-0.5 text-xs leading-5 text-slate-500">{text}</p></div>
+          </li>)}
+        </Item>
+        <Stagger as="ol" className="mt-8 border-b border-slate-200/80 dark:border-white/10" delay={0.4} gap={0.08}>
+          {steps.map((step, index) => <Item as="li" key={step.label} className="grid gap-x-6 gap-y-4 border-t border-slate-200/80 py-7 sm:grid-cols-[3.25rem_1fr_auto] sm:items-start dark:border-white/10">
+            <span aria-hidden style={serif} className="text-[2rem] leading-none text-brand-700 dark:text-[#cfc6ff]">{String(index + 1).padStart(2, "0")}</span>
+            <div className="min-w-0">
+              <h3 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base font-semibold text-slate-900">{step.label}<span className="text-xs font-normal text-slate-400">{step.tag}</span></h3>
+              <p className="mt-1.5 max-w-lg text-sm leading-6 text-slate-500">{step.text}</p>
+              {step.tests && <p className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1 text-[0.8rem] text-slate-400">Free tests:{step.tests.map((link, i) => <span key={link.url} className="inline-flex items-center">
+                <a href={link.url} target="_blank" rel="noopener noreferrer" className="ml-1 inline-flex items-center gap-0.5 font-medium text-slate-600 underline decoration-slate-300 underline-offset-[3px] transition hover:text-slate-900 hover:decoration-slate-500 dark:decoration-white/20">{link.name}<ArrowUpRight aria-hidden className="size-3" /><span className="sr-only"> (opens in a new tab)</span></a>{i < step.tests!.length - 1 && <span aria-hidden className="ml-1">·</span>}
+              </span>)}</p>}
             </div>
-            {index===0?<div className="flex shrink-0 flex-wrap gap-2"><Link href="/candidate/vacancies" className={buttonClass({size:"sm"})}>Explore vacancies</Link><Link href="/candidate/resume" className={buttonClass({size:"sm",variant:"secondary"})}>Your resume uploads</Link></div>:<div className="flex flex-wrap gap-2"><Link href={`/candidate/assessments/${index===1?"disc":"iq"}`} className={buttonClass({size:"sm"})}>Upload {index===1?"DISC":"IQ"} result</Link>{assessmentLinks[index===1?"disc":"iq"].map(link=><a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className={buttonClass({size:"sm",variant:"secondary"})}>{link.name} ↗</a>)}</div>}
+            <div className="flex flex-wrap gap-2 sm:w-44 sm:flex-col sm:items-stretch">
+              {step.actions.map((action, i) => <Link key={action.href} href={action.href} className={buttonClass({ size: "sm", variant: index === 0 && i === 0 ? "primary" : "secondary", className: "justify-center" })}>{action.label}</Link>)}
+            </div>
           </Item>)}
         </Stagger>
       </Stagger>

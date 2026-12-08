@@ -7,7 +7,8 @@ from app.core.permissions import require_staff
 from app.core.security import AuthContext, require_csrf
 from app.db.session import get_db_session
 from app.schemas.review import RecommendationRequest, DecisionRequest
-from app.services import review, jobs, documents, eligibility
+from app.schemas.quality import QualityRequest
+from app.services import review, jobs, documents, eligibility, quality
 
 router = APIRouter(tags=["Screening review"])
 
@@ -66,6 +67,28 @@ def enqueue(
 ):
     return call(
         review.enqueue,
+        db,
+        auth,
+        application_id,
+        payload,
+        idempotency_key,
+    )
+
+
+@router.post(
+    "/staff/applications/{application_id}/quality-jobs",
+    status_code=202,
+)
+def validate(
+    application_id: Identifier,
+    payload: QualityRequest,
+    idempotency_key: Key,
+    auth: AuthContext = Depends(mutation),
+    db: Session = Depends(get_db_session),
+):
+    """Queue a quality validation of one recommendation (manual runs never auto-rerun)."""
+    return call(
+        quality.enqueue,
         db,
         auth,
         application_id,

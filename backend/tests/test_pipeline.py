@@ -35,9 +35,9 @@ from test_admin_concurrency import isolated_admin_engine  # noqa: F401
 from test_evidence_postgresql import prepare as prepare_resume,mock
 from test_evidence import output
 from test_matching_postgresql import response
-from app.models import Application,VacancyConfiguration,Document,ScreeningResult
+from app.models import Application,VacancyConfiguration,Document,ScreeningResult,ScreeningValidation
 from app.schemas.matching import MatchingSnapshot
-from app.services import application_context,matching,review
+from app.services import application_context,matching,review,quality
 from app.workers.process_jobs import Worker
 
 
@@ -46,6 +46,7 @@ def test_upload_graph_extract_match_and_atomic_checkpoint(queue,monkeypatch):
     monkeypatch.setattr(pipeline,'get_settings',lambda:q.settings)
     monkeypatch.setattr(matching,'get_settings',lambda:q.settings)
     monkeypatch.setattr(review,'get_settings',lambda:q.settings)
+    monkeypatch.setattr(quality,'get_settings',lambda:q.settings)
     with q.sessions() as db:
         app=db.get(Application,case.app);config=db.get(VacancyConfiguration,case.config)
         application_context.pin(db,app,config,case.candidate,'first_resume')
@@ -58,11 +59,30 @@ def test_upload_graph_extract_match_and_atomic_checkpoint(queue,monkeypatch):
         run=db.get(RecruitmentRun,rid);nextjob=job_store.get(db,run.stage_job_id)
         assert nextjob.task_type=='resume.match' and nextjob.id!=jid
         snapshot=MatchingSnapshot.model_validate(nextjob.payload)
+    recommended={'category':'requirement_check','rationale':'Mandatory confirmation remains unknown.','strengths':[],'gaps':[],'human_review_required':True}
     mock(monkeypatch,[response(snapshot)]);assert worker.tick()
-    mock(monkeypatch,[{'category':'requirement_check','rationale':'Mandatory confirmation remains unknown.','strengths':[],'gaps':[],'human_review_required':True}]);assert worker.tick()
+    mock(monkeypatch,[recommended]);assert worker.tick()
+    # Quality validation finds a critical rating problem: one bounded matching rerun with its notes.
+    with q.sessions() as db:assert job_store.get(db,db.get(RecruitmentRun,rid).stage_job_id).task_type=='resume.validate'
+    criterion=snapshot.criteria[0].criterion_id
+    mock(monkeypatch,[{'issues':[{'kind':'rating_inconsistency','severity':'critical','criterion_id':criterion,
+        'summary':'Internship work was rated at the senior anchor.','citations':[]}]}]);assert worker.tick()
+    with q.sessions() as db:
+        rerun=job_store.get(db,db.get(RecruitmentRun,rid).stage_job_id)
+        assert rerun.task_type=='resume.match' and rerun.payload['quality_feedback']==[f'rating_inconsistency (criterion {criterion}): Internship work was rated at the senior anchor.']
+    mock(monkeypatch,[response(snapshot)]);assert worker.tick()
+    mock(monkeypatch,[recommended]);assert worker.tick()
+    with q.sessions() as db:
+        last=job_store.get(db,db.get(RecruitmentRun,rid).stage_job_id)
+        assert last.task_type=='resume.validate' and last.payload['round']==1 and not last.payload['allow_rerun']
+    # Round 1 still critical: no further rerun, left for manual review.
+    mock(monkeypatch,[{'issues':[{'kind':'rating_inconsistency','severity':'critical','criterion_id':criterion,
+        'summary':'Still rated too high.','citations':[]}]}]);assert worker.tick()
     with q.sessions() as db:
         run=db.get(RecruitmentRun,rid);assert run.status=='ready'
-        assert db.scalar(select(func.count()).select_from(ScreeningResult))==1
+        rows=list(db.scalars(select(ScreeningValidation).order_by(ScreeningValidation.id)))
+        assert [(r.round,r.verdict,r.rerun_target) for r in rows]==[(0,'manual_review','matching'),(1,'manual_review',None)]
+        assert db.scalar(select(func.count()).select_from(ScreeningResult))==2
         assert db.scalar(select(func.count()).select_from(GraphCheckpoint))>3
         count=db.scalar(select(func.count()).select_from(ProcessingJob))
         pipeline.advance(db,run);db.rollback()

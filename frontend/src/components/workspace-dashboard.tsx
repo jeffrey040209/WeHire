@@ -200,7 +200,7 @@ function Activity({ data }: { data: Metrics }) {
   const stats: { label: string; value: ReactNode }[] = [
     { label: "Submitted", value: String(total) },
     { label: "Daily average", value: days.length ? (total / days.length).toFixed(1) : "0" },
-    { label: "Busiest day", value: peak && peak.count ? <>{dayLabel(peak.date)}<span className="ml-1.5 text-xs font-medium text-slate-400">{peak.count} applications</span></> : "—" },
+    { label: "Busiest day", value: peak && peak.count ? <span className="inline-flex items-center gap-2.5">{dayLabel(peak.date)}<span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium tracking-normal text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-white/[0.06] dark:text-[#cfc6ff] dark:ring-white/10">{peak.count} {peak.count === 1 ? "application" : "applications"}</span></span> : "—" },
   ];
   return (
     <Panel title="Application activity" subtitle={`${dayLabel(data.start_date, true)} – ${dayLabel(data.end_date, true)} · submissions per day`}

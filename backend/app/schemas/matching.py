@@ -61,6 +61,8 @@ class MatchingSnapshot(Input):
     # Role level for judging depth; defaults keep snapshots saved before these fields valid.
     seniority: str = Field(default="", max_length=20)
     min_experience_years: int | None = Field(default=None, ge=0, le=50)
+    # Critical quality-validation notes for one bounded rerun; empty for normal runs.
+    quality_feedback: list[str] = Field(default_factory=list, max_length=10)
     provider: Literal["alibaba"] = "alibaba"
     model: str = Field(min_length=1, max_length=100)
     base_url: str = Field(min_length=1, max_length=500)

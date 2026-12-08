@@ -3418,6 +3418,20 @@ The assistant's LLM accounting agent is named `staff_assistant`. Apply explicit 
 restored in the same transaction) and updates the configuration-scope check constraint.
 
 
+Screening quality validation adds the `resume.validate` task, the `quality_validation` agent and
+the append-only `screening_validations` table. Apply explicit migration **0029_quality_validation**
+before running the updated backend. The screening pipeline now runs extract → match → recommend →
+validate. Code checks configuration/resume/eligibility drift first (critical drift skips the model).
+The agent then compares candidate answers with resume evidence (experience, education, CGPA,
+certifications and other stated details; about half the required experience is accepted) and checks
+ratings and the recommendation for unsupported claims. Critical rating or recommendation issues
+trigger one automatic rerun of that stage with the validator's notes; anything still critical is
+left for manual review. Critical answer contradictions put the application in Requirement check.
+Staff can also queue a check with `POST /staff/applications/{id}/quality-jobs`
+(`{"recommendation_id": n}`, `Idempotency-Key` header); manual checks never rerun automatically.
+Matching now rates every criterion 0-4 (missing evidence is 0).
+
+
 Staff assistant validation diagnostics are saved per call in `llm_calls.validation_errors`
 and returned by the owned assistant job-status endpoint. The chat's **Response validation details**
 shows attempt/call, safe error codes and field paths (for example `kind: missing` or

@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from typing import Callable
 
-from app.agents import clarification, matching, recommendation, scorecard_drafting
+from app.agents import clarification, matching, quality_validation, recommendation, scorecard_drafting
 from app.schemas.assistant import AssistantSnapshot, AssistantResult
 from app.schemas.assessment import AssessmentResult, AssessmentSnapshot
 from app.schemas.drafting import DraftResult, DraftSnapshot
@@ -10,6 +10,7 @@ from app.schemas.evidence import ExtractionResult, ExtractionSnapshot
 from app.schemas.jobs import DemoPayload, DemoResult
 from app.schemas.library import IndexResult, IndexSnapshot
 from app.schemas.matching import MatchingResult, MatchingSnapshot
+from app.schemas.quality import QualityResult, QualitySnapshot
 from app.schemas.questionnaire import QuestionnaireResult, QuestionnaireSnapshot
 from app.schemas.review import RecommendationResult, RecommendationSnapshot
 from app.schemas.salary import ResearchResult, ResearchSnapshot
@@ -90,6 +91,7 @@ TASKS = {
     },
     "resume.match": TaskDefinition(MatchingSnapshot, MatchingResult, matching.run),
     "resume.recommend": TaskDefinition(RecommendationSnapshot, RecommendationResult, recommendation.run),
+    "resume.validate": TaskDefinition(QualitySnapshot, QualityResult, quality_validation.run),
     "library.index": TaskDefinition(IndexSnapshot, IndexResult, index_document),
     **{
         name: TaskDefinition(DraftSnapshot, DraftResult, draft_proposal)

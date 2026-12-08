@@ -7,4 +7,5 @@ class RecruitmentState(TypedDict,total=False):
     job_id:int|None
     screening_result_id:int|None
     extraction_id:int|None
+    recommendation_id:int|None
     error:str|None

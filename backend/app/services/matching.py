@@ -39,9 +39,10 @@ def superseded(db,snapshot):
     return not versions or versions[0].id!=snapshot.document_id or not runs or runs[0].id!=snapshot.extraction_id
 
 
-def enqueue(db,auth,application_id,document_id,request,key,*,commit=True):
+def enqueue(db,auth,application_id,document_id,request,key,*,commit=True,quality_feedback=()):
     application,document=evidence.source(db,auth,application_id,document_id,lock=True)
-    fingerprint=jobs.digest(json.dumps({"task":"resume.match","document_id":document_id,"extraction_id":request.extraction_id},sort_keys=True))
+    fingerprint=jobs.digest(json.dumps({"task":"resume.match","document_id":document_id,"extraction_id":request.extraction_id,
+        **({"quality_feedback":list(quality_feedback)} if quality_feedback else {})},sort_keys=True))
     existing=job_store.by_key(db,auth.user.id,application.vacancy_id,jobs.digest(key))
     if existing is not None:
         if existing.deleted_at is not None or existing.task_type!="resume.match" or existing.payload_hash!=fingerprint:
@@ -58,7 +59,7 @@ def enqueue(db,auth,application_id,document_id,request,key,*,commit=True):
     try:
         snapshot=MatchingSnapshot(application_id=application_id,document_id=document_id,document_version=document.version,
             extraction_id=request.extraction_id,configuration_id=config.id,source_revision=config.revision,**data,
-            seniority=config.seniority or "",min_experience_years=config.min_experience_years,
+            seniority=config.seniority or "",min_experience_years=config.min_experience_years,quality_feedback=list(quality_feedback),
             model=settings.scorecard_model,base_url=settings.dashscope_base_url,temperature=settings.llm_temperature,
             max_tokens=settings.llm_max_tokens,timeout_seconds=settings.scorecard_timeout_seconds,repair_attempts=settings.scorecard_repair_attempts)
     except ValueError:raise jobs.JobError(409,"The pinned scorecard or evidence is incomplete or exceeds matching limits") from None

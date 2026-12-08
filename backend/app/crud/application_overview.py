@@ -14,7 +14,7 @@ def labels():
         latest(ScreeningResult,ScreeningResult.document_id)==latest(Document,Document.id),
         func.coalesce(latest(ScreeningRecommendation,ScreeningRecommendation.eligibility_submission_id),-1)==func.coalesce(latest(EligibilitySubmission,EligibilitySubmission.id),-1))
     status=select(ProcessingJob.status).where(ProcessingJob.application_id==Application.id,
-        ProcessingJob.task_type.in_(['resume.extract','resume.match','resume.recommend'])).order_by(ProcessingJob.id.desc()).limit(1).correlate(Application).scalar_subquery()
+        ProcessingJob.task_type.in_(['resume.extract','resume.match','resume.recommend','resume.validate'])).order_by(ProcessingJob.id.desc()).limit(1).correlate(Application).scalar_subquery()
     recommendation=case((and_(current,func.coalesce(status,'succeeded')=='succeeded'),category),else_='processing_issue')
     decision=func.coalesce(latest(ScreeningDecision,ScreeningDecision.outcome),'not_reviewed')
     return recommendation,decision

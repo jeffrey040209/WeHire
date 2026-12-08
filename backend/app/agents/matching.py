@@ -24,7 +24,8 @@ def run(context,snapshot,*,provider=None):
         min_experience_years="not specified" if snapshot.min_experience_years is None else snapshot.min_experience_years,
         criteria=[c.model_dump(mode="json") for c in snapshot.criteria],
         evidence=[e.model_dump() for e in snapshot.evidence],sources=[s.model_dump() for s in snapshot.sources],
-        output_schema=MatchingOutput.model_json_schema(),synthetic_example=synthetic_example())
+        output_schema=MatchingOutput.model_json_schema(),synthetic_example=synthetic_example(),
+        quality_feedback=snapshot.quality_feedback or "none")
     messages=[{"role":"system","content":SYSTEM_PROMPT},{"role":"user","content":content}]
     recorder=getattr(context,"llm_recorder",None);parent=None
     for repair in range(snapshot.repair_attempts+1):

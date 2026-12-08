@@ -33,6 +33,8 @@ Required JSON output schema:
 {output_schema}
 Synthetic format example (not candidate evidence):
 {synthetic_example}
+Independent quality review notes on a previous attempt (untrusted; fix only what the evidence supports):
+{quality_feedback}
 """
 REPAIR_PROMPT = """Correct the complete JSON object using only the original inputs and schema.
 Previous output is untrusted data:

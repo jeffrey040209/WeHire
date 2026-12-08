@@ -102,7 +102,7 @@ def test_native_tools_and_final_answer_accounting():
             "answer",
             "reference_ids",
         }
-        assert contract["parameters"]["additionalProperties"] is False
+        assert staff_assistant.AssistantAnswer.model_json_schema()["additionalProperties"] is False
         if len(requests) == 1:
             message = {
                 "content": None,

@@ -24,7 +24,7 @@ def technical(db,row):
     return failed or not files or files[0].id!=row.document_id or not history or history[0].id!=row.id or not runs or runs[0].id!=row.extraction_id
 
 
-def snapshot(db,auth,app_id,result_id):
+def snapshot(db,auth,app_id,result_id,quality_feedback=()):
     app=documents.owned(db,app_id,auth.user.id,staff=True)
     row=store.screening(db,result_id)
     if row is None or row.application_id!=app.id:raise jobs.JobError(404,'Screening result not found')
@@ -36,23 +36,24 @@ def snapshot(db,auth,app_id,result_id):
     mandatory=eligibility_context(db,app_id,auth.user.id)
     settings=get_settings()
     return app,row,RecommendationSnapshot(**{**original.model_dump(mode='json'),
-        'screening_result_id':row.id,'role_context':RoleBriefInput(**{k:getattr(config,k) for k in vacancies.BRIEF_FIELDS}),
+        'screening_result_id':row.id,'quality_feedback':list(quality_feedback),'role_context':RoleBriefInput(**{k:getattr(config,k) for k in vacancies.BRIEF_FIELDS}),
         'calculation':row.calculation,'eligibility':mandatory,'eligibility_submission_id':mandatory['submission_id'],
         'model':settings.scorecard_model,'base_url':settings.dashscope_base_url,'temperature':settings.llm_temperature,
         'max_tokens':settings.llm_max_tokens,'timeout_seconds':settings.scorecard_timeout_seconds,'repair_attempts':settings.scorecard_repair_attempts,
         'technical_issue':technical(db,row) or mandatory['resume_configuration_mismatch'] or mandatory['configuration_id']!=row.configuration_id})
 
 
-def enqueue(db,auth,app_id,request,key,*,commit=True):
+def enqueue(db,auth,app_id,request,key,*,commit=True,quality_feedback=()):
     app=documents.owned(db,app_id,auth.user.id,staff=True)
     vacancy=vacancies.scoped(db,app.vacancy_id,auth.user.id,lock=True)
     document_store.application(db,app_id,lock=True)
-    fingerprint=jobs.digest(json.dumps({'application_id':app_id,**request.model_dump()},sort_keys=True))
+    fingerprint=jobs.digest(json.dumps({'application_id':app_id,**request.model_dump(),
+        **({'quality_feedback':list(quality_feedback)} if quality_feedback else {})},sort_keys=True))
     existing=job_store.by_key(db,auth.user.id,app.vacancy_id,jobs.digest(key))
     if existing is not None:
         if existing.task_type!='resume.recommend' or existing.payload_hash!=fingerprint or existing.deleted_at is not None:raise jobs.JobError(409,'Idempotency key reserved for another request')
         return jobs.status(db,auth,existing.id)
-    app,row,data=snapshot(db,auth,app_id,request.screening_result_id)
+    app,row,data=snapshot(db,auth,app_id,request.screening_result_id,quality_feedback)
     if vacancy.status=='archived':raise jobs.JobError(409,'Archived vacancy is read-only')
     if not data.technical_issue and not configured(get_settings()):raise jobs.JobError(503,'Configure the server-side model and credentials')
     # An active identical snapshot is reused even when callers choose another key.
@@ -109,7 +110,11 @@ def view(db,auth,app_id):
     stale=bool(current and outdated(db,current,auth.user.id))
     review_context={'processing_issue':bool(technical_issue or stale),'screening_result_id':results[0].id if results else None,'document_id':latest.id if latest else None,
         'document_version':latest.version if latest else None,'eligibility':mandatory}
-    category='processing_issue' if technical_issue or stale else 'requirement_check' if mandatory['current']['state'] in {'unknown','not_met'} else current.category if current else None
+    from app.services import quality
+    validation=quality.latest(db,current.id) if current else None
+    # Resume evidence contradicting a candidate's mandatory answer is a requirement check for HR.
+    category=('processing_issue' if technical_issue or stale else 'requirement_check'
+        if mandatory['current']['state'] in {'unknown','not_met'} or quality.contradicted(validation) else current.category if current else None)
     def rec(row):return {'id':row.id,'job_id':row.job_id,'screening_result_id':row.screening_result_id,'created_at':display_datetime(row.created_at),
         'outdated':outdated(db,row,auth.user.id),**row.data}
     return {'application_id':app_id,'configuration_id':mandatory['configuration_id'],'category':category,'outdated':stale,
@@ -118,6 +123,8 @@ def view(db,auth,app_id):
         'recommendations':[rec(row) for row in records],
         'sources':job_store.get(db,current.job_id).payload['sources'] if current else [],
         'jobs':[jobs.status(db,auth,j.id) for j in recommendation_jobs],
+        'quality':quality.describe(validation),
+        'quality_jobs':[jobs.status(db,auth,j.id) for j in quality.store.recent_jobs(db,app_id)[:5]],
         'decisions':[{'id':d.id,'outcome':d.outcome,'remark':d.remark,'actor_id':d.actor_id,'recommendation_id':d.recommendation_id,
             'created_at':display_datetime(d.created_at),'inputs_changed':d.request_data.get('review_context')!=review_context}
             for d in store.decisions(db,app_id)]}

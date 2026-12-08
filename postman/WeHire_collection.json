@@ -541,6 +541,21 @@
       "key": "application_decision_filter",
       "value": "all",
       "type": "string"
+    },
+    {
+      "key": "assistant_conversation_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "assistant_job_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reuse_assistant_request_key",
+      "value": "false",
+      "type": "string"
     }
   ],
   "item": [
@@ -7444,6 +7459,130 @@
             "method": "GET",
             "header": [],
             "url": "{{base_url}}/admin/applications?recommendation={{application_recommendation_filter}}&decision={{application_decision_filter}}&limit=25&offset=0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Staff assistant and dashboard",
+      "description": "Sign in through Staff Login first. Conversations are private. Send message queues a read-only job; poll its status. CSRF and request keys are automatic. Set reuse_assistant_request_key=true only to replay unchanged content. No live calls in automated tests.",
+      "item": [
+        {
+          "name": "Create private conversation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              }
+            ],
+            "url": "{{base_url}}/staff/assistant/conversations"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r=await pm.sendRequest({url:pm.variables.get(\"base_url\")+\"/auth/csrf\",method:\"GET\"});",
+                  "if(r.code!==200) throw new Error(\"Sign in as staff first\");",
+                  "pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===201) pm.collectionVariables.set(\"assistant_conversation_id\",pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My conversations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/assistant/conversations?limit=20&offset=0"
+          }
+        },
+        {
+          "name": "Message history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/assistant/conversations/{{assistant_conversation_id}}/messages?limit=50"
+          }
+        },
+        {
+          "name": "Send read-only question",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/staff/assistant/conversations/{{assistant_conversation_id}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"What needs my review in the last 30 days?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r=await pm.sendRequest({url:pm.variables.get(\"base_url\")+\"/auth/csrf\",method:\"GET\"});",
+                  "if(r.code!==200) throw new Error(\"Sign in as staff first\");",
+                  "pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});",
+                  "let key=pm.collectionVariables.get(\"assistant_request_key\");",
+                  "if(!key||pm.variables.get(\"reuse_assistant_request_key\")!==\"true\"){key=pm.variables.replaceIn(\"{{$guid}}\");pm.collectionVariables.set(\"assistant_request_key\",key);}",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:key});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===202) pm.collectionVariables.set(\"assistant_job_id\",pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Poll assistant job",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/assistant/jobs/{{assistant_job_id}}"
+          }
+        },
+        {
+          "name": "Dashboard metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/dashboard/metrics"
           }
         }
       ]

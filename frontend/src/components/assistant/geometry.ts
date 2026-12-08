@@ -24,8 +24,16 @@ export function defaultLauncherPoint(viewport: Size): Point {
   return { x: viewport.width - LAUNCHER_SIZE - inset, y: viewport.height - LAUNCHER_SIZE - inset };
 }
 
-export function panelSize(viewport: Size): Size {
-  return { width: Math.min(408, viewport.width - EDGE * 2), height: Math.min(640, viewport.height - EDGE * 2) };
+/** Smallest panel the user can resize to; the largest is the viewport minus the edge gap. */
+export const MIN_PANEL: Size = { width: 340, height: 440 };
+
+/** The user's chosen size (if any), kept within the viewport; otherwise the default size. */
+export function panelSize(viewport: Size, chosen: Size | null = null): Size {
+  const maxWidth = viewport.width - EDGE * 2, maxHeight = viewport.height - EDGE * 2;
+  const fit = (value: number, min: number, max: number) => Math.round(Math.min(Math.max(value, Math.min(min, max)), max));
+  return chosen
+    ? { width: fit(chosen.width, MIN_PANEL.width, maxWidth), height: fit(chosen.height, MIN_PANEL.height, maxHeight) }
+    : { width: Math.min(408, maxWidth), height: Math.min(640, maxHeight) };
 }
 
 /** Opens the panel over the launcher's corner, growing towards the centre of the screen. */
@@ -39,12 +47,17 @@ export function anchoredPanelPoint(launcher: Point, size: Size, viewport: Size):
 }
 
 /*
- * Position memory lasts for the browser tab's session only (sessionStorage) and holds nothing
- * but two coordinates. Conversations are never stored.
+ * Layout memory lasts for the browser tab's session only (sessionStorage) and holds nothing
+ * but two coordinates and the panel size. Conversations are never stored here.
  */
 const KEY = "wehire.assistant.position.v1";
-export type StoredPositions = { launcher: Point | null; panel: Point | null };
-export const NO_POSITIONS: StoredPositions = { launcher: null, panel: null };
+export type StoredPositions = { launcher: Point | null; panel: Point | null; size: Size | null };
+export const NO_POSITIONS: StoredPositions = { launcher: null, panel: null, size: null };
+
+const asSize = (value: unknown): Size | null => {
+  const size = value as Partial<Size> | null;
+  return size && Number.isFinite(size.width) && Number.isFinite(size.height) ? { width: Number(size.width), height: Number(size.height) } : null;
+};
 
 const asPoint = (value: unknown): Point | null => {
   const point = value as Partial<Point> | null;
@@ -54,7 +67,7 @@ const asPoint = (value: unknown): Point | null => {
 export function readPositions(): StoredPositions {
   try {
     const value = JSON.parse(window.sessionStorage.getItem(KEY) ?? "null");
-    return { launcher: asPoint(value?.launcher), panel: asPoint(value?.panel) };
+    return { launcher: asPoint(value?.launcher), panel: asPoint(value?.panel), size: asSize(value?.size) };
   } catch {
     return NO_POSITIONS;
   }
@@ -62,7 +75,7 @@ export function readPositions(): StoredPositions {
 
 export function writePositions(value: StoredPositions) {
   try {
-    if (!value.launcher && !value.panel) window.sessionStorage.removeItem(KEY);
+    if (!value.launcher && !value.panel && !value.size) window.sessionStorage.removeItem(KEY);
     else window.sessionStorage.setItem(KEY, JSON.stringify(value));
   } catch {
     // Storage may be unavailable (private mode, quotas); the position simply isn't remembered.

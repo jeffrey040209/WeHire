@@ -21,25 +21,31 @@ def snapshot(**changes):
     return MatchingSnapshot(**{**data,**changes})
 
 
-def output(unknown=False):
-    return {'criteria':[dict(criterion_id=n,state='unknown' if unknown and n==2 else 'assessed',
-        rating=None if unknown and n==2 else 1,explanation='Evidence supports basic API implementation.',
-        citations=[] if unknown and n==2 else [dict(evidence_id=1,source_id=1,quote='Python developer')]) for n in [1,2]]}
+def output(zero=False):
+    """zero=True rates criterion 2 as 0/4 with no supporting evidence (no citations)."""
+    return {'criteria':[dict(criterion_id=n,state='assessed',
+        rating=0 if zero and n==2 else 1,explanation='Evidence supports basic API implementation.',
+        citations=[] if zero and n==2 else [dict(evidence_id=1,source_id=1,quote='Python developer')]) for n in [1,2]]}
 
 
-def test_rounding_partial_final_and_zero():
+def test_rounding_final_and_zero_for_missing_evidence():
     final=calculate(snapshot(),MatchingOutput.model_validate(output()))
     assert [c['points'] for c in final['criteria']]==['8.33','16.67']
     assert final['final_total']=='25.00' and final['status']=='complete'
-    partial=calculate(snapshot(),MatchingOutput.model_validate(output(True)))
-    assert partial['earned_points']=='8.33' and partial['final_total'] is None
-    assert partial['assessed_weight']=='33.33' and partial['unresolved_weight']=='66.67'
-    assert partial['criteria'][1]['points'] is None
-    data=output();data['criteria'][0]['rating']=0
-    assert calculate(snapshot(),MatchingOutput.model_validate(data))['criteria'][0]['points']=='0.00'
-    s=snapshot();s.criteria[0].weight=Decimal(0);s.criteria[1].weight=Decimal(100)
-    data['criteria'][0].update(state='unknown',rating=None,citations=[])
-    assert calculate(s,MatchingOutput.model_validate(data))['final_total'] is None
+    zero=calculate(snapshot(),MatchingOutput.model_validate(output(True)))
+    assert zero['status']=='complete' and zero['final_total']=='8.33'
+    assert zero['assessed_weight']=='100.00' and zero['unresolved_weight']=='0.00'
+    assert zero['criteria'][1]['points']=='0.00' and zero['criteria'][1]['citations']==[]
+
+
+def test_role_level_defaults_keep_old_snapshots_valid():
+    assert snapshot().seniority=='' and snapshot().min_experience_years is None
+    s=snapshot(seniority='senior',min_experience_years=3)
+    seen={}
+    class Provider:
+        def generate(self,snap,messages,context):seen['prompt']=messages[1]['content'];return json.dumps(output())
+    matching.run(SimpleNamespace(check=lambda:None),s,provider=Provider())
+    assert 'Role level: "senior"' in seen['prompt'] and 'experience (years): 3' in seen['prompt']
 
 @pytest.mark.parametrize('kind',['missing','duplicate','invented','quote','source','evidence','mismatch'])
 def test_invalid_references_and_coverage(kind):
@@ -53,7 +59,7 @@ def test_invalid_references_and_coverage(kind):
     if kind=='mismatch':s.evidence[0].citations=[]
     with pytest.raises(ValueError):validate_support(MatchingOutput.model_validate(data),s)
 
-@pytest.mark.parametrize('update',[{'rating':5},{'rating':True},{'rating':None},{'citations':[]},{'state':'unknown','rating':0},{'points':100}])
+@pytest.mark.parametrize('update',[{'rating':5},{'rating':True},{'rating':None},{'citations':[]},{'state':'unknown','rating':0},{'state':'unknown'},{'points':100}])
 def test_strict_ratings_and_no_model_points(update):
     data=output();data['criteria'][0].update(update)
     with pytest.raises(ValidationError):MatchingOutput.model_validate(data)

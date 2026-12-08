@@ -27,7 +27,6 @@ const textareaClass = cn(inputClass, "py-3 leading-6");
 const statusTone = { draft: "warning", approved: "success", archived: "neutral" } as const;
 const selectClass = cn(inputClass, "h-11");
 const tints = ["from-violet-500/20", "from-amber-500/20", "from-sky-500/20", "from-emerald-500/20", "from-fuchsia-500/20"];
-const stepTones = ["from-violet-400 to-purple-700", "from-amber-400 to-orange-600", "from-emerald-400 to-teal-600"];
 
 export function VacancyWorkspace({ user, initialId }: { user: Identity; initialId: number | null }) {
   const [rows, setRows] = useState<Vacancy[]>([]);
@@ -71,9 +70,6 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
         <Reveal className="flex flex-wrap items-end justify-between gap-5">
           <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Manual setup · Internal only</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review it and route the draft to HR for approval.</p></div>
           <button onClick={() => setCreateOpen(true)} className={buttonClass()}><Plus aria-hidden />New vacancy</button>
-        </Reveal>
-        <Reveal delay={0.1} className="mt-7 grid gap-3 sm:grid-cols-3">
-          {[["01", "Define the role", "JD, seniority and responsibilities"], ["02", "AI prepares the scorecard", "AI proposal · review before applying"], ["03", "HR reviews & approves", "Validated scorecard + immutable version"]].map(([n, title, detail], index) => <div key={n} className={cn(interactiveCardClass, "flex items-start gap-3 p-4")}><span className={cn("grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br font-mono text-xs font-semibold text-white shadow-md", stepTones[index])}>{n}</span><div><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{detail}</p></div></div>)}
         </Reveal>
         <div className="mt-7 flex flex-wrap items-center gap-3">
           <div className="relative min-w-48 flex-1"><Search aria-hidden className="absolute left-3 top-3.5 size-4 text-slate-400" /><input aria-label="Search vacancies" placeholder="Search assigned vacancies…" value={query} onChange={e => { setQuery(e.target.value); setOffset(0); }} className={cn(inputClass, "h-11 rounded-full pl-10")} /></div>

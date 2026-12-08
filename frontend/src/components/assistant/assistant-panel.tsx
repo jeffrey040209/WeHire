@@ -1,14 +1,97 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps, type MotionValue } from "motion/react";
-import { ArrowRight, ArrowUp, ChartColumn, ChevronDown, FileText, GripVertical, Inbox, ListChecks, Minus, RotateCcw, Square, X } from "lucide-react";
+import { ArrowRight, ArrowUp, ChartColumn, Check, ChevronDown, FileText, GripVertical, History, Inbox, ListChecks, MessageSquareText, Minus, RotateCcw, Square, SquarePen, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { MessageBubble, TypingIndicator } from "@/components/assistant/assistant-message";
-import { MAX_PROMPT, SUGGESTIONS, type ChatMessage, type ChatPhase } from "@/components/assistant/demo-conversation";
+import { MAX_PROMPT, SUGGESTIONS, type ChatMessage, type ChatPhase } from "@/components/assistant/contracts";
 import { LogoGlyph } from "@/components/ui/brand";
 import { cn } from "@/components/ui/styles";
 
 type DragBinding = ComponentProps<"div"> & ComponentProps<"button">;
+
+export type ConversationHistory = {
+  items: { id: number; created_at: string }[];
+  current: number | null;
+  disabled: boolean;
+  error: string;
+  onSelect: (id: number) => void;
+  onNew: () => void;
+};
+
+/** "Today, 16:08", "Yesterday, 09:12" or "3 Dec, 14:30"; falls back to the raw value. */
+function when(value: string) {
+  const date = new Date(value.includes("T") ? value : value.replace(" ", "T"));
+  if (Number.isNaN(date.getTime())) return value;
+  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const day = new Date(date); day.setHours(0, 0, 0, 0);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today.getTime() - day.getTime()) / 86_400_000);
+  if (diff === 0) return `Today, ${time}`;
+  if (diff === 1) return `Yesterday, ${time}`;
+  return `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}) })}, ${time}`;
+}
+
+function ConversationBar({ history }: { history: ConversationHistory }) {
+  const [open, setOpen] = useState(false);
+  const menuId = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const current = history.items.find(item => item.id === history.current);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", outside);
+    root.current?.querySelector<HTMLButtonElement>("[data-current='true'], [role='menuitemradio']")?.focus({ preventScroll: true });
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+  const closeMenu = () => { setOpen(false); trigger.current?.focus({ preventScroll: true }); };
+  const onMenuKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!open) return;
+    if (event.key === "Escape") { event.stopPropagation(); closeMenu(); return; }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const items = [...(root.current?.querySelectorAll<HTMLButtonElement>("[role='menuitemradio']") ?? [])];
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+  };
+  return <div ref={root} onKeyDown={onMenuKey} className="relative z-20 shrink-0 px-3 pb-1 pt-3">
+    <div className="flex items-center gap-2">
+      <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} aria-controls={menuId} disabled={history.disabled || !history.items.length} onClick={() => setOpen(value => !value)}
+        className={cn("group flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-2 text-left transition-colors hover:bg-slate-100/80 disabled:cursor-default disabled:hover:bg-transparent dark:hover:bg-white/[0.05]", open && "bg-slate-100/80 dark:bg-white/[0.05]")}>
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-xl bg-[color-mix(in_oklab,#6d5ce8_10%,transparent)] text-[#6d5ce8] ring-1 ring-inset ring-[color-mix(in_oklab,#6d5ce8_18%,transparent)] dark:text-[#b4abf7]">
+          {current ? <MessageSquareText className="size-4" /> : <SquarePen className="size-4" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[0.82rem] font-semibold leading-5 text-slate-800">{current ? `Conversation ${current.id}` : "New conversation"}</span>
+          <span className="block truncate text-[0.68rem] leading-4 text-slate-400">{current ? when(current.created_at) : history.items.length ? `${history.items.length} saved · open history` : "Ask anything to begin"}</span>
+        </span>
+        {history.items.length > 0 && <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-slate-400 transition-transform duration-200", open && "rotate-180 text-slate-600")} />}
+      </button>
+      <motion.button type="button" disabled={history.disabled} onClick={() => { setOpen(false); history.onNew(); }} whileTap={{ scale: 0.95 }}
+        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[linear-gradient(135deg,#2e2640,#17121f)] pl-3 pr-3.5 text-xs font-medium text-white shadow-[0_8px_18px_-10px_rgb(23_18_31/0.7),inset_0_1px_0_rgb(255_255_255/0.14)] transition hover:-translate-y-px hover:shadow-[0_12px_24px_-12px_rgb(23_18_31/0.75),inset_0_1px_0_rgb(255_255_255/0.18)] disabled:pointer-events-none disabled:opacity-45 dark:bg-[linear-gradient(135deg,#ffffff,#ece8f4)] dark:text-[#17121f]">
+        <SquarePen aria-hidden className="size-3.5" />New chat
+      </motion.button>
+    </div>
+    <AnimatePresence>
+      {open && <motion.div id={menuId} role="menu" aria-label="Conversation history"
+        initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.12 } }} transition={spring}
+        className="absolute inset-x-3 top-full mt-1 origin-top overflow-hidden rounded-2xl border border-slate-200/80 bg-[var(--color-surface-solid)] p-1.5 shadow-[0_24px_48px_-20px_rgb(28_23_29/0.45),0_2px_6px_rgb(28_23_29/0.06)] backdrop-blur-xl">
+        <p className="flex items-center gap-1.5 px-2.5 pb-1.5 pt-1 text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-400"><History aria-hidden className="size-3" />Recent conversations</p>
+        <div className="max-h-64 space-y-0.5 overflow-y-auto overscroll-contain">
+          {history.items.map(item => { const selected = item.id === history.current; return <button key={item.id} type="button" role="menuitemradio" aria-checked={selected} data-current={selected}
+            onClick={() => { closeMenu(); if (!selected) history.onSelect(item.id); }}
+            className={cn("flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left outline-none transition-colors hover:bg-slate-100/80 focus-visible:bg-slate-100/80 dark:hover:bg-white/[0.06] dark:focus-visible:bg-white/[0.06]", selected && "bg-[color-mix(in_oklab,#6d5ce8_8%,transparent)]")}>
+            <MessageSquareText aria-hidden className={cn("size-4 shrink-0", selected ? "text-[#6d5ce8] dark:text-[#b4abf7]" : "text-slate-400")} />
+            <span className="min-w-0 flex-1"><span className="block truncate text-[0.8rem] font-medium text-slate-800">Conversation {item.id}</span><span className="block truncate text-[0.68rem] text-slate-400">{when(item.created_at)}</span></span>
+            {selected && <Check aria-hidden className="size-4 shrink-0 text-[#6d5ce8] dark:text-[#b4abf7]" />}
+          </button>; })}
+        </div>
+      </motion.div>}
+    </AnimatePresence>
+    {history.error && <p role="alert" className="mx-1 mt-2 rounded-xl bg-red-50 px-3 py-2 text-xs leading-5 text-red-700 ring-1 ring-inset ring-red-100 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/20">{history.error}</p>}
+  </div>;
+}
 
 export type PanelProps = {
   id: string;
@@ -25,6 +108,10 @@ export type PanelProps = {
   moved: boolean;
   messages: ChatMessage[];
   phase: ChatPhase;
+  history: ConversationHistory;
+  diagnostics?: ReactNode;
+  /** Desktop-only resize handles, rendered inside the panel frame. */
+  resizeHandles?: ReactNode;
   onSend: (text: string) => void;
   onStop: () => void;
   onMinimise: () => void;
@@ -89,7 +176,7 @@ function Composer({ phase, onSend, onStop, autoFocus, field }: { phase: ChatPhas
         onChange={event => setDraft(event.target.value)}
         onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); } }}
         className="field-sizing-content max-h-36 min-h-10 flex-1 resize-none bg-transparent !py-2 text-sm leading-6 text-slate-900 outline-none placeholder:text-slate-400 focus-visible:outline-none" />
-      <motion.button type={busy ? "button" : "submit"} onClick={busy ? onStop : undefined} disabled={!busy && !ready} aria-label={busy ? "Stop response" : "Send message"}
+      <motion.button type={busy ? "button" : "submit"} onClick={busy ? onStop : undefined} disabled={!busy && !ready} aria-label={busy ? "Minimise while processing" : "Send message"}
         animate={{ scale: ready || busy ? 1 : 0.92 }} whileHover={ready || busy ? { scale: 1.06 } : undefined} whileTap={{ scale: 0.88 }} transition={spring}
         className={cn("relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full transition-[background-color,color,box-shadow] duration-200",
           ready || busy ? "btn-accent text-white shadow-brand" : "bg-slate-100 text-slate-400")}>
@@ -160,11 +247,11 @@ export function AssistantPanel(props: PanelProps) {
             className={cn("flex min-w-0 flex-1 select-none items-center gap-3", !sheet && "touch-none", !sheet && (dragging ? "cursor-grabbing" : "cursor-grab"), sheet && "pl-1 pt-2")}>
             <span aria-hidden className="relative shrink-0">
               <span className="grid size-11 place-items-center rounded-[0.95rem] bg-white/12 shadow-[0_10px_24px_-10px_rgb(0_0_0/0.5),inset_0_1px_0_rgb(255_255_255/0.25)] ring-1 ring-inset ring-white/20 backdrop-blur"><LogoGlyph className="size-10" /></span>
-              <span className="absolute -bottom-0.5 -right-0.5 grid size-3.5 place-items-center rounded-full bg-[#2c1a72]"><span className="size-2 rounded-full bg-amber-300 shadow-[0_0_8px_rgb(252_211_77/0.9)]" /></span>
+              <span className="absolute -bottom-0.5 -right-0.5 grid size-3.5 place-items-center rounded-full bg-[#2c1a72]"><span className="size-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153/0.9)]" /></span>
             </span>
             <div className="min-w-0">
               <h2 id={titleId} className="truncate text-[0.95rem] font-semibold tracking-tight text-white">WeHire Assistant</h2>
-              <p className="truncate text-xs text-white/60">Recruitment copilot · preview</p>
+              <p className="truncate text-xs text-white/60">Read-only recruitment assistant</p>
             </div>
           </div>
           <div className={cn("flex shrink-0 items-center gap-0.5 rounded-full bg-white/10 p-0.5 ring-1 ring-inset ring-white/15 backdrop-blur", sheet && "mt-2")}>
@@ -174,18 +261,21 @@ export function AssistantPanel(props: PanelProps) {
               </motion.span>}
             </AnimatePresence>
             <IconButton label="Minimise assistant" onClick={onMinimise}>{sheet ? <ChevronDown /> : <Minus />}</IconButton>
-            <IconButton label="Close and clear conversation" onClick={onClose} className="hover:bg-red-500/25 hover:text-white"><X /></IconButton>
+            <IconButton label="Close assistant" onClick={onClose} className="hover:bg-red-500/25 hover:text-white"><X /></IconButton>
           </div>
         </header>
-        <div role="note" title="Replies are synthetic examples. No recruitment records are read and nothing is sent or saved." className="relative mx-3 flex items-center gap-2 rounded-full bg-white/[0.08] px-3 py-1.5 text-[0.7rem] leading-4 text-white/85 ring-1 ring-inset ring-white/15 backdrop-blur">
-          <span aria-hidden className="relative grid size-2 shrink-0 place-items-center"><span className="absolute inset-0 rounded-full bg-amber-300/60 motion-safe:animate-ping" /><span className="size-1.5 rounded-full bg-amber-300" /></span>
-          <p className="min-w-0"><span className="font-semibold text-white">UI preview — backend not connected.</span> <span className="text-white/60">Synthetic replies only.</span></p>
+        <div role="note" title="Only your authorised records are read. Conversation history is private to your account." className="relative mx-3 flex items-center gap-2 rounded-full bg-white/[0.08] px-3 py-1.5 text-[0.7rem] leading-4 text-white/85 ring-1 ring-inset ring-white/15 backdrop-blur">
+          <span aria-hidden className="relative grid size-2 shrink-0 place-items-center"><span className="absolute inset-0 rounded-full bg-emerald-400/60 motion-safe:animate-ping" /><span className="size-1.5 rounded-full bg-emerald-400" /></span>
+          <p className="min-w-0"><span className="font-semibold text-white">Read-only · Your assigned records.</span> <span className="text-white/60">Decisions stay with staff.</span></p>
         </div>
       </div>
 
-      {/* Chat body: a rounded sheet overlapping the banner. */}
+      {/* Chat body: a rounded sheet overlapping the banner; conversation controls sit at its top. */}
       <div className="relative -mt-4 flex min-h-0 flex-1 flex-col rounded-t-[1.35rem] bg-white dark:bg-[#1e1b28] shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.25)]">
         <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-40 rounded-b-[inherit] bg-[radial-gradient(80%_100%_at_0%_100%,color-mix(in_oklab,#0ea5e9_7%,transparent),transparent_70%)]" />
+        <ConversationBar history={props.history} />
+        {props.diagnostics}
+        <span aria-hidden className="mx-4 h-px shrink-0 bg-gradient-to-r from-transparent via-slate-200 to-transparent dark:via-white/10" />
       <div ref={log} onScroll={event => { const el = event.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}
         className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-4 [mask-image:linear-gradient(to_bottom,transparent,black_18px)]">
         {messages.length === 0 && phase === "idle" ? <EmptyState onPick={prompt => { onSend(prompt); /* the suggestion unmounts: keep focus inside the panel */ (sheet ? section.current : field.current)?.focus({ preventScroll: true }); }} disabled={phase !== "idle"} /> :
@@ -198,6 +288,7 @@ export function AssistantPanel(props: PanelProps) {
 
       <Composer phase={phase} onSend={onSend} onStop={onStop} autoFocus={!sheet} field={field} />
       </div>
+      {props.resizeHandles}
     </motion.section>
   </>;
 }

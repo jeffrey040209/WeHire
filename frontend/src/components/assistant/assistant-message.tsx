@@ -3,8 +3,9 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { ChatMessage } from "@/components/assistant/demo-conversation";
+import type { ChatMessage } from "@/components/assistant/contracts";
 import { LogoGlyph } from "@/components/ui/brand";
+import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { cn } from "@/components/ui/styles";
 
 const enter = { type: "spring", stiffness: 420, damping: 30, mass: 0.7 } as const;
@@ -17,9 +18,9 @@ function MessageText({ text }: { text: string }) {
       const bullets = lines.filter(line => line.startsWith("• "));
       const lead = lines.filter(line => !line.startsWith("• ")).join(" ");
       return <div key={index} className="space-y-2">
-        {lead && <p>{lead}</p>}
+        {lead && <p><EmphasizedText text={lead}/></p>}
         {bullets.length > 0 && <ul className="space-y-1.5">{bullets.map((line, i) => <li key={i} className="flex gap-2.5">
-          <span aria-hidden className="mt-[0.55rem] size-1.5 shrink-0 rounded-full bg-gradient-to-br from-brand-400 to-brand-600" /><span>{line.slice(2)}</span>
+          <span aria-hidden className="mt-[0.55rem] size-1.5 shrink-0 rounded-full bg-gradient-to-br from-brand-400 to-brand-600" /><span><EmphasizedText text={line.slice(2)}/></span>
         </li>)}</ul>}
       </div>;
     })}
@@ -70,10 +71,11 @@ export function MessageBubble({ message, delay = 0, onAnnounce }: { message: Cha
     <div className="flex items-center gap-2">
       <AssistantAvatar />
       <span className="text-[0.8rem] font-semibold text-slate-800">Assistant</span>
-      <span className="rounded-full bg-amber-50 px-2 py-px text-[0.6rem] font-semibold uppercase tracking-wider text-amber-800 ring-1 ring-inset ring-amber-200/70">Synthetic preview</span>
+      <span className="rounded-full bg-amber-50 px-2 py-px text-[0.6rem] font-semibold uppercase tracking-wider text-amber-800 ring-1 ring-inset ring-amber-200/70">Read-only</span>
     </div>
     <div className="mt-2 break-words pl-9 pr-2 text-[0.9rem] leading-[1.65] text-slate-700">
       <MessageText text={message.text} />
+      {!!message.references?.length&&<ul aria-label="Answer sources" className="mt-3 flex flex-wrap gap-2">{message.references.map(ref=><li key={ref.id}>{/^\/staff(?:[/?]|$)/.test(ref.url)&&!ref.url.includes("\\")&&<a href={ref.url} className="rounded-lg bg-brand-50 px-2 py-1 text-xs font-medium text-brand-700 underline dark:bg-white/10">{ref.label}</a>}</li>)}</ul>}
       {message.status === "streaming" && <span aria-hidden className="ml-0.5 inline-block h-4 w-[3px] translate-y-[3px] rounded-full bg-brand-500 motion-safe:animate-pulse" />}
     </div>
     {message.status !== "streaming" && <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay: 0.05 }}

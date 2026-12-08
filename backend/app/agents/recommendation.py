@@ -9,7 +9,7 @@ from app.schemas.review import Recommendation, RecommendationResult, validate_re
 
 logger=logging.getLogger(__name__)
 SAFE_FIELDS={"category","rationale","strengths","gaps","significance","lower_match_basis","human_review_required","criteria","criterion_id","state","rating","explanation","citations","evidence_id","source_id","quote"}
-SAFE_ERRORS={"invalid_gap_coverage","technical_category_is_backend_owned","mandatory_requirement_precedence","unsupported_requirement_check","lower_match_needs_supported_basis","missing_evidence_is_not_lower_match","unexpected_lower_match_basis","duplicate_criterion_id","criterion_coverage","unauthorised_citation","evidence_source_mismatch","unsupported_quotation"}
+SAFE_ERRORS={"invalid_gap_coverage","technical_category_is_backend_owned","mandatory_requirement_precedence","unsupported_requirement_check","lower_match_needs_supported_basis","lower_match_basis_must_be_low_rated","unexpected_lower_match_basis","duplicate_criterion_id","criterion_coverage","unauthorised_citation","evidence_source_mismatch","unsupported_quotation"}
 
 def safe_feedback(error):
     if isinstance(error,ValidationError):

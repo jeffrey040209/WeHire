@@ -25,7 +25,7 @@ class ProcessingJob(SoftDeleteMixin, Base):
         CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="job_status"),
         CheckConstraint("attempts >= 0 AND max_attempts BETWEEN 1 AND 10 AND attempts <= max_attempts", name="job_attempts"),
         CheckConstraint("(status = 'running' AND lease_token_hash IS NOT NULL AND worker_id IS NOT NULL AND lease_expires_at IS NOT NULL AND run_deadline_at IS NOT NULL) OR (status <> 'running' AND lease_token_hash IS NULL AND lease_expires_at IS NULL AND run_deadline_at IS NULL)", name="job_lease"),
-        CheckConstraint("(task_type = 'library.index' AND vacancy_id IS NULL AND application_id IS NULL) OR (task_type <> 'library.index' AND vacancy_id IS NOT NULL)", name="job_domain_scope"),
+        CheckConstraint("(task_type IN ('library.index','assistant.chat') AND vacancy_id IS NULL AND application_id IS NULL) OR (task_type NOT IN ('library.index','assistant.chat') AND vacancy_id IS NOT NULL)", name="job_domain_scope"),
         Index("uq_library_job_request", "requested_by_id", "idempotency_hash", unique=True,
               postgresql_where=text("vacancy_id IS NULL"),
               sqlite_where=text("vacancy_id IS NULL")),

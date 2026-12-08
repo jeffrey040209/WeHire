@@ -1,0 +1,341 @@
+"""Private chat lifecycle and read-only tools. Provider calls hold no DB session."""
+
+import json
+import time
+from sqlalchemy.exc import SQLAlchemyError
+from app.agents import staff_assistant
+from app.agents.model_client import configured
+from app.core.config import get_settings
+from app.core.datetime_display import display_datetime
+from app.crud import (
+    assistant as store,
+    jobs as job_store,
+    dashboard as dashboard_store,
+    documents as document_store,
+)
+from app.schemas.assistant import AssistantSnapshot, AssistantResult
+from app.services import (
+    dashboard,
+    assistant_reads,
+    audit,
+    llm_calls,
+    documents,
+    vacancies,
+)
+from app.tools.staff_reads import CONTRACTS
+
+# Avoid resolving jobs during registry import; functions access the module at execution time.
+from app.services import jobs
+
+
+def owned(db, user_id, identifier, *, lock=False):
+    dashboard.staff(db, user_id)
+    row = store.conversation(db, identifier, user_id, lock=lock)
+    if row is None:
+        raise jobs.JobError(404, "Conversation not found")
+    return row
+
+
+def references_visible(db, user_id, refs):
+    dashboard.staff(db, user_id)
+    permitted = {v.id for v in dashboard_store.vacancies(db, user_id)}
+    for ref in refs:
+        if ref.get("id") in {"metrics:self", "scope:self"}:
+            kind = ref["id"].split(":")[0]
+            current = assistant_reads.scope_reference(db, user_id, kind)
+            if (
+                ref.get("url") != current["url"]
+                or ref.get("scope_hash") != current["scope_hash"]
+            ):
+                return False
+            continue
+        kind, separator, identifier = str(ref.get("id", "")).partition(":")
+        if (
+            not separator
+            or not identifier.isdigit()
+            or ref.get("vacancy_id") not in permitted
+        ):
+            return False
+        vacancy_id = ref["vacancy_id"]
+        if kind == "vacancy":
+            if (
+                int(identifier) != vacancy_id
+                or ref.get("url") != f"/staff/vacancies?id={vacancy_id}"
+            ):
+                return False
+        elif kind == "application":
+            app = document_store.application(db, int(identifier))
+            if (
+                app is None
+                or app.vacancy_id != vacancy_id
+                or ref.get("url") != f"/staff/resumes?vacancy_id={vacancy_id}"
+            ):
+                return False
+        else:
+            return False
+    return True
+
+
+def conversation_view(row):
+    return {"id": row.id, "created_at": display_datetime(row.created_at)}
+
+
+def create(db, user_id):
+    dashboard.staff(db, user_id)
+    row = store.add_conversation(db, user_id)
+    audit.record(db, "assistant.conversation_created", actor_id=user_id)
+    db.commit()
+    return conversation_view(row)
+
+
+def listing(db, user_id, limit, offset):
+    dashboard.staff(db, user_id)
+    return {
+        "items": [
+            conversation_view(row)
+            for row in store.conversations(db, user_id, limit, offset)
+        ],
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+def history(db, user_id, identifier, limit=50, before_id=None):
+    owned(db, user_id, identifier)
+    rows = store.messages(db, identifier, limit, before_id)
+    return {
+        "items": [
+            {
+                "id": m.id,
+                "role": m.role,
+                "content": (
+                    m.content
+                    if m.role == "user" or references_visible(db, user_id, m.references)
+                    else "Access to the referenced records changed. Ask about your current assignments."
+                ),
+                "references": (
+                    m.references
+                    if references_visible(db, user_id, m.references)
+                    else []
+                ),
+                "created_at": display_datetime(m.created_at),
+            }
+            for m in rows
+        ],
+        "latest_job_id": (
+            latest.id if (latest := store.latest_job(db, identifier)) else None
+        ),
+        "pending_job_id": (
+            active.id if (active := store.active_job(db, identifier)) else None
+        ),
+        "limit": limit,
+        "next_before_id": rows[0].id if len(rows) == limit else None,
+    }
+
+
+def enqueue(db, user_id, identifier, payload, key):
+    owned(db, user_id, identifier, lock=True)
+    prior = store.receipt(db, identifier, key)
+    if prior:
+        if prior.deleted_at is not None or prior.content != payload.content:
+            raise jobs.JobError(409, "Request key reserved for another message")
+        # The job records the message ID, never its raw text.
+        job = job_store.by_key(
+            db, user_id, None, jobs.digest(f"assistant:{identifier}:{key}")
+        )
+        if job is None:
+            raise jobs.JobError(409, "Message job unavailable")
+        return {"id": job.id, "status": job.status, "replayed": True}
+    if store.active_job(db, identifier):
+        raise jobs.JobError(
+            409, "Wait for the current response before sending another message"
+        )
+    settings = get_settings()
+    if not configured(settings):
+        raise jobs.JobError(
+            503, "Configure the server-side Alibaba model and credentials"
+        )
+    message = store.add_message(
+        db,
+        conversation_id=identifier,
+        role="user",
+        content=payload.content,
+        idempotency_key=key,
+        references=[],
+    )
+    snapshot = AssistantSnapshot(
+        conversation_id=identifier,
+        message_id=message.id,
+        model=settings.scorecard_model,
+        base_url=settings.dashscope_base_url,
+        temperature=settings.llm_temperature,
+        max_tokens=min(settings.llm_max_tokens, 2000),
+        timeout_seconds=settings.scorecard_timeout_seconds,
+    )
+    job, created = job_store.insert_once(
+        db,
+        {
+            "requested_by_id": user_id,
+            "vacancy_id": None,
+            "application_id": None,
+            "task_type": "assistant.chat",
+            "payload": snapshot.model_dump(),
+            "payload_hash": jobs.digest(str(message.id)),
+            "idempotency_hash": jobs.digest(f"assistant:{identifier}:{key}"),
+            "status": "queued",
+            "attempts": 0,
+            "max_attempts": min(settings.job_max_attempts, 3),
+            "available_at": job_store.clock(db),
+        },
+    )
+    audit.job_event(db, job, "job.enqueued")
+    db.commit()
+    return {"id": job.id, "status": job.status, "replayed": not created}
+
+
+def job_status(db, user_id, identifier):
+    job = job_store.get(db, identifier)
+    if (
+        job is None
+        or job.task_type != "assistant.chat"
+        or job.requested_by_id != user_id
+    ):
+        raise jobs.JobError(404, "Job not found")
+    owned(db, user_id, job.payload.get("conversation_id"))
+    result = job_store.result(db, job.id)
+    data = (
+        AssistantResult.model_validate(result.data).model_dump()
+        if result and job.status == "succeeded"
+        else None
+    )
+    if data and not references_visible(db, user_id, data["references"]):
+        data = {
+            "answer": "Access to the referenced records changed. Ask about your current assignments.",
+            "references": [],
+        }
+    return {
+        "id": job.id,
+        "status": job.status,
+        "failure_reason": jobs.FAILURE_MESSAGES.get(job.failure_code),
+        "result": data,
+        "tool_calls": [
+            {
+                "name": t.tool_name,
+                "attempt": t.attempt,
+                "status": t.status,
+                "duration_ms": t.duration_ms,
+            }
+            for t in store.tool_calls(db, job.id)
+        ],
+        **llm_calls.summary(db, job.id),
+    }
+
+
+def bounded(value, depth=0):
+    if isinstance(value, str):
+        return value[:1500]
+    if depth > 7:
+        return {"truncated": True}
+    if isinstance(value, list):
+        return [bounded(v, depth + 1) for v in value[:12]] + (
+            [{"truncated": True}] if len(value) > 12 else []
+        )
+    if isinstance(value, dict):
+        return {k: bounded(v, depth + 1) for k, v in list(value.items())[:30]}
+    return value
+
+
+def process(context, snapshot, *, provider=None):
+    context.check()
+    with context.data_sessions() as db:
+        store.prepare_read(
+            db, max(1, min(5000, int((context.deadline - time.monotonic()) * 1000)))
+        )
+        job = job_store.get(db, context.llm_recorder.lease.job_id)
+        user_id = job.requested_by_id
+        owned(db, user_id, snapshot.conversation_id)
+        message = store.message(db, snapshot.message_id)
+        if message is None or message.conversation_id != snapshot.conversation_id:
+            raise jobs.JobError(404, "Message unavailable")
+        rows = store.messages(db, snapshot.conversation_id, 8, before_id=message.id + 1)
+        history = [
+            {"role": m.role, "content": m.content[:3000]}
+            for m in rows
+            if m.role == "user" or references_visible(db, user_id, m.references)
+        ]
+    position = 0
+
+    def execute(name, values):
+        nonlocal position
+        context.check()
+        position += 1
+        started = time.monotonic()
+        status = "succeeded"
+        try:
+            args = CONTRACTS[name][0].model_validate(values)
+            with context.data_sessions() as db:
+                store.prepare_read(
+                    db,
+                    max(
+                        1, min(5000, int((context.deadline - time.monotonic()) * 1000))
+                    ),
+                )
+                owned(db, user_id, snapshot.conversation_id)
+                value, refs = assistant_reads.read(db, user_id, name, args)
+                result = {"data": bounded(value), "references": refs}
+                if len(json.dumps(result, default=str)) > 18000:
+                    result = {
+                        "truncated": True,
+                        "notice": "Result exceeds context limit. Ask about a narrower record or use the source link.",
+                        "references": refs,
+                    }
+                return result
+        except (
+            jobs.JobError,
+            documents.DocumentError,
+            vacancies.VacancyError,
+            SQLAlchemyError,
+            ValueError,
+            KeyError,
+        ):
+            status = "denied"
+            return {
+                "error": "unavailable",
+                "notice": "Record unavailable or arguments invalid. Choose an authorised record.",
+            }
+        finally:
+            with context.data_sessions() as db:
+                # No arguments, raw data or provider content are stored in tool audit receipts.
+                store.tool_call(
+                    db,
+                    job_id=context.llm_recorder.lease.job_id,
+                    attempt=context.attempt,
+                    position=position,
+                    tool_name=name,
+                    status=status,
+                    duration_ms=max(0, int((time.monotonic() - started) * 1000)),
+                )
+                db.commit()
+
+    return staff_assistant.run(context, snapshot, history, execute, provider=provider)
+
+
+def finish(db, job, data):
+    snapshot = AssistantSnapshot.model_validate(job.payload)
+    owned(db, job.requested_by_id, snapshot.conversation_id)
+    result = AssistantResult.model_validate(data)
+    if not references_visible(db, job.requested_by_id, result.references):
+        raise jobs.JobError(409, "Referenced access changed")
+    if store.answer_for_job(db, job.id) is None:
+        store.add_message(
+            db,
+            conversation_id=snapshot.conversation_id,
+            job_id=job.id,
+            role="assistant",
+            content=result.answer,
+            references=result.references,
+        )
+        audit.record(
+            db, "assistant.answered", actor_id=job.requested_by_id, job_id=job.id
+        )
+    return result.model_dump()

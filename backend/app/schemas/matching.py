@@ -25,18 +25,19 @@ class Citation(Input):
     quote: str = Field(min_length=1, max_length=4000)
 
 class Rating(Input):
+    """Every criterion is rated 0-4. A 0 means the evidence does not demonstrate the anchor
+    (including no relevant evidence); 1-4 must cite the supporting evidence. Older stored
+    results may still contain state "unknown"; new model output is always assessed."""
     criterion_id: int = Field(gt=0, strict=True)
-    state: Literal["assessed", "unknown"]
-    rating: int | None = Field(ge=0, le=4, strict=True)
+    state: Literal["assessed"] = "assessed"
+    rating: int = Field(ge=0, le=4, strict=True)
     explanation: str = Field(min_length=1, max_length=4000)
     citations: list[Citation] = Field(max_length=50)
 
     @model_validator(mode="after")
     def resolved(self):
-        if self.state == "unknown" and self.rating is not None:
-            raise ValueError("unknown_requires_null_rating")
-        if self.state == "assessed" and (self.rating is None or not self.citations):
-            raise ValueError("assessed_requires_rating_and_citations")
+        if self.rating > 0 and not self.citations:
+            raise ValueError("rating_requires_citations")
         keys=[(c.evidence_id,c.source_id,c.quote) for c in self.citations]
         if len(keys)!=len(set(keys)):raise ValueError("duplicate_citation")
         return self
@@ -57,6 +58,9 @@ class MatchingSnapshot(Input):
     criteria: list[MatchCriterion] = Field(min_length=1, max_length=50)
     evidence: list[Fact] = Field(max_length=10000)
     sources: list[MatchSource] = Field(max_length=1000)
+    # Role level for judging depth; defaults keep snapshots saved before these fields valid.
+    seniority: str = Field(default="", max_length=20)
+    min_experience_years: int | None = Field(default=None, ge=0, le=50)
     provider: Literal["alibaba"] = "alibaba"
     model: str = Field(min_length=1, max_length=100)
     base_url: str = Field(min_length=1, max_length=500)

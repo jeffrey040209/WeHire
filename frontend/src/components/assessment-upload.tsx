@@ -36,7 +36,7 @@ function Thumb({file,onRemove,disabled}:{file:File;onRemove:()=>void;disabled:bo
 export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity;kind:"disc"|"iq";initialApplicationId?:string}){
  const [contexts,setContexts]=useState<{application_id:number;role_title:string;can_submit:boolean}[]>([]),[application,setApplication]=useState("");
  const [files,setFiles]=useState<File[]>([]),[provider,setProvider]=useState<string>(kind==="disc"?"123test":"mensa");
- const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState("");const [refresh,setRefresh]=useState(0);
+ const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState("");const [refresh,setRefresh]=useState(0);
  const [drag,setDrag]=useState(false);const depth=useRef(0),input=useRef<HTMLInputElement>(null);
  const pending=useRef<{fingerprint:string;key:string}|null>(null);
  useEffect(()=>{let active=true;request<{items:typeof contexts}>("/candidate/resume-contexts").then(result=>{if(active){setContexts(result.items);setApplication(initialApplicationId?(result.items.some(row=>String(row.application_id)===initialApplicationId)?initialApplicationId:""):String(result.items[0]?.application_id||""));}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[initialApplicationId]);
@@ -50,7 +50,7 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
   if(picked.some(file=>file.size>MAX_BYTES)){setError("Each image must be 5 MB or smaller.");return;}
   const next=[...files,...picked.filter(file=>!files.some(f=>f.name===file.name&&f.size===file.size&&f.lastModified===file.lastModified))];
   if(next.length>MAX_FILES){setError(`Upload at most ${MAX_FILES} images per submission.`);return;}
-  setFiles(next);setError("");setNotice("");
+  setFiles(next);setError("");
  }
  const dragProps={
   onDragEnter:(e:DragEvent)=>{e.preventDefault();if(!canPick)return;depth.current+=1;setDrag(true);},
@@ -61,14 +61,14 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
 
  async function submit(){
   if(!application||!files.length)return;
-  setBusy(true);setError("");setNotice("");
+  setBusy(true);setError("");
   const fingerprint=JSON.stringify([application,provider,files.map(file=>[file.name,file.size,file.lastModified])]);
   if(pending.current?.fingerprint!==fingerprint)pending.current={fingerprint,key:crypto.randomUUID()};
   try{
    const csrf=await request<{csrf_token:string}>("/auth/csrf");const form=new FormData();form.append("provider",provider);files.forEach(file=>form.append("files",file));
    const response=await fetch(`${API_URL}/applications/${application}/assessments/${kind}`,{method:"POST",credentials:"include",headers:{"X-CSRF-Token":csrf.csrf_token,"Idempotency-Key":pending.current.key},body:form});
    const result=await response.json();if(!response.ok)throw new Error(typeof result.detail==="string"?result.detail:"Unable to upload these images.");
-   pending.current=null;setFiles([]);setNotice(result.message);setRefresh(n=>n+1);
+   pending.current=null;setFiles([]);setRefresh(n=>n+1);
   }catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
 
@@ -82,7 +82,6 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
    </div></Reveal>
 
    {error&&<Alert className="mt-5">{error}</Alert>}
-   {notice&&<Alert tone="success" className="mt-5">{notice}</Alert>}
 
    {loading?<div role="status" className="flex items-center gap-3 py-14 text-sm text-slate-500"><Spinner/>Loading your applications…</div>
    :!contexts.length?<section className={cn(cardClass,"mt-6 p-8 text-center")}><ImagePlus aria-hidden className="mx-auto size-10 text-brand-500"/><h2 className="mt-4 text-lg font-semibold">Apply to a vacancy first</h2><p className="mx-auto mt-2 max-w-md text-sm leading-7 text-slate-500">Assessment results are attached to an application. Choose a role to get started.</p><Link href="/candidate/vacancies" className={buttonClass({className:"mt-5"})}>Explore vacancies</Link></section>

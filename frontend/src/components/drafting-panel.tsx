@@ -94,7 +94,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, context
     try {
       const row = await request<Job>(`${base}/${kind}/jobs`, "POST", payload, { "Idempotency-Key": pending.current.key });
       pending.current = null; setSelected(row.id); setReviewed(false); setInstruction("");
-      await load(); setNotice("Request received. Processing continues in the background.");
+      await load();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   async function act(action: string) {

@@ -15,7 +15,7 @@ from app.core.datetime_display import display_datetime
 from app.core.security import aware, role_names
 from app.crud import documents as document_store, jobs as store
 # Module-qualified: these modules import jobs back (directly or via the task registry).
-from app.services import audit, evidence, llm_calls, scorecards, questionnaires, matching
+from app.services import audit, evidence, llm_calls, scorecards, questionnaires, matching, assistant
 from app.workers import handlers
 
 
@@ -36,6 +36,8 @@ def scope_valid(db, job):
     user = store.user(db, job.requested_by_id)
     if user is None or not role_names(db, user.id).intersection({"hr", "hiring_manager"}):
         return False
+    if job.task_type == "assistant.chat":
+        return job.vacancy_id is None and job.application_id is None and assistant.store.conversation(db,job.payload.get('conversation_id'),user.id) is not None
     if job.task_type == "library.index":
         return job.vacancy_id is None and job.application_id is None and rag_indexing.store.document(db, job.payload.get("document_id"), user.id) is not None
     vacancy = store.scoped_vacancy(db, user.id, job.vacancy_id)
@@ -115,6 +117,8 @@ def stored_result(job, result):
 
 def status(db, auth, identifier):
     job = store.get(db, identifier)
+    if job is not None and job.task_type == "assistant.chat":
+        return assistant.job_status(db,auth.user.id,identifier)
     if job is not None and job.task_type == "library.index":
         if job.requested_by_id != auth.user.id or not scope_valid(db, job): raise JobError(404, "Job not found")
     elif job is None or store.scoped_vacancy(db, auth.user.id, job.vacancy_id) is None or (
@@ -288,6 +292,8 @@ def complete(db, lease, data):
     if job.task_type == "assessment.interpret":
         from app.services import assessments
         validated = assessments.finish(db,job,validated)
+    if job.task_type == "assistant.chat":
+        validated = assistant.finish(db,job,validated)
     if job.task_type == "salary.research":
         validated = salary.finish(db, job, validated)
     if job.task_type in drafting.store.TASKS:
@@ -296,7 +302,7 @@ def complete(db, lease, data):
         store.add_result(db, job.id, validated)
     succeed_existing(db, job, current)
     db.flush()
-    if job.task_type != "library.index": recruitment_pipeline.on_job(db,job)
+    if job.task_type not in {"library.index","assistant.chat"}: recruitment_pipeline.on_job(db,job)
     # Caller commits result, terminal status and audit event in the SAME transaction.
     db.flush()
     return True

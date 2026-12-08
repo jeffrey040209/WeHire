@@ -22,7 +22,7 @@ import { RecordId } from "@/components/ui/record-id";
 const tones = { queued: "brand", running: "brand", succeeded: "success", failed: "danger" } as const;
 const labels = { skills: "Skills", employment: "Employment", projects: "Projects", education: "Education" } as const;
 
-export function StaffResumeWorkspace({ user, initialVacancy }: { user: Identity; initialVacancy: number | null }) {
+export function StaffResumeWorkspace({ user, initialVacancy, initialRecommendation, initialDecision }: { user: Identity; initialVacancy: number | null; initialRecommendation?:string; initialDecision?:string }) {
   const [vacancies, setVacancies] = useState<{ id: number; title: string }[]>([]);
   const [vacancy, setVacancy] = useState<number | null>(null);
   const [listing, setListing] = useState<ApplicationList | null>(null);
@@ -84,7 +84,7 @@ export function StaffResumeWorkspace({ user, initialVacancy }: { user: Identity;
       </div>
       {error && <div className="mt-5"><Alert action={<button onClick={() => window.location.reload()} className="underline">Reload page</button>}>{error}</Alert></div>}
       {ready && !vacancies.length && <div className={cn(cardClass, "mt-5 p-8 text-center")}><ShieldCheck aria-hidden className="mx-auto size-10 text-brand-400" /><h2 className="mt-4 font-semibold">No vacancies assigned</h2><p className="mt-2 text-sm text-slate-500">An administrator must assign a vacancy before you can review its candidates.</p></div>}
-      {listing && <ReviewQueue key={`reviews-${listing.vacancy.id}`} vacancyId={listing.vacancy.id} />}
+      {listing && <ReviewQueue key={`reviews-${listing.vacancy.id}`} vacancyId={listing.vacancy.id} initialCategory={initialRecommendation} initialDecision={initialDecision} />}
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
         <section aria-label="Candidate applications" className={cn(cardClass, "overflow-hidden")}>
           <div className="border-b border-slate-200/70 p-5"><h2 className="flex items-center gap-2 font-semibold"><UsersRound aria-hidden className="size-4 text-brand-500" />Applications</h2><p className="mt-1 text-xs text-slate-500">{listing ? `${listing.total} for this vacancy` : "Choose a vacancy to begin"}</p></div>

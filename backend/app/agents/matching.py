@@ -9,7 +9,7 @@ from app.schemas.matching import MatchingOutput, MatchingResult, validate_suppor
 
 logger=logging.getLogger(__name__)
 SAFE_FIELDS={"criteria","criterion_id","state","rating","explanation","citations","evidence_id","source_id","quote"}
-SAFE_ERRORS={"duplicate_criterion_id","criterion_coverage","unauthorised_citation","evidence_source_mismatch","unsupported_quotation"}
+SAFE_ERRORS={"rating_requires_citations","duplicate_criterion_id","criterion_coverage","unauthorised_citation","evidence_source_mismatch","unsupported_quotation"}
 
 def safe_feedback(error):
     if isinstance(error,ValidationError):
@@ -20,6 +20,8 @@ def safe_feedback(error):
 def run(context,snapshot,*,provider=None):
     provider=provider or AlibabaProvider()
     content=render_prompt(PROMPT,configuration_id=snapshot.configuration_id,
+        seniority=snapshot.seniority or "not specified",
+        min_experience_years="not specified" if snapshot.min_experience_years is None else snapshot.min_experience_years,
         criteria=[c.model_dump(mode="json") for c in snapshot.criteria],
         evidence=[e.model_dump() for e in snapshot.evidence],sources=[s.model_dump() for s in snapshot.sources],
         output_schema=MatchingOutput.model_json_schema(),synthetic_example=synthetic_example())

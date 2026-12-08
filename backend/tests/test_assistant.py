@@ -1,0 +1,695 @@
+"""Mocked native provider and private API tests; no live LLM requests."""
+
+import json
+import time
+from types import SimpleNamespace
+import httpx
+import pytest
+from langchain_core.messages import AIMessage
+from sqlalchemy import select, func
+from test_auth import harness, ORIGIN
+from test_vacancies import headers
+from app.agents import staff_assistant
+from app.agents.model_client import AlibabaProvider, ProviderError
+from app.core.config import Settings
+from app.crud import jobs as job_store
+from app.models import (
+    AssistantMessage,
+    AssistantConversation,
+    JobResult,
+    Application,
+    VacancyAssignment,
+    User,
+)
+from app.schemas.assistant import (
+    AssistantSnapshot,
+    MetricsInput,
+    PageInput,
+    VacancyInput,
+)
+from app.services import assistant, dashboard, assistant_reads, jobs
+from test_langchain_model import Recorder as BaseRecorder
+
+
+class Recorder(BaseRecorder):
+    def finish(
+        self, identifier, status, validation, error, duration, *, validation_errors=None
+    ):
+        super().finish(identifier, status, validation, error, duration)
+        self.calls[identifier - 1]["validation_errors"] = validation_errors
+
+    def start(self, snapshot, number, parent=None, **metadata):
+        return super().start(snapshot, number, parent, **metadata)
+
+
+_answer_number = 0
+
+
+def answer_message(content="", **kwargs):
+    global _answer_number
+    if "tool_calls" in kwargs:
+        return AIMessage(content=content, **kwargs)
+    _answer_number += 1
+    return AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "id": f"answer-{_answer_number}",
+                "name": "submit_staff_answer",
+                "args": json.loads(content),
+            }
+        ],
+    )
+
+
+def snapshot():
+    return AssistantSnapshot(
+        conversation_id=1,
+        message_id=1,
+        model="deepseek-v4.1-flash",
+        base_url="https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+        timeout_seconds=30,
+    )
+
+
+def context(recorder):
+    return SimpleNamespace(
+        check=lambda: None, deadline=time.monotonic() + 60, llm_recorder=recorder
+    )
+
+
+def test_native_tools_and_final_answer_accounting():
+    requests = []
+    recorder = Recorder()
+    executed = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        requests.append(body)
+        assert (
+            body["tool_choice"] == "required"
+            and body["tools"]
+            and "response_format" not in body
+        )
+        assert body["enable_thinking"] is False
+        contract = next(
+            t["function"]
+            for t in body["tools"]
+            if t["function"]["name"] == "submit_staff_answer"
+        )
+        assert set(contract["parameters"]["required"]) == {
+            "kind",
+            "answer",
+            "reference_ids",
+        }
+        assert contract["parameters"]["additionalProperties"] is False
+        if len(requests) == 1:
+            message = {
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call-1",
+                        "type": "function",
+                        "function": {"name": "list_my_vacancies", "arguments": "{}"},
+                    },
+                    {
+                        "id": "call-2",
+                        "type": "function",
+                        "function": {
+                            "name": "get_dashboard_metrics",
+                            "arguments": "{}",
+                        },
+                    },
+                ],
+            }
+            finish = "tool_calls"
+        else:
+            message = {
+                "content": json.dumps(
+                    {
+                        "kind": "factual",
+                        "answer": "**Two applications** require review.",
+                        "reference_ids": ["metrics:self"],
+                    }
+                )
+            }
+            message = {
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "answer-final",
+                        "type": "function",
+                        "function": {
+                            "name": "submit_staff_answer",
+                            "arguments": message["content"],
+                        },
+                    }
+                ],
+            }
+            finish = "tool_calls"
+        return httpx.Response(
+            200,
+            json={
+                "id": f"request-{len(requests)}",
+                "model": "mock",
+                "choices": [{"finish_reason": finish, "message": message}],
+                "usage": {
+                    "prompt_tokens": 20,
+                    "completion_tokens": 10,
+                    "total_tokens": 30,
+                },
+            },
+        )
+
+    provider = AlibabaProvider(
+        Settings(_env_file=None, dashscope_api_key="synthetic"),
+        transport=httpx.MockTransport(respond),
+    )
+
+    def execute(name, args):
+        executed.append(name)
+        return {
+            "data": {"applications": 2},
+            "references": [
+                {
+                    "id": "metrics:self",
+                    "label": "Metrics",
+                    "url": "/staff",
+                    "vacancy_ids": [],
+                }
+            ],
+        }
+
+    result = staff_assistant.run(
+        context(recorder),
+        snapshot(),
+        [{"role": "user", "content": "What needs review?"}],
+        execute,
+        provider=provider,
+    )
+    assert len(requests) == len(recorder.calls) == 2 and len(executed) == 2
+    assert sum(c["usage"]["total_tokens"] for c in recorder.calls) == 60
+    assert result["references"][0]["url"] == "/staff"
+    assert requests[1]["messages"][-1]["role"] == "tool"
+
+
+@pytest.mark.parametrize("kind", ["clarification", "unsupported"])
+def test_nonfactual_answer_needs_no_tools(kind):
+    class Provider:
+        def request_tools(self, *args, **kwargs):
+            return answer_message(
+                content=json.dumps(
+                    {
+                        "kind": kind,
+                        "answer": "Which assigned vacancy do you mean?",
+                        "reference_ids": [],
+                    }
+                )
+            )
+
+    result = staff_assistant.run(
+        context(Recorder()),
+        snapshot(),
+        [],
+        lambda *_: pytest.fail("No tool needed"),
+        provider=Provider(),
+    )
+    assert result["references"] == []
+
+
+def test_unknown_citations_and_unbounded_loop_rejected():
+    class Invalid:
+        def request_tools(self, *args, **kwargs):
+            return answer_message(
+                content=json.dumps(
+                    {
+                        "kind": "factual",
+                        "answer": "Invented count",
+                        "reference_ids": ["vacancy:999"],
+                    }
+                )
+            )
+
+    rec = Recorder()
+    with pytest.raises(ProviderError):
+        staff_assistant.run(
+            context(rec), snapshot(), [], lambda *_: {}, provider=Invalid()
+        )
+    assert len(rec.calls) == 5
+    assert [call["parent"] for call in rec.calls] == [None, 1, 2, 3, 4]
+    assert all(call["metadata"]["purpose"] == "repair" for call in rec.calls[1:])
+
+    class Loop:
+        def request_tools(self, *args, **kwargs):
+            return answer_message(
+                content="",
+                tool_calls=[{"id": "again", "name": "list_my_vacancies", "args": {}}],
+            )
+
+    with pytest.raises(ProviderError):
+        staff_assistant.run(
+            context(Recorder()),
+            snapshot(),
+            [],
+            lambda *_: {"data": {}, "references": []},
+            provider=Loop(),
+        )
+
+
+def test_invalid_arguments_cannot_inject_identity():
+    class Provider:
+        count = 0
+
+        def request_tools(self, *args, **kwargs):
+            self.count += 1
+            if self.count == 1:
+                return answer_message(
+                    content="",
+                    tool_calls=[
+                        {
+                            "id": "bad",
+                            "name": "list_my_vacancies",
+                            "args": {"user_id": 999},
+                        }
+                    ],
+                )
+            return answer_message(
+                content=json.dumps(
+                    {
+                        "kind": "clarification",
+                        "answer": "Please choose a vacancy.",
+                        "reference_ids": [],
+                    }
+                )
+            )
+
+    staff_assistant.run(
+        context(Recorder()),
+        snapshot(),
+        [],
+        lambda *_: pytest.fail("Identity injection reached service"),
+        provider=Provider(),
+    )
+
+
+def test_private_api_idempotency_csrf_and_atomic_completion(harness, monkeypatch):
+    h = harness
+    monkeypatch.setattr(
+        assistant,
+        "get_settings",
+        lambda: Settings(
+            _env_file=None, dashscope_api_key="synthetic", scorecard_model="mock"
+        ),
+    )
+    head = headers(h, "hr")
+    base = "/staff/assistant/conversations"
+    assert h.client.post(base, headers={"Origin": ORIGIN}).status_code == 403
+    response = h.client.post(base, headers=head)
+    assert response.status_code == 201, response.text
+    cid = response.json()["id"]
+    url = f"{base}/{cid}/messages"
+
+    def send(key, text="Which vacancies?"):
+        return h.client.post(
+            url, headers={**head, "Idempotency-Key": key}, json={"content": text}
+        )
+
+    first = send("assistant-message-001")
+    assert first.status_code == 202, first.text
+    jid = first.json()["id"]
+    assert send("assistant-message-001").json()["id"] == jid
+    assert send("assistant-message-001", "Different content").status_code == 409
+    assert send("assistant-message-002").status_code == 409
+    assert h.client.get(url).json()["pending_job_id"] == jid
+    worker = job_store.register_worker(h.db, "assistant-test")
+    h.db.commit()
+    lease = jobs.claim(h.db, worker.id)
+    h.db.commit()
+    assert lease.job_id == jid
+    data = {
+        "answer": "Your vacancy is available.",
+        "references": [
+            assistant_reads.reference(
+                "vacancy", h.vacancies[0].id, h.vacancies[0].id, "Vacancy"
+            )
+        ],
+    }
+    assert jobs.complete(h.db, lease, data)
+    h.db.commit()
+    assert not jobs.complete(h.db, lease, data)
+    h.db.commit()
+    assert h.db.scalar(select(func.count()).select_from(JobResult)) == 1
+    assert (
+        h.db.scalar(
+            select(func.count())
+            .select_from(AssistantMessage)
+            .where(AssistantMessage.role == "assistant")
+        )
+        == 1
+    )
+    assert (
+        h.client.get(f"/staff/assistant/jobs/{jid}").json()["result"]["answer"]
+        == data["answer"]
+    )
+    headers(h, "manager")
+    assert h.client.get(url).status_code == 404
+    assert h.client.get(f"/staff/assistant/jobs/{jid}").status_code == 404
+    headers(h, "bob")
+    assert h.client.get(base).status_code == 403
+    headers(h, "hr")
+    h.db.delete(
+        h.db.scalar(
+            select(VacancyAssignment).where(
+                VacancyAssignment.user_id == h.users["hr"].id
+            )
+        )
+    )
+    h.db.commit()
+    assert "Access to" in h.client.get(url).json()["items"][-1]["content"]
+
+
+def test_metrics_unpaginated_scope_and_tool_permissions(harness):
+    h = harness
+    head = headers(h, "hr")
+    # There are two applications in the assigned vacancy and one outside it.
+    metric = dashboard.metrics(h.db, h.users["hr"].id, MetricsInput())
+    assert metric["applications"] == 2 and metric["awaiting_review"] == 2
+    assert sum(x["count"] for x in metric["trend"]) == 2
+    assert metric["recommendations"]["processing_issue"] == 2
+    assert h.client.get("/staff/dashboard/metrics").status_code == 200
+    assert (
+        h.client.get(
+            "/staff/dashboard/metrics?start_date=2026-12-08&end_date=2026-01-01"
+        ).status_code
+        == 422
+    )
+    assert (
+        h.client.get(
+            f"/staff/dashboard/metrics?vacancy_id={h.vacancies[1].id}"
+        ).status_code
+        == 404
+    )
+    value, refs = assistant_reads.read(
+        h.db, h.users["hr"].id, "list_my_vacancies", PageInput(limit=1)
+    )
+    assert value["total"] == 1 and refs[1]["vacancy_id"] == h.vacancies[0].id
+    with pytest.raises(jobs.JobError):
+        assistant_reads.read(
+            h.db,
+            h.users["manager"].id,
+            "get_vacancy_details",
+            VacancyInput(vacancy_id=h.vacancies[0].id),
+        )
+    with pytest.raises(jobs.JobError):
+        dashboard.metrics(h.db, h.users["bob"].id, MetricsInput())
+
+
+def test_metrics_count_all_records_and_inclusive_dates(harness):
+    h = harness
+    for i in range(28):
+        user = User(email=f"metric-{i}@example.com", password_hash="synthetic")
+        h.db.add(user)
+        h.db.flush()
+        h.db.add(Application(candidate_user_id=user.id, vacancy_id=h.vacancies[0].id))
+    h.db.commit()
+    result = dashboard.metrics(h.db, h.users["hr"].id, MetricsInput())
+    assert result["applications"] == 30 and result["awaiting_review"] == 30
+    assert result["by_vacancy"][0]["count"] == 30
+    assert (
+        dashboard.metrics(
+            h.db,
+            h.users["hr"].id,
+            MetricsInput(start_date="2000-01-01", end_date="2000-01-01"),
+        )["applications"]
+        == 0
+    )
+
+
+def test_provider_failure_is_single_accounted_request():
+    recorder = Recorder()
+
+    def respond(request):
+        return httpx.Response(
+            503,
+            json={
+                "id": "mock-error",
+                "usage": {
+                    "prompt_tokens": 10,
+                    "completion_tokens": 0,
+                    "total_tokens": 10,
+                },
+            },
+        )
+
+    provider = AlibabaProvider(
+        Settings(_env_file=None, dashscope_api_key="synthetic"),
+        transport=httpx.MockTransport(respond),
+    )
+    with pytest.raises(ProviderError) as error:
+        staff_assistant.run(
+            context(recorder), snapshot(), [], lambda *_: {}, provider=provider
+        )
+    assert error.value.retry and len(recorder.calls) == 1
+    assert recorder.calls[0]["usage"]["total_tokens"] == 10
+
+
+def test_all_tools_use_scoped_read_services_without_mutations(harness, monkeypatch):
+    from test_review_api import setup
+    from app.services import recruitment_pipeline
+
+    monkeypatch.setattr(recruitment_pipeline, "enabled", lambda: False)
+    from app.tools.staff_reads import CONTRACTS
+    from app.models import ProcessingJob
+
+    h = harness
+    application, base, head, worker, result = setup(h, monkeypatch)
+    before = h.db.scalar(select(func.count()).select_from(ProcessingJob))
+    with h.db.no_autoflush:
+        for name, (schema, _) in CONTRACTS.items():
+            args = {}
+            if "application_id" in schema.model_fields:
+                args["application_id"] = application.id
+            if "vacancy_id" in schema.model_fields:
+                args["vacancy_id"] = application.vacancy_id
+            value, refs = assistant_reads.read(
+                h.db, h.users["hr"].id, name, schema.model_validate(args)
+            )
+            assert isinstance(value, dict) and refs, name
+            assert assistant.references_visible(h.db, h.users["hr"].id, refs), name
+            assert not h.db.new and not h.db.dirty
+    assert h.db.scalar(select(func.count()).select_from(ProcessingJob)) == before
+
+
+@pytest.mark.parametrize(
+    "content,expected,path",
+    [
+        ("{}", "missing", ["kind"]),
+        ("not JSON", "json_invalid", []),
+        (
+            json.dumps(
+                {"kind": "wrong", "answer": "Private response", "reference_ids": []}
+            ),
+            "literal_error",
+            ["kind"],
+        ),
+        (
+            json.dumps({"kind": "factual", "answer": "Fact", "reference_ids": []}),
+            "assistant_references_required",
+            ["reference_ids"],
+        ),
+        (
+            json.dumps(
+                {
+                    "kind": "factual",
+                    "answer": "Fact",
+                    "reference_ids": ["private-invalid-id"],
+                }
+            ),
+            "assistant_unknown_reference",
+            ["reference_ids", 0],
+        ),
+        (
+            json.dumps(
+                {
+                    "kind": "clarification",
+                    "answer": "Which role?",
+                    "reference_ids": ["vacancy:1"],
+                }
+            ),
+            "assistant_references_not_allowed",
+            ["reference_ids"],
+        ),
+        (
+            json.dumps(
+                {
+                    "kind": "factual",
+                    "answer": "Fact",
+                    "reference_ids": ["vacancy:1", "vacancy:1"],
+                }
+            ),
+            "assistant_duplicate_reference",
+            ["reference_ids", 1],
+        ),
+        (
+            json.dumps(
+                {
+                    "kind": "clarification",
+                    "answer": "See https://private.example",
+                    "reference_ids": [],
+                }
+            ),
+            "assistant_links_not_allowed",
+            ["answer"],
+        ),
+    ],
+)
+def test_specific_value_free_validation_feedback(content, expected, path):
+    from app.services.llm_calls import safe_validation_errors
+
+    with pytest.raises(ValueError) as error:
+        staff_assistant.validate_answer(content, {"vacancy:1": {}})
+    feedback = staff_assistant.validation_feedback(error.value)
+    assert {"type": expected, "path": path} in feedback
+    assert safe_validation_errors(feedback) == feedback
+    assert "Private response" not in json.dumps(
+        feedback
+    ) and "private-invalid-id" not in json.dumps(feedback)
+
+
+def test_repair_receives_specific_errors_and_diagnostics_survive_success():
+    class Provider:
+        count = 0
+
+        def request_tools(self, snapshot, messages, context, tools, **kwargs):
+            self.count += 1
+            if self.count == 1:
+                return answer_message(content="{}")
+            repair = messages[-1]["content"]
+            assert "missing" in repair and "kind" in repair and "answer" in repair
+            assert "reference_ids" in repair
+            return answer_message(
+                content=json.dumps(
+                    {
+                        "kind": "clarification",
+                        "answer": "Which vacancy should I inspect?",
+                        "reference_ids": [],
+                    }
+                )
+            )
+
+    recorder = Recorder()
+    result = staff_assistant.run(
+        context(recorder), snapshot(), [], lambda *_: {}, provider=Provider()
+    )
+    assert result["answer"] == "Which vacancy should I inspect?"
+    assert recorder.calls[0]["validation_errors"][0] == {
+        "type": "missing",
+        "path": ["kind"],
+    }
+    assert (
+        recorder.calls[1]["parent"] == 1 and recorder.calls[1]["validation"] == "passed"
+    )
+
+
+def test_unknown_field_names_are_not_logged():
+    with pytest.raises(ValueError) as error:
+        staff_assistant.validate_answer(
+            json.dumps(
+                {
+                    "kind": "clarification",
+                    "answer": "Which vacancy?",
+                    "private-identity-value": "secret",
+                }
+            ),
+            {},
+        )
+    feedback = staff_assistant.validation_feedback(error.value)
+    assert {"type": "extra_forbidden", "path": ["unknown_field"]} in feedback
+    assert "private-identity-value" not in json.dumps(
+        feedback
+    ) and "secret" not in json.dumps(feedback)
+
+
+def test_plain_text_answer_is_repaired_into_native_contract():
+    class Provider:
+        count = 0
+
+        def request_tools(self, snapshot, messages, context, tools, **kwargs):
+            assert kwargs["tool_choice"] == "required"
+            self.count += 1
+            if self.count == 1:
+                return AIMessage(content="Which application should I summarise?")
+            assert "submit_staff_answer" in messages[-1]["content"]
+            return answer_message(
+                content=json.dumps(
+                    {
+                        "kind": "clarification",
+                        "answer": "Which application should I summarise?",
+                        "reference_ids": [],
+                    }
+                )
+            )
+
+    recorder = Recorder()
+    result = staff_assistant.run(
+        context(recorder),
+        snapshot(),
+        [],
+        lambda *_: pytest.fail("Unexpected read"),
+        provider=Provider(),
+    )
+    assert result["answer"] == "Which application should I summarise?"
+    assert recorder.calls[0]["validation_errors"] == [
+        {"type": "assistant_structured_answer_required", "path": []}
+    ]
+    assert recorder.calls[1]["parent"] == 1
+
+
+def test_mixed_final_and_read_calls_do_not_execute_reads():
+    class Provider:
+        count = 0
+
+        def request_tools(self, *args, **kwargs):
+            self.count += 1
+            if self.count == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {"id": "read", "name": "list_my_vacancies", "args": {}},
+                        {
+                            "id": "final",
+                            "name": "submit_staff_answer",
+                            "args": {
+                                "kind": "clarification",
+                                "answer": "Which role?",
+                                "reference_ids": [],
+                            },
+                        },
+                    ],
+                )
+            messages = args[1]
+            assert len([m for m in messages if isinstance(m, ToolMessage)]) == 2
+            return answer_message(
+                content=json.dumps(
+                    {
+                        "kind": "clarification",
+                        "answer": "Which role?",
+                        "reference_ids": [],
+                    }
+                )
+            )
+
+    from langchain_core.messages import ToolMessage
+
+    recorder = Recorder()
+    staff_assistant.run(
+        context(recorder),
+        snapshot(),
+        [],
+        lambda *_: pytest.fail("Mixed reply executed a read"),
+        provider=Provider(),
+    )
+    assert (
+        recorder.calls[0]["validation_errors"][0]["type"]
+        == "assistant_mixed_answer_tools"
+    )

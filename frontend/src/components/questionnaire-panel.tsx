@@ -46,7 +46,7 @@ export function QuestionnairePanel({ vacancyId, configurationId }: { vacancyId: 
     setBusy(true); setError(""); setNotice("");
     try {
       await request(`${base}/questionnaire-jobs`, "POST", body, { "Idempotency-Key": pending.current.key });
-      pending.current = null; setSelectedId(null); setReviewed(false); setInstruction(""); setNotice("Request received. Review saved drafts below after processing finishes."); await load();
+      pending.current = null; setSelectedId(null); setReviewed(false); setInstruction(""); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to queue generation."); }
     finally { if (mounted.current) setBusy(false); }
   }

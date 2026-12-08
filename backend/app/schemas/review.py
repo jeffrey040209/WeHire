@@ -89,7 +89,10 @@ class DecisionRequest(Input):
 
 def validate_recommendation(output, snapshot):
     criteria = {c["criterion_id"]: c for c in snapshot.calculation["criteria"]}
-    required = {i for i, c in criteria.items() if c["state"] == "unknown"}
+    # Every criterion rated 0 (or legacy unknown) must be explained as a gap.
+    required = {
+        i for i, c in criteria.items() if c["state"] == "unknown" or c["rating"] == 0
+    }
     gaps = [g.criterion_id for g in output.gaps]
 
     if (
@@ -102,8 +105,8 @@ def validate_recommendation(output, snapshot):
     ratings = [
         {
             "criterion_id": c.criterion_id,
-            "state": "unknown",
-            "rating": None,
+            "state": "assessed",
+            "rating": 0,
             "explanation": "Reference validation",
             "citations": [],
         }
@@ -144,10 +147,9 @@ def validate_recommendation(output, snapshot):
             i in criteria
             and criteria[i]["state"] == "assessed"
             and criteria[i]["rating"] <= 1
-            and bool(criteria[i]["citations"])
             for i in output.lower_match_basis
         ):
-            raise ValueError("missing_evidence_is_not_lower_match")
+            raise ValueError("lower_match_basis_must_be_low_rated")
     elif output.lower_match_basis:
         raise ValueError("unexpected_lower_match_basis")
 

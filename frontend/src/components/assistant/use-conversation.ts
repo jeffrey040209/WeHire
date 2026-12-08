@@ -1,0 +1,197 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { adminRequest as request } from "@/lib/admin-api";
+import type { ChatMessage, ChatPhase, Reference } from "./contracts";
+
+type Conversation = { id: number; created_at: string };
+type History = {
+  pending_job_id: number | null;
+  latest_job_id?: number | null;
+  items: {
+    id: number;
+    role: "user" | "assistant";
+    content: string;
+    references: Reference[];
+  }[];
+};
+export type DiagnosticCall = {
+  attempt: number;
+  call_number: number;
+  call_purpose: string;
+  validation_errors?: { type: string; path?: (string | number)[] }[] | null;
+  validation_status: string;
+};
+type Status = {
+  llm_calls?: DiagnosticCall[];
+  id: number;
+  status: string;
+  failure_reason: string | null;
+  result: { answer: string; references: Reference[] } | null;
+};
+export function useConversation() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]),
+    [phase, setPhase] = useState<ChatPhase>("idle");
+  const [conversations, setConversations] = useState<Conversation[]>([]),
+    [conversation, setConversation] = useState<number | null>(null),
+    [error, setError] = useState("");
+  const [diagnostics, setDiagnostics] = useState<DiagnosticCall[]>([]);
+  const [jobId, setJobId] = useState<number | null>(null);
+  const alive = useRef(true),
+    pending = useRef(false),
+    timer = useRef<ReturnType<typeof setTimeout> | null>(null),
+    ticket = useRef<{ text: string; key: string } | null>(null);
+  const load = useCallback(async (id: number) => {
+    const h = await request<History>(
+      `/staff/assistant/conversations/${id}/messages`,
+    );
+    if (alive.current) {
+      setConversation(id);
+      setMessages(
+        h.items.map((m) => ({
+          id: String(m.id),
+          role: m.role,
+          text: m.content,
+          status: "done",
+          references: m.references,
+        })),
+      );
+    }
+  }, []);
+  const poll = useCallback(
+    async function pollJob(id: number, cid: number) {
+      try {
+        const job = await request<Status>(`/staff/assistant/jobs/${id}`);
+        if (!alive.current) return;
+        setJobId(job.id);
+        setDiagnostics(
+          (job.llm_calls ?? []).filter((c) => c.validation_status === "failed"),
+        );
+        if (["queued", "running"].includes(job.status)) {
+          timer.current = setTimeout(() => void pollJob(id, cid), 2000);
+          return;
+        }
+        if (job.status === "succeeded" && job.result) await load(cid);
+        else
+          setError(
+            job.failure_reason ||
+              "The response could not be completed. You can try a new message.",
+          );
+        pending.current = false;
+        setPhase("idle");
+        ticket.current = null;
+      } catch (e) {
+        if (alive.current) {
+          setError((e as Error).message);
+          pending.current = false;
+          setPhase("idle");
+        }
+      }
+    },
+    [load],
+  );
+  useEffect(() => {
+    alive.current = true;
+    void request<{ items: Conversation[] }>("/staff/assistant/conversations")
+      .then(async (data) => {
+        if (!alive.current) return;
+        setConversations(data.items);
+        if (data.items[0]) {
+          const cid = data.items[0].id;
+          await load(cid);
+          const h = await request<History>(
+            `/staff/assistant/conversations/${cid}/messages`,
+          );
+          if ((h.pending_job_id || h.latest_job_id) && alive.current) {
+            pending.current = true;
+            setPhase("typing");
+            void poll((h.pending_job_id || h.latest_job_id)!, cid);
+          }
+        }
+      })
+      .catch((e) => {
+        if (alive.current) setError(e.message);
+      });
+    return () => {
+      alive.current = false;
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [load, poll]);
+  async function send(raw: string) {
+    const text = raw.trim();
+    if (!text || pending.current) return;
+    pending.current = true;
+    setPhase("typing");
+    setError("");
+    setDiagnostics([]);
+    setJobId(null);
+    try {
+      let cid = conversation;
+      if (cid === null) {
+        const created = await request<Conversation>(
+          "/staff/assistant/conversations",
+          "POST",
+        );
+        cid = created.id;
+        if (alive.current) {
+          setConversation(cid);
+          setConversations((items) => [created, ...items]);
+        }
+      }
+      if (ticket.current?.text !== text)
+        ticket.current = { text, key: crypto.randomUUID() };
+      const job = await request<Status>(
+        `/staff/assistant/conversations/${cid}/messages`,
+        "POST",
+        { content: text },
+        { "Idempotency-Key": ticket.current.key },
+      );
+      if (!alive.current) return;
+      await load(cid);
+      await poll(job.id, cid);
+    } catch (e) {
+      if (alive.current) {
+        setError((e as Error).message);
+        pending.current = false;
+        setPhase("idle");
+      }
+    }
+  }
+  function select(id: number) {
+    if (pending.current) return;
+    setError("");
+    setDiagnostics([]);
+    setJobId(null);
+    void (async () => {
+      await load(id);
+      const h = await request<History>(
+        `/staff/assistant/conversations/${id}/messages`,
+      );
+      if ((h.pending_job_id || h.latest_job_id) && alive.current) {
+        pending.current = true;
+        setPhase("typing");
+        void poll((h.pending_job_id || h.latest_job_id)!, id);
+      }
+    })().catch((e) => setError(e.message));
+  }
+  function clear() {
+    if (pending.current) return;
+    setDiagnostics([]);
+    setJobId(null);
+    setConversation(null);
+    setMessages([]);
+    setError("");
+    ticket.current = null;
+  }
+  return {
+    messages,
+    phase,
+    send,
+    clear,
+    conversations,
+    conversation,
+    select,
+    error,
+    diagnostics,
+    jobId,
+  };
+}

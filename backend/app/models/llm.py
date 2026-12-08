@@ -16,6 +16,7 @@ class LLMCall(SoftDeleteMixin, Base):
     __table_args__ = (
         UniqueConstraint("job_id", "attempt", "agent_name", "call_number", name="uq_llm_call_identity"),
         CheckConstraint("attempt > 0 AND call_number > 0 AND source_revision > 0", name="llm_call_numbers"),
+        CheckConstraint("(agent_name='staff_assistant' AND configuration_id IS NULL AND source_revision IS NULL) OR (agent_name<>'staff_assistant' AND configuration_id IS NOT NULL AND source_revision IS NOT NULL)", name="llm_configuration_scope"),
         CheckConstraint("status IN ('started','received','completed','failed','interrupted')", name="llm_call_status"),
         CheckConstraint("validation_status IN ('pending','passed','failed','not_run')", name="llm_validation_status"),
         CheckConstraint("duration_ms IS NULL OR duration_ms >= 0", name="llm_duration"),
@@ -29,8 +30,8 @@ class LLMCall(SoftDeleteMixin, Base):
     call_number: Mapped[int] = mapped_column(Integer)
     call_purpose: Mapped[str] = mapped_column(String(32))
     parent_call_id: Mapped[int | None] = mapped_column(ForeignKey("llm_calls.id", ondelete="RESTRICT"))
-    configuration_id: Mapped[int] = mapped_column(ForeignKey("vacancy_configurations.id", ondelete="RESTRICT"))
-    source_revision: Mapped[int] = mapped_column(Integer)
+    configuration_id: Mapped[int | None] = mapped_column(ForeignKey("vacancy_configurations.id", ondelete="RESTRICT"))
+    source_revision: Mapped[int | None] = mapped_column(Integer)
     provider: Mapped[str] = mapped_column(String(32))
     requested_model: Mapped[str] = mapped_column(String(100))
     returned_model: Mapped[str | None] = mapped_column(String(200))

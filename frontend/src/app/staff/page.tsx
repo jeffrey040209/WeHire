@@ -1,4 +1,5 @@
-import { ArrowRight, ArrowUpRight, BriefcaseBusiness, CloudOff, FileSearch, Inbox, LayoutDashboard, ShieldCheck, UserRoundCheck, UsersRound } from "lucide-react";
+import { WorkspaceDashboard } from "@/components/workspace-dashboard";
+import { ArrowRight, ArrowUpRight, BriefcaseBusiness, CloudOff, FileSearch, Inbox, LayoutDashboard, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
@@ -7,7 +8,7 @@ import { AiCapabilities } from "@/components/ai-capabilities";
 import { AppHeader, PageSkeleton, StatePanel } from "@/components/app-frame";
 import { SignOut } from "@/components/sign-out";
 import { Badge } from "@/components/ui/feedback";
-import { Item, RollingNumber, Stagger } from "@/components/ui/motion";
+import { Item, Stagger } from "@/components/ui/motion";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 import { Avatar, UserMenu } from "@/components/user-menu";
 import type { Identity } from "@/lib/api";
@@ -44,10 +45,6 @@ async function StaffWorkspace() {
     { href: "/staff/resumes", label: "Resumes", icon: <FileSearch /> },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
   ];
-  const tiles = [
-    { label: "Active vacancies", value: vacancies.length, detail: `Approved${hidden ? ` · ${hidden} draft or archived` : ""}`, icon: <BriefcaseBusiness />, tone: "from-amber-400 to-orange-600" },
-    { label: "Your roles", value: user.roles.length, detail: user.roles.map(roleLabel).join(" · ") || "No roles", icon: <UsersRound />, tone: "from-sky-400 to-indigo-600" },
-  ];
   const tints = ["from-violet-500/25", "from-amber-500/25", "from-sky-500/25", "from-emerald-500/25", "from-fuchsia-500/25"];
 
   return <div className="min-h-dvh text-slate-900">
@@ -59,7 +56,7 @@ async function StaffWorkspace() {
           <div className="min-w-0">
             <Item><p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 py-1 pl-2 pr-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/80 backdrop-blur"><span aria-hidden className="relative grid size-2 place-items-center"><span className="absolute inset-0 animate-ping rounded-full bg-emerald-300/70" /><span className="size-1.5 rounded-full bg-emerald-300" /></span>Staff workspace</p></Item>
             <Item><h1 id="workspace-heading" className="mt-5 text-[2rem] font-semibold leading-[1.1] tracking-tight sm:text-5xl sm:leading-[1.05]">Your recruitment <span className="bg-gradient-to-r from-[#efeaff] via-[#c9b8ff] to-[#a5b4fc] bg-clip-text text-transparent">workspace</span></h1></Item>
-            <Item><p className="mt-4 max-w-md text-[15px] leading-7 text-white/70">Shape role briefs and scorecards for the vacancies assigned to you, then hand them to HR for approval.</p></Item>
+            <Item><p className="mt-4 max-w-md text-[15px] leading-7 text-white/70">Shape role briefs and scorecards for the vacancies assigned to you, review and approve them with your assigned team.</p></Item>
             <Item className="mt-8 flex flex-wrap gap-3">
               <Link href="/staff/vacancies" className="group inline-flex h-12 items-center gap-3 rounded-full bg-white pl-5 pr-1.5 text-sm font-semibold text-[#1c171d] shadow-[0_12px_32px_-12px_rgb(0_0_0/0.55)] transition hover:-translate-y-px hover:shadow-[0_16px_40px_-12px_rgb(0_0_0/0.6)] active:scale-[0.97]"><BriefcaseBusiness aria-hidden className="size-4" />Open vacancies<span aria-hidden className="grid size-9 place-items-center rounded-full bg-[#1c171d] text-white"><ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-0.5" /></span></Link>
               {user.is_admin && <Link href="/admin" className="inline-flex h-12 items-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-5 text-sm font-semibold text-white backdrop-blur transition hover:border-white/30 hover:bg-white/15 active:scale-[0.97]"><ShieldCheck aria-hidden className="size-4" />Administration</Link>}
@@ -83,23 +80,16 @@ async function StaffWorkspace() {
         </div>
       </Stagger>
 
-      <Stagger as="ul" aria-label="Workspace summary" className="mt-5 grid gap-4 sm:grid-cols-3" delay={0.25}>
-        {tiles.map(tile => <Item as="li" key={tile.label} lift className={cn(cardClass, "spotlight p-5")}>
-          <div className="flex items-center justify-between"><p className="text-sm font-medium text-slate-500">{tile.label}</p><span aria-hidden className={cn("grid size-9 place-items-center rounded-xl bg-gradient-to-br text-white shadow-md [&_svg]:size-[18px]", tile.tone)}>{tile.icon}</span></div>
-          <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-900 tabular-nums"><RollingNumber value={tile.value} delay={400} /></p>
-          <p className="mt-1 truncate text-xs text-slate-500" title={tile.detail}>{tile.detail}</p>
-        </Item>)}
-        <Item as="li" lift className={cn(cardClass, "spotlight p-5")}>
-          <div className="flex items-center justify-between"><p className="text-sm font-medium text-slate-500">Access level</p><span aria-hidden className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-md [&_svg]:size-[18px]"><UserRoundCheck /></span></div>
-          <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">{user.is_admin ? "Administrator" : "Staff"}</p>
-          <p className="mt-1 truncate text-xs text-slate-500">{user.is_admin ? "Can manage accounts and access" : "Assigned vacancies only"}</p>
-        </Item>
-      </Stagger>
+      <WorkspaceDashboard vacancies={assigned} />
 
       <Stagger as="section" aria-labelledby="assigned-heading" className={cn(cardClass, "mt-5 overflow-hidden")} delay={0.4}>
         <Item className="flex items-center justify-between gap-4 border-b border-slate-200/70 px-5 py-4 sm:px-6">
           <div><h2 id="assigned-heading" className="text-base font-semibold">Active vacancies</h2><p className="mt-0.5 text-sm text-slate-500">Approved vacancies assigned to you.{hidden > 0 && <> {hidden} draft or archived {hidden === 1 ? "vacancy is" : "vacancies are"} in <Link href="/staff/vacancies" className="font-medium text-brand-600 hover:underline">Vacancies</Link>.</>}</p></div>
-          <Link href="/staff/vacancies" className={buttonClass({ variant: "soft", size: "sm" })}>Manage vacancies<ArrowUpRight aria-hidden /></Link>
+          <Link href="/staff/vacancies" className="group relative inline-flex shrink-0 items-center gap-2.5 overflow-hidden rounded-full bg-[linear-gradient(135deg,#2e2640,#17121f)] py-1.5 pl-4 pr-1.5 text-sm font-medium text-white shadow-[0_10px_24px_-12px_rgb(23_18_31/0.7),inset_0_1px_0_rgb(255_255_255/0.12)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_16px_32px_-14px_rgb(23_18_31/0.75),inset_0_1px_0_rgb(255_255_255/0.16)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:translate-y-0 dark:bg-[linear-gradient(135deg,#ffffff,#ece8f4)] dark:text-[#17121f] dark:shadow-[0_10px_24px_-12px_rgb(0_0_0/0.8)]">
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent opacity-0 transition-all duration-700 group-hover:left-[120%] group-hover:opacity-100 dark:via-white/70" />
+            Manage vacancies
+            <span className="grid size-7 place-items-center rounded-full bg-white/12 ring-1 ring-inset ring-white/15 transition duration-300 group-hover:bg-white group-hover:text-[#17121f] dark:bg-[#17121f]/8 dark:ring-[#17121f]/10 dark:group-hover:bg-[#17121f] dark:group-hover:text-white"><ArrowUpRight aria-hidden className="size-4 transition-transform duration-300 group-hover:-translate-y-px group-hover:translate-x-px group-hover:rotate-45" /></span>
+          </Link>
         </Item>
         {vacancies.length ? <Stagger as="ul" className="grid gap-3 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3" delay={0.5} gap={0.05}>
           {vacancies.map((v, index) => <Item as="li" key={v.id} lift className="spotlight group relative overflow-hidden rounded-2xl border border-slate-200/70 bg-slate-50 p-4 transition-shadow hover:shadow-lift">

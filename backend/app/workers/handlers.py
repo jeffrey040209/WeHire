@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from app.agents import clarification, matching, recommendation, scorecard_drafting
+from app.schemas.assistant import AssistantSnapshot, AssistantResult
 from app.schemas.assessment import AssessmentResult, AssessmentSnapshot
 from app.schemas.drafting import DraftResult, DraftSnapshot
 from app.schemas.evidence import ExtractionResult, ExtractionSnapshot
@@ -14,7 +15,7 @@ from app.schemas.review import RecommendationResult, RecommendationSnapshot
 from app.schemas.salary import ResearchResult, ResearchSnapshot
 from app.schemas.scorecard import GenerationResult, GenerationSnapshot
 # Module-qualified imports avoid resolving service functions during circular imports.
-from app.services import evidence, rag_indexing, drafting, salary, assessments
+from app.services import evidence, rag_indexing, drafting, salary, assessments, assistant
 
 
 class TransientTaskError(Exception):
@@ -78,6 +79,7 @@ def interpret_assessment(context, payload):
 
 
 TASKS = {
+    "assistant.chat": TaskDefinition(AssistantSnapshot, AssistantResult, lambda context, snapshot: assistant.process(context, snapshot)),
     "resume.extract": TaskDefinition(ExtractionSnapshot, ExtractionResult, extract_resume),
     "demo.double": TaskDefinition(DemoPayload, DemoResult, double),
     "scorecard.generate": TaskDefinition(GenerationSnapshot, GenerationResult, scorecard),

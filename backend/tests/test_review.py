@@ -8,15 +8,15 @@ from app.schemas.matching import MatchingOutput
 from app.agents import recommendation
 from app.agents.model_client import ProviderError
 
-def snapshot(state='met',unknown=False,technical=False):
+def snapshot(state='met',zero=False,technical=False):
     s=matching_snapshot()
     return RecommendationSnapshot(**s.model_dump(),screening_result_id=1,role_context={'title':'Junior engineer','seniority':'junior'},
-        calculation=calculate(s,MatchingOutput.model_validate(output(unknown))),eligibility={'current':{'state':state}},technical_issue=technical)
+        calculation=calculate(s,MatchingOutput.model_validate(output(zero))),eligibility={'current':{'state':state}},technical_issue=technical)
 
-def proposal(category='standard_review',unknown=False):
+def proposal(category='standard_review',zero=False):
     return {'category':category,'rationale':'Evidence supports normal review.','strengths':[{'explanation':'Python experience is cited.',
         'citations':[{'evidence_id':1,'source_id':1,'quote':'Python developer'}]}],
-        'gaps':[{'criterion_id':2,'significance':'uncertain','explanation':'Evidence is not available.'}] if unknown else [],
+        'gaps':[{'criterion_id':2,'significance':'moderate','explanation':'No supporting evidence was found.'}] if zero else [],
         'lower_match_basis':[1] if category=='lower_match' else [],'human_review_required':True}
 
 @pytest.mark.parametrize('category',['priority_review','standard_review','lower_match'])
@@ -26,11 +26,16 @@ def test_mandatory_precedence(state):
     with pytest.raises(ValueError):validate_recommendation(Recommendation.model_validate(proposal('priority_review')),snapshot(state))
     validate_recommendation(Recommendation.model_validate(proposal('requirement_check')),snapshot(state))
 
-def test_missing_evidence_is_not_lower_match():
+def test_zero_ratings_need_gaps_and_can_support_lower_match():
     p=proposal('lower_match',True);p['lower_match_basis']=[2]
-    with pytest.raises(ValueError):validate_recommendation(Recommendation.model_validate(p),snapshot(unknown=True))
-    p=proposal(unknown=True);p['strengths'][0]['citations'][0]['quote']='fabricated'
-    with pytest.raises(ValueError):validate_recommendation(Recommendation.model_validate(p),snapshot(unknown=True))
+    validate_recommendation(Recommendation.model_validate(p),snapshot(zero=True))
+    with pytest.raises(ValueError,match='invalid_gap_coverage'):
+        validate_recommendation(Recommendation.model_validate(proposal()),snapshot(zero=True))
+    s=snapshot();s.calculation['criteria'][0]['rating']=3
+    with pytest.raises(ValueError,match='lower_match_basis_must_be_low_rated'):
+        validate_recommendation(Recommendation.model_validate(proposal('lower_match')),s)
+    p=proposal(zero=True);p['strengths'][0]['citations'][0]['quote']='fabricated'
+    with pytest.raises(ValueError):validate_recommendation(Recommendation.model_validate(p),snapshot(zero=True))
     p=proposal();p['gaps']=[{'criterion_id':999,'significance':'minor','explanation':'unknown'}]
     with pytest.raises(ValueError):validate_recommendation(Recommendation.model_validate(p),snapshot())
 

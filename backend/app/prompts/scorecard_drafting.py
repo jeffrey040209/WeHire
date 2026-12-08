@@ -12,9 +12,9 @@ rating 0,1,2,3,4, non-negative decimal weights (max 2 decimal places) summing EX
 explicit brief support; put unsupported suggested requirements in
 unsupported_requirements instead of enforcing them. Flag inferred skills/expectations in
 assumptions for human review. Do not invent mandatory degrees, years, nationality, age,
-personality or protected personal characteristics. Missing evidence is UNKNOWN, never a
-failed mandatory rule or rating zero. Rating zero describes affirmative evidence of not
-meeting an anchor, not absent evidence. missing_evidence_policy must be
+personality or protected personal characteristics. Missing evidence is never a
+failed mandatory rule. Rating zero describes no demonstrated evidence for the expectation
+(absent from the resume, or clearly not meeting the anchor). missing_evidence_policy must be
 clarify_then_manual_review. No tools or external research.
 """
 

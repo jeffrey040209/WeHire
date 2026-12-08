@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
@@ -44,8 +45,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <SpotlightTracker />
         <MotionProvider>
           {children}
-          {/* Shown on every page; persists across client navigation. UI preview only: no backend integration yet. */}
-          <AssistantWidget />
+          {/* Private staff assistant persists across navigation. */}
+          <Suspense fallback={null}><AssistantWidget /></Suspense>
         </MotionProvider>
       </body>
     </html>

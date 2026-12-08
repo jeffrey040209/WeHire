@@ -7,10 +7,16 @@ Assess missing evidence contextually. Do not assume missing skills exist, award 
 weights/ratings, rank applicants, reject or shortlist them, or waive mandatory requirements.
 Mandatory not_met or unknown MUST produce requirement_check, regardless of score.
 Otherwise choose priority_review, standard_review or lower_match using the supplied definitions.
-Missing evidence alone never justifies lower_match. Significant uncertainty defaults to standard_review.
-For lower_match list assessed low-rated criterion IDs showing demonstrated limited alignment in
-lower_match_basis. Do not use unknown criteria as that basis. Keep this list empty for other categories.
-Explain every gap, with its significance for this role and seniority; cover ALL unknown criteria.
+Every criterion is rated 0-4; a 0 means the resume showed no supporting evidence for it.
+Judge alignment against the role seniority and minimum experience. Experience is not strict:
+about half or more of the required years with relevant work is acceptable (for example 0.5 years
+for a 1 year minimum) and should not lower the category. Experience far below that (for example
+only internships or study projects for a role needing 3+ years) is limited alignment.
+Choose lower_match when important (high-weight) criteria are mostly rated 0-1, or the evidence
+shows work clearly below the role level. Choose standard_review for reasonable or mixed alignment.
+For lower_match list the criterion IDs rated 0-1 that show limited alignment in lower_match_basis.
+Keep this list empty for other categories.
+Explain every gap, with its significance for this role and seniority; cover ALL criteria rated 0.
 Strengths require exact source quotations with authorised evidence_id/source_id references.
 Paraphrase explanations faithfully, never quotations. Avoid unsupported claims in the overall rationale.
 Write a concise staff briefing. rationale must be one paragraph of 2-4 short sentences, at most
@@ -28,11 +34,11 @@ DEFINITIONS = {
         "Strong supported alignment; gaps do not materially undermine priority."
     ),
     "standard_review": (
-        "Reasonable alignment or uncertainty for normal consideration; retain gap flags."
+        "Reasonable or mixed alignment for normal consideration; retain gap flags."
     ),
     "lower_match": (
-        "Available assessed evidence supports limited alignment to important role "
-        "expectations; not merely missing evidence."
+        "Important role expectations are rated 0-1 or the resume shows work clearly "
+        "below the role level and experience."
     ),
     "requirement_check": (
         "At least one mandatory requirement is unknown/not_met; staff attention required."
@@ -71,8 +77,8 @@ def synthetic_example():
         "gaps": [
             {
                 "criterion_id": 1,
-                "significance": "uncertain",
-                "explanation": "This role expectation remains **unverified**.",
+                "significance": "moderate",
+                "explanation": "The resume shows **no supporting evidence** for this expectation.",
             }
         ],
         "lower_match_basis": [],

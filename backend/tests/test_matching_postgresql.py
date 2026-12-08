@@ -42,14 +42,14 @@ def submit(q,case,key='matching-test-001'):
         return matching.enqueue(db,auth,case.app,case.document,MatchingRequest(extraction_id=case.extraction),key)['id']
 
 
-def response(snapshot,unknown=False):
-    return {'criteria':[{'criterion_id':c.criterion_id,'state':'unknown' if unknown else 'assessed',
-        'rating':None if unknown else 3,'explanation':'Insufficient evidence.' if unknown else 'The cited Python work supports this anchor.',
-        'citations':[] if unknown else [{'evidence_id':snapshot.evidence[0].evidence_id,'source_id':snapshot.sources[0].source_id,'quote':'Python developer'}]}
+def response(snapshot,zero=False):
+    return {'criteria':[{'criterion_id':c.criterion_id,'state':'assessed',
+        'rating':0 if zero else 3,'explanation':'No supporting evidence was found in the resume.' if zero else 'The cited Python work supports this anchor.',
+        'citations':[] if zero else [{'evidence_id':snapshot.evidence[0].evidence_id,'source_id':snapshot.sources[0].source_id,'quote':'Python developer'}]}
         for c in snapshot.criteria]}
 
 
-def test_worker_repairs_accounting_partial_and_final(queue,monkeypatch):
+def test_worker_repairs_accounting_zero_and_final(queue,monkeypatch):
     q=queue;case=prepare(q,monkeypatch);jid=submit(q,case)
     with q.sessions() as db:snap=MatchingSnapshot.model_validate(store.get(db,jid).payload)
     mock(monkeypatch,[{},response(snap,True)])
@@ -57,7 +57,9 @@ def test_worker_repairs_accounting_partial_and_final(queue,monkeypatch):
     with q.sessions() as db:
         job=store.get(db,jid);assert job.status=='succeeded',job.failure_code
         result=db.scalar(select(ScreeningResult).where(ScreeningResult.job_id==jid))
-        assert result.calculation['status']=='partial' and result.calculation['final_total'] is None
+        assert result.calculation['status']=='complete' and result.calculation['final_total']=='0.00'
+        config=db.get(VacancyConfiguration,case.config)
+        assert snap.seniority==(config.seniority or '') and snap.min_experience_years==config.min_experience_years
         calls=list(db.scalars(select(LLMCall).where(LLMCall.job_id==jid).order_by(LLMCall.id)))
         assert [c.call_purpose for c in calls]==['matching','repair']
         assert [c.validation_status for c in calls]==['failed','passed']

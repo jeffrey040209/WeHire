@@ -1002,19 +1002,75 @@ workflow. DISC and IQ remain separate reported assessments and do not influence 
   interview sets stay separate from screening/mandatory questions. See the detailed Step 17 section
   below for APIs, migration 0019 and validation boundaries.
 
-### Later HR recruitment assistant and dashboard metrics (planned)
+### Read-only staff assistant and dashboard metrics (implemented)
 
-- **Tech stack:** Next.js/React chat and metric components; FastAPI staff assistant
-  endpoints; HR Recruitment Assistant through the selected LLM SDK (optional
-  LangChain tools); permission-scoped PostgreSQL queries and retained run records.
-- **Build:** an HR assistant for evidence summaries, score explanations and separate
-  DISC explanations. Finish the dashboard's screening and DISC metrics. Candidate
-  interaction includes approved vacancy browsing/self-application and the three scoped input forms; no candidate chatbot is required.
-- **Responsible:** HR Recruitment Assistant and dashboard services.
-- **Output:** source-linked staff answers and reviewable proposals within assigned
-  record permissions, with appropriate human confirmation.
-- **Complete when:** staff comparisons use only authorised records and approved
-  criteria, and the candidate input pages cannot retrieve internal assistant data.
+The draggable bottom-right staff assistant now uses native LangChain tool calling through the
+existing Alibaba adapter. It can inspect current assigned vacancies, applications, evidence,
+eligibility, recommendations/decisions, job status, real workload counts and separately requested
+DISC/IQ summaries. It cannot edit recruitment records, approve, decide, upload, trigger jobs,
+search salary/web data or run arbitrary SQL. Candidates cannot access chat or metrics.
+
+The Workspace dashboard displays database aggregates and accessible bar/activity charts, with
+vacancy and inclusive Malaysia-date filters (last 30 days by default, maximum 366 days).
+Application counts use application creation dates and the latest recommendation/human outcome;
+job counts use job creation dates. Active vacancy and pending draft counts are current totals,
+independent of date filters. Aggregates cover all records, not a displayed page. The vacancy chart
+shows at most 12 groups. Chart links open current staff lists and do not retain the date range.
+Eligibility, points, human decisions and DISC/IQ remain separate; there is no suitability ranking.
+
+APIs (staff session required; CSRF on POST):
+
+- `POST /staff/assistant/conversations` creates an owned conversation.
+- `GET /staff/assistant/conversations?limit=20&offset=0` lists owned conversations.
+- `GET /staff/assistant/conversations/{id}/messages?limit=50&before_id=...` returns private history
+  and `pending_job_id` for reconnecting; use `next_before_id` to request older messages.
+- `POST /staff/assistant/conversations/{id}/messages`, JSON `{"content":"What needs my review?"}`,
+  and `Idempotency-Key` returns HTTP 202 with job `id`. Replay the same key/content to reuse it;
+  conflicts return 409. One pending job per conversation prevents overlapping turns.
+- `GET /staff/assistant/jobs/{job_id}` polls status, answer/references and reported LLM usage.
+- `GET /staff/dashboard/metrics?vacancy_id=...&start_date=YYYY-MM-DD&end_date=YYYY-MM-DD`
+  returns scoped counts and chart data. Dates and vacancy filter are optional.
+
+The ten tools are `list_my_vacancies`, `get_vacancy_details`, `list_applications`,
+`get_application_summary`, `get_screening_evidence`, `get_eligibility_results`,
+`get_recommendation_history`, `get_processing_status`, `get_dashboard_metrics` and
+`get_assessment_summary`. Their Pydantic arguments contain no staff identity. Every execution
+rechecks current staff role/assignment; inaccessible records yield a safe unavailable response. Worker tool
+reads use PostgreSQL read-only transactions with a maximum five-second statement timeout.
+No separate intent classifier is used. The model may ask for clarification instead of selecting IDs.
+
+Each turn uses the existing `assistant.chat` worker task, at most five model requests, eight tool
+executions (provider responses limited to three calls each), eight history messages, bounded tool
+results and existing job deadlines/retries/leases. Model output is validated; factual responses
+require references returned by current tools. Links are supplied by the backend, not the model.
+These checks validate references and structure, not semantic truth; review answers against sources.
+There is no token streaming: the UI polls saved results and can be minimised while work continues.
+
+Migration `0027_hr_assistant` adds `assistant_conversations`, `assistant_messages` and
+`assistant_tool_calls`. Raw text is stored only in private conversation messages. Job payloads
+reference message IDs; `llm_calls` retains actual reported usage and safe request metadata;
+`assistant_tool_calls` stores name/status/duration without arguments/results. Chat accounting has
+NULL configuration/source revision because one conversation may cover multiple vacancies.
+Existing recruitment call configuration requirements remain enforced. Completed answers/messages,
+job result and completion audit are committed under the current lease. Independent call receipts
+survive validation failure or a lost lease. Crashes may repeat uncertain external calls; billing
+accuracy is not guaranteed. Missing usage remains NULL. External tracing and hidden retries are off.
+
+No new environment variables or provider credentials are required. Reuse root `.env` Alibaba/model
+settings. Migration is explicit; image builds do not apply it:
+
+```bash
+docker compose build backend frontend
+docker compose stop backend worker
+docker compose up -d --wait postgres
+docker compose run --rm --no-deps backend uv run --locked alembic upgrade head
+docker compose up -d backend worker frontend
+```
+
+Automated assistant/provider checks use mocked native responses, not live Alibaba acceptance tests.
+Run backend tests using a **new empty PostgreSQL/pgvector test database** via `TEST_DATABASE_URL`:
+`cd backend && uv run --locked pytest tests/test_assistant.py tests/test_assistant_postgresql.py tests/test_langchain_model.py -q`.
+Frontend checks: `cd frontend && npm run lint && npm run build`. Never reset an existing database.
 
 ### Step 18 Verify the complete workflow
 
@@ -1041,7 +1097,7 @@ workflow. DISC and IQ remain separate reported assessments and do not influence 
 - [ ] Ranking and human screening-outcome recording are implemented and verified.
 - [ ] Candidates can upload DISC screenshots as separate required application uploads.
 - [ ] HR can inspect the original DISC upload and its source-linked AI explanation.
-- [ ] The candidate vacancy pages, three input pages and HR assistant respect record permissions and result visibility.
+- [ ] The candidate vacancy pages, three input pages and staff assistant respect record permissions and result visibility.
 - [ ] Audit history, failure recovery and access-isolation checks cover the complete flow.
 
 Unchecked boxes remain planned until the corresponding feature is implemented and
@@ -1063,7 +1119,7 @@ Use these documents alongside the checklist to review the intended flow and scre
 | Clarification Response input (implemented within Resume Submission) | Answer published mandatory-rule questions only; no post-screening follow-up conversation. |
 | HR dashboard | View recruitment metrics, draft vacancies from selected projects, inspect salary benchmarks, manage review queues, compare authorised applicants and record decisions. View uploaded DISC reports and AI explanations in a separate application tab. |
 | Hiring manager workspace | Upload and manage project references, select role and seniority, review AI-generated requirements and salary proposals, approve criteria and inspect authorised screening and DISC results. |
-| HR recruitment assistant | Explain screening results, summarise candidate evidence and separately explain authorised DISC reports; propose actions within the staff member's permissions. |
+| Staff recruitment assistant | Read-only answers about authorised records, evidence and workload; separate DISC/IQ context, no recruitment actions. |
 
 ## Project-based vacancy drafting with RAG
 
@@ -1209,7 +1265,7 @@ descriptive context rather than a predictor of job performance.
 | Clarification Agent (implemented) | Draft atomic questions per rule with an explicit all/any policy, or a review flag; revise wording on staff request. | Assigned HR or hiring manager publishes immutable questionnaires. No post-screening questions, candidate messaging or answer evaluation. |
 | Eligibility Agent (implemented) | Deterministically map candidate-reported mandatory answers to met / not met / unknown. | No LLM, automatic rejection, weighted points or ranking. |
 | DISC Interpretation Agent | Read candidate-uploaded DISC result screenshots and explain the visible report with source references and uncertainty. | Separate associated record only; cannot validate the assessment, invent results or influence screening scores, ranking or automated decisions. |
-| HR Recruitment Assistant | Summarise evidence, explain scores and compare selected applicants. | Respect assigned vacancies and record permissions; obtain required action confirmation. |
+| Staff Recruitment Assistant | Summarise evidence, explain scores and compare selected applicants. | Respect assigned vacancies and record permissions; obtain required action confirmation. |
 | Audit and monitoring service | Record actions, versions, overrides, failures and unusual access. | Cannot change scores or decisions; logging and access enforcement remain deterministic. |
 
 Not every component needs an LLM. Language tasks can use an LLM, while numerical
@@ -3354,3 +3410,29 @@ is stored as null. Apply explicit migration **0026_optional_decision_remark** be
 updated backend. Existing decision reasons are preserved as remarks; confirmation, permissions,
 input freshness and append-only history still apply. Recommendation summaries now request short
 explanations with bold key phrases; existing saved recommendations are not regenerated.
+
+
+The assistant's LLM accounting agent is named `staff_assistant`. Apply explicit migration
+**0028_staff_assistant_agent_name** before running the updated backend: it renames existing
+`hr_assistant` rows in `llm_calls` (the append-only guard is suspended only for that rename and
+restored in the same transaction) and updates the configuration-scope check constraint.
+
+
+Staff assistant validation diagnostics are saved per call in `llm_calls.validation_errors`
+and returned by the owned assistant job-status endpoint. The chat's **Response validation details**
+shows attempt/call, safe error codes and field paths (for example `kind: missing` or
+`reference_ids.0: assistant_unknown_reference`). Repairs receive these exact diagnostics and
+current authorised reference IDs. Raw output, rejected field values and arbitrary field names
+are excluded. Older calls with NULL diagnostics cannot be reconstructed; submit a new question
+after updating the worker to obtain detailed diagnostics. A failed earlier call can precede a
+successful repaired answer; job status remains authoritative. No new migration is required.
+
+
+Staff assistant answers now use the native LangChain `submit_staff_answer` output tool,
+with required `kind`, `answer` and `reference_ids` fields. The tool is an output contract,
+not a recruitment action, and never executes a database operation. Provider requests require
+native tool calls; ordinary prose/Markdown final answers are not saved. The last model round
+is reserved for the answer contract. Schema and citation checks, bounded repairs and per-request
+usage logging remain active. This avoids parsing free-form answer text as JSON; malformed
+native arguments or unsupported provider behaviour can still fail safely. Automated checks use
+mocked HTTP/native responses; no live paid provider acceptance check was performed.

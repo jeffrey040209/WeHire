@@ -7,6 +7,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.assistant import router as assistant_router
 from app.api.routes.drafting import router as drafting_router
 from app.api.routes.library import router as library_router
 from app.api.routes.review import router as review_router
@@ -72,11 +73,12 @@ app.include_router(matching_router)
 app.include_router(pipeline_router)
 app.include_router(review_router)
 app.include_router(library_router)
+app.include_router(assistant_router)
 
 
 @app.exception_handler(RequestValidationError)
 async def safe_validation_error(request: Request, exc: RequestValidationError):
-    if request.url.path.startswith(("/auth/", "/admin/", "/setup/", "/staff/vacancies", "/staff/jobs", "/applications/", "/candidate/", "/staff/applications/", "/staff/documents")):
+    if request.url.path.startswith(("/auth/", "/admin/", "/setup/", "/staff/vacancies", "/staff/jobs", "/applications/", "/candidate/", "/staff/applications/", "/staff/documents", "/staff/assistant", "/staff/dashboard")):
         return JSONResponse({"detail": "Invalid request data"}, status_code=422)
     return await request_validation_exception_handler(request, exc)
 

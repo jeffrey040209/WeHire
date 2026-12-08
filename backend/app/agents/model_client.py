@@ -104,7 +104,7 @@ class AlibabaProvider:
             response = model.invoke(rendered, config={"callbacks": []})
             return response.content
 
-    def request_tools(self, snapshot, messages, context, tools):
+    def request_tools(self, snapshot, messages, context, tools, *, tool_choice="required"):
         """One accounted request using LangChain's native tool-call contract."""
         with tracing_context(enabled=False, parent=False):
             model = AlibabaChatModel(snapshot.model,
@@ -112,7 +112,7 @@ class AlibabaProvider:
                 api_key=self.settings.dashscope_api_key, base_url=snapshot.base_url,
                 temperature=snapshot.temperature, max_tokens=snapshot.max_tokens,
                 timeout=snapshot.timeout_seconds, max_retries=0)
-            return model.bind_tools(tools, tool_choice="required").invoke(
+            return model.bind_tools(tools, tool_choice=tool_choice).invoke(
                 convert_to_messages(messages), config={"callbacks": []})
 
     def _request(self, messages, context, model, *, tools=None, tool_choice=None):
@@ -164,6 +164,11 @@ class AlibabaProvider:
                 raise ProviderError("provider_request")
             choice = data["choices"][0]
             if tools is not None:
+                if tool_choice == "auto" and choice.get("finish_reason") == "stop":
+                    content=choice["message"].get("content")
+                    if not isinstance(content,str) or choice["message"].get("tool_calls"):
+                        raise ProviderError("invalid_model_output")
+                    return AIMessage(content=content)
                 if choice.get("finish_reason") != "tool_calls":
                     raise ProviderError("invalid_model_output")
                 message = choice["message"]

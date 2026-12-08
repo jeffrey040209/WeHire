@@ -19,6 +19,14 @@ type Job = { id: number; status: string; stale: boolean; failure_reason: string 
   llm_usage?: { reported_totals: { total_tokens: number | null } };
   llm_calls?: { id: number; validation_errors: { type: string }[] | null }[] };
 
+function SalarySummary({ text }: { text: string }) {
+  // Render only bold spans; React escapes all source text, including HTML.
+  return <>{text.split(/(\*\*[^*\n]+\*\*)/g).map((part, index) =>
+    part.startsWith("**") && part.endsWith("**")
+      ? <strong key={index} className="font-semibold">{part.slice(2, -2)}</strong>
+      : part)}</>;
+}
+
 export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
   vacancyId: number; version: Configuration; dirty: boolean; onApplied: (record: Vacancy) => void;
 }) {
@@ -97,8 +105,8 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
       <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">{calculation.method === "llm_evidence_based_proposal" ? "AI salary proposal" : "Historical median-based proposal"}</p>
       <h3 className="text-lg font-semibold">{calculation.status === "proposal" ? `${calculation.currency} ${calculation.minimum?.toLocaleString()}–${calculation.maximum?.toLocaleString()} / ${calculation.period}` : "Insufficient comparable base-pay evidence"}</h3>
       <p className="text-sm text-slate-500">Research date: {result.as_of} · {calculation.sample_count} comparable publisher samples · {calculation.required_sources} required</p>
-      <p className="text-sm leading-6">{result.interpretation.summary}</p>
-      {result.interpretation.proposal&&<div className="rounded-xl bg-surface p-4"><h4 className="text-sm font-semibold">Why AI proposed this range</h4><p className="mt-2 text-sm leading-6">{result.interpretation.proposal.rationale}</p><p className="mt-2 text-xs text-slate-500">Supporting sources: {result.interpretation.proposal.source_ids.join(", ") || "None"}</p></div>}
+      <p className="text-sm leading-6"><SalarySummary text={result.interpretation.summary} /></p>
+      {result.interpretation.proposal&&<div className="rounded-xl bg-surface p-4"><h4 className="text-sm font-semibold">Why AI proposed this range</h4><p className="mt-2 text-sm leading-6"><SalarySummary text={result.interpretation.proposal.rationale} /></p><p className="mt-2 text-xs text-slate-500">Supporting sources: {result.interpretation.proposal.source_ids.join(", ") || "None"}</p></div>}
       {calculation.benchmark?.minimum!=null&&calculation.benchmark.maximum!=null&&<p className="text-sm text-slate-500">Reference median only: {calculation.currency} {calculation.benchmark.minimum.toLocaleString()}–{calculation.benchmark.maximum.toLocaleString()} / {calculation.period}. This does not replace the AI proposal.</p>}
       {calculation.benchmark_comparison&&<p className="text-xs text-slate-500">AI minus reference median: minimum {calculation.benchmark_comparison.minimum_difference}, maximum {calculation.benchmark_comparison.maximum_difference} {calculation.currency}. Review differences alongside the rationale.</p>}
       {calculation.proposal_issue&&<Alert tone="info">Proposal requires new research: {calculation.proposal_issue.replaceAll("_"," ")}</Alert>}

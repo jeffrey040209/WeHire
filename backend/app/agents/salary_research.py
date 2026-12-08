@@ -102,7 +102,7 @@ def interpret(context,snapshot,sources,*,provider=None,tool_history=None):
         role=role,as_of=snapshot.as_of,sources=[s.model_dump() for s in sources],schema=Interpretation.model_json_schema(),
         example={"proposal":{"status":"insufficient_evidence","minimum":None,"maximum":None,
                  "currency":snapshot.currency,"period":snapshot.period,"source_ids":[],
-                 "rationale":"No supported comparable salary samples are available."},"evidence":[],"summary":"No comparable base salary figures were explicit in these excerpts.",
+                 "rationale":"The excerpts provide **no supported comparable salary samples**."},"evidence":[],"summary":"**Insufficient evidence** to propose a salary range. The supplied excerpts contain **no comparable base-pay figures**.",
                  "limitations":["The available excerpts do not establish comparable base pay."]})}]
     # Complete the native assistant tool-call / ToolMessage exchange before interpretation.
     if tool_history:

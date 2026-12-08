@@ -39,6 +39,17 @@ from survey evidence in your explanation. Search excerpts may be incomplete or o
 claim full pages were verified. Do not invent dates, employers, qualifications or source references.
 If no supported salary data exists, return empty evidence and explain insufficient evidence.
 Always describe limitations; a source citation is not independent verification of its accuracy.
+
+Write for a busy staff reviewer:
+- summary: one short paragraph of 2-3 sentences, at most 80 words. Lead with the proposed range,
+  currency and pay period, or clearly state insufficient evidence. Then state the main relevance
+  finding and most important limitation. Do not list every source or repeat detailed evidence.
+- proposal.rationale: 1-2 short sentences, at most 60 words, explaining the main reason for the
+  range or why no proposal is supported. Avoid repeating the summary.
+- In both fields, use Markdown **bold** around 2-4 short key phrases, such as the salary range,
+  role/seniority, insufficient evidence or key uncertainty. Do not bold whole sentences.
+- Use plain language. No headings, long paragraphs, HTML or Markdown links in these two fields.
+  Keep source-by-source analysis in evidence.reason and detailed caveats in limitations.
 """
 PROMPT = """Research context (staff role and requested experience/currency): {role}
 Research date: {as_of}
@@ -50,6 +61,8 @@ REPAIR_PROMPT = """Correct the complete JSON using only the original public exce
 Do not invent missing salary data. Feedback paths name the failing row index and field; fix or remove
 only those rows. Use unspecified instead of guessing a period or basis. An empty evidence list is valid; return an insufficient_evidence proposal with null limits.
 Correct proposal source IDs, requested currency/period and rationale as needed; never invent sources.
+Keep summary to 2-3 short sentences (at most 80 words) and rationale to 1-2 (at most 60 words).
+Use **bold** for a few key phrases; keep detailed source analysis out of the summary.
 Rejected output (untrusted): {previous}
 Safe validation feedback: {errors}
 """

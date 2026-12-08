@@ -80,7 +80,8 @@ def test_vacancy_human_gates_then_question_publication(queue,monkeypatch,with_ru
     q=queue;q.settings.recruitment_automation_enabled=True
     from pydantic import SecretStr
     q.settings.dashscope_api_key=SecretStr('synthetic-key')
-    for module in [pipeline,scorecards,questionnaires]:monkeypatch.setattr(module,'get_settings',lambda:q.settings)
+    from app.services import drafting
+    for module in [pipeline,scorecards,questionnaires,drafting]:monkeypatch.setattr(module,'get_settings',lambda:q.settings)
     with q.sessions() as db:
         created=vacancies.create(db,RoleBriefInput(**brief()),q.user_id)
         vid=created['id'];cid=created['versions'][0]['id'];run=db.scalar(select(RecruitmentRun));rid=run.id
@@ -93,7 +94,7 @@ def test_vacancy_human_gates_then_question_publication(queue,monkeypatch,with_ru
         config=db.get(VacancyConfiguration,cid);auth=SimpleNamespace(user=job_store.user(db,q.user_id),roles=frozenset({'hr'}))
         scorecards.apply(db,auth,vid,cid,run.stage_job_id,ApplyRequest(revision=config.revision,review_confirmed=True))
         vacancies.approve(db,vacancies.scoped(db,vid,q.user_id),config,config.revision,q.user_id)
-        assert run.status==('processing' if with_rules else 'ready')
+        assert run.status=='processing'
         rules=questionnaires.rules(db,cid)
     if with_rules:
         mock(monkeypatch,[{'questions':[{'rule_id':rules[0].rule_id,'question':'Can you accept full-time work?','combination':'all'}],'review_flags':[]}]);assert worker.tick()
@@ -102,7 +103,25 @@ def test_vacancy_human_gates_then_question_publication(queue,monkeypatch,with_ru
             publication=questionnaires.store.by_job(db,run.stage_job_id)
             auth=SimpleNamespace(user=job_store.user(db,q.user_id),roles=frozenset({'hr'}))
             questionnaires.publish(db,auth,vid,cid,publication.id,PublishRequest(review_confirmed=True))
-            assert run.status=='ready'
+            assert run.status=='processing'
+    from app.services import drafting
+    from app.schemas.drafting import ReviewRequest
+    monkeypatch.setattr(drafting, 'get_settings', lambda: q.settings)
+    with q.sessions() as db:
+        run=db.get(RecruitmentRun,rid)
+        assert job_store.get(db,run.stage_job_id).task_type=='interview.generate'
+        jid=run.stage_job_id
+        pipeline.advance(db,run);db.commit()
+        assert run.stage_job_id==jid
+    questions=[{'question':f'How would you approach API scenario {i}?','topic':'APIs','purpose':'Explore approach.',
+        'criterion_ids':[],'expected_indicators':['Explain a concrete approach.'],'follow_ups':[]} for i in range(5)]
+    mock(monkeypatch,[{'questions':questions,'assumptions':[]}]);assert worker.tick()
+    with q.sessions() as db:
+        run=db.get(RecruitmentRun,rid);assert run.status=='awaiting_interview_review'
+        config=db.get(VacancyConfiguration,cid)
+        auth=SimpleNamespace(user=job_store.user(db,q.user_id),roles=frozenset({'hr'}))
+        drafting.save_interviews(db,auth,vid,cid,run.stage_job_id,ReviewRequest(revision=config.revision,review_confirmed=True))
+        assert run.status=='ready'
 
 @pytest.mark.parametrize('research_salary',[False,True])
 @pytest.mark.parametrize('with_rules',[False,True])
@@ -312,3 +331,26 @@ def test_unrelated_manual_stage_cannot_bypass_pending_proposal_review(queue,monk
         with pytest.raises(jobs.JobError):pipeline.guard_manual(db,cid,stage='scorecard')
         with pytest.raises(jobs.JobError):pipeline.guard_manual(db,cid,stage='salary')
         assert db.scalar(select(func.count()).select_from(ProcessingJob))==1
+
+
+@pytest.mark.parametrize("options,route", [(None, "interview"), ({}, "interview"),
+    ({"draft_interviews": True}, "interview"), ({"draft_interviews": False}, "waiting")])
+def test_interviews_default_to_automatic_unless_explicitly_disabled(options, route):
+    run = SimpleNamespace(state={} if options is None else {"options": options})
+    assert pipeline.after_questions(None, run, None)["route"] == route
+
+
+def test_manual_vacancy_interview_dispatch_uses_default_count(monkeypatch):
+    from app.services import drafting
+    run = SimpleNamespace(id=1, vacancy_id=2, configuration_id=3, state={}, stage_job_id=None)
+    monkeypatch.setattr(pipeline, "actor", lambda db, value: "staff")
+    monkeypatch.setattr(pipeline.vacancy_store, "configuration", lambda *args: SimpleNamespace(id=3, revision=4))
+    def enqueue(db, auth, vacancy_id, configuration_id, kind, request, key, *, commit):
+        assert (auth, vacancy_id, configuration_id, kind) == ("staff", 2, 3, "interview")
+        assert request.question_count == 5 and request.revision == 4
+        assert commit is False
+        return {"id": 10}
+    monkeypatch.setattr(drafting, "enqueue", enqueue)
+    result = pipeline.dispatch(None, run, "interview", {})
+    assert result["status"] == "processing"
+    assert run.stage_job_id == run.state["interview_job_id"] == 10

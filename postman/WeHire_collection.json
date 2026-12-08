@@ -438,10 +438,10 @@
       "description": "shortlist, hold or reject."
     },
     {
-      "key": "review_reason",
+      "key": "review_remark",
       "value": "",
       "type": "string",
-      "description": "Required human reason; never insert private candidate data unnecessarily."
+      "description": "Optional staff remark; leave blank to save without a note."
     },
     {
       "key": "review_confirmed",
@@ -5766,7 +5766,7 @@
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/pipeline-runs/configurations/{{version_id}}/start",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"revision\": \"{{revision}}\",\n  \"short_brief\": \"Hire a junior AI engineer to build our internal chatbot.\",\n  \"draft_vacancy\": true,\n  \"salary\": null,\n  \"draft_interviews\": true,\n  \"question_count\": 8\n}",
+              "raw": "{\n  \"revision\": \"{{revision}}\",\n  \"short_brief\": \"Hire a junior AI engineer to build our internal chatbot.\",\n  \"draft_vacancy\": true,\n  \"salary\": null,\n  \"draft_interviews\": true,\n  \"question_count\": 5\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6024,10 +6024,10 @@
               }
             ],
             "url": "{{base_url}}/staff/applications/{{resume_application_id}}/decisions",
-            "description": "Assigned HR/hiring manager only. Set allow_review_decisions=true, review_outcome, review_reason and review_confirmed=true after reviewing. Preserve request key for retries; new_idempotency_key=true for a new decision.",
+            "description": "Assigned HR/hiring manager only. Set allow_review_decisions=true, review_outcome and review_confirmed=true; review_remark is optional after reviewing. Preserve request key for retries; new_idempotency_key=true for a new decision.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"review_context\": {{review_context}},\n  \"recommendation_id\": {{review_recommendation_id}},\n  \"outcome\": \"{{review_outcome}}\",\n  \"reason\": {{review_reason_json}},\n  \"confirmed\": {{review_confirmed}}\n}",
+              "raw": "{\n  \"review_context\": {{review_context}},\n  \"recommendation_id\": {{review_recommendation_id}},\n  \"outcome\": \"{{review_outcome}}\",\n  \"remark\": {{review_remark_json}},\n  \"confirmed\": {{review_confirmed}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6043,9 +6043,8 @@
                 "exec": [
                   "if(String(pm.variables.get(\"review_confirmed\"))!==\"true\"){pm.execution.skipRequest();throw new Error(\"Review the result and set review_confirmed=true explicitly.\");}",
                   "if(!String(pm.variables.get(\"review_context\")||\"\").startsWith(\"{\")){pm.execution.skipRequest();throw new Error(\"GET Review detail first, then confirm its inputs.\");}",
-                  "const reason=String(pm.variables.get(\"review_reason\")||\"\").trim();",
-                  "if(!reason){pm.execution.skipRequest();throw new Error(\"Set review_reason to your human decision reason.\");}",
-                  "pm.variables.set(\"review_reason_json\",JSON.stringify(reason));",
+                  "const remark=String(pm.variables.get(\"review_remark\")||\"\").trim();",
+                  "pm.variables.set(\"review_remark_json\",JSON.stringify(remark||null));",
                   "function fail(message) {",
                   "  console.error(\"Screening recommendation: \" + message);",
                   "  pm.execution.skipRequest();",
@@ -6598,7 +6597,7 @@
             "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation.",
             "body": {
               "mode": "raw",
-              "raw": "{\"revision\": {{revision}}, \"short_brief\": \"Hire a junior AI engineer for our chatbot project.\", \"question_count\": 8}",
+              "raw": "{\"revision\": {{revision}}, \"short_brief\": \"Hire a junior AI engineer for our chatbot project.\", \"question_count\": 5}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6672,7 +6671,7 @@
             "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation.",
             "body": {
               "mode": "raw",
-              "raw": "{\"revision\": {{revision}}, \"short_brief\": \"Hire a junior AI engineer for our chatbot project.\", \"question_count\": 8, \"parent_job_id\": {{drafting_job_id}}, \"instruction\": \"Use simpler wording while preserving the approved role.\"}",
+              "raw": "{\"revision\": {{revision}}, \"short_brief\": \"Hire a junior AI engineer for our chatbot project.\", \"question_count\": 5, \"parent_job_id\": {{drafting_job_id}}, \"instruction\": \"Use simpler wording while preserving the approved role.\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6772,7 +6771,7 @@
             "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation.",
             "body": {
               "mode": "raw",
-              "raw": "{\"revision\": {{revision}}, \"short_brief\": \"Hire a junior AI engineer for our chatbot project.\", \"question_count\": 8}",
+              "raw": "{\"revision\": {{revision}}, \"short_brief\": \"Hire a junior AI engineer for our chatbot project.\", \"question_count\": 5}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6846,7 +6845,7 @@
             "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation.",
             "body": {
               "mode": "raw",
-              "raw": "{\"revision\": {{revision}}, \"short_brief\": \"Hire a junior AI engineer for our chatbot project.\", \"question_count\": 8, \"parent_job_id\": {{interview_job_id}}, \"instruction\": \"Use simpler wording while preserving the approved role.\"}",
+              "raw": "{\"revision\": {{revision}}, \"short_brief\": \"Hire a junior AI engineer for our chatbot project.\", \"question_count\": 5, \"parent_job_id\": {{interview_job_id}}, \"instruction\": \"Use simpler wording while preserving the approved role.\"}",
               "options": {
                 "raw": {
                   "language": "json"

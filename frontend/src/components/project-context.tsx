@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, Check, FileText, FileUp, Info, Loader2, LockKeyhole, RefreshCw, RotateCw, Search, X } from "lucide-react";
+import { BookOpen, FileText, FileUp, Info, Loader2, LockKeyhole, RefreshCw, RotateCw, Search, X } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { UploadPill } from "@/components/ui/upload-pill";
@@ -103,7 +103,6 @@ export function ProjectContext({ vacancyId, versionId, onReady }: { vacancyId: n
   const selectedIds = new Set(items.filter(i => i.owned).map(i => i.document_id));
   const editable = !!data?.editable;
   const full = items.length >= (data?.max_selections ?? 20);
-  const readyCount = items.filter(i => i.state === "ready").length;
 
   return <section aria-labelledby="project-context-heading" className={cn(cardClass, "min-w-0 space-y-5 p-5 sm:p-7")}>
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -138,11 +137,8 @@ export function ProjectContext({ vacancyId, versionId, onReady }: { vacancyId: n
       </li>)}</ul>)}
 
     {data && <div className="space-y-2.5">
-      {items.length > 0 && (data.drafting.inputs_ready
-        ? <p className="flex items-start gap-2 rounded-xl bg-emerald-50/70 p-3 text-sm text-emerald-800"><Check aria-hidden className="mt-0.5 size-4 shrink-0" />{readyCount} {readyCount === 1 ? "document is" : "documents are"} indexed and ready as drafting context.</p>
-        : <p className="flex items-start gap-2 rounded-xl bg-amber-50/70 p-3 text-sm leading-6 text-amber-900"><Info aria-hidden className="mt-0.5 size-4 shrink-0" />Drafting with documents waits until every selected document is Ready. To draft from the role brief alone, remove the documents above.</p>)}
+      {items.length > 0 && !data.drafting.inputs_ready && <p className="flex items-start gap-2 rounded-xl bg-amber-50/70 p-3 text-sm leading-6 text-amber-900"><Info aria-hidden className="mt-0.5 size-4 shrink-0" />Drafting with documents waits until every selected document is Ready. To draft from the role brief alone, remove the documents above.</p>}
       {data.drafting.dependency && <p className="flex items-start gap-2 text-xs leading-5 text-slate-500"><Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />AI drafting of the job description and responsibilities is not available yet. Your selections are saved with this draft for when it is.</p>}
-      {!editable && <p className="text-xs text-slate-500">Approved and archived versions are read-only. Create a new draft to change project context.</p>}
     </div>}
 
     <Dialog open={picker} onClose={() => { if (busy !== "select") setPicker(false); }} size="md" title="Select from previous uploads" icon={<BookOpen />} description="Files you uploaded earlier. Selecting one references it for this vacancy; it is not copied or shared.">

@@ -100,8 +100,8 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
        </li>
 
        <li><p className="text-xs font-semibold uppercase tracking-wider text-slate-400">2 · Choose application &amp; provider</p>
-        {contexts.length>1&&<select aria-label="Application" disabled={busy} className={cn(inputClass,"mt-3 h-12")} value={application} onChange={e=>{setApplication(e.target.value);setFiles([]);}}>{contexts.map(row=><option key={row.application_id} value={row.application_id}>{row.role_title} · Application #{row.application_id}</option>)}</select>}
-        {contexts.length===1&&active&&<p className="mt-3 rounded-xl bg-slate-50/80 px-3.5 py-3 text-sm text-slate-700 ring-1 ring-inset ring-slate-200/70"><span className="font-semibold">{active.role_title}</span> <span className="text-slate-400">· Application #{active.application_id}</span></p>}
+        {contexts.length>1&&<select aria-label="Application" disabled={busy} className={cn(inputClass,"mt-3 h-12")} value={application} onChange={e=>{setApplication(e.target.value);setFiles([]);}}>{contexts.map(row=><option key={row.application_id} value={row.application_id}>{row.role_title} · Application {row.application_id}</option>)}</select>}
+        {contexts.length===1&&active&&<p className="mt-3 rounded-xl bg-slate-50/80 px-3.5 py-3 text-sm text-slate-700 ring-1 ring-inset ring-slate-200/70"><span className="font-semibold">{active.role_title}</span> <span className="text-slate-400">· Application {active.application_id}</span></p>}
         <div role="radiogroup" aria-label="Result provider" className="mt-3 flex flex-wrap gap-2">{PROVIDERS[kind].map(([id,label])=><button key={id} type="button" role="radio" aria-checked={provider===id} disabled={busy} onClick={()=>setProvider(id)}
          className={cn("h-9 rounded-full px-4 text-sm font-medium ring-1 ring-inset transition",provider===id?"bg-brand-600 text-white ring-brand-600 shadow-brand":"bg-white/60 text-slate-600 ring-slate-200 hover:text-slate-900 hover:ring-slate-300")}>{label}</button>)}</div>
        </li>

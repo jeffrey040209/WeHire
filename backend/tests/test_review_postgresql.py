@@ -74,7 +74,7 @@ def test_atomic_completion_and_outdated_document(queue,monkeypatch):
         assert review_store.by_job(db,technical).category=='processing_issue'
         assert db.scalar(select(func.count()).select_from(LLMCall).where(LLMCall.job_id==technical))==0
         auth=SimpleNamespace(user=store.user(db,q.user_id));detail=review.view(db,auth,case.app)
-        saved=review.decide(db,auth,case.app,DecisionRequest(review_context=detail['review_context'],recommendation_id=None,outcome='hold',reason='Technical processing needs correction before further review.',confirmed=True),'technical-human-decision')
+        saved=review.decide(db,auth,case.app,DecisionRequest(review_context=detail['review_context'],recommendation_id=None,outcome='hold',remark='Technical processing needs correction before further review.',confirmed=True),'technical-human-decision')
         assert saved['decisions'][0]['outcome']=='hold' and not saved['decisions'][0]['inputs_changed']
 
 

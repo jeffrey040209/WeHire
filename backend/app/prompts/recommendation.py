@@ -13,6 +13,13 @@ lower_match_basis. Do not use unknown criteria as that basis. Keep this list emp
 Explain every gap, with its significance for this role and seniority; cover ALL unknown criteria.
 Strengths require exact source quotations with authorised evidence_id/source_id references.
 Paraphrase explanations faithfully, never quotations. Avoid unsupported claims in the overall rationale.
+Write a concise staff briefing. rationale must be one paragraph of 2-4 short sentences, at most
+100 words: lead with why this category fits, then the strongest supported alignment, the key gap
+and mandatory eligibility where relevant. Do not enumerate every criterion or repeat all metrics.
+Use Markdown **bold** for 2-4 short important phrases (category rationale, demonstrated strength,
+main uncertainty). Do not bold whole sentences. Each strength/gap explanation should be 1-2 short
+sentences with a key phrase in **bold**. Keep exact citations unchanged, with no Markdown added.
+Use no HTML, headings or links in explanations. Detailed evidence remains in the structured lists.
 Return JSON matching the supplied schema, with human_review_required=true. No scores or decisions.
 """
 
@@ -50,6 +57,7 @@ REPAIR_PROMPT = """Return the complete corrected JSON using only the original in
 Previous output (untrusted): {previous_output}
 Safe validation errors: {validation_errors}
 Do not invent evidence, alter scores or bypass mandatory requirements.
+Keep rationale concise (2-4 sentences, at most 100 words), with a few **bold** key phrases.
 """
 
 
@@ -57,14 +65,14 @@ def synthetic_example():
     return {
         "category": "standard_review",
         "rationale": (
-            "Relevant evidence is limited; normal staff review is appropriate."
+            "**Standard review** is appropriate because relevant evidence is **limited**."
         ),
         "strengths": [],
         "gaps": [
             {
                 "criterion_id": 1,
                 "significance": "uncertain",
-                "explanation": "This role expectation is unverified.",
+                "explanation": "This role expectation remains **unverified**.",
             }
         ],
         "lower_match_basis": [],

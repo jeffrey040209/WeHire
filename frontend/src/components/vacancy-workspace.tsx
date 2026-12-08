@@ -1,11 +1,11 @@
 "use client";
 
-import { Archive, ArrowLeft, ArrowRight, Bot, BriefcaseBusiness, Building2, Calculator, Check, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, Wallet, GraduationCap, Hourglass, type LucideIcon } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, Bot, CalendarClock, BriefcaseBusiness, Building2, Calculator, Check, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Pencil, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { AppHeader } from "@/components/app-frame";
-import { PipelineStatus } from "@/components/pipeline-status";
+import { WorkflowWatcher } from "@/components/pipeline-status";
 import { SalaryResearchPanel } from "@/components/salary-research-panel";
 import { DraftingPanel } from "@/components/drafting-panel";
 import { ProjectContext } from "@/components/project-context";
@@ -69,7 +69,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
     <main id="main" className="mx-auto max-w-[74rem] px-4 py-8 sm:px-6 sm:py-10">
       {active !== null ? <VacancyEditor key={active} id={active} onBack={() => open(null)} /> : <>
         <Reveal className="flex flex-wrap items-end justify-between gap-5">
-          <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Manual setup · Internal only</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review its assumptions and route the draft to HR for approval.</p></div>
+          <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Manual setup · Internal only</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review it and route the draft to HR for approval.</p></div>
           <button onClick={() => setCreateOpen(true)} className={buttonClass()}><Plus aria-hidden />New vacancy</button>
         </Reveal>
         <Reveal delay={0.1} className="mt-7 grid gap-3 sm:grid-cols-3">
@@ -152,7 +152,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
         {locked && vacancy.draft_id && vacancy.status !== "archived" && <button onClick={() => void switchVersion(vacancy.draft_id!)} className={buttonClass({ variant: "secondary" })}>Open current draft</button>}
       </div>
     </Reveal>
-    <PipelineStatus key={version?.id} vacancyId={id} configurationId={version?.id} revision={version?.revision} canStart={!locked} dirty={dirty || !contextReady} onReview={setTab} />
+    <WorkflowWatcher vacancyId={id} />
     {error && <Alert className="mt-5" action={<button onClick={() => void load()} className="shrink-0 underline">Reload</button>}>{error}</Alert>}
     {notice && <Alert tone="success" className="mt-5">{notice}</Alert>}
     <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_290px] xl:gap-8">
@@ -208,31 +208,70 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
             <div><Badge tone="brand">{dirty ? "Unsaved preview" : `Version ${version?.version}`}</Badge><h2 className="mt-4 text-2xl font-semibold">{brief.title}</h2><div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"><span className="inline-flex items-center gap-1.5 text-slate-500"><MapPin aria-hidden className="size-4" />{brief.location || "Location needed"}</span><span aria-hidden className="hidden h-4 w-px bg-slate-200 sm:block" /><ul aria-label="Role details" className="flex flex-wrap gap-2"><MetaChip icon={TrendingUp} label="Level" value={brief.seniority} missing="Level needed" /><MetaChip icon={BriefcaseBusiness} label="Type" value={brief.employment_type.replaceAll("_", " ")} missing="Type needed" />{brief.min_cgpa != null && <MetaChip icon={GraduationCap} label="Min. CGPA" value={formatCgpa(brief.min_cgpa)} missing="" plain />}{brief.min_experience_years != null && <MetaChip icon={Hourglass} label="Experience" value={formatExperience(brief.min_experience_years)} missing="" plain />}{brief.work_mode && <MetaChip icon={Building2} label="Work mode" value={workModeLabel(brief.work_mode)} missing="" />}{formatSalary(brief) && <MetaChip icon={Wallet} label="Salary" value={formatSalary(brief)} missing="" plain />}</ul></div></div>
             {([ ["Job description", brief.jd], ["Responsibilities", brief.responsibilities] ] as const).map(([title, value]) => <section key={title}><h3 className="text-sm font-semibold">{title}</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">{value || "Not yet provided"}</p></section>)}
             <div className="border-t border-slate-200/70 pt-6"><ScorecardReview version={version} dirty={dirty} /></div>
-            <Alert tone="info">This is an internal vacancy preview. It does not publish a public job or run candidate screening.</Alert>
           </div>}
         </motion.div>
         </section> : <div className={cn(cardClass, "p-8 text-center text-sm text-slate-500")}>No active configuration. Start a new draft to continue.</div>}
       </div>
       <aside className="space-y-4 lg:sticky lg:top-24">
+        {(() => {
+          const briefState: Status = dirty || version?.role_brief_errors.length ? "attention" : version ? "done" : "pending";
+          const scoreState: Status = dirty ? "attention" : version?.scorecard_state === "ready" ? "done" : version?.scorecard_state === "needs_review" ? "attention" : "pending";
+          const doneCount = [briefState, scoreState].filter(state => state === "done").length;
+          const weight = Math.min(100, Number(version?.weight_total ?? 0));
+          return <section className={cn(cardClass, "overflow-hidden")}>
+            <div className="border-b border-slate-200/70 px-5 pb-4 pt-5">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="flex items-center gap-2.5 text-sm font-semibold tracking-tight"><InkIcon icon={ClipboardList} />Vacancy readiness</h2>
+                <span className="text-xs font-medium tabular-nums text-slate-500"><span className="text-slate-900">{doneCount}</span> of 2 ready</span>
+              </div>
+              <div aria-hidden className="mt-3.5 grid grid-cols-2 gap-1.5">{[briefState, scoreState].map((state, index) => <span key={index} className={cn("h-1 rounded-full transition-colors duration-500", state === "done" ? "bg-emerald-500" : state === "attention" ? "bg-amber-400" : "bg-slate-200")} />)}</div>
+            </div>
+            <ol className="px-5 pt-4">
+              <ReadinessItem icon={FileText} title="Role brief" state={briefState} live detail={dirty ? "Unsaved changes" : version?.role_brief_errors.length ? "Draft saved · details can be completed later" : "Saved and complete"} />
+              <ReadinessItem icon={ClipboardCheck} title="Scorecard" state={scoreState} last detail={dirty ? "Save role changes before review" : version?.scorecard_state === "ready" ? "Ready for review" : version?.scorecard_state === "needs_review" ? "Saved scorecard needs validation" : "Awaiting AI generation"}>
+                {!dirty && version?.scorecard_state === "ready" && <div className="mt-2.5">
+                  <div className="flex items-center justify-between text-[11px] text-slate-500"><span>Weight allocated</span><span className="font-medium tabular-nums text-slate-700">{Number(version.weight_total)}%</span></div>
+                  <div aria-hidden className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[linear-gradient(90deg,#8b5cf6,#6366f1)] transition-[width] duration-700" style={{ width: `${weight}%` }} /></div>
+                </div>}
+              </ReadinessItem>
+            </ol>
+            <div className="px-5 pb-5">
+              {contextDirty && version?.criteria.length ? <p className="mt-4 text-xs leading-5 text-amber-700">Changing role details will retire this draft’s scorecard and require regeneration. Approved versions remain unchanged.</p> : null}
+              {!dirty && version && version.scorecard_state === "awaiting_generation" && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">Your role brief can be saved now. Preparation starts automatically when a complete role brief is saved. Review proposals in the Scorecard tab. No manual weight or anchor entry is required.</p>}
+              {!dirty && version && version.scorecard_state !== "awaiting_generation" && version.approval_errors.length > 0 && <ul className="mt-4 space-y-2">{version.approval_errors.map(e => <li key={e} className="flex gap-2 text-xs leading-5 text-slate-500"><ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 text-amber-500" />{e}</li>)}</ul>}
+              {!locked && version?.scorecard_state === "awaiting_generation" && <p className="mt-3 text-xs leading-5 text-slate-500">Approval unlocks after a complete scorecard is available and validated.</p>}
+              {!locked && <p className="mt-4 text-xs leading-5 text-slate-500">Any assigned HR or hiring manager can approve the completed configuration. Approval publishes the vacancy to candidates.</p>}
+              {!locked && version ? <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: "This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.", confirmLabel: "Approve version" })) void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision }, "HR approval recorded. This version is now immutable."); }} className={buttonClass({ className: "mt-4 w-full" })}><ShieldCheck aria-hidden />Approve version</button> :
+                locked && <p className="mt-1 flex items-center gap-2.5 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs leading-5 text-emerald-800 ring-1 ring-inset ring-emerald-200/70"><LockKeyhole aria-hidden className="size-3.5 shrink-0" />{vacancy.status === "archived" ? "Archived · read-only" : "Approved · locked and published"}</p>}
+            </div>
+          </section>;
+        })()}
+
         <section className={cn(cardClass, "p-5")}>
-          <h2 className="flex items-center gap-2 text-sm font-semibold"><ClipboardList aria-hidden className="size-4 text-brand-600" />Vacancy readiness</h2>
-          <div className="mt-5 space-y-4">
-            <div className="flex items-start gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><FileText aria-hidden className="size-4" /></span><div><p className="text-sm font-medium">Role brief</p><p aria-live="polite" className="mt-1 text-xs text-slate-500">{dirty ? "Unsaved changes" : version?.role_brief_errors.length ? "Draft saved · details can be completed later" : "Saved and complete"}</p></div></div>
-            <div className="flex items-start gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><ClipboardCheck aria-hidden className="size-4" /></span><div><p className="text-sm font-medium">Scorecard</p><p className="mt-1 text-xs text-slate-500">{dirty ? "Save role changes before review" : version?.scorecard_state === "ready" ? `${version.weight_total}% allocated · ready for review` : version?.scorecard_state === "needs_review" ? "Saved scorecard needs validation" : "Awaiting AI generation"}</p></div></div>
-          </div>
-          {contextDirty && version?.criteria.length ? <p className="mt-4 text-xs leading-5 text-amber-700">Changing role details will retire this draft’s scorecard and require regeneration. Approved versions remain unchanged.</p> : null}
-          {!dirty && version && version.scorecard_state === "awaiting_generation" && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">Your role brief can be saved now. Preparation starts automatically when a complete role brief is saved. Review proposals in the Scorecard tab. No manual weight or anchor entry is required.</p>}
-          {!dirty && version && version.scorecard_state !== "awaiting_generation" && version.approval_errors.length > 0 && <ul className="mt-4 space-y-2">{version.approval_errors.map(e => <li key={e} className="flex gap-2 text-xs leading-5 text-slate-500"><ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 text-amber-500" />{e}</li>)}</ul>}
-          {!locked && version && <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: "This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.", confirmLabel: "Approve version" })) void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision }, "HR approval recorded. This version is now immutable."); }} className={buttonClass({ className: "mt-5 w-full" })}><ShieldCheck aria-hidden />Approve version</button>}
-          {!locked && version?.scorecard_state === "awaiting_generation" && <p className="mt-3 text-xs leading-5 text-slate-500">Approval unlocks after a complete scorecard is available and validated.</p>}
-          {!locked && <p className="mt-4 text-xs leading-5 text-slate-500">Any assigned HR or hiring manager can approve the completed configuration. Approval publishes the vacancy to candidates.</p>}
+          <h2 className="flex items-center gap-2.5 text-sm font-semibold tracking-tight"><InkIcon icon={History} />Version history</h2>
+          <ol className="mt-4 space-y-1.5">
+            {vacancy.versions?.map(v => { const active = versionId === v.id; const approved = v.status === "approved"; return <li key={v.id}>
+              <button disabled={busy} onClick={() => void switchVersion(v.id)} aria-current={active ? "true" : undefined}
+                className={cn("group flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition", active ? "border-brand-200 bg-brand-50/70 shadow-[0_8px_20px_-14px_var(--color-accent-glow)]" : "border-transparent hover:border-slate-200 hover:bg-slate-50")}>
+                <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums ring-1 ring-inset", active ? "bg-[linear-gradient(155deg,#2e2640,#17121f)] text-white ring-white/10" : "bg-white text-slate-500 ring-slate-200 dark:bg-white/5")}>v{v.version}</span>
+                <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-slate-900">Version {v.version}</span>
+                  <span className={cn("mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium", approved ? "text-emerald-700" : "text-slate-500")}>{approved ? <><Check aria-hidden className="size-3" />Approved</> : <><Pencil aria-hidden className="size-3" />Draft</>}</span></span>
+                {active ? <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-white/10"><Eye aria-hidden className="size-3" />Viewing</span>
+                  : <ChevronRight aria-hidden className="size-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500" />}
+              </button>
+            </li>; })}
+          </ol>
+          {version?.approved_at && <dl className="mt-4 grid gap-2 rounded-xl bg-slate-50/80 p-3 text-xs ring-1 ring-inset ring-slate-200/60">
+            <div className="flex items-center justify-between gap-3"><dt className="flex items-center gap-1.5 text-slate-500"><UserRoundCheck aria-hidden className="size-3.5" />Approved by</dt><dd className="font-medium text-slate-800">User {version.approved_by}</dd></div>
+            <div className="flex items-center justify-between gap-3"><dt className="flex items-center gap-1.5 text-slate-500"><CalendarClock aria-hidden className="size-3.5" />Approved on</dt><dd className="text-right font-medium tabular-nums text-slate-800"><time>{formatDateTime(version.approved_at)}</time></dd></div>
+          </dl>}
         </section>
-        <section className={cn(cardClass, "p-5")}><h2 className="flex items-center gap-2 text-sm font-semibold"><History aria-hidden className="size-4 text-brand-600" />Version history</h2><div className="mt-4 space-y-2">{vacancy.versions?.map(v => <button disabled={busy} key={v.id} onClick={() => void switchVersion(v.id)} className={cn("flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left transition", versionId === v.id ? "border-brand-200 bg-brand-50" : "border-slate-100 hover:bg-slate-50")}><div><p className="text-xs font-semibold">Version {v.version}</p><p className="mt-1 text-[11px] text-slate-500">{v.status === "approved" ? <><Check aria-hidden className="mr-1 inline size-3" />Approved</> : "Draft"}</p></div>{versionId === v.id && <Eye aria-hidden className="size-4 text-brand-600" />}</button>)}</div>{version?.approved_at && <p className="mt-4 text-xs leading-5 text-slate-500">Approved by user #{version.approved_by}<br /><time>{formatDateTime(version.approved_at)}</time></p>}</section>
-        {vacancy.status !== "archived" && <section className="space-y-2 px-1">
-          {!locked && version && <button disabled={busy} onClick={async () => { if (await confirm({ title: "Discard this draft?", message: "The draft is soft-deleted. Approved history is preserved.", confirmLabel: "Discard draft", tone: "danger" })) void run(`/versions/${version.id}`, "DELETE", { revision: version.revision }, "Draft discarded. Approved history retained."); }} className={buttonClass({ variant: "ghost", size: "sm", className: "w-full" })}><Trash2 aria-hidden />Discard draft</button>}
-          <button disabled={busy} onClick={async () => { if (await confirm({ title: "Archive this vacancy?", message: "The vacancy becomes read-only. All versions and assignments remain available to authorised staff.", confirmLabel: "Archive vacancy", tone: "danger" })) void run("/archive", "POST", undefined, "Vacancy archived. History retained."); }} className={buttonClass({ variant: "ghost", size: "sm", className: "w-full" })}><Archive aria-hidden />Archive vacancy</button>
-        </section>}
-        <Link href="/staff" className={buttonClass({ variant: "ghost", size: "sm", className: "w-full" })}><ArrowLeft aria-hidden />Recruitment workspace</Link>
+
+        <nav aria-label="Vacancy actions" className={cn(cardClass, "space-y-0.5 overflow-hidden p-1.5")}>
+          {vacancy.status !== "archived" && !locked && version && <SideAction icon={Trash2} label="Discard draft" hint="Approved history is kept" tone="danger" disabled={busy} onClick={async () => { if (await confirm({ title: "Discard this draft?", message: "The draft is soft-deleted. Approved history is preserved.", confirmLabel: "Discard draft", tone: "danger" })) void run(`/versions/${version.id}`, "DELETE", { revision: version.revision }, "Draft discarded. Approved history retained."); }} />}
+          {vacancy.status !== "archived" && <SideAction icon={Archive} label="Archive vacancy" hint="Make this vacancy read-only" tone="danger" disabled={busy} onClick={async () => { if (await confirm({ title: "Archive this vacancy?", message: "The vacancy becomes read-only. All versions and assignments remain available to authorised staff.", confirmLabel: "Archive vacancy", tone: "danger" })) void run("/archive", "POST", undefined, "Vacancy archived. History retained."); }} />}
+          <SideAction icon={ArrowLeft} label="Recruitment workspace" hint="Back to your vacancies" href="/staff" />
+        </nav>
       </aside>
     </div>
     {confirmation}
@@ -263,11 +302,10 @@ function ScorecardReview({ version, dirty }: { version?: Configuration; dirty: b
 
     {provenance && <details className="group rounded-2xl border border-slate-200/70 bg-slate-50">
       <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
-        <span className="flex min-w-0 items-center gap-3"><span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100"><Bot className="size-4" /></span><span className="min-w-0"><span className="block text-sm font-semibold">Generated by AI · proposal #{provenance.job_id}</span><span className="block break-words text-xs text-slate-500">{provenance.provider} / {provenance.model} · source revision r{provenance.source_revision}</span></span></span>
-        <span className="flex items-center gap-2 text-xs text-slate-500">{provenance.proposal.assumptions.length} assumptions · {provenance.proposal.unsupported_requirements.length} not enforced<ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" /></span>
+        <span className="flex min-w-0 items-center gap-3"><span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100"><Bot className="size-4" /></span><span className="min-w-0"><span className="block text-sm font-semibold">Generated by AI · proposal {provenance.job_id}</span><span className="block break-words text-xs text-slate-500">{provenance.provider} / {provenance.model} · source revision r{provenance.source_revision}</span></span></span>
+        <span className="flex items-center gap-2 text-xs text-slate-500">{provenance.proposal.unsupported_requirements.length} not enforced<ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" /></span>
       </summary>
-      <div className="grid gap-3 border-t border-slate-200/70 p-4 sm:grid-cols-2">
-        <NoteList title="Assumptions to confirm" notes={provenance.proposal.assumptions} tone="amber" />
+      <div className="grid gap-3 border-t border-slate-200/70 p-4">
         <NoteList title="Not enforced · missing from the brief" notes={provenance.proposal.unsupported_requirements} tone="slate" />
       </div>
     </details>}
@@ -342,4 +380,39 @@ function NoteList({ title, notes, tone }: { title: string; notes: string[]; tone
     <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600">{title}</h4>
     {notes.length ? <ul className="mt-2 space-y-1.5 text-sm leading-6">{notes.map((note, i) => <li key={i} className="flex gap-2"><span aria-hidden className={cn("mt-2.5 size-1.5 shrink-0 rounded-full", tone === "amber" ? "bg-amber-500" : "bg-slate-400")} /><span className="break-words">{note}</span></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">None flagged.</p>}
   </div>;
+}
+
+type Status = "done" | "attention" | "pending";
+
+/** Small ink-tile heading icon, matching the workspace's classic accent style. */
+function InkIcon({ icon: Icon }: { icon: LucideIcon }) {
+  return <span aria-hidden className="grid size-7 place-items-center rounded-lg bg-[linear-gradient(155deg,#2e2640,#17121f)] text-violet-200 ring-1 ring-inset ring-white/10 dark:bg-[linear-gradient(155deg,#3a3150,#211b2c)]"><Icon className="size-3.5" /></span>;
+}
+
+/** One step of the readiness checklist: a status node on a thin rail, with title, detail and a status pill. */
+function ReadinessItem({ icon: Icon, title, detail, state, last = false, live = false, children }: { icon: LucideIcon; title: string; detail: string; state: Status; last?: boolean; live?: boolean; children?: ReactNode }) {
+  const [label, pill] = { done: ["Complete", "bg-emerald-50 text-emerald-700 ring-emerald-200/70"], attention: ["Needs attention", "bg-amber-50 text-amber-800 ring-amber-200/70"], pending: ["Pending", "bg-slate-100 text-slate-500 ring-slate-200/70"] }[state];
+  return <li className="relative flex gap-3 pb-4">
+    {!last && <span aria-hidden className={cn("absolute bottom-0 left-[15px] top-9 w-px", state === "done" ? "bg-emerald-300/70" : "bg-slate-200")} />}
+    <span aria-hidden className={cn("relative grid size-8 shrink-0 place-items-center rounded-full ring-1 ring-inset [&_svg]:size-3.5",
+      state === "done" ? "bg-emerald-500 text-white ring-emerald-500 shadow-[0_6px_14px_-6px_rgb(16_185_129/0.7)]" : state === "attention" ? "bg-amber-50 text-amber-600 ring-amber-300" : "bg-white text-slate-400 ring-slate-200 dark:bg-white/5")}>
+      {state === "done" ? <Check strokeWidth={3} /> : <Icon />}
+    </span>
+    <div className="min-w-0 flex-1 pt-0.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"><p className="text-sm font-medium text-slate-900">{title}</p><span className={cn("rounded-full px-2 py-px text-[10px] font-semibold uppercase tracking-wider ring-1 ring-inset", pill)}>{label}</span></div>
+      <p aria-live={live ? "polite" : undefined} className="mt-0.5 text-xs leading-5 text-slate-500">{detail}</p>
+      {children}
+    </div>
+  </li>;
+}
+
+/** Quiet sidebar action row: icon tile, label and hint; danger actions turn red on hover. */
+function SideAction({ icon: Icon, label, hint, href, onClick, disabled, tone }: { icon: LucideIcon; label: string; hint: string; href?: string; onClick?: () => void; disabled?: boolean; tone?: "danger" }) {
+  const body = <>
+    <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 transition-colors [&_svg]:size-4", tone === "danger" ? "group-hover:bg-red-50 group-hover:text-red-600" : "group-hover:bg-brand-50 group-hover:text-brand-600")}><Icon /></span>
+    <span className="min-w-0 flex-1"><span className={cn("block text-sm font-medium text-slate-800 transition-colors", tone === "danger" && "group-hover:text-red-700")}>{label}</span><span className="block text-[11px] text-slate-400">{hint}</span></span>
+    <ChevronRight aria-hidden className="size-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500" />
+  </>;
+  const className = "group flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-white/5";
+  return href ? <Link href={href} className={className}>{body}</Link> : <button type="button" disabled={disabled} onClick={onClick} className={className}>{body}</button>;
 }

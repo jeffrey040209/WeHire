@@ -84,8 +84,13 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
     {dirty && <Alert tone="info">Save your role changes before researching or reviewing salary.</Alert>}
     {roleMissing && <Alert tone="info">Save the role title, seniority, location and employment type first.</Alert>}
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <label className="text-sm font-medium">Minimum years of experience<input className={cn(inputClass, "mt-2 h-11")} type="number" min={0} max={60} step={1} value={minimum} onChange={e => setMinimum(e.target.value)} /></label>
-      <label className="text-sm font-medium">Maximum years of experience<input className={cn(inputClass, "mt-2 h-11")} type="number" min={0} max={60} step={1} value={maximum} onChange={e => setMaximum(e.target.value)} /></label>
+      {([["Min. experience", "Minimum years of experience", minimum, setMinimum], ["Max. experience", "Maximum years of experience", maximum, setMaximum]] as const).map(([label, full, value, set]) =>
+        <label key={label} className="text-sm font-medium"><span className="block truncate">{label}</span>
+          <span className="relative mt-2 block">
+            <input aria-label={full} className={cn(inputClass, "h-11 pr-16")} type="number" min={0} max={60} step={1} value={value} onChange={e => set(e.target.value)} />
+            <span aria-hidden className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-normal text-slate-400">years</span>
+          </span>
+        </label>)}
       <label className="text-sm font-medium">Research currency<input className={cn(inputClass, "mt-2 h-11")} maxLength={3} value={currency} onChange={e => setCurrency(e.target.value.toUpperCase())} /></label>
       <label className="text-sm font-medium">Pay period<select className={cn(inputClass, "mt-2 h-11")} value={period} onChange={e => setPeriod(e.target.value)}><option value="month">Monthly</option><option value="year">Annual</option></select></label>
     </div>
@@ -96,9 +101,9 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
       : "No saved role salary range. Research can proceed without a salary comparison."}</p>
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />I confirm the saved role title, seniority, location, employment arrangement and experience range may be used in public web searches. Private project documents and applicant data are excluded.</label>
     <div className="flex flex-wrap gap-3"><button type="button" disabled={busy || running || dirty || !confirmed || invalid || roleMissing || !configured} onClick={() => void generate()} className={buttonClass()}>{busy || running ? <Spinner /> : <Search />}Research salary</button><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost" })}><RefreshCw />Refresh research</button></div>
-    {!!items.length && <label className="block text-sm font-medium">Research history<select className={cn(inputClass, "mt-2 h-11")} value={current?.id ?? ""} onChange={e => { setSelected(Number(e.target.value)); setReviewed(false); setAck(false); setReason(""); }}><option disabled value="">Select research</option>{items.map(j => <option key={j.id} value={j.id}>Request #{j.id} · {j.status}{j.stale ? " · stale" : ""}</option>)}</select></label>}
-    {current && <div className="space-y-2 text-sm"><p>Request #{current.id} · {current.status} · Reported model tokens: {current.llm_usage?.reported_totals.total_tokens ?? "unknown"}</p>{current.failure_reason && <Alert>{current.failure_reason}</Alert>}
-      {current.tool_calls.map(c => <p key={c.id} className="text-slate-500">Search call #{c.id}: {c.status} · reported credits: {c.reported_credits ?? "unknown"}{c.error_code ? ` · ${c.error_code.replaceAll("_", " ")}` : ""}</p>)}
+    {!!items.length && <label className="block text-sm font-medium">Research history<select className={cn(inputClass, "mt-2 h-11")} value={current?.id ?? ""} onChange={e => { setSelected(Number(e.target.value)); setReviewed(false); setAck(false); setReason(""); }}><option disabled value="">Select research</option>{items.map(j => <option key={j.id} value={j.id}>Request {j.id} · {j.status}{j.stale ? " · stale" : ""}</option>)}</select></label>}
+    {current && <div className="space-y-2 text-sm"><p>Request {current.id} · {current.status} · Reported model tokens: {current.llm_usage?.reported_totals.total_tokens ?? "unknown"}</p>{current.failure_reason && <Alert>{current.failure_reason}</Alert>}
+      {current.tool_calls.map(c => <p key={c.id} className="text-slate-500">Search call {c.id}: {c.status} · reported credits: {c.reported_credits ?? "unknown"}{c.error_code ? ` · ${c.error_code.replaceAll("_", " ")}` : ""}</p>)}
       {current.llm_calls?.flatMap(call => call.validation_errors ?? []).map((e, i) => <p key={i} className="text-amber-700">Model validation: {e.type.replaceAll("_", " ")}</p>)}
     </div>}
     {result && calculation && <div className="space-y-4 rounded-2xl border border-slate-200 p-5">

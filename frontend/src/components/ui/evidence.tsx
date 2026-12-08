@@ -11,7 +11,7 @@ export function Citation({ evidenceId, location, method, quote, sourceText, clas
 }) {
   return <figure className={cn("rounded-xl border border-slate-200/70 bg-white/70 p-3.5 dark:bg-white/[0.03]", className)}>
     <figcaption className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
-      {evidenceId != null && <span className="inline-flex items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 font-medium text-brand-700 ring-1 ring-inset ring-brand-200/60"><Quote aria-hidden className="size-3" />Evidence #{evidenceId}</span>}
+      {evidenceId != null && <span className="inline-flex items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 font-medium text-brand-700 ring-1 ring-inset ring-brand-200/60"><Quote aria-hidden className="size-3" />Evidence {evidenceId}</span>}
       {location && <span className="inline-flex items-center gap-1 font-medium text-slate-500"><FileText aria-hidden className="size-3.5" />{location}</span>}
       {method && <span className="text-slate-400">{method}</span>}
     </figcaption>

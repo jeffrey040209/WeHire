@@ -30,7 +30,7 @@ def test_recommendation_and_human_decision_isolation_history(harness,monkeypatch
     result={'output':{'category':'requirement_check','rationale':'Mandatory answers have not been supplied.','strengths':[],'gaps':[],'human_review_required':True},'model_calls':1}
     assert jobs.complete(h.db,lease,result);h.db.commit()
     detail=h.client.get(url+'/review').json();assert detail['category']=='requirement_check'
-    rid=detail['recommendation']['id'];payload={'review_context':detail['review_context'],'recommendation_id':rid,'outcome':'shortlist','reason':'Reviewed evidence; arrange human assessment.','confirmed':True}
+    rid=detail['recommendation']['id'];payload={'review_context':detail['review_context'],'recommendation_id':rid,'outcome':'shortlist','remark':'Reviewed evidence; arrange human assessment.','confirmed':True}
     assert h.client.post(url+'/decisions',headers={'Origin':ORIGIN,'Idempotency-Key':'decision-test-001'},json=payload).status_code==403
     def decide(key,body):return h.client.post(url+'/decisions',headers={**head,'Idempotency-Key':key},json=body)
     assert decide('stale-review-context',{**payload,'review_context':{**payload['review_context'],'document_id':999}}).status_code==409
@@ -39,17 +39,41 @@ def test_recommendation_and_human_decision_isolation_history(harness,monkeypatch
     assert decide('decision-test-001',{**payload,'outcome':'reject'}).status_code==409
     assert decide('decision-test-002',{**payload,'outcome':'hold'}).status_code==200
     assert h.db.scalar(select(func.count()).select_from(ScreeningDecision))==2
+    for key, change in [('decision-no-remark', {}), ('decision-null-remark', {'remark': None}),
+                        ('decision-blank-remark', {'remark': '   '})]:
+        body = {k:v for k,v in payload.items() if k != 'remark'}
+        saved = decide(key, {**body, **change})
+        assert saved.status_code == 200, saved.text
+        assert saved.json()['decisions'][0]['remark'] is None
+        assert 'reason' not in saved.json()['decisions'][0]
+        assert decide(key, {**body, **change}).status_code == 200
+    assert decide('decision-long-remark', {**payload, 'remark':'x'*4001}).status_code == 422
+    assert decide('decision-unconfirmed', {**payload, 'confirmed':False}).status_code == 422
+    # Old receipts retain their original request JSON after the forward column rename.
+    legacy_request = {**{k:v for k,v in payload.items() if k != 'remark'}, 'reason':'Historical staff reason'}
+    store.add_decision(h.db, application_id=app.id, recommendation_id=rid, actor_id=h.users['hr'].id,
+        outcome='shortlist', remark='Historical staff reason', idempotency_key='legacy-decision-replay',
+        request_data=legacy_request)
+    h.db.commit()
+    count = h.db.scalar(select(func.count()).select_from(ScreeningDecision))
+    replay = decide('legacy-decision-replay', {**payload, 'remark':'Historical staff reason'})
+    assert replay.status_code == 200, replay.text
+    assert h.db.scalar(select(func.count()).select_from(ScreeningDecision)) == count
+    assert replay.json()['decisions'][0]['remark'] == 'Historical staff reason'
+    assert decide('legacy-decision-replay', {**payload, 'remark':'Different note'}).status_code == 409
+
+
     headers(h,'bob');assert h.client.get(url+'/review').status_code==403
     headers(h,'manager');assert h.client.get(url+'/review').status_code==404
     h.db.add(VacancyAssignment(user_id=h.users['manager'].id,vacancy_id=app.vacancy_id));h.db.commit()
     head=headers(h,'manager');assert h.client.get(url+'/review').status_code==200
     assert h.client.get(f'/staff/vacancies/{app.vacancy_id}/review-queue').json()['counts']['requirement_check']==1
-    manager_decision=decide('manager-review-decision',{**payload,'outcome':'hold','reason':'Assigned manager reviewed the evidence.'})
+    manager_decision=decide('manager-review-decision',{**payload,'outcome':'hold','remark':'Assigned manager reviewed the evidence.'})
     assert manager_decision.status_code==200,manager_decision.text
     assert manager_decision.json()['decisions'][0]['actor_id']==h.users['manager'].id
     if h.db.bind.dialect.name=='postgresql':
         with pytest.raises(IntegrityError):
-            with h.db.begin_nested():h.db.execute(text('UPDATE screening_decisions SET reason=reason'))
+            with h.db.begin_nested():h.db.execute(text('UPDATE screening_decisions SET remark=remark'))
 
 
 def test_changed_eligibility_outdates_recommendation(harness,monkeypatch):
@@ -64,4 +88,4 @@ def test_changed_eligibility_outdates_recommendation(harness,monkeypatch):
     detail=review.view(h.db,auth,app.id)
     assert detail['outdated'] and detail['category']=='processing_issue'
     assert detail['eligibility']['current']['state']=='unknown'
-    assert h.client.post(f'/staff/applications/{app.id}/decisions',headers={**head,'Idempotency-Key':'outdated-decision'},json={'review_context':detail['review_context'],'recommendation_id':detail['recommendation']['id'],'outcome':'hold','reason':'Cannot use stale recommendation','confirmed':True}).status_code==409
+    assert h.client.post(f'/staff/applications/{app.id}/decisions',headers={**head,'Idempotency-Key':'outdated-decision'},json={'review_context':detail['review_context'],'recommendation_id':detail['recommendation']['id'],'outcome':'hold','remark':'Cannot use stale recommendation','confirmed':True}).status_code==409

@@ -267,11 +267,12 @@ Sign in as assigned HR/hiring manager. Use Screening review → Review queue and
 Review detail stores the current screening/recommendation IDs and review_context. For an existing
 result, explicitly set allow_recommendation_jobs=true and send Recommend, then poll Recommendation
 status. New automated uploads already enqueue this stage; no bulk historical generation occurs.
-Refresh Review detail, inspect eligibility and warnings, then set review_outcome, review_reason,
+Refresh Review detail, inspect eligibility and warnings, then set review_outcome,
 review_confirmed=true and allow_review_decisions=true before Save decision. Changed inputs return
 409 and require renewed review. CSRF and request keys are injected automatically; keep the same key
 for retries, and set new_idempotency_key=true only for a new operation. Review counts/filters are
-page-scoped and do not imply ranking. No applicant follow-up or automatic hiring decision is sent.
+page-scoped and do not imply ranking. `review_remark` is optional; blank remarks are sent as null.
+No applicant follow-up or automatic hiring decision is sent.
 
 ## Documents — Step 16 RAG foundation
 

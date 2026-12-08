@@ -17,13 +17,13 @@ class ScreeningRecommendation(SoftDeleteMixin,Base):
 
 class ScreeningDecision(SoftDeleteMixin,Base):
     __tablename__='screening_decisions'
-    __table_args__=(UniqueConstraint('application_id','idempotency_key',name='uq_review_decision_key'),CheckConstraint("outcome IN ('shortlist','hold','reject')",name='decision_outcome'),CheckConstraint("length(trim(reason))>0",name='decision_reason'),)
+    __table_args__=(UniqueConstraint('application_id','idempotency_key',name='uq_review_decision_key'),CheckConstraint("outcome IN ('shortlist','hold','reject')",name='decision_outcome'),)
     id:Mapped[int]=mapped_column(Integer,Identity(start=1),primary_key=True)
     application_id:Mapped[int]=mapped_column(ForeignKey('applications.id',ondelete='RESTRICT'),index=True)
     recommendation_id:Mapped[int|None]=mapped_column(ForeignKey('screening_recommendations.id',ondelete='RESTRICT'))
     actor_id:Mapped[int]=mapped_column(ForeignKey('users.id',ondelete='RESTRICT'))
     outcome:Mapped[str]=mapped_column(String(16))
-    reason:Mapped[str]=mapped_column(Text)
+    remark:Mapped[str|None]=mapped_column(Text,nullable=True)
     idempotency_key:Mapped[str]=mapped_column(String(128))
     request_data:Mapped[dict]=mapped_column(JSON().with_variant(JSONB,'postgresql'))
     

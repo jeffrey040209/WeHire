@@ -1,8 +1,9 @@
-import { ArrowRight, ArrowUpRight, BriefcaseBusiness, CloudOff, FileSearch, Inbox, LayoutDashboard, Gauge, Milestone, ShieldCheck, UserRoundCheck, UsersRound } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BriefcaseBusiness, CloudOff, FileSearch, Inbox, LayoutDashboard, ShieldCheck, UserRoundCheck, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { AiCapabilities } from "@/components/ai-capabilities";
 import { AppHeader, PageSkeleton, StatePanel } from "@/components/app-frame";
 import { SignOut } from "@/components/sign-out";
 import { Badge } from "@/components/ui/feedback";
@@ -12,6 +13,7 @@ import { Avatar, UserMenu } from "@/components/user-menu";
 import type { Identity } from "@/lib/api";
 import { SERVER_API_URL } from "@/lib/server-api";
 import { roleLabel } from "@/lib/roles";
+import { RecordId } from "@/components/ui/record-id";
 
 async function StaffWorkspace() {
   const jar = await cookies();
@@ -104,7 +106,7 @@ async function StaffWorkspace() {
             <span aria-hidden className={cn("pointer-events-none absolute inset-0 bg-gradient-to-br to-transparent opacity-70 transition-opacity group-hover:opacity-100", tints[index % tints.length])} />
             <div className="relative flex items-start gap-3">
               <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/70 text-slate-700 shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:text-white dark:ring-white/10"><BriefcaseBusiness className="size-[18px]" /></span>
-              <div className="min-w-0"><Link href={`/staff/vacancies?id=${v.id}`} className="break-words font-medium leading-6 text-slate-900 after:absolute after:inset-0 hover:underline">{v.title}</Link><p className="mt-0.5 font-mono text-xs text-slate-500">#{v.id}</p></div>
+              <div className="min-w-0"><Link href={`/staff/vacancies?id=${v.id}`} className="break-words font-medium leading-6 text-slate-900 after:absolute after:inset-0 hover:underline">{v.title}</Link><p className="mt-1"><RecordId value={v.id} /></p></div>
             </div>
             <div className="relative mt-4 flex items-center justify-between"><Badge tone="success" dot>Approved</Badge><ArrowUpRight aria-hidden className="size-4 text-slate-400 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-slate-900" /></div>
           </Item>)}
@@ -117,14 +119,7 @@ async function StaffWorkspace() {
         </Item>}
       </Stagger>
 
-      <Stagger delay={0.55}>
-        <Item className="mt-5 flex items-start gap-4 rounded-3xl border border-dashed border-slate-300 bg-surface p-5 backdrop-blur-md">
-          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><Milestone className="size-[18px]" /></span>
-          <div><p className="text-sm font-medium text-slate-800">Coming next</p><p className="mt-1 text-sm leading-6 text-slate-500">Resume submissions, evidence review and candidate-reported eligibility are available now. Matching scores and DISC records are planned.</p>
-            <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-500"><span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1"><FileSearch aria-hidden className="size-3.5" />Resume review available</span><span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1"><UserRoundCheck aria-hidden className="size-3.5" />Screening results</span><span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1"><Gauge aria-hidden className="size-3.5" />DISC records</span></div>
-          </div>
-        </Item>
-      </Stagger>
+      <AiCapabilities delay={0.55} />
     </main>
   </div>;
 }

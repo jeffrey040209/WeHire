@@ -81,7 +81,7 @@ def preparation_route(db, run, config):
 
 
 def after_questions(db, run, config):
-    if not run.state.get('options', {}).get('draft_interviews'):
+    if not run.state.get('options', {}).get('draft_interviews', True):
         return {'route': 'waiting', 'status': 'ready'}
     from app.services import drafting
     job_id = run.state.get('interview_job_id')
@@ -97,7 +97,7 @@ def after_questions(db, run, config):
 def on_reviewed_stage(db, job, stage, actor_id):
     """Resume only after an existing domain service completed its authorised human action."""
     run = store.by_scope(db, f'vacancy:{job.payload["configuration_id"]}')
-    if run and run.state.get(f'{stage}_job_id') == job.id and run.state.get('options'):
+    if run and run.state.get(f'{stage}_job_id') == job.id:
         config = vacancy_store.configuration(db, job.vacancy_id, run.configuration_id)
         flags = {'vacancy_draft': 'draft_applied', 'salary': 'salary_resolved'}
         changes = {flags[stage]: True} if stage in flags else {}
@@ -269,7 +269,7 @@ def dispatch(db,run,stage,state):
     if stage in {'vacancy_draft', 'interview', 'salary'}:
         from app.services import drafting, salary
         config = vacancy_store.configuration(db, run.vacancy_id, run.configuration_id)
-        options = run.state['options']
+        options = run.state.get('options', {})
         if stage == 'salary':
             # Historical plans may contain the retired manual band inputs. Only ignore those keys.
             salary_options = {key: value for key, value in options['salary'].items()
@@ -280,7 +280,7 @@ def dispatch(db,run,stage,state):
             result = drafting.enqueue(db, auth, run.vacancy_id, config.id,
                 'vacancy' if stage == 'vacancy_draft' else 'interview',
                 DraftRequest(revision=config.revision, short_brief=options['short_brief'] if stage == 'vacancy_draft' else '',
-                    question_count=options['question_count']), key, commit=False)
+                    question_count=options.get('question_count', 5)), key, commit=False)
         _persistence.assign_value(run, ('state',), {**run.state, f'{stage}_job_id': result['id']})
     elif stage=='scorecard':
         config=vacancy_store.configuration(db,run.vacancy_id,run.configuration_id)

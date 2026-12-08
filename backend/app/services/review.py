@@ -118,7 +118,7 @@ def view(db,auth,app_id):
         'recommendations':[rec(row) for row in records],
         'sources':job_store.get(db,current.job_id).payload['sources'] if current else [],
         'jobs':[jobs.status(db,auth,j.id) for j in recommendation_jobs],
-        'decisions':[{'id':d.id,'outcome':d.outcome,'reason':d.reason,'actor_id':d.actor_id,'recommendation_id':d.recommendation_id,
+        'decisions':[{'id':d.id,'outcome':d.outcome,'remark':d.remark,'actor_id':d.actor_id,'recommendation_id':d.recommendation_id,
             'created_at':display_datetime(d.created_at),'inputs_changed':d.request_data.get('review_context')!=review_context}
             for d in store.decisions(db,app_id)]}
 
@@ -128,7 +128,11 @@ def decide(db,auth,app_id,payload,key):
     vacancy=vacancies.scoped(db,app.vacancy_id,auth.user.id,lock=True);document_store.application(db,app_id,lock=True)
     request=payload.model_dump(mode='json');existing=store.receipt(db,app_id,key)
     if existing:
-        if existing.deleted_at is not None or existing.request_data!=request:raise jobs.JobError(409,'Decision key reserved for another request')
+        previous = dict(existing.request_data)
+        # Preserve replay compatibility for receipts saved before reason became optional remark.
+        if 'reason' in previous and 'remark' not in previous:
+            previous['remark'] = previous.pop('reason') or None
+        if existing.deleted_at is not None or previous!=request:raise jobs.JobError(409,'Decision key reserved for another request')
         return view(db,auth,app_id)
     if vacancy.status=='archived':raise jobs.JobError(409,'Archived vacancy is read-only')
     current=view(db,auth,app_id)
@@ -139,7 +143,7 @@ def decide(db,auth,app_id,payload,key):
     elif payload.recommendation_id is not None or not current['technical_issue']:raise jobs.JobError(409,'Select the current recommendation')
     request['review_context']=current['review_context']
     store.add_decision(db,application_id=app_id,recommendation_id=row.id if row else None,actor_id=auth.user.id,
-        outcome=payload.outcome,reason=payload.reason,idempotency_key=key,request_data=request)
+        outcome=payload.outcome,remark=payload.remark,idempotency_key=key,request_data=request)
     audit.record(db,'review.decided',actor_id=auth.user.id,vacancy_id=app.vacancy_id,application_id=app_id,configuration_id=current['configuration_id'])
     db.commit();return view(db,auth,app_id)
 

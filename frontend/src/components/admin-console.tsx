@@ -18,15 +18,26 @@ import { ActionMenu, type MenuAction } from "@/components/ui/menu";
 import { RollingGroup, RollingNumber, ease, popHidden, popShown, popSpring, popTransition } from "@/components/ui/motion";
 import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { TonePill, decisionTones, humanise, recommendationTones, toneStyle } from "@/components/ui/tones";
 import { Avatar, UserMenu } from "@/components/user-menu";
 import { adminRequest } from "@/lib/admin-api";
 import type { Identity } from "@/lib/api";
 import { roleLabel } from "@/lib/roles";
 import { formatDate, formatDateTime, formatTime } from "@/lib/datetime";
+import { RecordId } from "@/components/ui/record-id";
 
 type Section = "users" | "vacancies" | "assignments" | "applications";
 type Row = { recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
 type Page = { items: Row[]; total: number };
+
+/** AI category and latest human decision as colour-coded pills. */
+function ApplicationTones({ row, className }: { row: Row; className?: string }) {
+  const ai = row.recommendation ?? "", decided = row.decision ?? "not_reviewed";
+  return <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
+    <TonePill tone={recommendationTones[ai]} fallback={ai ? humanise(ai) : "No AI recommendation"} title="AI recommendation" />
+    <TonePill tone={decisionTones[decided]} fallback={humanise(decided)} title="Latest human decision" />
+  </div>;
+}
 type Mode = "user" | "password" | "roles" | "vacancy" | "edit-vacancy" | "assignment";
 type FormState = { mode: Mode; row?: Row };
 const sections: Section[] = ["users", "vacancies", "assignments", "applications"];
@@ -71,7 +82,7 @@ function RecordPicker({ name, label, resource, kind }: { name: string; label: st
       <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
       <input id={`${name}-search`} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={resource === "users" ? "Search by email…" : "Search vacancy title…"} aria-describedby={statusId} className={cn(inputClass, "h-11 pl-10")} />
     </div>
-    <select aria-label={`Select ${label.toLowerCase()}`} name={name} required defaultValue="" className={cn(selectClass, "mt-2")}><option value="">Choose {label.toLowerCase()}</option>{options.map(row => <option key={row.id} value={row.id}>#{row.id} · {row.email ?? row.title}</option>)}</select>
+    <select aria-label={`Select ${label.toLowerCase()}`} name={name} required defaultValue="" className={cn(selectClass, "mt-2")}><option value="">Choose {label.toLowerCase()}</option>{options.map(row => <option key={row.id} value={row.id}>{row.email ?? `${row.title} · ID ${row.id}`}</option>)}</select>
     <p id={statusId} aria-live="polite" className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">{loading ? <><Spinner className="size-3" />Searching…</> : error ? <span className="text-red-700">{error}</span> : `${options.length} ${options.length === 1 ? "match" : "matches"}${options.length === 20 ? " (showing first 20)" : ""}`}</p>
   </fieldset>;
 }
@@ -161,7 +172,7 @@ function RecordSummary({ row, section }: { row: Row; section: Section }) {
     {section === "users" && row.email ? <Avatar email={row.email} size="sm" className="mt-0.5 ring-0" /> : <span aria-hidden className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 [&_svg]:size-4">{section === "vacancies" ? <BriefcaseBusiness /> : section === "assignments" ? <UserRoundCheck /> : <FileStack />}</span>}
     <div className="min-w-0">
       <p className="font-medium text-slate-900 [overflow-wrap:anywhere]">{row.email ?? row.title}</p>
-      {row.vacancy_title && <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500"><BriefcaseBusiness aria-hidden className="size-3.5 shrink-0" /><span className="break-words">#{row.vacancy_id} · {row.vacancy_title}</span></p>}
+      {row.vacancy_title && <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500"><BriefcaseBusiness aria-hidden className="size-3.5 shrink-0" /><span className="break-words">{row.vacancy_title}</span>{row.vacancy_id != null && <RecordId value={row.vacancy_id} className="text-[0.68rem]" />}</p>}
       {row.roles && <div className="mt-1.5 flex flex-wrap gap-1">{row.roles.map(role => <Badge key={role} tone="neutral" className="text-[0.7rem]">{roleLabel(role)}</Badge>)}{row.is_admin && <Badge tone="brand" className="text-[0.7rem]"><ShieldCheck aria-hidden className="size-3" />administrator</Badge>}</div>}
     </div>
   </div>;
@@ -338,8 +349,8 @@ export function AdminConsole({ user }: { user: Identity }) {
           </div>
 
           {section==="applications"&&<div className="flex flex-wrap gap-4 border-b border-slate-200 p-4">
-           <label className="text-xs font-medium">AI recommendation<select aria-label="Filter AI recommendation" className={`${inputClass} mt-1 h-10`} value={recommendation} onChange={e=>{setRecommendation(e.target.value);setPage(0);}}>{['all','priority_review','standard_review','lower_match','requirement_check','processing_issue'].map(value=><option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}</select></label>
-           <label className="text-xs font-medium">Decision<select aria-label="Filter decision" className={`${inputClass} mt-1 h-10`} value={decision} onChange={e=>{setDecision(e.target.value);setPage(0);}}>{['all','not_reviewed','shortlist','hold','reject'].map(value=><option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}</select></label>
+           <label className="text-xs font-medium">AI recommendation<select aria-label="Filter AI recommendation" style={toneStyle(recommendationTones[recommendation])} className={cn(inputClass,"tone-dot mt-1 h-10 min-w-48",recommendation!=="all"&&"tone-select")} value={recommendation} onChange={e=>{setRecommendation(e.target.value);setPage(0);}}>{['all',...Object.keys(recommendationTones)].map(value=><option key={value} value={value} className="tone-dot" style={toneStyle(recommendationTones[value])}>{recommendationTones[value]?.label??"All recommendations"}</option>)}</select></label>
+           <label className="text-xs font-medium">Decision<select aria-label="Filter decision" style={toneStyle(decisionTones[decision])} className={cn(inputClass,"tone-dot mt-1 h-10 min-w-40",decision!=="all"&&"tone-select")} value={decision} onChange={e=>{setDecision(e.target.value);setPage(0);}}>{['all',...Object.keys(decisionTones)].map(value=><option key={value} value={value} className="tone-dot" style={toneStyle(decisionTones[value])}>{decisionTones[value]?.label??"All decisions"}</option>)}</select></label>
           </div>}
           {loading && !rows.length ? <div role="status" aria-live="polite" className="divide-y divide-slate-200/60">
             <span className="sr-only">Loading records…</span>
@@ -361,11 +372,11 @@ export function AdminConsole({ user }: { user: Identity }) {
                 <tbody className="divide-y divide-slate-200/60">
                   {rows.map((row, index) => {
                     const created = splitDate(row.created_at);
-                    return <motion.tr key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} className={cn("align-middle transition-colors hover:bg-brand-50/50", row.deleted_at && "bg-slate-50")}>
-                      <td className="px-5 py-4 font-mono text-xs text-slate-400">#{row.id}</td>
+                    return <motion.tr key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} style={section==="applications"?toneStyle(recommendationTones[row.recommendation??""]):undefined} className={cn("align-middle transition-colors hover:bg-brand-50/50", row.deleted_at && "bg-slate-50", section==="applications"&&recommendationTones[row.recommendation??""]&&"tone-row")}>
+                      <td className="px-5 py-4 text-sm font-medium tabular-nums text-slate-400">{row.id}</td>
                       <td className="px-5 py-4"><RecordSummary row={row} section={section} /></td>
                       <td className="px-5 py-4"><StatusBadge row={row} />{row.deleted_at && <p className="mt-1.5 whitespace-nowrap text-[0.7rem] text-slate-400">{formatDateTime(row.deleted_at)}</p>}</td>
-                      {section==="applications"&&<td className="px-5 py-4 align-top"><p className="mb-2 text-xs text-slate-500">AI: {row.recommendation?.replaceAll("_"," ")} · Decision: {row.decision?.replaceAll("_"," ")}</p><ApplicationArtifacts applicationId={row.id}/></td>}<td className="whitespace-nowrap px-5 py-4"><p className="text-sm text-slate-700">{created.date}</p><p className="text-xs text-slate-400">{created.time}</p></td>
+                      {section==="applications"&&<td className="px-5 py-4 align-top"><ApplicationTones row={row} className="mb-2.5"/><ApplicationArtifacts applicationId={row.id}/></td>}<td className="whitespace-nowrap px-5 py-4"><p className="text-sm text-slate-700">{created.date}</p><p className="text-xs text-slate-400">{created.time}</p></td>
                       <td className="px-5 py-4"><div className="flex justify-end">{renderActions(row)}</div></td>
                     </motion.tr>;
                   })}
@@ -374,10 +385,10 @@ export function AdminConsole({ user }: { user: Identity }) {
             </div>
             {/* Mobile cards */}
             <ul className="divide-y divide-slate-200/60 md:hidden">
-              {rows.map((row, index) => <motion.li key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} className="px-4 py-4">
+              {rows.map((row, index) => <motion.li key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} style={section==="applications"?toneStyle(recommendationTones[row.recommendation??""]):undefined} className={cn("px-4 py-4", section==="applications"&&recommendationTones[row.recommendation??""]&&"tone-row")}>
                 <div className="flex items-start justify-between gap-3"><RecordSummary row={row} section={section} />{renderActions(row)}</div>
-                {section==="applications"&&<div className="mt-3 space-y-2"><p className="text-xs text-slate-500">AI: {row.recommendation?.replaceAll("_"," ")} · Decision: {row.decision?.replaceAll("_"," ")}</p><ApplicationArtifacts applicationId={row.id}/></div>}
-                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-11 text-xs text-slate-500"><StatusBadge row={row} /><span className="font-mono text-slate-400">#{row.id}</span><span>Created {formatDateTime(row.created_at)}</span>{row.deleted_at && <span>Archived {formatDateTime(row.deleted_at)}</span>}</div>
+                {section==="applications"&&<div className="mt-3 space-y-2"><ApplicationTones row={row}/><ApplicationArtifacts applicationId={row.id}/></div>}
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-11 text-xs text-slate-500"><StatusBadge row={row} /><RecordId value={row.id} /><span>Created {formatDateTime(row.created_at)}</span>{row.deleted_at && <span>Archived {formatDateTime(row.deleted_at)}</span>}</div>
               </motion.li>)}
             </ul>
           </motion.div>}

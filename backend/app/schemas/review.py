@@ -1,7 +1,7 @@
 """Recommendations are private proposals; decisions are separately confirmed by staff."""
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.schemas.vacancy import Input, RoleBriefInput
 from app.schemas.matching import (
@@ -77,7 +77,13 @@ class DecisionRequest(Input):
     review_context: ReviewContext
     recommendation_id: int | None = Field(default=None, gt=0, strict=True)
     outcome: Literal["shortlist", "hold", "reject"]
-    reason: str = Field(min_length=1, max_length=4000)
+    remark: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("remark")
+    @classmethod
+    def empty_remark(cls, value):
+        return value or None
+
     confirmed: Literal[True]
 
 

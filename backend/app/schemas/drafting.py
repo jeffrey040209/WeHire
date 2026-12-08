@@ -109,7 +109,7 @@ class DraftRequest(RevisionInput):
     instruction: str = Field(default="", max_length=4000)
     parent_job_id: int | None = Field(default=None, gt=0, strict=True)
     application_id: int | None = Field(default=None, gt=0, strict=True)
-    question_count: int = Field(default=8, ge=1, le=15, strict=True)
+    question_count: int = Field(default=5, ge=1, le=15, strict=True)
     facts: EmployerFacts = Field(default_factory=EmployerFacts)
 
     @model_validator(mode="after")
@@ -127,7 +127,7 @@ class DraftSnapshot(Input):
     short_brief: str = Field(max_length=4000)
     facts: EmployerFacts
     criteria: list[InterviewCriterion] = Field(default_factory=list, max_length=50)
-    question_count: int = Field(default=8, ge=1, le=15)
+    question_count: int = Field(default=5, ge=1, le=15)
     context: ContextSnapshot | None = None
     provider: Literal["alibaba"] = "alibaba"
     model: str

@@ -559,3 +559,50 @@ select:disabled {
 [data-mode="dark"] :is(.bg-white\/50, .bg-white\/60):not([class*="dark:bg-"]) { background-color: rgb(255 255 255 / 0.045); }
 [data-mode="dark"] .bg-white\/70:not([class*="dark:bg-"]) { background-color: rgb(255 255 255 / 0.06); }
 [data-mode="dark"] :is(.hover\:bg-white\/60, .hover\:bg-white\/80):not([class*="dark:"]):hover { background-color: rgb(255 255 255 / 0.08); }
+
+/*
+ * Category / decision tones (components/ui/tones.tsx). Elements set --tone (a mid-tone hue) and
+ * --tone-mix (tint strength); tints and readable text are mixed against theme tokens, so both modes work.
+ */
+.tone-pill {
+  background-color: color-mix(in oklab, var(--tone) 13%, transparent);
+  color: color-mix(in oklab, var(--tone) 72%, var(--color-slate-900));
+  --tw-ring-color: color-mix(in oklab, var(--tone) 32%, transparent);
+}
+.tone-row {
+  background-image: linear-gradient(90deg, color-mix(in oklab, var(--tone) var(--tone-mix), transparent), color-mix(in oklab, var(--tone) calc(var(--tone-mix) * 0.35), transparent) 55%, transparent);
+}
+.tone-row:hover {
+  background-color: color-mix(in oklab, var(--tone) calc(var(--tone-mix) * 0.6), transparent);
+}
+tr.tone-row > td:first-child,
+li.tone-row {
+  box-shadow: inset 3px 0 0 color-mix(in oklab, var(--tone) 85%, transparent);
+}
+.tone-select:not(:focus) {
+  border-color: color-mix(in oklab, var(--tone) 45%, var(--color-slate-200));
+  background-color: color-mix(in oklab, var(--tone) 8%, var(--color-field));
+}
+/* Colour dot inside a toned select and its options (customizable <select> only; native menus ignore it). */
+.tone-dot::before {
+  content: "";
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: var(--tone, var(--color-slate-300));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--tone, var(--color-slate-300)) 22%, transparent);
+}
+select.tone-dot::before { margin-inline-end: 0.55rem; }
+@supports (appearance: base-select) {
+  select option.tone-dot:checked {
+    color: color-mix(in oklab, var(--tone, var(--color-brand-600)) 75%, var(--color-slate-900));
+    background: color-mix(in oklab, var(--tone, var(--color-brand-600)) 12%, transparent);
+  }
+  select option.tone-dot:checked:hover {
+    background: color-mix(in oklab, var(--tone, var(--color-brand-600)) 18%, transparent);
+  }
+  select option.tone-dot::checkmark {
+    color: var(--tone, var(--color-brand-600));
+  }
+}

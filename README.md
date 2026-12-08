@@ -2618,7 +2618,7 @@ not bypass it. Candidates cannot access these internal review APIs.
 | GET | `/staff/vacancies/{vacancy_id}/review-queue?limit=25&offset=0` | Paginated application-order queues; category/decision filters and counts cover the displayed page, not a suitability ranking. |
 | GET | `/staff/applications/{application_id}/review` | Recommendation/history, freshness, separate eligibility, points, source context and decision history; includes the confirmation context. |
 | POST | `/staff/applications/{application_id}/recommendation-jobs` | CSRF + idempotency; body `screening_result_id`; returns a queued job and reported usage. |
-| POST | `/staff/applications/{application_id}/decisions` | CSRF + idempotency; recommendation reference, unchanged review_context, outcome, reason and confirmed=true. |
+| POST | `/staff/applications/{application_id}/decisions` | CSRF + idempotency; recommendation reference, unchanged review_context, outcome, optional remark and confirmed=true. |
 
 Use the existing `GET /staff/jobs/{job_id}` to inspect recommendation job status and tokens.
 `screening_recommendations` and `screening_decisions` preserve proposal/decision history, with
@@ -3340,3 +3340,17 @@ remain readable and only those retired fields are ignored when resuming historic
 plans. Approval and Apply remain explicit; applying replaces the draft salary with the AI proposal.
 The legacy snapshot field names and `internal_band_conflict` response key remain for stored-data
 compatibility; they represent the frozen saved-role reference for new research. No migration needed.
+
+
+Interview drafting also runs automatically for manually created vacancies when recruitment automation
+is enabled. After vacancy approval, publish the mandatory questionnaire to continue to interview
+question generation; configurations with no mandatory rules proceed immediately. Staff still review
+and save the generated interview set. Explicit preparation plans with `draft_interviews=false` retain
+that opt-out. Existing historical vacancies are not bulk processed.
+
+
+Screening decisions accept an optional `remark` (up to 4,000 characters); an omitted/blank remark
+is stored as null. Apply explicit migration **0026_optional_decision_remark** before running the
+updated backend. Existing decision reasons are preserved as remarks; confirmation, permissions,
+input freshness and append-only history still apply. Recommendation summaries now request short
+explanations with bold key phrases; existing saved recommendations are not regenerated.

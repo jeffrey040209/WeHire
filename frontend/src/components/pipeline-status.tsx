@@ -11,7 +11,7 @@ export function PipelineStatus({vacancyId,configurationId,applicationId,revision
  const [shortBrief,setShortBrief]=useState("");const [draftVacancy,setDraftVacancy]=useState(true);
  const [researchSalary,setResearchSalary]=useState(false);const [consent,setConsent]=useState(false);
  const [minExperience,setMinExperience]=useState(0);const [maxExperience,setMaxExperience]=useState(2);
- const [currency,setCurrency]=useState("MYR");const [interviews,setInterviews]=useState(true);const [questionCount,setQuestionCount]=useState(8);
+ const [currency,setCurrency]=useState("MYR");const [interviews,setInterviews]=useState(true);const [questionCount,setQuestionCount]=useState(5);
  const [notice,setNotice]=useState("");
  const [error,setError]=useState("");const [refresh,setRefresh]=useState(0);const [busy,setBusy]=useState(false);
  useEffect(()=>{let stopped=false;let timer:ReturnType<typeof setTimeout>;
@@ -50,5 +50,17 @@ export function PipelineStatus({vacancyId,configurationId,applicationId,revision
    <p className="text-xs text-slate-500">Existing manual generation, revisions, approvals and retries remain available. Starting a changed plan requires an explicit action; it does not process historical applications.</p>
   </div>
  </details>}
-{data&&!data.enabled&&<p className="text-sm text-slate-500">Automation is disabled. Enable it after applying migrations.</p>}{data?.enabled&&!runs?.length&&<p className="text-sm text-slate-500">No automated run for this record. Historical submissions are not processed automatically.</p>}{runs?.map(r=><div key={r.id} className="rounded-xl bg-white/60 p-3 text-sm"><p className="font-medium">Run #{r.id}{r.stage?` · ${r.stage}`:""} · {r.status.replaceAll("_"," ")}{r.superseded?" · historical resume":""}</p><p className="mt-1 text-xs text-slate-500">Configuration #{r.configuration_id}{r.document_id?` · Document #${r.document_id}`:""}{r.job_id?` · Task #${r.job_id}`:""}{r.failure_code?` · ${r.failure_code}`:""}</p>{r.status.startsWith("awaiting_")&&onReview&&<button onClick={()=>onReview(reviewTab(r.status))} className={buttonClass({variant:"secondary",size:"sm",className:"mt-3"})}>Open review controls</button>}{["failed","blocked"].includes(r.status)&&r.kind!=="auxiliary"&&<button disabled={busy||!data?.enabled} onClick={()=>void resume(r.id)} className={buttonClass({variant:"secondary",size:"sm",className:"mt-3"})}>Resume / retry</button>}</div>)}<p className="text-xs leading-5 text-slate-500">Processing runs in the background. Human approval remains explicit; no hiring decision is automated.</p></section>;
+{data&&!data.enabled&&<p className="text-sm text-slate-500">Automation is disabled. Enable it after applying migrations.</p>}{data?.enabled&&!runs?.length&&<p className="text-sm text-slate-500">No automated run for this record. Historical submissions are not processed automatically.</p>}{runs?.map(r=><div key={r.id} className="rounded-xl bg-white/60 p-3 text-sm"><p className="font-medium">Run {r.id}{r.stage?` · ${r.stage}`:""} · {r.status.replaceAll("_"," ")}{r.superseded?" · historical resume":""}</p><p className="mt-1 text-xs text-slate-500">Configuration {r.configuration_id}{r.document_id?` · Document ${r.document_id}`:""}{r.job_id?` · Task ${r.job_id}`:""}{r.failure_code?` · ${r.failure_code}`:""}</p>{r.status.startsWith("awaiting_")&&onReview&&<button onClick={()=>onReview(reviewTab(r.status))} className={buttonClass({variant:"secondary",size:"sm",className:"mt-3"})}>Open review controls</button>}{["failed","blocked"].includes(r.status)&&r.kind!=="auxiliary"&&<button disabled={busy||!data?.enabled} onClick={()=>void resume(r.id)} className={buttonClass({variant:"secondary",size:"sm",className:"mt-3"})}>Resume / retry</button>}</div>)}<p className="text-xs leading-5 text-slate-500">Processing runs in the background. Human approval remains explicit; no hiring decision is automated.</p></section>;
+}
+
+/**
+ * Invisible companion for pages that don't show the workflow panel: polls the vacancy's runs and
+ * announces changes so drafting, salary, scorecard and questionnaire panels refresh themselves.
+ */
+export function WorkflowWatcher({vacancyId}:{vacancyId:number}) {
+ const signature=useRef("");
+ useEffect(()=>{let stopped=false;let timer:ReturnType<typeof setTimeout>;
+ async function poll(){try{const result=await request<{items:Run[]}>(`/staff/vacancies/${vacancyId}/pipeline-runs`);if(stopped)return;const next=JSON.stringify(result.items.map(r=>[r.id,r.status,r.job_id]));if(next!==signature.current){signature.current=next;window.dispatchEvent(new Event("wehire:workflow-updated"));}}catch{/* best effort; panels still load on their own */}if(!stopped)timer=setTimeout(poll,4000);}
+ void poll();return()=>{stopped=true;clearTimeout(timer);};},[vacancyId]);
+ return null;
 }

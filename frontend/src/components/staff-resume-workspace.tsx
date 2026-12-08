@@ -17,6 +17,7 @@ import { API_URL, type Identity } from "@/lib/api";
 import { evidenceRequest as request, type ApplicationList, type StaffApplication, type ResumeDocument, type ExtractionJob, type EvidenceResponse, type EvidenceRun, type EvidenceFact } from "@/lib/resume-evidence";
 import { formatDateTime } from "@/lib/datetime";
 import { Citation } from "@/components/ui/evidence";
+import { RecordId } from "@/components/ui/record-id";
 
 const tones = { queued: "brand", running: "brand", succeeded: "success", failed: "danger" } as const;
 const labels = { skills: "Skills", employment: "Employment", projects: "Projects", education: "Education" } as const;
@@ -87,7 +88,7 @@ export function StaffResumeWorkspace({ user, initialVacancy }: { user: Identity;
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
         <section aria-label="Candidate applications" className={cn(cardClass, "overflow-hidden")}>
           <div className="border-b border-slate-200/70 p-5"><h2 className="flex items-center gap-2 font-semibold"><UsersRound aria-hidden className="size-4 text-brand-500" />Applications</h2><p className="mt-1 text-xs text-slate-500">{listing ? `${listing.total} for this vacancy` : "Choose a vacancy to begin"}</p></div>
-          {loading ? <p role="status" className="flex items-center gap-2 p-6 text-sm text-slate-500"><Spinner />Loading applications…</p> : !listing?.items.length ? <p className="p-6 text-sm leading-6 text-slate-500">No applications available.</p> : <ul className="max-h-[28rem] space-y-2 overflow-y-auto p-3">{listing.items.map(item => <li key={item.application_id}><button type="button" aria-pressed={selected?.application_id === item.application_id} onClick={() => setSelected(item)} className={cn("w-full rounded-2xl border p-4 text-left transition hover:border-brand-200", selected?.application_id === item.application_id ? "border-brand-200 bg-brand-50" : "border-transparent bg-white/30")}><span className="block break-all text-sm font-semibold">{item.candidate_email}</span><span className="mt-2 block text-xs text-slate-500">Application #{item.application_id} · {formatDateTime(item.created_at)}</span></button></li>)}</ul>}
+          {loading ? <p role="status" className="flex items-center gap-2 p-6 text-sm text-slate-500"><Spinner />Loading applications…</p> : !listing?.items.length ? <p className="p-6 text-sm leading-6 text-slate-500">No applications available.</p> : <ul className="max-h-[28rem] space-y-2 overflow-y-auto p-3">{listing.items.map(item => <li key={item.application_id}><button type="button" aria-pressed={selected?.application_id === item.application_id} onClick={() => setSelected(item)} className={cn("w-full rounded-2xl border p-4 text-left transition hover:border-brand-200", selected?.application_id === item.application_id ? "border-brand-200 bg-brand-50" : "border-transparent bg-white/30")}><span className="block break-all text-sm font-semibold">{item.candidate_email}</span><span className="mt-2 block text-xs text-slate-500">Application {item.application_id} · {formatDateTime(item.created_at)}</span></button></li>)}</ul>}
           {listing && listing.total > 12 && <div className="flex items-center justify-between border-t border-slate-200/70 p-3"><button aria-label="Previous applications" disabled={offset === 0 || loading} onClick={() => { setOffset(value => value - 12); setSelected(null); setLoading(true); }} className={buttonClass({ variant: "ghost", size: "sm" })}><ArrowLeft /></button><span className="text-xs">{offset + 1}–{Math.min(offset + 12, listing.total)} of {listing.total}</span><button aria-label="Next applications" disabled={offset + 12 >= listing.total || loading} onClick={() => { setOffset(value => value + 12); setSelected(null); setLoading(true); }} className={buttonClass({ variant: "ghost", size: "sm" })}><ArrowRight /></button></div>}
         </section>
         {selected && listing ? <div><PipelineStatus key={`run-${selected.application_id}`} vacancyId={listing.vacancy.id} applicationId={selected.application_id} /><ApplicationReview key={selected.application_id} application={selected} vacancyStatus={listing.vacancy.status} /></div> : <section className={cn(cardClass, "p-10 text-center sm:py-20")}><FileSearch aria-hidden className="mx-auto size-12 text-brand-300" /><h2 className="mt-5 text-lg font-semibold">Select an application</h2><p className="mx-auto mt-2 max-w-sm text-sm leading-7 text-slate-500">Choose a candidate to inspect resume versions and source-supported evidence.</p></section>}
@@ -172,7 +173,7 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
       if (!mounted.current) return;
       pendingKey.current = null;
       setJobs(previous => [result, ...previous.filter(item => item.id !== result.id)]);
-      setNotice(`Extraction request #${result.id} received. Status updates automatically.`);
+      setNotice(`Extraction request ${result.id} received. Status updates automatically.`);
       setRefresh(value => value + 1);
     } catch (error) { if (mounted.current) setError((error as Error).message); }
     finally { if (mounted.current) setBusy(false); }
@@ -199,13 +200,13 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
     </div>
     {error && <Alert>{error}</Alert>}{notice && <Alert tone="info">{notice}</Alert>}
     {loading && <p role="status" className="flex items-center gap-2 text-sm"><Spinner />Loading extraction history…</p>}
-    {job && <section aria-label="Extraction status" className="rounded-2xl border border-slate-200/70 p-4"><div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3"><Badge tone={tones[job.status]} dot>{job.status}</Badge><span className="text-xs text-slate-500">Request #{job.id} · Attempt {job.attempts}/{job.max_attempts}</span></div>
+    {job && <section aria-label="Extraction status" className="rounded-2xl border border-slate-200/70 p-4"><div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3"><Badge tone={tones[job.status]} dot>{job.status}</Badge><span className="text-xs text-slate-500">Request {job.id} · Attempt {job.attempts}/{job.max_attempts}</span></div>
       <p className="mt-3 text-xs text-slate-500">{job.llm_usage.call_count} model call(s) · Reported tokens: {job.llm_usage.reported_totals.total_tokens?.toLocaleString() ?? (job.llm_usage.call_count ? "Not reported" : "Not started")}</p>
       {job.llm_usage.unknown_usage_calls > 0 && <p className="mt-2 text-xs text-amber-700">Usage is unavailable for {job.llm_usage.unknown_usage_calls} call(s).</p>}
       {job.status === "failed" && <div className="mt-3"><Alert>{job.failure_reason ?? "Extraction could not complete. Review the file or try a new request."}</Alert></div>}
       {job.status === "succeeded" && <p className="mt-3 text-sm text-emerald-700">Evidence saved. Review the source quotations before using it.</p>}
       {run && job.status === "failed" && <p className="mt-3 text-xs text-slate-500">The latest request failed. Any evidence below belongs to an earlier successful request.</p>}
-      {jobs.length > 1 && <details className="mt-4 text-sm"><summary className="cursor-pointer font-medium">Processing history ({jobs.length})</summary><ul className="mt-3 space-y-2">{jobs.map(item => <li key={item.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3"><span>#{item.id}</span><Badge tone={tones[item.status]}>{item.status}</Badge><span className="text-xs text-slate-500">{formatDateTime(item.created_at)}</span>{item.failure_reason && <span className="w-full text-xs text-red-700">{item.failure_reason}</span>}</li>)}</ul></details>}
+      {jobs.length > 1 && <details className="mt-4 text-sm"><summary className="cursor-pointer font-medium">Processing history ({jobs.length})</summary><ul className="mt-3 space-y-2">{jobs.map(item => <li key={item.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3"><RecordId value={item.id} /><Badge tone={tones[item.status]}>{item.status}</Badge><span className="text-xs text-slate-500">{formatDateTime(item.created_at)}</span>{item.failure_reason && <span className="w-full text-xs text-red-700">{item.failure_reason}</span>}</li>)}</ul></details>}
     </section>}
     {run ? <>
       <section aria-labelledby="saved-evidence-heading" className="rounded-2xl border border-brand-200/70 bg-white/50 p-5 sm:p-6">
@@ -214,7 +215,7 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
         </h3>
         <p id="evidence-run-help" className="mb-4 mt-2 text-sm leading-6 text-slate-600">Choose a completed extraction to review its evidence.</p>
         <select id="evidence-run" aria-describedby="evidence-run-help" value={run.id} onChange={event => setRunId(Number(event.target.value))} className={cn(inputClass, "h-14 rounded-2xl px-4 text-base font-medium")}>
-          {evidence?.items.map(item => <option key={item.id} value={item.id}>Request #{item.job_id} · {formatDateTime(item.created_at)}</option>)}
+          {evidence?.items.map(item => <option key={item.id} value={item.id}>Request {item.job_id} · {formatDateTime(item.created_at)}</option>)}
         </select>
       </section>
       {run.superseded_at_completion && <Alert tone="warning">A newer resume was uploaded before this result finished. Treat this as historical evidence.</Alert>}

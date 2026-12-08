@@ -13,6 +13,7 @@ from app.core.security import now, verify_password
 from app.db.soft_delete import soft_delete
 from app.main import app
 from app.models import Administrator, AdminSetup, Application, User, UserRole, VacancyAssignment
+from app.crud import application_overview
 
 SETUP_TOKEN = "synthetic-private-bootstrap-key-for-tests-only"
 
@@ -197,7 +198,6 @@ def test_display_datetime_uses_requested_seconds_format_and_malaysia_timezone():
 
 
 def test_assignment_listing_never_looks_up_candidate_application(administrator, monkeypatch):
-    from app.crud import application_overview
     h=administrator
     vacancy=h.client.post('/admin/vacancies',headers=h.headers,json={'title':'Assignment regression role'}).json()
     response=h.client.post('/admin/assignments',headers=h.headers,json={

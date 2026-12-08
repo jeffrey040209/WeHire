@@ -11,6 +11,10 @@ from app.services import vacancies, jobs, audit
 from app.services import llm_calls
 from app.services.salary_scoring import calculate, validate_evidence
 from app.tools.tavily_search import TavilySearch, SearchError, sources
+from app.agents import salary_research
+from app.services import recruitment_pipeline
+from app.services.document_processing import ProcessingError
+from app.workers import handlers
 
 TASK="salary.research"
 
@@ -60,7 +64,6 @@ def enqueue(db,auth,vid,cid,request,key,*,commit=True):
             raise jobs.JobError(409,"Request key belongs to another research request")
         return view(db,auth,old,config)
     if commit:
-        from app.services import recruitment_pipeline
         recruitment_pipeline.guard_manual(db,cid,stage="salary")
     settings=get_settings()
     if not settings.tavily_api_key or not settings.tavily_api_key.get_secret_value() or not configured(settings):
@@ -84,7 +87,6 @@ def enqueue(db,auth,vid,cid,request,key,*,commit=True):
     if not created: raise jobs.JobError(409,"Concurrent request; retry the original key")
     audit.job_event(db,job,'job.enqueued')
     if commit:
-        from app.services import recruitment_pipeline
         recruitment_pipeline.on_auxiliary(db,job)
     (db.commit() if commit else db.flush())
     return view(db,auth,job,config)
@@ -95,8 +97,7 @@ def search_tool(context,query,number):
     with context.data_sessions() as db:
         job,_=jobs.owned(db,lease)
         if job is None:
-            from app.workers.handlers import LeaseLost
-            raise LeaseLost()
+            raise handlers.LeaseLost()
         snapshot=ResearchSnapshot.model_validate(job.payload)
         if not 1<=number<=len(snapshot.queries) or query!=snapshot.queries[number-1]:
             raise SearchError('research_request')
@@ -125,15 +126,12 @@ def search_tool(context,query,number):
         raise
 
 def process(context,snapshot):
-    from app.agents.salary_research import run
-    from app.services.document_processing import ProcessingError
-    from app.workers import handlers
     with context.data_sessions() as db:
         job=job_store.get(db,context.llm_recorder.lease.job_id)
         try: _,config=source(db,job.requested_by_id,job.vacancy_id,snapshot.configuration_id)
         except (vacancies.VacancyError,jobs.JobError): raise ProcessingError('draft_inputs_changed') from None
         if not current(config,snapshot): raise ProcessingError('draft_inputs_changed')
-    return run(context,snapshot)
+    return salary_research.run(context,snapshot)
 
 def finish(db,job,raw):
     snapshot=ResearchSnapshot.model_validate(job.payload);result=ResearchResult.model_validate(raw)
@@ -181,6 +179,5 @@ def review(db,auth,vid,cid,identifier,request):
         data={'configuration_revision':config.revision,'acknowledge_band_conflict':request.acknowledge_band_conflict})
     audit.record(db,'salary.'+request.action,actor_id=auth.user.id,vacancy_id=vid,configuration_id=cid,job_id=job.id)
     if request.action in {'apply', 'dismiss'}:
-        from app.services import recruitment_pipeline
         recruitment_pipeline.on_reviewed_stage(db,job,'salary',auth.user.id)
     db.commit();return view(db,auth,job,config)

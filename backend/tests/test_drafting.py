@@ -6,6 +6,9 @@ from app.agents import vacancy_drafting, interview_drafting
 from app.agents.model_client import ProviderError
 from app.schemas.drafting import DraftSnapshot, VacancyProposal
 from app.services.drafting import render_vacancy
+from app.services.llm_calls import safe_validation_errors
+from app.agents.drafting_common import validate, feedback, CitationValidationError
+from app.schemas.drafting import VacancyModelProposal, DraftResult
 
 
 def proposal():
@@ -64,7 +67,6 @@ def test_interview_count_criteria_and_provider_retry_preserved():
 
 
 def test_drafting_records_safe_diagnostics_for_each_rejected_call():
-    from app.services.llm_calls import safe_validation_errors
     class Recorder:
         def __init__(self): self.outcomes = []
         def start(self, *args, **kwargs): return len(self.outcomes) + 1
@@ -81,7 +83,6 @@ def test_drafting_records_safe_diagnostics_for_each_rejected_call():
 
 
 def test_diagnostics_strip_values_messages_and_untrusted_paths():
-    from app.services.llm_calls import safe_validation_errors
     errors = [{'type': 'missing', 'path': ['questions', 1, 'private@example.com'],
                'input': 'SECRET', 'message': 'PRIVATE'},
               {'type': 'PRIVATE', 'path': [-1, True, 999999999]}] * 30
@@ -107,7 +108,6 @@ def test_multiple_quotes_from_one_chunk_are_valid_and_exact_duplicates_are_colla
         passages=[source], provider=provider)
     assert result['model_calls'] == 1
     assert result['proposal']['citations'] == [{'chunk_id': 7, 'quote': source['text']}]
-    from app.agents.drafting_common import validate
     validated = VacancyProposal.model_validate(result['proposal'])
     assert validate(validated, snapshot(), [source]).model_dump() == validated.model_dump()
 
@@ -117,7 +117,6 @@ def test_multiple_quotes_from_one_chunk_are_valid_and_exact_duplicates_are_colla
     {'chunk_id': 7, 'quote': 'Uses Java.'},
 ])
 def test_citation_normalisation_does_not_hide_invalid_sources_or_quotes(citation):
-    from app.agents.drafting_common import validate
     output = proposal()
     output['citations'] = [citation, citation]
     with pytest.raises(ValueError, match='invalid_citation'):
@@ -126,8 +125,6 @@ def test_citation_normalisation_does_not_hide_invalid_sources_or_quotes(citation
 
 
 def test_citation_diagnostics_identify_each_failure_and_original_array_position():
-    from app.agents.drafting_common import validate, feedback, CitationValidationError
-    from app.services.llm_calls import safe_validation_errors
     output = proposal()
     output['citations'] = [
         {'chunk_id': 7, 'quote': 'Uses Python.'},
@@ -155,7 +152,6 @@ def test_specific_citation_errors_reach_repair_message():
 
 
 def test_model_contract_uses_ids_only_backend_attaches_original_long_passage():
-    from app.schemas.drafting import VacancyModelProposal
     source = {'chunk_id': 7, 'text': 'Original source. ' * 200,
               'document_id': 1, 'version_id': 1, 'location': 'pdf/page/1', 'page': 1}
     output = proposal()
@@ -191,7 +187,6 @@ def test_unsourced_salary_is_rejected_and_staff_range_is_preserved():
 @pytest.mark.parametrize('field,value', [('seniority','senior'), ('location','Penang'),
     ('employment_type','contract'), ('work_mode','hybrid')])
 def test_staff_role_settings_are_input_only_not_model_output(field, value):
-    from app.schemas.drafting import VacancyModelProposal
     assert 'role_details' not in VacancyModelProposal.model_json_schema()['properties']
     assert field not in VacancyModelProposal.model_json_schema()['properties']
     with pytest.raises(ValidationError):
@@ -263,7 +258,6 @@ def test_cgpa_and_experience_thresholds_come_only_from_staff(brief, lines, ok):
 
 
 def test_retired_details_are_absent_from_model_contract_and_historical_reads():
-    from app.schemas.drafting import VacancyModelProposal, DraftResult
 
     assert "missing_details" not in VacancyModelProposal.model_json_schema()["properties"]
     old = {**proposal(), "missing_details": ["Confirm employment details."]}

@@ -5,7 +5,7 @@ from app.schemas.library import IndexResult, IndexSnapshot
 from app.services import library, rag_providers, audit
 from app.services.document_processing import parse_original, ProcessingError
 from app.services.rag_chunking import chunks
-from app.services.rag_accounting import call_embedding, validate_vectors
+from app.services import rag_accounting
 
 
 def process(context, snapshot):
@@ -38,7 +38,7 @@ def process(context, snapshot):
     for start in range(0, len(source_chunks), 32):
         context.check()
         batch = source_chunks[start:start+32]
-        vectors.extend(call_embedding(provider, [c.text for c in batch], snapshot.profile, context, user_id))
+        vectors.extend(rag_accounting.call_embedding(provider, [c.text for c in batch], snapshot.profile, context, user_id))
     return IndexResult(version_id=snapshot.version_id, status="ready", chunks=source_chunks, vectors=vectors).model_dump()
 
 
@@ -53,7 +53,7 @@ def finish(db, job, result):
     prior = store.index_for_job(db, job.id)
     if prior: return IndexResult(version_id=version.id, status=prior.status).model_dump()
     if result.status == "ready":
-        validate_vectors(result.vectors, len(result.chunks), snapshot.profile["dimensions"])
+        rag_accounting.validate_vectors(result.vectors, len(result.chunks), snapshot.profile["dimensions"])
         if not result.chunks: raise ProcessingError("rag_invalid_vectors")
     elif result.vectors: raise ProcessingError("rag_invalid_vectors")
     index = store.create_index(db, version_id=version.id, job_id=job.id, profile=snapshot.profile, status=result.status)

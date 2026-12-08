@@ -10,6 +10,8 @@ from app.services import library,project_retrieval
 from app.services.rag_chunking import chunks,tokenizer
 from app.models.library import LibraryDocument,LibraryContent,LibraryVersion
 from app.models import ProcessingJob
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 
 def test_chunk_windows_preserve_sources_and_unicode():
@@ -80,8 +82,6 @@ def test_unsafe_files(harness,monkeypatch,name,data):
 
 
 def test_database_original_history_guard(harness,monkeypatch):
-    from sqlalchemy import text
-    from sqlalchemy.exc import IntegrityError
     h=harness
     if h.db.bind.dialect.name!='postgresql':pytest.skip('PostgreSQL history trigger')
     head=prepare(h,monkeypatch)

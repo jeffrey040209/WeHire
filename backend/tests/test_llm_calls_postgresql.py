@@ -21,6 +21,8 @@ from app.services import jobs
 from app.services.llm_calls import Recorder,CallLoggingError,summary
 from app.workers.handlers import LeaseLost
 from app.workers.process_jobs import Worker
+from sqlalchemy.exc import SQLAlchemyError
+from concurrent.futures import ThreadPoolExecutor
 
 
 def claim(q,identifier):
@@ -165,7 +167,6 @@ def test_inconsistent_provider_totals_preserved_not_recalculated(queue,monkeypat
 
 
 def test_logging_failure_prevents_unaccounted_provider_request(queue,monkeypatch):
-    from sqlalchemy.exc import SQLAlchemyError
     q=queue;vid,cid=prepare(q,monkeypatch);identifier=submit(q,vid,cid)
     outbound=[]
     def fail_insert(*args):raise SQLAlchemyError("must-not-escape")
@@ -180,7 +181,6 @@ def test_logging_failure_prevents_unaccounted_provider_request(queue,monkeypatch
 
 
 def test_concurrent_reservations_create_one_local_call(queue,monkeypatch):
-    from concurrent.futures import ThreadPoolExecutor
     q=queue;vid,cid=prepare(q,monkeypatch);identifier=submit(q,vid,cid);lease=claim(q,identifier)
     snapshot=GenerationSnapshot.model_validate(lease.payload)
     def reserve(_):

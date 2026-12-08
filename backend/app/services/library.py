@@ -12,7 +12,7 @@ from app.core.security import role_names
 from app.crud import library as store, jobs as job_store
 from app.services import audit
 from app.services import rag_providers
-from app.services.documents import filename, MEDIA, ERRORS
+from app.services import documents as document_service
 from app.schemas.library import IndexSnapshot
 
 
@@ -50,7 +50,7 @@ def validate(data, name):
     except (ValueError, OSError, subprocess.TimeoutExpired): output = {}
     if not isinstance(output, dict): output = {}
     kind = output.get("file_type")
-    if kind not in MEDIA: raise LibraryError(422, ERRORS.get(output.get("error"), "Upload a safe, readable PDF or DOCX"))
+    if kind not in document_service.MEDIA: raise LibraryError(422, document_service.ERRORS.get(output.get("error"), "Upload a safe, readable PDF or DOCX"))
     if Path(name).suffix.lower() != "." + kind: raise LibraryError(415, "File extension does not match contents")
     return kind
 
@@ -157,7 +157,7 @@ def selected_version(db, document_id, version_id, user_id):
 
 def download(db, document_id, version_id, user_id):
     row = selected_version(db, document_id, version_id, user_id)
-    return store.content(db, row.id), MEDIA[row.file_type], {
+    return store.content(db, row.id), document_service.MEDIA[row.file_type], {
         "Content-Disposition": f"attachment; filename=project.{row.file_type}; filename*=UTF-8''{quote(row.original_filename, safe='')}",
         "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'"}
 

@@ -13,7 +13,7 @@ from app.core.datetime_display import display_datetime
 from app.crud import quality as store, review as review_store, jobs as job_store, documents as document_store, vacancies as vacancy_store
 from app.schemas.quality import QualitySnapshot, QualityResult, QualityIssue, validate_quality, verdict, rerun_target, contradicted  # noqa: F401
 from app.schemas.review import RecommendationSnapshot
-from app.services import audit, documents, jobs, review, vacancies
+from app.services import audit, documents, jobs, recruitment_pipeline, review, vacancies
 
 
 def issue(kind, severity, summary):
@@ -54,7 +54,6 @@ def snapshot(db, auth, app_id, recommendation_id, *, round=0, allow_rerun=False)
 
 
 def enqueue(db, auth, app_id, request, key, *, commit=True, round=0, allow_rerun=False):
-    from app.services import recruitment_pipeline
     app = documents.owned(db, app_id, auth.user.id, staff=True)
     vacancy = vacancies.scoped(db, app.vacancy_id, auth.user.id, lock=True)
     document_store.application(db, app_id, lock=True)

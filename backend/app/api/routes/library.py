@@ -9,7 +9,7 @@ from app.core.permissions import require_staff
 from app.core.security import AuthContext, require_csrf
 from app.db.session import get_db_session
 from app.schemas.library import RetrievalRequest
-from app.services import library, project_retrieval, jobs
+from app.services import documents, library, project_retrieval, jobs
 from app.services.document_processing import ProcessingError
 
 router = APIRouter(prefix="/staff/documents", tags=["Document library"])
@@ -48,7 +48,7 @@ async def receive(request, response, key, auth, db, document_id=None):
             raise HTTPException(422, "Provide exactly one file named file")
         # Shared filename normaliser returns the resume service's domain error.
         try:
-            name = library.filename(file.filename)
+            name = documents.filename(file.filename)
         except Exception:
             raise HTTPException(422, "Invalid filename") from None
         data = await file.read(get_settings().rag_upload_max_bytes + 1)

@@ -3,6 +3,7 @@ from pydantic import SecretStr
 from test_auth import harness, ORIGIN  # noqa: F401
 from test_vacancies import created, headers
 from app.services import salary
+from app.crud import vacancies as vacancy_store, jobs as job_store
 
 
 def test_salary_api_idempotency_scope_csrf_and_configuration(harness,monkeypatch):
@@ -15,7 +16,6 @@ def test_salary_api_idempotency_scope_csrf_and_configuration(harness,monkeypatch
     assert h.client.post(base,headers={'Origin':ORIGIN},json=payload).status_code==403
     assert h.client.post(base,headers=req,json={**payload,'candidate_user_id':99}).status_code==422
     # Comparison limits are loaded from the saved role, never supplied by the browser.
-    from app.crud import vacancies as vacancy_store, jobs as job_store
     config=vacancy_store.configuration(h.db,vacancy['id'],version['id'])
     config.salary_min=4600;config.salary_max=6400;config.salary_currency='MYR';config.salary_period='month'
     h.db.commit()

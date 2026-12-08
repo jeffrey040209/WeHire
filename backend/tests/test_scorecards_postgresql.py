@@ -17,6 +17,8 @@ from app.schemas.scorecard import GenerationRequest, ApplyRequest, GenerationSna
 from app.schemas.vacancy import RoleBriefInput
 from app.services import jobs, vacancies, scorecards
 from app.workers.process_jobs import Worker
+from threading import Barrier
+from app.models import AuditEvent
 
 
 def prepare(q, monkeypatch):
@@ -91,8 +93,6 @@ def test_parallel_idempotent_generation_and_single_application(queue,monkeypatch
 
 
 def test_concurrent_completion_refreshes_cached_job_after_lock(queue,monkeypatch):
-    from threading import Barrier
-    from app.models import AuditEvent
     q=queue;vid,cid=prepare(q,monkeypatch);identifier=submit(q,vid,cid)
     with q.sessions() as db:
         worker=store.register_worker(db,"completion-race");db.commit()

@@ -5,6 +5,7 @@ from test_auth import harness, ORIGIN, PASSWORD  # noqa: F401 -- both DB backend
 from app.core import security
 from app.db.soft_delete import soft_delete
 from app.models import Administrator, Application, AuthSession, User, UserRole
+from datetime import timedelta
 
 
 def register(h, email="new-candidate@example.com", password=PASSWORD, **extra):
@@ -113,7 +114,6 @@ def test_registration_window_expiry(harness,monkeypatch):
     monkeypatch.setattr(security,"now",lambda:fixed)
     assert register(h).status_code==202
     assert register(h,email="later@example.com").status_code==429
-    from datetime import timedelta
     monkeypatch.setattr(security,"now",lambda:fixed+timedelta(seconds=h.settings.auth_register_window_seconds+1))
     assert register(h,email="later@example.com").status_code==202
 

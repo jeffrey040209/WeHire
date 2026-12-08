@@ -23,6 +23,7 @@ from app.models import JobResult, ProcessingJob, Role, User, UserRole, Vacancy, 
 from app.schemas.jobs import EnqueueJobInput
 from app.services import jobs
 from app.workers import process_jobs, healthcheck
+from app.workers.handlers import TASKS, TaskDefinition
 
 
 @pytest.fixture
@@ -85,7 +86,6 @@ def test_parallel_workers_claim_distinct_jobs(queue):
 def test_handler_has_no_open_transaction_and_heartbeats_keep_lease(queue, monkeypatch):
     q = queue
     identifier = enqueue(q, delay_seconds=3)
-    from app.workers.handlers import TASKS, TaskDefinition
     original = TASKS["demo.double"]
     def execute(context, payload):
         assert q.engine.pool.checkedout() == 0
@@ -204,7 +204,6 @@ def test_health_rejects_missing_stale_or_stopped_worker(queue):
 
 
 def test_unexpected_handler_exception_is_not_logged_or_saved(queue, monkeypatch, caplog):
-    from app.workers.handlers import TASKS, TaskDefinition
     q = queue
     identifier = enqueue(q)
     original = TASKS["demo.double"]

@@ -21,6 +21,8 @@ from app.schemas.vacancy import RoleBriefInput
 from app.services import evidence,documents,jobs,vacancies
 from app.services.llm_calls import Recorder
 from app.workers.process_jobs import Worker
+from app.workers.handlers import LeaseLost
+from app.schemas.evidence import ParsedDocument
 
 def prepare(q,monkeypatch,data=None):
     q.settings.dashscope_api_key=SecretStr('synthetic-key')
@@ -127,7 +129,6 @@ def test_scans_never_silently_succeed(queue,monkeypatch,kind):
     if kind=='limit':q.settings.resume_ocr_max_pages=1
     identifier=submit(q,case)
     if kind=='limit':
-        from app.schemas.evidence import ParsedDocument
         monkeypatch.setattr(evidence,'parse_original',lambda *a:ParsedDocument(segments=[],empty_pages=[1,2],status='needs_ocr'))
     responses=[{'readable':kind!='unreadable','text':'Python developer' if kind!='unreadable' else None},output()]
     if kind=='provider':responses=[model_client.ProviderError('provider_request')]
@@ -166,7 +167,6 @@ def test_concurrent_enqueue_payload_conflict_and_lease_recovery(queue,monkeypatc
 
 
 def test_call_usage_retained_after_expired_lease(queue,monkeypatch):
-    from app.workers.handlers import LeaseLost
     q=queue;case=prepare(q,monkeypatch);identifier=submit(q,case);lease=claim(q,identifier)
     snapshot=ExtractionSnapshot.model_validate(lease.payload)
     recorder=Recorder(q.sessions,lease)

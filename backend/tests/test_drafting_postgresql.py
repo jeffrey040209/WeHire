@@ -19,6 +19,12 @@ from app.schemas.vacancy import RoleBriefInput, UpdateRoleBriefInput
 from app.schemas.drafting import DraftRequest, ReviewRequest
 from app.services import drafting, vacancies, jobs, vacancy_context, recruitment_pipeline
 from app.workers.process_jobs import Worker
+from test_vacancy_context_postgresql import setup as context_setup, scope, drain
+from test_library_postgresql import upload
+from app.models import Application
+from app.services import application_context
+from test_evidence_postgresql import claim, context
+from app.schemas.drafting import DraftSnapshot
 
 
 def setup(q, monkeypatch, approved=False):
@@ -129,8 +135,6 @@ def test_migration_installs_history_guards(postgres_engine):
 
 
 def test_rag_sources_citations_privacy_and_replacement(queue,monkeypatch):
-    from test_vacancy_context_postgresql import setup as context_setup, scope, drain
-    from test_library_postgresql import upload
     q=queue;_,vid,cid=context_setup(q,monkeypatch)
     q.settings.dashscope_api_key=SecretStr('synthetic-key')
     monkeypatch.setattr(drafting,'get_settings',lambda:q.settings)
@@ -164,8 +168,6 @@ def test_rag_sources_citations_privacy_and_replacement(queue,monkeypatch):
 
 
 def test_application_interviews_use_pinned_configuration_and_no_candidate_data(queue,monkeypatch):
-    from app.models import Application
-    from app.services import application_context
     q=queue;vid,cid,rev=setup(q,monkeypatch,True)
     with q.sessions() as db:
         person=User(email='candidate-only@example.com',password_hash='synthetic');db.add(person);db.flush()
@@ -185,8 +187,6 @@ def test_application_interviews_use_pinned_configuration_and_no_candidate_data(q
 
 
 def test_completion_replay_cannot_duplicate_question_sets(queue,monkeypatch):
-    from test_evidence_postgresql import claim, context
-    from app.schemas.drafting import DraftSnapshot
     q=queue;vid,cid,rev=setup(q,monkeypatch,True)
     question={'question':'How would you debug an API?','topic':'Debugging','purpose':'Explore investigation.',
         'criterion_ids':[],'expected_indicators':['Reproduce the issue.'],'follow_ups':[]}

@@ -17,6 +17,7 @@ from app.schemas.vacancy import RoleBriefInput
 from app.schemas.questionnaire import GenerationRequest,PublishRequest,QuestionnaireSnapshot
 from app.services import jobs,questionnaires as service,vacancies
 from app.workers.process_jobs import Worker
+from test_vacancies import scorecard
 
 
 def prepare(q,monkeypatch,payload=None):
@@ -160,7 +161,6 @@ def test_new_approved_configuration_marks_inflight_draft_stale(queue,monkeypatch
 
 @pytest.mark.parametrize("policy",["all","any"])
 def test_worker_saves_multiple_conditions_per_rule_atomically(queue,monkeypatch,policy):
-    from test_vacancies import scorecard
     q=queue;payload=scorecard();payload["mandatory_rules"]=[{"name":"Arrangement","requirement":f"Hold certification A {'AND' if policy=='all' else 'OR'} certification B."}]
     vid,cid=prepare(q,monkeypatch,payload)
     def generate(self,snapshot,messages,context):

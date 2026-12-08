@@ -9,6 +9,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from app.core.datetime_display import display_datetime
 from app.core.security import now
 from app.crud import vacancies as store
+from app.crud import scorecards as scorecard_store, jobs as job_store
 from app.services import audit
 from app.schemas.vacancy import ConfigurationInput, UpdateRoleBriefInput
 
@@ -106,12 +107,11 @@ def version_view(db, record):
         for anchor in criterion["anchors"]:
             anchor["points"] = str(points(criterion["weight"], anchor["rating"]))
         criterion["weight"] = str(criterion["weight"])
-    from app.crud import scorecards, jobs
-    receipt = scorecards.latest_receipt(db, record.id)
+    receipt = scorecard_store.latest_receipt(db, record.id)
     provenance = None
     if receipt:
-        job = jobs.get(db, receipt.job_id)
-        result = jobs.result(db, receipt.job_id)
+        job = job_store.get(db, receipt.job_id)
+        result = job_store.result(db, receipt.job_id)
         if job and result and all(getattr(record, k) == v for k, v in job.payload["brief"].items() if k in CONTEXT_FIELDS):
             provenance = {**result.data, "job_id": job.id, "applied_by": receipt.applied_by,
                           "applied_revision": receipt.applied_revision}

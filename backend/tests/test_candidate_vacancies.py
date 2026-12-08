@@ -6,6 +6,9 @@ from test_vacancies import created,approve,brief,BASE
 from test_documents import upload,text_pdf
 from app.models import Application,Document,DocumentContent
 from app.db.soft_delete import soft_delete
+from app.services import documents
+from app.api.routes import documents as route
+from test_vacancies import headers
 
 SAFE={'id','title','jd','responsibilities','seniority','location','employment_type','work_mode','min_cgpa','min_experience_years',
       'salary_min','salary_max','salary_currency','salary_period'}
@@ -54,8 +57,6 @@ def test_self_apply_upload_reuse_and_candidate_isolation(harness,monkeypatch):
     assert repeated.status_code==200 and repeated.json()['application_id']==identifier and not repeated.json()['created']
     assert h.db.scalar(select(func.count()).select_from(Application))==before+1
     # Existing upload and text-preview paths work immediately; no HR/admin linking call.
-    from app.services import documents
-    from app.api.routes import documents as route
     monkeypatch.setattr(documents,'get_settings',lambda:h.settings);monkeypatch.setattr(route,'get_settings',lambda:h.settings)
     path=f'/applications/{identifier}/resumes'
     result=upload(h,path,{**head,'Idempotency-Key':'self-applied-resume'},text_pdf())
@@ -88,7 +89,6 @@ def test_auth_csrf_archived_app_and_closed_vacancy(harness):
     soft_delete(h.db,h.db.get(Application,first['application_id']));h.db.commit()
     assert h.client.post(endpoint,headers=head,json={}).status_code==409
     assert h.db.scalar(select(Application).where(Application.id==first['application_id'])) is None
-    from test_vacancies import headers
     staff_head=headers(h)
     assert h.client.post(f"{BASE}/{vacancy['id']}/archive",headers=staff_head).status_code==200
     head=candidate(h,'carol')

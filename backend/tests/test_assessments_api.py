@@ -6,6 +6,9 @@ from test_assessments import picture
 from test_vacancies import headers
 from app.services import assessments
 from app.models import Administrator
+from test_documents import upload
+from app.models import Application
+from app.models.assessment import AssessmentExtraction, AssessmentInterpretation
 
 
 def test_candidate_upload_and_scoped_images(harness,monkeypatch):
@@ -55,8 +58,6 @@ def test_admin_application_filters_are_global_and_admin_media_is_privileged(harn
 
 
 def test_required_upload_completion_is_per_application_and_not_ai_status(harness, monkeypatch):
-    from test_documents import upload
-    from app.models import Application
     h = harness
     application, path, head = setup(h, monkeypatch)
     monkeypatch.setattr(assessments, 'get_settings', lambda: h.settings)
@@ -93,7 +94,6 @@ def test_required_upload_completion_is_per_application_and_not_ai_status(harness
 
 
 def test_completion_exposes_latest_interpretation_failure_and_recovery(harness, monkeypatch):
-    from app.models.assessment import AssessmentExtraction, AssessmentInterpretation
     h=harness
     application, path, head=setup(h,monkeypatch)
     monkeypatch.setattr(assessments,'get_settings',lambda:h.settings)

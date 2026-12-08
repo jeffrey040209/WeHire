@@ -1,6 +1,6 @@
 """Opaque cookie authentication. Identity comes only from a verified DB session."""
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import hashlib
 import hmac
 import ipaddress
@@ -11,6 +11,8 @@ import time
 from email_validator import validate_email
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -156,13 +158,10 @@ def _consume_rate_limits(db: Session, buckets: list[tuple[str, int]], seconds: i
     """Atomic fixed-window counters shared by all backend processes."""
     current = now()
     window = int(current.timestamp()) // seconds
-    from datetime import timedelta
     expires = datetime.fromtimestamp((window + 1) * seconds, UTC)
     keys = sorted((hash_token(f"{key}:{window}"), limit) for key, limit in buckets)
-    if db.get_bind().dialect.name == "postgresql":
-        from sqlalchemy.dialects.postgresql import insert
-    else:  # SQLite is used only by focused unit tests.
-        from sqlalchemy.dialects.sqlite import insert
+    # SQLite is used only by focused unit tests.
+    insert = postgresql_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
     db.execute(update(LoginRateLimit).where(LoginRateLimit.expires_at < current - timedelta(days=1)).values(deleted_at=current))
     limited = False
     for key, limit in keys:

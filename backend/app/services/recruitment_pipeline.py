@@ -19,7 +19,8 @@ from app.schemas.salary import ResearchRequest
 from app.schemas.pipeline import PreparationRequest
 from app.services import review
 from app.schemas.matching import MatchingRequest
-from app.services import scorecards,questionnaires,evidence,matching,jobs,vacancies,audit
+from app.services import scorecards,questionnaires,evidence,matching,jobs,vacancies,audit,drafting,salary,quality
+from app.prompts.quality_validation import feedback
 from app.workflows import vacancy_graph,screening_graph,assessment_graph
 from app.workflows.checkpoints import TransactionalSaver
 
@@ -84,7 +85,6 @@ def preparation_route(db, run, config):
 def after_questions(db, run, config):
     if not run.state.get('options', {}).get('draft_interviews', True):
         return {'route': 'waiting', 'status': 'ready'}
-    from app.services import drafting
     job_id = run.state.get('interview_job_id')
     if not job_id:
         return {'route': 'interview', 'status': 'pending'}
@@ -221,7 +221,6 @@ def inspect(db,run):
         if stage is None:raise jobs.JobError(409,'Assessment task unavailable')
         return {'route':'finished','status':'ready','job_id':stage.id}
     if run.kind == 'auxiliary':
-        from app.services import drafting, salary
         if stage is None:
             raise jobs.JobError(409, "Task unavailable")
         if run.state.get('reviewed'):
@@ -250,12 +249,10 @@ def inspect(db,run):
     document=_persistence.document_for_run(db, run)
     if document is None or document.configuration_id!=run.configuration_id:raise jobs.JobError(409,'Pinned document unavailable')
     if stage and stage.task_type=='resume.validate':
-        from app.services import quality
         checked=quality.store.by_job(db,stage.id)
         if checked is None:raise jobs.JobError(409,'Validation result unavailable')
         if checked.rerun_target and run.state.get('quality_round',0)==0:
             # One bounded rerun of the stage the validator found unreliable, with its critical notes.
-            from app.prompts.quality_validation import feedback
             _persistence.assign_value(run,('state',),{**run.state,'quality_round':1,'quality_rerun':checked.rerun_target,
                 'quality_feedback':feedback(checked.data['issues'])})
             if checked.rerun_target=='matching':
@@ -289,7 +286,6 @@ def dispatch(db,run,stage,state):
     if round_:key+=f'-q{round_}'
     rerun=run.state.get('quality_feedback',[]) if round_ else []
     if stage in {'vacancy_draft', 'interview', 'salary'}:
-        from app.services import drafting, salary
         config = vacancy_store.configuration(db, run.vacancy_id, run.configuration_id)
         options = run.state.get('options', {})
         if stage == 'salary':
@@ -315,7 +311,6 @@ def dispatch(db,run,stage,state):
         result=review.enqueue(db,auth,run.application_id,RecommendationRequest(screening_result_id=completed.id),key,commit=False,
             quality_feedback=rerun if run.state.get('quality_rerun')=='recommendation' else ())
     elif stage=='validate':
-        from app.services import quality
         result=quality.enqueue(db,auth,run.application_id,QualityRequest(recommendation_id=state['recommendation_id']),key,commit=False,
             round=round_,allow_rerun=round_==0)
     else:result=matching.enqueue(db,auth,run.application_id,run.document_id,MatchingRequest(extraction_id=state['extraction_id']),key,commit=False,

@@ -7,7 +7,7 @@ from app.crud import review as store,jobs as job_store,documents as document_sto
 from app.schemas.review import RecommendationSnapshot,RecommendationResult,validate_recommendation,CATEGORIES
 from app.schemas.matching import MatchingSnapshot
 from app.schemas.vacancy import RoleBriefInput
-from app.services import documents,evidence,eligibility,matching,jobs,audit,vacancies
+from app.services import documents,evidence,eligibility,matching,jobs,audit,vacancies,quality
 
 
 def eligibility_context(db,app_id,user_id):
@@ -110,7 +110,6 @@ def view(db,auth,app_id):
     stale=bool(current and outdated(db,current,auth.user.id))
     review_context={'processing_issue':bool(technical_issue or stale),'screening_result_id':results[0].id if results else None,'document_id':latest.id if latest else None,
         'document_version':latest.version if latest else None,'eligibility':mandatory}
-    from app.services import quality
     validation=quality.latest(db,current.id) if current else None
     # Resume evidence contradicting a candidate's mandatory answer is a requirement check for HR.
     category=('processing_issue' if technical_issue or stale else 'requirement_check'

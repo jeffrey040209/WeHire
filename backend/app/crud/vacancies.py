@@ -1,6 +1,7 @@
 """Persistence for vacancy records, assignments and version contents; caller owns transactions."""
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
+from app.db.soft_delete import soft_delete
 from app.models import EligibilityRule, RatingAnchor, ScreeningCriterion, Vacancy, VacancyAssignment, VacancyConfiguration, VacancyLifecycle
 
 
@@ -82,7 +83,6 @@ def add_contents(db: Session, config_id: int, mandatory_rules: list, weighted_cr
 
 
 def replace_contents(db: Session, record, values, mandatory_rules, weighted_criteria):
-    from app.db.soft_delete import soft_delete
     for rule in rules(db, record.id):
         soft_delete(db, rule)
     for criterion in criteria(db, record.id):
@@ -103,7 +103,6 @@ def mark_approved(vacancy, record, actor_id, approved_at):
 
 
 def discard(db: Session, record):
-    from app.db.soft_delete import soft_delete
     soft_delete(db, record)
 
 

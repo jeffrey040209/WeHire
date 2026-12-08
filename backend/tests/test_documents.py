@@ -9,6 +9,12 @@ from test_vacancies import created,approve
 from app.models import Application,AuditEvent,Document,DocumentContent,ResumeUploadReceipt
 from app.services import documents as service
 from app.db.soft_delete import soft_delete
+from app.api.routes import documents as route
+from app.models import Vacancy
+from app.crud import documents
+from pypdf.generic import NameObject, DictionaryObject, DecodedStreamObject
+from pypdf.actions import JavaScript
+import subprocess
 
 
 def pdf(*,encrypted=False,active=False,pages=1):
@@ -16,7 +22,6 @@ def pdf(*,encrypted=False,active=False,pages=1):
     for _ in range(pages):writer.add_blank_page(width=72,height=72)
     if encrypted:writer.encrypt("synthetic-password")
     if active:
-        from pypdf.actions import JavaScript
         writer.add_open_action(JavaScript("app.alert('test')"))
     writer.write(output);return output.getvalue()
 
@@ -35,7 +40,6 @@ def docx(extra=None,*,relationship=None,document=None):
 
 def setup(h,monkeypatch):
     monkeypatch.setattr(service,"get_settings",lambda:h.settings)
-    from app.api.routes import documents as route
     monkeypatch.setattr(route,"get_settings",lambda:h.settings)
     vacancy,version,head=created(h,with_scorecard=True)
     assert approve(h,vacancy,version,head).status_code==200
@@ -119,7 +123,6 @@ def test_candidate_staff_csrf_and_document_isolation(harness,monkeypatch):
 def test_requires_approved_vacancy_and_archived_history_remains_readable(harness,monkeypatch):
     h=harness;application,path,head=setup(h,monkeypatch)
     assert upload(h,path,head).status_code==201
-    from app.models import Vacancy
     vacancy=h.db.get(Vacancy,application.vacancy_id);vacancy.status="archived";h.db.commit()
     assert upload(h,path,{**head,"Idempotency-Key":"closed-application"}).status_code==409
     assert h.client.get(path).status_code==200 and not h.client.get(path).json()["can_submit"]
@@ -154,7 +157,6 @@ def test_size_body_limits_and_unexpected_fields(harness,monkeypatch):
 
 
 def test_atomic_rollback_if_content_receipt_cannot_be_saved(harness,monkeypatch):
-    from app.crud import documents
     h=harness;application,path,head=setup(h,monkeypatch)
     def fail(*args):raise RuntimeError("simulated storage failure")
     monkeypatch.setattr(documents,"add_receipt",fail)
@@ -185,7 +187,6 @@ def test_dangerous_docx_archives_are_rejected(content):
 
 
 def test_validator_timeout_is_safe(monkeypatch):
-    import subprocess
     def timeout(*args,**kwargs):raise subprocess.TimeoutExpired("validator",10)
     monkeypatch.setattr(service.subprocess,"run",timeout)
     with pytest.raises(service.DocumentError) as error:service.validate(pdf(),"resume.pdf")
@@ -222,7 +223,6 @@ def test_malformed_ooxml_content_type_namespace_is_rejected():
 
 
 def text_pdf():
-    from pypdf.generic import NameObject,DictionaryObject,DecodedStreamObject
     writer=PdfWriter();page=writer.add_blank_page(width=300,height=300)
     font=DictionaryObject({NameObject("/Type"):NameObject("/Font"),NameObject("/Subtype"):NameObject("/Type1"),NameObject("/BaseFont"):NameObject("/Helvetica")})
     page[NameObject("/Resources")]=DictionaryObject({NameObject("/Font"):DictionaryObject({NameObject("/F1"):font})})

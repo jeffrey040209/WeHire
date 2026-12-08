@@ -1,5 +1,5 @@
 from app.crud import jobs as _persistence
-from app.services import review, rag_indexing, drafting, salary
+from app.services import review, rag_indexing, drafting, salary, quality, assessments
 from app.services import recruitment_pipeline
 """Idempotent enqueue and fenced state transitions. No slow work inside transactions."""
 from dataclasses import dataclass, field
@@ -288,12 +288,10 @@ def complete(db, lease, data):
     if job.task_type == "resume.recommend":
         validated = review.finish(db,job,validated)
     if job.task_type == "resume.validate":
-        from app.services import quality
         validated = quality.finish(db,job,validated)
     if job.task_type == "library.index":
         validated = rag_indexing.finish(db, job, validated)
     if job.task_type == "assessment.interpret":
-        from app.services import assessments
         validated = assessments.finish(db,job,validated)
     if job.task_type == "assistant.chat":
         validated = assistant.finish(db,job,validated)

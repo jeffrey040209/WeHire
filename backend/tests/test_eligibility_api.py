@@ -9,6 +9,13 @@ from app.models import Application,ApplicationScreeningContext,EligibilitySubmis
 from app.crud import jobs as job_store
 from app.schemas.questionnaire import GenerationRequest,QuestionnaireSnapshot
 from app.services import questionnaires,eligibility
+from test_documents import upload, pdf
+from app.services import documents, audit
+from app.api.routes import documents as document_routes
+from app.db.soft_delete import soft_delete
+from app.schemas.eligibility import SubmitAnswers
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 
 def candidate_headers(h,who="bob"):
@@ -117,9 +124,6 @@ def test_unpublished_and_no_rules_are_unresolved_not_recommendations(harness,mon
 
 
 def test_configuration_binding_survives_new_approval_and_resume_upload(harness,monkeypatch):
-    from test_documents import upload,pdf
-    from app.services import documents
-    from app.api.routes import documents as document_routes
     h=harness;app,cfg,qid,head,v=setup(h,monkeypatch)
     payload=body(h,app);assert send(h,app,head,payload).status_code==200
     hr=headers(h)
@@ -156,8 +160,6 @@ def test_legacy_application_requires_explicit_confirmation(harness,monkeypatch):
 
 
 def test_save_rollback_is_atomic_and_archival_preserves_history(harness,monkeypatch):
-    from app.services import audit
-    from app.db.soft_delete import soft_delete
     h=harness;app,cfg,qid,head,v=setup(h,monkeypatch)
     payload=body(h,app)
     original=audit.record
@@ -166,7 +168,6 @@ def test_save_rollback_is_atomic_and_archival_preserves_history(harness,monkeypa
         return original(db,action,**kwargs)
     monkeypatch.setattr(audit,"record",fail)
     auth_user=h.users["bob"].id
-    from app.schemas.eligibility import SubmitAnswers
     with pytest.raises(RuntimeError,match="synthetic"):
         eligibility.submit(h.db,app,auth_user,SubmitAnswers.model_validate(payload),"atomic-answers-001")
     h.db.rollback()
@@ -185,8 +186,6 @@ def test_save_rollback_is_atomic_and_archival_preserves_history(harness,monkeypa
 
 
 def test_postgresql_guards_preserve_complete_answer_snapshots(harness,monkeypatch):
-    from sqlalchemy import text
-    from sqlalchemy.exc import IntegrityError
     h=harness
     if h.db.bind.dialect.name!="postgresql":pytest.skip("PostgreSQL history trigger checks")
     app,cfg,qid,head,v=setup(h,monkeypatch)

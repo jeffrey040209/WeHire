@@ -12,6 +12,10 @@ from app.tools.tavily_search import TavilySearch, SearchError, sources, public_u
 from app.schemas.salary import ResearchSnapshot, PublicSource, Interpretation, ResearchRequest
 from app.services.salary_scoring import calculate, validate_evidence
 from app.agents.salary_research import run
+from app.agents.model_client import ProviderError
+from app.schemas.salary import SalaryProposal
+from app.agents.salary_research import interpret
+from app.services.salary import salary_reference
 
 
 def tool_plan(snapshot):
@@ -155,7 +159,6 @@ def test_tool_plan_rejected_before_any_search(kind):
             elif kind=="extra_argument": message.tool_calls[0]["args"]["secret"]="x"
             else: message.tool_calls.pop()
             return message
-    from app.agents.model_client import ProviderError
     with pytest.raises(ProviderError):
         run(SimpleNamespace(check=lambda:None), snapshot(), provider=Provider(), search=lambda *args:calls.append(args))
     assert calls==[]
@@ -188,7 +191,6 @@ def test_request_43_shape_one_unstated_period_does_not_fail_and_schema_repair_na
     ({'period':'year'}, 'proposal_unit_mismatch'),
 ])
 def test_ai_proposal_must_reference_accepted_samples_in_requested_units(change,code):
-    from app.schemas.salary import SalaryProposal
     value=interpretation()
     value.proposal=SalaryProposal.model_validate({**value.proposal.model_dump(),**change})
     with pytest.raises(ValueError,match=code):validate_evidence(value,source_rows(),snapshot())
@@ -214,13 +216,10 @@ def test_ai_can_decline_despite_available_benchmark_and_legacy_does_not_become_a
     {'status':'insufficient_evidence'},
 ])
 def test_proposal_contract_rejects_invalid_ranges_and_missing_reasoning(change):
-    from app.schemas.salary import SalaryProposal
     with pytest.raises(ValidationError):SalaryProposal.model_validate({**interpretation().proposal.model_dump(),**change})
 
 
 def test_repair_receives_invalid_proposal_source_diagnostic():
-    from app.agents.salary_research import interpret
-    from app.agents.model_client import ProviderError
     value=interpretation().model_dump(mode='json');value['proposal']['source_ids']=['invented']
     messages=[]
     class Provider:
@@ -269,7 +268,6 @@ def test_numeric_evidence_integrity_still_rejects_nonpositive_salary():
     ({'salary_period':'year'}, (None,None)),
 ])
 def test_comparison_uses_saved_role_salary_only_with_matching_units(values,expected):
-    from app.services.salary import salary_reference
     config=SimpleNamespace(**{'salary_min':Decimal('4000'),'salary_max':Decimal('6000'),
         'salary_currency':'MYR','salary_period':'month',**values})
     request=ResearchRequest(revision=1,public_search_confirmed=True,experience_min=0,experience_max=2)

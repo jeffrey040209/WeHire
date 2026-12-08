@@ -20,6 +20,8 @@ from app.models import AuditEvent, JobResult, ProcessingJob, ScorecardApplicatio
 from app.schemas.scorecard import Proposal, GenerationSnapshot, GenerationRequest, ApplyRequest
 from app.services import jobs, scorecards, vacancies
 from app.workers import process_jobs
+from app.models import VacancyAssignment, LLMCall
+from app.db.soft_delete import soft_delete
 
 
 def output():
@@ -197,8 +199,6 @@ def test_revision_snapshot_and_scope_csrf_boundaries(harness,monkeypatch):
 
 
 def test_stale_worker_and_revoked_assignment_cannot_save(harness,monkeypatch):
-    from app.models import VacancyAssignment
-    from app.db.soft_delete import soft_delete
     h=harness; vacancy,version,head,base,identifier,lease,result=enqueue(h,monkeypatch)
     job=store.get(h.db,identifier); job.lease_expires_at=store.clock(h.db)-timedelta(seconds=1);h.db.commit()
     assert not jobs.complete(h.db,lease,result)
@@ -240,8 +240,6 @@ def test_database_snapshot_and_receipt_guards(harness,monkeypatch):
 
 
 def test_llm_call_summary_is_scoped_and_retained(harness,monkeypatch):
-    from app.models import LLMCall
-    from sqlalchemy.exc import IntegrityError
     h=harness;vacancy,version,head,base,identifier,lease,result=enqueue(h,monkeypatch)
     row=LLMCall(job_id=identifier,attempt=1,agent_name="scorecard_drafting",call_number=1,
         call_purpose="generation",configuration_id=version["id"],source_revision=1,provider="alibaba",

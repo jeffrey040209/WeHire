@@ -8,6 +8,9 @@ from app.schemas.assessment import AssessmentSnapshot, AssessmentResult, PROVIDE
 from app.services import documents, jobs, audit, application_context, application_completion
 from app.services.assessment_images import preview
 from app.agents.assessment_common import validate_report
+from app.agents import disc_interpretation, iq_interpretation
+from app.services import recruitment_pipeline
+from app.services.document_processing import ProcessingError
 
 
 def scope(db,app_id,user_id,*,staff=False,admin=False):
@@ -54,7 +57,6 @@ def enqueue(db,application,submission,user_id,key):
         raise jobs.JobError(409,'Interpretation key belongs to different work')
     if created:
         audit.job_event(db,job,'job.enqueued')
-        from app.services import recruitment_pipeline
         recruitment_pipeline.on_assessment_job(db,job)
     return job
 
@@ -107,8 +109,6 @@ def retry(db,app_id,submission_id,auth,key):
 
 
 def process(context,snapshot):
-    from app.agents import disc_interpretation,iq_interpretation
-    from app.services.document_processing import ProcessingError
     with context.data_sessions() as db:
         submission=store.submission(db,snapshot.submission_id)
         if submission is None or submission.application_id!=snapshot.application_id or submission.kind!=snapshot.kind or [i.id for i in store.images(db,submission.id)]!=snapshot.image_ids:

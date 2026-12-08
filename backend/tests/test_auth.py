@@ -14,6 +14,9 @@ from app.db.base import Base
 from app.db.session import get_db_session
 from app.main import app
 from app.models import Application, AuthSession, LoginRateLimit, Role, User, UserRole, Vacancy, VacancyAssignment
+from app.db.soft_delete import soft_delete
+from app.services.identity import add_role
+from sqlalchemy import delete, DateTime, Integer, inspect
 
 ORIGIN = "http://localhost:3012"
 PASSWORD = "test-password-only-very-long"
@@ -273,7 +276,6 @@ def test_untrusted_peer_cannot_spoof_forwarded_client_ip(harness):
 
 
 def test_soft_deleted_users_cannot_sign_in_or_use_existing_sessions(harness):
-    from app.db.soft_delete import soft_delete
     h = harness
     h.login(who="bob")
     user_id = h.users["bob"].id
@@ -319,7 +321,6 @@ def test_soft_deleted_application_and_assignment_are_hidden(harness):
 
 
 def test_revoked_role_can_be_restored_without_duplicate_rows(harness):
-    from app.services.identity import add_role
     h = harness
     h.login()
     link = h.db.scalar(select(UserRole).where(UserRole.user_id == h.users["hr"].id))
@@ -349,7 +350,6 @@ def test_soft_deleted_sessions_and_role_definitions_are_rejected(harness):
 
 
 def test_bulk_hard_deletion_is_rejected(harness):
-    from sqlalchemy import delete
     h = harness
     with pytest.raises(ValueError, match="Permanent DELETE"):
         h.db.execute(delete(User).where(User.id == h.users["bob"].id))
@@ -369,7 +369,6 @@ def test_expired_throttle_counters_are_soft_deleted(harness, monkeypatch):
 
 
 def test_numeric_ids_and_timestamp_column_order(harness):
-    from sqlalchemy import DateTime, Integer, inspect
     h = harness
     assert isinstance(h.users["hr"].id, int) and h.users["hr"].id > 0
     assert isinstance(h.applications["bob"].id, int) and h.applications["bob"].id > 0

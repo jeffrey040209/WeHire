@@ -5,6 +5,7 @@ from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Identity,
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, SoftDeleteMixin
+from app.models.vacancy import VacancyLifecycle
 
 
 class User(SoftDeleteMixin, Base):
@@ -53,7 +54,6 @@ class Vacancy(SoftDeleteMixin, Base):
 
     @status.setter
     def status(self, value: str) -> None:
-        from app.models.vacancy import VacancyLifecycle
         if self.lifecycle is None:
             self.lifecycle = VacancyLifecycle(status=value)
         else:

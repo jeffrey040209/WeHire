@@ -10,6 +10,10 @@ from app.models import ScreeningResult,ScreeningRecommendation,ScreeningDecision
 from app.schemas.matching import MatchingSnapshot
 from app.schemas.review import RecommendationSnapshot
 from app.services import jobs,review
+from app.schemas.review import RecommendationRequest
+from app.models import ScreeningValidation
+from app.schemas.quality import QualitySnapshot
+from app.services import quality
 
 
 def setup(h,monkeypatch):
@@ -78,7 +82,6 @@ def test_recommendation_and_human_decision_isolation_history(harness,monkeypatch
 
 def test_changed_eligibility_outdates_recommendation(harness,monkeypatch):
     h=harness;app,base,head,wid,row=setup(h,monkeypatch);auth=type('Auth',(),{'user':h.users['hr']})()
-    from app.schemas.review import RecommendationRequest
     jid=review.enqueue(h.db,auth,app.id,RecommendationRequest(screening_result_id=row.id),'outdated-review-key')['id']
     lease=jobs.claim(h.db,wid);h.db.commit()
     assert jobs.complete(h.db,lease,{'output':{'category':'requirement_check','rationale':'Requires confirmation','strengths':[],'gaps':[],'human_review_required':True},'model_calls':1});h.db.commit()
@@ -92,9 +95,6 @@ def test_changed_eligibility_outdates_recommendation(harness,monkeypatch):
 
 
 def test_quality_validation_job_flags_issues_without_rerun(harness,monkeypatch):
-    from app.models import ScreeningValidation
-    from app.schemas.quality import QualitySnapshot
-    from app.services import quality
     h=harness;app,base,head,wid,row=setup(h,monkeypatch);url=f'/staff/applications/{app.id}'
     monkeypatch.setattr(quality,'get_settings',lambda:h.settings)
     assert h.client.post(url+'/recommendation-jobs',headers={**head,'Idempotency-Key':'review-quality-001'},json={'screening_result_id':row.id}).status_code==202

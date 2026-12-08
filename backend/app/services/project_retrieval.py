@@ -5,7 +5,7 @@ from app.core.config import get_settings
 from app.db.session import session_scope
 from app.crud import library as store
 from app.services import library, rag_providers, audit
-from app.services.rag_accounting import call_embedding
+from app.services import rag_accounting
 from app.services.rag_chunking import tokenizer
 from app.workers import handlers
 
@@ -47,7 +47,7 @@ def retrieve(db, user_id, request, *, context=None):
             if time.monotonic() >= deadline: raise TimeoutError()
         context = SimpleNamespace(check=check, data_sessions=session_scope, deadline=deadline)
     try:
-        vector = call_embedding(provider, [request.query], profile, context, user_id, input_type="query")[0]
+        vector = rag_accounting.call_embedding(provider, [request.query], profile, context, user_id, input_type="query")[0]
     except handlers.TransientTaskError:
         raise library.LibraryError(503, "Local embedding service is busy or unavailable; retry later") from None
     if permitted(db, user_id, selected, profile) != binding:

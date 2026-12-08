@@ -17,6 +17,7 @@ from app.services import library,rag_indexing,rag_providers,project_retrieval,jo
 from app.services.rag_providers import EmbeddingResponse
 from app.services.document_processing import ProcessingError
 from app.workers.process_jobs import Worker
+from app.schemas.evidence import ParsedDocument
 
 
 class FakeEmbedding:
@@ -112,7 +113,6 @@ def test_incomplete_processing_never_publishes_index(queue,monkeypatch,kind):
     q=queue;provider=prepare(q,monkeypatch,True)
     item=upload(q,data=pdf() if kind=='scan' else None)
     if kind=='truncated':
-        from app.schemas.evidence import ParsedDocument
         monkeypatch.setattr(rag_indexing,'parse_original',lambda *a:ParsedDocument(segments=[],status='extracted',truncated=True))
     if kind=='invalid_vector':monkeypatch.setattr(provider,'embed',lambda *a,**k:EmbeddingResponse(vectors=[[1.,0.]],input_tokens=9,total_tokens=9))
     if kind=='provider_failure':

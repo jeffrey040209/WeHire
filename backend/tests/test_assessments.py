@@ -7,6 +7,10 @@ from pydantic import ValidationError
 from app.services.assessment_images import validate,preview,ImageError,MAX_BYTES
 from app.schemas.assessment import AssessmentSnapshot,Explanation
 from app.agents.assessment_common import interpret
+from app.agents.assessment_common import validate_report, feedback
+from app.schemas.assessment import ReportExtraction
+from app.agents.model_client import ProviderError
+import json
 
 
 def picture(fmt='PNG'):
@@ -44,7 +48,6 @@ def test_two_phase_report_only_agent(kind):
     seen=[];responses=iter([extracted(),explanation()])
     class Provider:
         def generate(self,snap,messages,context):
-            import json
             seen.append(messages);return json.dumps(next(responses))
     result=interpret(SimpleNamespace(check=lambda:None),snapshot(kind),['data:image/png;base64,synthetic'],'mensa' if kind=='iq' else '123test',provider=Provider())
     assert len(seen)==2 and result['kind']==kind
@@ -66,16 +69,12 @@ def test_empty_summary_still_fails():
 
 
 def test_unsupported_report_fields_are_dropped_not_fatal():
-    from app.agents.assessment_common import validate_report
-    from app.schemas.assessment import ReportExtraction
     for field in [dict(extracted()['fields'][0],image=2),dict(extracted()['fields'][0],quote='Invented quotation'),dict(extracted()['fields'][0],value='Made up score')]:
         report=validate_report(ReportExtraction.model_validate({**extracted(),'fields':[field]}),1)
         assert report.fields==[] and report.status=='partial'
 
 
 def test_report_matching_ignores_case_quotes_and_whitespace():
-    from app.agents.assessment_common import validate_report
-    from app.schemas.assessment import ReportExtraction
     raw={'status':'Readable','transcriptions':[{'image':1,'text':'Your  DISC style:\nDominance – “High”'},{'image':1,'text':'Page 2'}],
         'fields':[{'label':'Style','value':'dominance - "high"','image':1,'quote':'DISC style: Dominance – “High”','confidence':0.9}],'extra':True}
     report=validate_report(ReportExtraction.model_validate(raw),2)
@@ -84,8 +83,6 @@ def test_report_matching_ignores_case_quotes_and_whitespace():
 
 
 def test_no_usable_transcription_fails_with_named_diagnostic():
-    from app.agents.assessment_common import validate_report,feedback
-    from app.schemas.assessment import ReportExtraction
     with pytest.raises(ValueError) as error:
         validate_report(ReportExtraction.model_validate({**extracted(),'transcriptions':[{'image':3,'text':'x'}]}),1)
     assert feedback(error.value)==[{'type':'invalid_image_reference'}]
@@ -94,7 +91,6 @@ def test_no_usable_transcription_fails_with_named_diagnostic():
 
 
 def test_repair_prompt_names_failing_path_and_call_records_it():
-    from app.agents.model_client import ProviderError
     seen=[];finished=[];responses=iter([extracted(),{'summary_sentences':[]},explanation()])
     class Recorder:
         def start(self,*args,**kwargs):return len(finished)+1
@@ -102,7 +98,6 @@ def test_repair_prompt_names_failing_path_and_call_records_it():
         def finish(self,identifier,status,validation,error,duration,**kwargs):finished.append((validation,kwargs.get('validation_errors')))
     class Provider:
         def generate(self,snap,messages,context):
-            import json
             seen.append(messages);return json.dumps(next(responses))
     with pytest.raises(ProviderError):interpret(SimpleNamespace(check=lambda:None,llm_recorder=Recorder()),snapshot(),['data:image/png;base64,x'],'123test',provider=Provider())
     assert len(seen)==2

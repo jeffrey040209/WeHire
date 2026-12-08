@@ -12,6 +12,16 @@ from app.schemas.evidence import Evidence, SourceSegment, validate_support
 from app.services.llm_calls import response_metadata
 from test_scorecards import output as scorecard_output, snapshot as scorecard_snapshot
 from test_evidence import output as evidence_output, snapshot as evidence_snapshot
+from langchain_core.tracers.langchain import LangChainTracer
+from langsmith import Client
+from pydantic import ValidationError
+from app.schemas.scorecard import GenerationSnapshot, GenerationResult
+from app.schemas.evidence import ExtractionSnapshot
+from app.prompts.evidence_extraction import synthetic_example
+from langchain_core.messages import ToolMessage
+from langchain_core.tools import StructuredTool
+from app.tools.tavily_search import SearchArguments
+from test_salary import snapshot
 
 
 class Recorder:
@@ -67,8 +77,6 @@ def test_real_langchain_invalid_output_is_accounted_without_repair(task,monkeypa
 
 
 def test_tracing_is_suppressed_even_when_host_enables_it(monkeypatch):
-    from langchain_core.tracers.langchain import LangChainTracer
-    from langsmith import Client
     monkeypatch.setenv("LANGCHAIN_TRACING_V2","true")
     monkeypatch.setenv("LANGSMITH_TRACING","true")
     def forbidden(*args,**kwargs):raise AssertionError("External tracing must not initialize")
@@ -176,7 +184,6 @@ def test_old_snapshots_keep_previous_sampling_and_output_behaviour():
     ("llm_temperature",float("nan")),("llm_temperature",float("inf")),
     ("llm_max_tokens",0),("llm_max_tokens",32769)])
 def test_invalid_shared_parameters_are_rejected(field,value):
-    from pydantic import ValidationError
     with pytest.raises(ValidationError):Settings(_env_file=None,**{field:value})
 
 
@@ -205,9 +212,6 @@ def test_ocr_inherits_saved_sampling_and_output_parameters():
 
 @pytest.mark.parametrize("task",["scorecard","evidence","ocr"])
 def test_old_job_labels_execute_current_instructions_and_record_current_labels(task):
-    from app.schemas.scorecard import GenerationSnapshot
-    from app.schemas.evidence import ExtractionSnapshot
-    from app.prompts.evidence_extraction import synthetic_example
     recorder=Recorder();requests=[]
     context=SimpleNamespace(check=lambda:None,deadline=time.monotonic()+60,llm_recorder=recorder)
     data=scorecard_snapshot().model_dump() if task=="scorecard" else evidence_snapshot().model_dump()
@@ -230,7 +234,6 @@ def test_old_job_labels_execute_current_instructions_and_record_current_labels(t
 
 
 def test_historical_saved_scorecard_result_remains_readable_without_relabeling():
-    from app.schemas.scorecard import GenerationResult
     saved={"proposal":scorecard_output(),"provider":"alibaba","model":"saved-model",
         "prompt_version":"scorecard-v1","schema_version":"historical-schema",
         "source_revision":1,"configuration_id":1,"model_calls":1}
@@ -240,10 +243,6 @@ def test_historical_saved_scorecard_result_remains_readable_without_relabeling()
 
 
 def test_native_bind_tools_transport_and_tool_result_roundtrip():
-    from langchain_core.messages import ToolMessage
-    from langchain_core.tools import StructuredTool
-    from app.tools.tavily_search import SearchArguments
-    from test_salary import snapshot
     requests=[]
     def respond(request):
         body=json.loads(request.content);requests.append(body)

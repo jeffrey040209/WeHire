@@ -10,6 +10,9 @@ from app.crud import jobs as job_store
 from app.models import Questionnaire,QuestionnaireItem,ProcessingJob,VacancyAssignment,JobResult,AuditEvent
 from app.schemas.questionnaire import QuestionnaireSnapshot,PublishRequest
 from app.services import questionnaires as service,jobs
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from test_vacancies import scorecard, seed_scorecard
 
 
 def setup(h,monkeypatch):
@@ -108,8 +111,6 @@ def test_stale_questionnaire_cannot_publish_and_finish_rolls_back(harness,monkey
 
 
 def test_postgresql_history_guards_and_rule_scope(harness,monkeypatch):
-    from sqlalchemy import text
-    from sqlalchemy.exc import IntegrityError
     h=harness
     if h.db.bind.dialect.name!="postgresql":pytest.skip("PostgreSQL trigger checks")
     v,c,head,base=setup(h,monkeypatch)
@@ -130,7 +131,6 @@ def test_postgresql_history_guards_and_rule_scope(harness,monkeypatch):
 
 
 def test_review_flags_publish_as_unresolved_and_cross_configuration_rejected(harness,monkeypatch):
-    from sqlalchemy.exc import IntegrityError
     h=harness;v,c,head,base=setup(h,monkeypatch)
     jid=enqueue(h,base,head).json()["id"];job=job_store.get(h.db,jid)
     snap=QuestionnaireSnapshot.model_validate(job.payload)
@@ -152,7 +152,6 @@ def test_review_flags_publish_as_unresolved_and_cross_configuration_rejected(har
 
 
 def test_configuration_without_rules_does_not_enqueue(harness,monkeypatch):
-    from test_vacancies import scorecard,seed_scorecard
     h=harness
     vacancy,version,head=created(h)
     payload=scorecard();payload["mandatory_rules"]=[]
@@ -167,7 +166,6 @@ def test_configuration_without_rules_does_not_enqueue(harness,monkeypatch):
 
 
 def test_split_rule_items_have_distinct_ids_and_publish_together(harness,monkeypatch):
-    from test_vacancies import scorecard,seed_scorecard
     h=harness;vacancy,version,head=created(h)
     payload=scorecard();payload["mandatory_rules"]=[{"name":"Work arrangement","requirement":"Accept full-time work AND onsite work in Maluri, Cheras."}]
     saved=seed_scorecard(h.db,vacancy["id"],version["id"],h.users["hr"].id,payload)

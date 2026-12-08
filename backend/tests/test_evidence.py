@@ -16,6 +16,11 @@ from app.schemas.evidence import Evidence,ExtractionSnapshot,SourceSegment,valid
 from app.services.document_parser import parse
 from app.services.document_processing import parse_original,render_page
 from app.services import evidence as service
+from pypdf import PdfWriter, PdfReader
+from pydantic import SecretStr
+from app.agents.evidence_extraction import validation_feedback
+from app.schemas.evidence import ExtractionResult
+from app.prompts.evidence_extraction import synthetic_example, system_prompt
 
 LIMITS={"kind":"pdf","max_bytes":10485760,"max_pages":200,"max_uncompressed":20971520,"max_chars":200000}
 
@@ -42,7 +47,6 @@ class Provider:
         return next(self.responses)
 
 def test_pdf_source_mapping_and_shared_subprocess():
-    from pypdf import PdfWriter,PdfReader
     writer=PdfWriter()
     for _ in range(2):writer.add_page(PdfReader(BytesIO(text_pdf())).pages[0])
     out=BytesIO();writer.write(out)
@@ -104,7 +108,6 @@ def test_evidence_apis_permissions_idempotency_and_csrf(harness,monkeypatch):
     h=harness;application,path,head=setup(h,monkeypatch)
     document=upload(h,path,head,text_pdf()).json()['document']
     monkeypatch.setattr(service,'get_settings',lambda:h.settings)
-    from pydantic import SecretStr
     h.settings.dashscope_api_key=SecretStr('synthetic-test-key')
     base=f"/staff/applications/{application.id}/resumes/{document['id']}"
     assert h.client.get(base+'/evidence').status_code==403
@@ -156,7 +159,6 @@ def test_exhausted_repairs_log_safe_reason_and_stay_failed(caplog):
 
 
 def test_blank_technology_feedback_identifies_list_item():
-    from app.agents.evidence_extraction import validation_feedback
     context=SimpleNamespace(check=lambda:None)
     segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text="Python developer")]
     bad=output();bad["projects"]=[{"name":None,"description":None,"technologies":["Python","   "],
@@ -168,8 +170,6 @@ def test_blank_technology_feedback_identifies_list_item():
 
 
 def test_paraphrased_descriptions_pass_both_validation_layers():
-    from app.schemas.evidence import ExtractionResult
-    from app.prompts.evidence_extraction import synthetic_example
     example=synthetic_example()
     segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text=example["segments"][0]["text"])]
     provider=Provider(json.dumps(example["output"]))
@@ -200,7 +200,6 @@ def test_malformed_output_remains_rejected(raw):
 
 
 def test_old_snapshot_metadata_does_not_select_old_prompt():
-    from app.prompts.evidence_extraction import system_prompt
     context=SimpleNamespace(check=lambda:None)
     segments=[SourceSegment(key="s000001",location="pdf/page/1",text="Python developer")]
     provider=Provider(json.dumps(output()))

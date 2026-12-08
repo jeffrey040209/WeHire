@@ -29,6 +29,11 @@ from app.schemas.assistant import (
 )
 from app.services import assistant, dashboard, assistant_reads, jobs
 from test_langchain_model import Recorder as BaseRecorder
+from test_review_api import setup
+from app.services import recruitment_pipeline
+from app.tools.staff_reads import CONTRACTS
+from app.models import ProcessingJob
+from app.services.llm_calls import safe_validation_errors
 
 
 class Recorder(BaseRecorder):
@@ -426,12 +431,8 @@ def test_provider_failure_is_single_accounted_request():
 
 
 def test_all_tools_use_scoped_read_services_without_mutations(harness, monkeypatch):
-    from test_review_api import setup
-    from app.services import recruitment_pipeline
 
     monkeypatch.setattr(recruitment_pipeline, "enabled", lambda: False)
-    from app.tools.staff_reads import CONTRACTS
-    from app.models import ProcessingJob
 
     h = harness
     application, base, head, worker, result = setup(h, monkeypatch)
@@ -516,7 +517,6 @@ def test_all_tools_use_scoped_read_services_without_mutations(harness, monkeypat
     ],
 )
 def test_specific_value_free_validation_feedback(content, expected, path):
-    from app.services.llm_calls import safe_validation_errors
 
     with pytest.raises(ValueError) as error:
         staff_assistant.validate_answer(content, {"vacancy:1": {}})

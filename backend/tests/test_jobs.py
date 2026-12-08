@@ -12,6 +12,10 @@ from app.crud import jobs as store
 from app.models import AuditEvent, JobResult, ProcessingJob, VacancyAssignment
 from app.schemas.jobs import EnqueueJobInput
 from app.services import jobs
+from app.db.soft_delete import soft_delete
+from dataclasses import replace
+from pydantic import ValidationError
+from app.core.config import Settings
 
 
 def settings(h, monkeypatch):
@@ -212,7 +216,6 @@ def test_human_vacancy_events_have_verified_actor(harness):
 
 
 def test_idempotency_keys_reserved_after_soft_deletion(harness, monkeypatch):
-    from app.db.soft_delete import soft_delete
     h = harness
     identifier, head = queued(h, monkeypatch)
     soft_delete(h.db, store.get(h.db, identifier)); h.db.commit()
@@ -222,7 +225,6 @@ def test_idempotency_keys_reserved_after_soft_deletion(harness, monkeypatch):
 
 
 def test_revoked_assignment_prevents_execution(harness, monkeypatch):
-    from app.db.soft_delete import soft_delete
     h = harness
     identifier, _ = queued(h, monkeypatch)
     link = h.db.scalar(select(VacancyAssignment).where(VacancyAssignment.user_id == h.users["hr"].id))
@@ -233,7 +235,6 @@ def test_revoked_assignment_prevents_execution(harness, monkeypatch):
 
 
 def test_wrong_worker_or_token_cannot_renew_or_complete(harness, monkeypatch):
-    from dataclasses import replace
     h = harness
     identifier, _ = queued(h, monkeypatch)
     lease = jobs.claim(h.db, worker(h)); h.db.commit()
@@ -246,8 +247,6 @@ def test_wrong_worker_or_token_cannot_renew_or_complete(harness, monkeypatch):
 
 
 def test_configuration_errors_do_not_echo_database_credentials():
-    from pydantic import ValidationError
-    from app.core.config import Settings
     with pytest.raises(ValidationError) as error:
         Settings(_env_file=None, database_url="postgresql+psycopg://user:must-not-appear@localhost/db", worker_lease_seconds=2, worker_heartbeat_seconds=5)
     assert "must-not-appear" not in str(error.value)

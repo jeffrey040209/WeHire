@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from app.core.config import Settings
+from app.db import session as database
 
 
 def test_default_env_file_is_repository_root() -> None:
@@ -28,7 +29,6 @@ def test_shared_env_loads_backend_settings_and_allows_process_overrides(tmp_path
 
 
 def test_container_network_override_preserves_encoded_credentials(monkeypatch) -> None:
-    from app.db import session as database
     settings = Settings(_env_file=None,
         database_url="postgresql+psycopg://wehire:unit%40%25%3A%24%23@127.0.0.1:54312/wehire_dev?sslmode=prefer",
         database_host="postgres", database_port=5432)
@@ -42,7 +42,6 @@ def test_container_network_override_preserves_encoded_credentials(monkeypatch) -
 
 
 def test_host_database_url_works_without_container_overrides(monkeypatch) -> None:
-    from app.db import session as database
     settings = Settings(_env_file=None,
         database_url="postgresql+psycopg://wehire:unused@127.0.0.1:54312/wehire_dev",
         database_host=None, database_port=None)

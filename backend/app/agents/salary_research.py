@@ -9,6 +9,7 @@ from app.tools.tavily_search import SearchArguments
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
 from app.prompts import salary_research as prompts
 from app.prompts.rendering import render_prompt
+from app.services import salary as salary_service
 from app.schemas.salary import (
     Interpretation,
     ResearchResult,
@@ -74,9 +75,7 @@ SAFE_ERRORS = {
 
 def run(context, snapshot, *, search=None, provider=None):
     if search is None:
-        from app.services.salary import search_tool
-
-        search = lambda query, number: search_tool(context, query, number)
+        search = lambda query, number: salary_service.search_tool(context, query, number)
     provider = provider or AlibabaProvider()
     recorder = getattr(context, "llm_recorder", None)
     identifier = (

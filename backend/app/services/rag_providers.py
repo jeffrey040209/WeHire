@@ -1,7 +1,7 @@
 """Private local Qwen adapters; original protocols remain usable by test/providers."""
 from dataclasses import dataclass
 from typing import Protocol
-from app.services.local_model_client import LocalModelClient, valid_endpoint
+from app.services import local_model_client
 from app.services.document_processing import ProcessingError
 from app.workers import handlers
 
@@ -24,7 +24,7 @@ class RerankingProvider(Protocol):
 class LocalQwenEmbedding:
     def __init__(self, settings, *, transport=None):
         self.settings = settings
-        self.client = LocalModelClient(settings, transport=transport)
+        self.client = local_model_client.LocalModelClient(settings, transport=transport)
 
     def _embed(self, texts, input_type, context):
         data = self.client.request("/embed", {"model": self.settings.embedding_model,
@@ -46,7 +46,7 @@ class LocalQwenEmbedding:
 class LocalQwenReranker:
     def __init__(self, settings, *, transport=None):
         self.settings = settings
-        self.client = LocalModelClient(settings, transport=transport)
+        self.client = local_model_client.LocalModelClient(settings, transport=transport)
 
     def rank(self, query, passages, *, context):
         if not passages:
@@ -68,7 +68,7 @@ class LocalQwenReranker:
 
 def local_configured(settings):
     return bool(settings.local_model_api_key and len(settings.local_model_api_key.get_secret_value()) >= 32
-                and valid_endpoint(settings.local_model_base_url))
+                and local_model_client.valid_endpoint(settings.local_model_base_url))
 
 
 def embedding_provider(settings) -> EmbeddingProvider | None:

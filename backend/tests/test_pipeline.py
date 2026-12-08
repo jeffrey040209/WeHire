@@ -8,6 +8,18 @@ from test_matching_api import setup as resume_setup
 from app.models import RecruitmentRun,GraphCheckpoint,ProcessingJob
 from app.services import recruitment_pipeline as pipeline,jobs
 from app.crud import jobs as job_store
+from pydantic import SecretStr
+from app.services import drafting, salary
+from app.schemas.drafting import ReviewRequest, DraftRequest
+from test_drafting_postgresql import setup, auth, model
+from test_drafting import proposal
+from test_salary import tool_plan, interpretation, source_rows
+from app.schemas.pipeline import PreparationRequest
+from app.schemas.salary import ResearchReview
+from app.agents.model_client import AlibabaProvider
+from app.tools.tavily_search import TavilySearch
+from concurrent.futures import ThreadPoolExecutor
+from app.api.routes.pipeline import resume
 
 
 def test_vacancy_graph_checkpoint_and_replay(harness,monkeypatch):
@@ -17,9 +29,7 @@ def test_vacancy_graph_checkpoint_and_replay(harness,monkeypatch):
     assert h.db.scalar(select(func.count()).select_from(RecruitmentRun))==0
     h.settings.recruitment_automation_enabled=True
     monkeypatch.setattr(pipeline,'get_settings',lambda:h.settings)
-    from pydantic import SecretStr
     h.settings.dashscope_api_key=SecretStr('synthetic-key')
-    from app.services import scorecards,vacancies
     monkeypatch.setattr(scorecards,'get_settings',lambda:h.settings)
     record=vacancies.get_version(h.db,vacancies.scoped(h.db,vacancy['id'],h.users['hr'].id),version['id'])
     pipeline.on_brief(h.db,vacancies.scoped(h.db,vacancy['id'],h.users['hr'].id),record,h.users['hr'].id);h.db.commit()
@@ -98,9 +108,7 @@ from test_scorecards import output as scorecard_output
 @pytest.mark.parametrize('with_rules',[False,True])
 def test_vacancy_human_gates_then_question_publication(queue,monkeypatch,with_rules):
     q=queue;q.settings.recruitment_automation_enabled=True
-    from pydantic import SecretStr
     q.settings.dashscope_api_key=SecretStr('synthetic-key')
-    from app.services import drafting
     for module in [pipeline,scorecards,questionnaires,drafting]:monkeypatch.setattr(module,'get_settings',lambda:q.settings)
     with q.sessions() as db:
         created=vacancies.create(db,RoleBriefInput(**brief()),q.user_id)
@@ -124,8 +132,6 @@ def test_vacancy_human_gates_then_question_publication(queue,monkeypatch,with_ru
             auth=SimpleNamespace(user=job_store.user(db,q.user_id),roles=frozenset({'hr'}))
             questionnaires.publish(db,auth,vid,cid,publication.id,PublishRequest(review_confirmed=True))
             assert run.status=='processing'
-    from app.services import drafting
-    from app.schemas.drafting import ReviewRequest
     monkeypatch.setattr(drafting, 'get_settings', lambda: q.settings)
     with q.sessions() as db:
         run=db.get(RecruitmentRun,rid)
@@ -146,16 +152,6 @@ def test_vacancy_human_gates_then_question_publication(queue,monkeypatch,with_ru
 @pytest.mark.parametrize('research_salary',[False,True])
 @pytest.mark.parametrize('with_rules',[False,True])
 def test_complete_preparation_drafting_salary_interviews_and_human_gates(queue,monkeypatch,research_salary,with_rules):
-    from test_drafting_postgresql import setup, auth, model
-    from test_drafting import proposal
-    from test_salary import tool_plan, interpretation, source_rows
-    from app.services import drafting, salary
-    from app.schemas.pipeline import PreparationRequest
-    from app.schemas.drafting import ReviewRequest
-    from app.schemas.salary import ResearchReview
-    from app.agents.model_client import AlibabaProvider
-    from app.tools.tavily_search import TavilySearch
-    from pydantic import SecretStr
     q=queue;vid,cid,revision=setup(q,monkeypatch)
     monkeypatch.setattr(pipeline,'enabled',lambda:True)
     for module in (pipeline,scorecards,questionnaires,salary):monkeypatch.setattr(module,'get_settings',lambda:q.settings)
@@ -218,9 +214,6 @@ def test_complete_preparation_drafting_salary_interviews_and_human_gates(queue,m
 
 
 def test_preparation_concurrent_start_and_conflicting_plan(queue,monkeypatch):
-    from concurrent.futures import ThreadPoolExecutor
-    from test_drafting_postgresql import setup, auth
-    from app.schemas.pipeline import PreparationRequest
     q=queue;vid,cid,revision=setup(q,monkeypatch)
     monkeypatch.setattr(pipeline,'enabled',lambda:True)
     request=PreparationRequest(revision=revision,short_brief='Build the backend.')
@@ -236,10 +229,6 @@ def test_preparation_concurrent_start_and_conflicting_plan(queue,monkeypatch):
 
 
 def test_manual_drafting_uses_auxiliary_graph_without_auto_applying(queue,monkeypatch):
-    from test_drafting_postgresql import setup, auth, model
-    from test_drafting import proposal
-    from app.services import drafting
-    from app.schemas.drafting import DraftRequest, ReviewRequest
     q=queue;vid,cid,revision=setup(q,monkeypatch)
     monkeypatch.setattr(pipeline,'enabled',lambda:True)
     with q.sessions() as db:
@@ -255,10 +244,6 @@ def test_manual_drafting_uses_auxiliary_graph_without_auto_applying(queue,monkey
 
 
 def test_new_preparation_does_not_duplicate_pending_manual_work(queue,monkeypatch):
-    from test_drafting_postgresql import setup, auth
-    from app.services import drafting
-    from app.schemas.drafting import DraftRequest
-    from app.schemas.pipeline import PreparationRequest
     q=queue;vid,cid,revision=setup(q,monkeypatch)
     # Older manual jobs may predate automatic graph enrollment.
     with q.sessions() as db:
@@ -272,8 +257,6 @@ def test_new_preparation_does_not_duplicate_pending_manual_work(queue,monkeypatc
 
 
 def test_preparation_api_permissions_csrf_validation_and_replay(harness,monkeypatch):
-    from app.services import drafting
-    from pydantic import SecretStr
     h=harness;vacancy,version,_=created(h)
     monkeypatch.setattr(pipeline,'enabled',lambda:True)
     monkeypatch.setattr(drafting,'get_settings',lambda:h.settings)
@@ -295,11 +278,6 @@ def test_preparation_api_permissions_csrf_validation_and_replay(harness,monkeypa
 
 
 def test_human_apply_while_automation_paused_records_gate_without_queuing(queue,monkeypatch):
-    from test_drafting_postgresql import setup, auth, model
-    from test_drafting import proposal
-    from app.services import drafting
-    from app.schemas.pipeline import PreparationRequest
-    from app.schemas.drafting import ReviewRequest
     q=queue;vid,cid,revision=setup(q,monkeypatch)
     monkeypatch.setattr(pipeline,'enabled',lambda:True)
     monkeypatch.setattr(scorecards,'get_settings',lambda:q.settings)
@@ -319,9 +297,6 @@ def test_human_apply_while_automation_paused_records_gate_without_queuing(queue,
 
 
 def test_failed_drafting_resume_creates_one_new_stage_and_preserves_failed_job(queue,monkeypatch):
-    from test_drafting_postgresql import setup, auth, model
-    from app.schemas.pipeline import PreparationRequest
-    from app.api.routes.pipeline import resume
     q=queue;vid,cid,revision=setup(q,monkeypatch)
     monkeypatch.setattr(pipeline,'enabled',lambda:True)
     with q.sessions() as db:
@@ -339,9 +314,6 @@ def test_failed_drafting_resume_creates_one_new_stage_and_preserves_failed_job(q
 
 
 def test_unrelated_manual_stage_cannot_bypass_pending_proposal_review(queue,monkeypatch):
-    from test_drafting_postgresql import setup, auth, model
-    from test_drafting import proposal
-    from app.schemas.pipeline import PreparationRequest
     q=queue;vid,cid,revision=setup(q,monkeypatch)
     monkeypatch.setattr(pipeline,'enabled',lambda:True)
     with q.sessions() as db:
@@ -361,7 +333,6 @@ def test_interviews_default_to_automatic_unless_explicitly_disabled(options, rou
 
 
 def test_manual_vacancy_interview_dispatch_uses_default_count(monkeypatch):
-    from app.services import drafting
     run = SimpleNamespace(id=1, vacancy_id=2, configuration_id=3, state={}, stage_job_id=None)
     monkeypatch.setattr(pipeline, "actor", lambda db, value: "staff")
     monkeypatch.setattr(pipeline.vacancy_store, "configuration", lambda *args: SimpleNamespace(id=3, revision=4))

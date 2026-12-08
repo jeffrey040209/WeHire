@@ -13,7 +13,8 @@ type DialogProps = {
   icon?: ReactNode;
   /** When false, Escape, the close button and backdrop clicks are ignored (e.g. while saving). */
   dismissible?: boolean;
-  size?: "sm" | "md";
+  /** lg: wide viewer whose body scrolls inside the dialog (header stays visible). */
+  size?: "sm" | "md" | "lg";
   children: ReactNode;
 };
 
@@ -59,9 +60,9 @@ function DialogSurface({ onClose, title, description, icon, dismissible = true, 
         animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
         exit={{ opacity: 0, y: 12, scale: 0.98, transition: { duration: 0.16 } }}
         transition={{ type: "spring", stiffness: 380, damping: 32 }}
-        className={cn("glass-solid pointer-events-auto relative w-full rounded-[1.75rem]", size === "sm" ? "max-w-md" : "max-w-lg")}
+        className={cn("glass-solid pointer-events-auto relative w-full rounded-[1.75rem]", size === "sm" ? "max-w-md" : size === "lg" ? "flex max-h-[calc(100dvh-1.5rem)] max-w-3xl flex-col sm:max-h-[min(88dvh,60rem)]" : "max-w-lg")}
       >
-        <div className="flex items-start gap-4 px-6 pb-2 pt-6 sm:px-7 sm:pt-7">
+        <div className={cn("flex items-start gap-4 px-6 pb-2 pt-6 sm:px-7 sm:pt-7", size === "lg" && "shrink-0 border-b border-slate-200/70 pb-4")}>
           {icon && <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-100 [&_svg]:size-5">{icon}</span>}
           <div className="min-w-0 flex-1 pt-0.5">
             <h2 id={titleId} className="text-lg font-semibold tracking-tight text-slate-900">{title}</h2>
@@ -71,7 +72,7 @@ function DialogSurface({ onClose, title, description, icon, dismissible = true, 
             <X aria-hidden className="size-5" />
           </button>
         </div>
-        <div className="px-6 pb-6 pt-3 sm:px-7 sm:pb-7">{children}</div>
+        <div className={cn("px-6 pb-6 pt-3 sm:px-7 sm:pb-7", size === "lg" && "min-h-0 flex-1 overflow-y-auto overscroll-contain pt-5")}>{children}</div>
       </motion.div>
     </div>
   </dialog>;

@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${process.env.INTERNAL_API_URL || "http://localhost:8012"}/:path*` }];
   },
+  // Three assessment screenshots may total 15 MB plus multipart overhead.
+  experimental: { proxyClientMaxBodySize: "16mb" },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

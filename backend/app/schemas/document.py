@@ -19,7 +19,15 @@ class DocumentView(BaseModel):
     created_at:str
 
 
+class ApplicationCompletion(BaseModel):
+    complete:bool
+    received:dict[str,bool]
+    missing:list[str]
+    processing:dict[str,str]
+
+
 class ResumeList(BaseModel):
+    completion:ApplicationCompletion
     items:list[DocumentView]
     max_bytes:int
     can_submit:bool
@@ -27,11 +35,12 @@ class ResumeList(BaseModel):
 
 
 class UploadResult(BaseModel):
+    completion:ApplicationCompletion
     document:DocumentView
     created:bool
     replayed:bool
     duplicate:bool
-    message:str="Resume received. Screening status is managed by recruitment."
+    message:str="Resume received. Complete the required DISC and IQ result uploads for this application. Screening continues separately."
 
 
 class StaffApplicationView(BaseModel):

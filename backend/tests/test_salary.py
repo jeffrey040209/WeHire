@@ -40,12 +40,15 @@ def interpretation():
     return Interpretation.model_validate({'evidence':[
         {'source_id':'source-1','minimum':'4000','maximum':'6000','currency':'MYR','period':'month','basis':'base','comparable':True,'reason':'Matches stated junior role and experience.','quote':source_rows()[0].excerpt},
         {'source_id':'source-2','minimum':'60000','maximum':'84000','currency':'MYR','period':'year','basis':'base','comparable':True,'reason':'Matches role and location.','quote':source_rows()[1].excerpt}],
+        'proposal':{'status':'proposal','minimum':'4700','maximum':'6800','currency':'MYR','period':'month',
+            'source_ids':['source-1','source-2'],'rationale':'The role-aligned annual guide supports a slightly higher range than the job advert.'},
         'summary':'Comparable public excerpts provide base-pay ranges.','limitations':['Only search excerpts were available.']})
 
 
 def test_normalisation_medians_and_band_conflict():
     result=calculate(interpretation(),source_rows(),snapshot(internal_min=Decimal('4600'),internal_max=Decimal('6400')))
-    assert (result['minimum'],result['maximum'],result['sample_count'])==(4500,6500,2)
+    assert (result['minimum'],result['maximum'],result['sample_count'])==(4700,6800,2)
+    assert result['benchmark']['minimum']==4500 and result['benchmark']['maximum']==6500
     assert result['internal_band_conflict'] and result['included'][1]['minimum']=='5000.00'
 
 
@@ -58,10 +61,41 @@ def test_missing_basis_and_same_publisher_never_inflate_range():
     assert calculate(interpretation(),rows,snapshot())['sample_count']==1
 
 
-@pytest.mark.parametrize('field,value', [('source_id','invented'),('minimum',Decimal('4500')),('period','month'),('currency','USD')])
-def test_fabricated_evidence_rejected(field,value):
+@pytest.mark.parametrize('field,value,reason', [('source_id','invented','unknown_source'),('minimum',Decimal('4500'),'amount_not_in_quote'),
+    ('period','month','period_not_stated'),('period','unspecified','period_not_stated'),('currency','USD','currency_not_stated'),
+    ('quote','Senior salary RM 9,000 per month','quote_not_in_source'),('minimum',Decimal('90000'),'reversed_range')])
+def test_unsupported_figure_is_excluded_without_failing_the_research(field,value,reason):
     output=interpretation();setattr(output.evidence[1],field,value)
-    with pytest.raises(ValueError):validate_evidence(output,source_rows())
+    assert validate_evidence(output,source_rows()) is output
+    result=calculate(output,source_rows(),snapshot())
+    # The bad row is excluded with a reason; the supported row is still kept as a sample.
+    assert result['excluded']==[{'source_id':output.evidence[1].source_id,'reason':reason}]
+    assert result['sample_count']==1 and result['included'][0]['source_id']=='source-1'
+
+
+@pytest.mark.parametrize('excerpt,minimum,maximum,period', [
+    ('Software Engineer Kuala Lumpur salary: RM4,000 \u2013 RM6,000/mth', 4000, 6000, 'month'),
+    ('AI Engineer gaji RM 3.5k - 5k sebulan', 3500, 5000, 'month'),
+    ('Average salary for AI Engineer: MYR 4500 - 6500 a month', 4500, 6500, 'month'),
+    ('Junior engineer base pay RM60,000 to RM84,000 p.a.', 60000, 84000, 'year'),
+])
+def test_common_salary_wording_is_accepted(excerpt,minimum,maximum,period):
+    rows=[PublicSource(source_id='source-1',url='https://c.example/x',title='Salary data',excerpt=excerpt,retrieved_at='2026-12-07T00:00:00+00:00')]
+    output=Interpretation.model_validate({'evidence':[{'source_id':'source-1','minimum':str(minimum),'maximum':str(maximum),
+        'currency':'MYR','period':period,'basis':'base','comparable':True,'reason':'Comparable.','quote':excerpt.replace('\u2013','-')}],
+        'summary':'One source.'})
+    assert calculate(output,rows,snapshot(period=period))['excluded']==[]
+
+
+def test_period_from_other_part_of_excerpt_and_years_of_experience_is_not_a_period():
+    excerpt='AI Engineer salaries in Malaysia (per month). Range RM 4,000 - RM 6,000 for 0-2 years experience.'
+    rows=[PublicSource(source_id='source-1',url='https://c.example/x',title='Salary data',excerpt=excerpt,retrieved_at='2026-12-07T00:00:00+00:00')]
+    row={'source_id':'source-1','minimum':'4000','maximum':'6000','currency':'MYR','period':'month','basis':'base',
+         'comparable':True,'reason':'Comparable.','quote':'Range RM 4,000 - RM 6,000'}
+    assert calculate(Interpretation.model_validate({'evidence':[row],'summary':'s'}),rows,snapshot())['sample_count']==1
+    yearly={**row,'period':'year'}
+    result=calculate(Interpretation.model_validate({'evidence':[yearly],'summary':'s'}),rows,snapshot())
+    assert result['excluded']==[{'source_id':'source-1','reason':'period_not_stated'}]
 
 
 def test_tavily_only_basic_no_implicit_upgrade():
@@ -98,7 +132,7 @@ def test_agent_uses_allowed_search_then_model_and_empty_sources_skip_model():
         queries.append(query);return [rows[number-1].model_dump(exclude={'source_id','evidence_kind'})]
     ctx=SimpleNamespace(check=lambda:None)
     result=run(ctx,snapshot(internal_min=Decimal('1'),internal_max=Decimal('2')),search=search,provider=Provider())
-    assert len(queries)==2 and result['calculation']['minimum']==4500
+    assert len(queries)==2 and result['calculation']['minimum']==4700
     assert 'internal_min' not in str(messages)
     assert sum(isinstance(message, ToolMessage) for message in messages)==2
     assert run(ctx,snapshot(),search=lambda *_:[],provider=Provider())['calculation']['status']=='insufficient_evidence'
@@ -124,3 +158,73 @@ def test_tool_plan_rejected_before_any_search(kind):
     with pytest.raises(ProviderError):
         run(SimpleNamespace(check=lambda:None), snapshot(), provider=Provider(), search=lambda *args:calls.append(args))
     assert calls==[]
+
+
+def test_request_43_shape_one_unstated_period_does_not_fail_and_schema_repair_names_the_row():
+    rows=source_rows()
+    rows[1]=rows[1].model_copy(update={'excerpt':'Junior AI Engineer Kuala Lumpur. Salary RM 4,500 - RM 6,500.'})
+    guessed=interpretation().model_dump(mode='json')
+    guessed['proposal'].update(status='insufficient_evidence',minimum=None,maximum=None,source_ids=[])
+    guessed['evidence'][1].update(minimum='4500',maximum='6500',period='month',quote='Salary RM 4,500 - RM 6,500.')
+    broken={**guessed,'evidence':[{**guessed['evidence'][0],'period':'weekly'},guessed['evidence'][1]]}
+    outputs=iter([json.dumps(broken),json.dumps(guessed)]);calls=[]
+    class Provider:
+        def request_tools(self, snapshot, *args): return tool_plan(snapshot)
+        def generate(self,snapshot,m,context):calls.append(m);return next(outputs)
+    search=lambda query,number:[rows[number-1].model_dump(exclude={'source_id','evidence_kind'})]
+    result=run(SimpleNamespace(check=lambda:None),snapshot(),search=search,provider=Provider())
+    # Schema error: repair feedback names evidence row 0 and its period field, with no values.
+    repair=calls[1][-1]['content']
+    assert '"path": ["evidence", 0, "period"]' in repair and 'weekly' not in repair.split('Safe validation feedback:')[1]
+    # The guessed period is excluded for that source only; the research completes.
+    calc=result['calculation']
+    assert calc['excluded']==[{'source_id':'source-2','reason':'period_not_stated'}] and calc['sample_count']==1
+    assert calc['status']=='insufficient_evidence'
+
+
+@pytest.mark.parametrize('change,code', [
+    ({'source_ids':['source-1','invented']}, 'unsupported_proposal_source'),
+    ({'source_ids':['source-1']}, 'insufficient_proposal_sources'),
+    ({'currency':'USD'}, 'proposal_unit_mismatch'),
+    ({'period':'year'}, 'proposal_unit_mismatch'),
+])
+def test_ai_proposal_must_reference_accepted_samples_in_requested_units(change,code):
+    from app.schemas.salary import SalaryProposal
+    value=interpretation()
+    value.proposal=SalaryProposal.model_validate({**value.proposal.model_dump(),**change})
+    with pytest.raises(ValueError,match=code):validate_evidence(value,source_rows(),snapshot())
+    result=calculate(value,source_rows(),snapshot())
+    assert result['minimum'] is None and result['proposal_issue']==code
+
+
+def test_ai_can_decline_despite_available_benchmark_and_legacy_does_not_become_ai_proposal():
+    value=interpretation()
+    value.proposal=value.proposal.model_copy(update={'status':'insufficient_evidence','minimum':None,'maximum':None})
+    assert calculate(value,source_rows(),snapshot())['status']=='insufficient_evidence'
+    assert calculate(value,source_rows(),snapshot())['benchmark']['minimum']==4500
+    value.proposal=None
+    with pytest.raises(ValueError,match='missing_salary_proposal'):validate_evidence(value,source_rows(),snapshot())
+    assert calculate(value,source_rows(),snapshot())['minimum'] is None
+    # Historical JSON remains readable, but no model-generated range is fabricated.
+    assert Interpretation.model_validate(value.model_dump(exclude={'proposal'})).proposal is None
+
+
+@pytest.mark.parametrize('change', [
+    {'minimum':'8000','maximum':'7000'}, {'minimum':'0'},
+    {'source_ids':['source-1','source-1']}, {'rationale':''},
+    {'status':'insufficient_evidence'},
+])
+def test_proposal_contract_rejects_invalid_ranges_and_missing_reasoning(change):
+    from app.schemas.salary import SalaryProposal
+    with pytest.raises(ValidationError):SalaryProposal.model_validate({**interpretation().proposal.model_dump(),**change})
+
+
+def test_repair_receives_invalid_proposal_source_diagnostic():
+    from app.agents.salary_research import interpret
+    value=interpretation().model_dump(mode='json');value['proposal']['source_ids']=['invented']
+    outputs=iter([json.dumps(value),interpretation().model_dump_json()]);messages=[]
+    class Provider:
+        def generate(self,snapshot,data,context):messages.append(data);return next(outputs)
+    result=interpret(SimpleNamespace(check=lambda:None),snapshot(),source_rows(),provider=Provider())
+    assert result.proposal.minimum==Decimal('4700')
+    assert 'unsupported_proposal_source' in messages[1][-1]['content']

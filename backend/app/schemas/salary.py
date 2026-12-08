@@ -56,22 +56,41 @@ class SalaryEvidence(Input):
     minimum: Money
     maximum: Money
     currency: str = Field(pattern=r"^[A-Z]{3}$")
-    period: Literal["month", "year"]
+    # "unspecified" when the source does not state month/year; such rows are excluded, never guessed.
+    period: Literal["month", "year", "unspecified"]
     basis: Literal["base", "total", "unspecified"]
     comparable: bool
     reason: Text
     quote: Text
+    # Reversed ranges are excluded per figure by the backend (reversed_range), not schema failures.
+
+class SalaryProposal(Input):
+    status: Literal["proposal", "insufficient_evidence"]
+    minimum: Money | None
+    maximum: Money | None
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    period: Literal["month", "year"]
+    source_ids: list[str] = Field(max_length=15)
+    rationale: Text
 
     @model_validator(mode="after")
-    def ordered(self):
-        if self.minimum > self.maximum:
-            raise ValueError("Salary evidence range is reversed")
+    def valid_range(self):
+        if len(set(self.source_ids)) != len(self.source_ids):
+            raise ValueError("duplicate_proposal_source")
+        if self.status == "proposal":
+            if self.minimum is None or self.maximum is None or self.minimum <= 0 or self.minimum > self.maximum or not self.source_ids:
+                raise ValueError("invalid_proposal_range")
+        elif self.minimum is not None or self.maximum is not None:
+            raise ValueError("insufficient_proposal_has_range")
         return self
 
+
 class Interpretation(Input):
+    # Missing only for historical stored results. New model calls must return this field.
+    proposal: SalaryProposal | None = None
     evidence: list[SalaryEvidence] = Field(max_length=15)
     summary: Text
-    limitations: list[Text] = Field(min_length=1, max_length=15)
+    limitations: list[Text] = Field(default_factory=list, max_length=15)
 
 class ResearchResult(Input):
     configuration_id: int

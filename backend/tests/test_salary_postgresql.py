@@ -56,7 +56,7 @@ def test_complete_research_review_and_apply_preserves_role_and_scorecard(queue,m
         assert job.status=='succeeded',job.failure_code
         value=salary.view(db,auth(q,db),job,config)
         assert len(calls)==2 and len(value['tool_calls'])==2
-        assert value['result']['calculation']['minimum']==4500
+        assert value['result']['calculation']['minimum']==4700
         assert value['result']['calculation']['internal_band_conflict']
         assert len(value['llm_calls'])==2
         assert value['llm_calls'][0]['call_purpose']=='tool_selection'
@@ -66,7 +66,7 @@ def test_complete_research_review_and_apply_preserves_role_and_scorecard(queue,m
         salary.review(db,auth(q,db),vid,cid,identifier,ResearchReview(revision=rev,action='approve',reason='Reviewed publisher samples',review_confirmed=True,acknowledge_band_conflict=True))
         before={key:getattr(config,key) for key in ('title','jd','seniority','employment_type','work_mode','location')}
         salary.review(db,auth(q,db),vid,cid,identifier,ResearchReview(revision=rev,action='apply',reason='Approved budget exception',review_confirmed=True,acknowledge_band_conflict=True))
-        assert (config.salary_min,config.salary_max)==(4500,6500)
+        assert (config.salary_min,config.salary_max)==(4700,6800)
         assert all(getattr(config,key)==value for key,value in before.items())
         salary.review(db,auth(q,db),vid,cid,identifier,ResearchReview(revision=rev,action='apply',reason='Replay',review_confirmed=True,acknowledge_band_conflict=True))
         assert db.scalar(select(func.count()).select_from(SalaryReview))==2

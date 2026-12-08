@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { MotionProvider, SpotlightTracker } from "@/components/ui/motion";
 import { ThemeWatcher } from "@/components/ui/theme-toggle";
 import { themeScript } from "@/lib/theme";
@@ -41,7 +42,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <div aria-hidden className="ambient"><span className="orb orb-1" /><span className="orb orb-2" /><span className="orb orb-3" /><span className="orb orb-4" /></div>
         <ThemeWatcher />
         <SpotlightTracker />
-        <MotionProvider>{children}</MotionProvider>
+        <MotionProvider>
+          {children}
+          {/* Shown on every page; persists across client navigation. UI preview only: no backend integration yet. */}
+          <AssistantWidget />
+        </MotionProvider>
       </body>
     </html>
   );

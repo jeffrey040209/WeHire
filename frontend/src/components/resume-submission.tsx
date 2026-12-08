@@ -4,6 +4,7 @@ import { useCallback,useEffect,useRef,useState } from "react";
 import Link from "next/link";
 import { ArrowLeft,Download,FileText,LockKeyhole } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
+import { ApplicationCompletion } from "@/components/application-completion";
 import { MandatoryAnswers } from "@/components/mandatory-answers";
 import { UserMenu } from "@/components/user-menu";
 import { Alert,Badge,Spinner } from "@/components/ui/feedback";
@@ -97,7 +98,8 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
       <div className="flex flex-wrap items-center gap-2"><Link href="/candidate" className={buttonClass({variant:"ghost",size:"sm"})}><ArrowLeft aria-hidden/>Your input pages</Link><Link href="/candidate/vacancies" className={buttonClass({variant:"secondary",size:"sm"})}>Explore vacancies</Link></div>
       <Reveal className="feature-panel relative mt-5 overflow-hidden rounded-[2rem] p-7 text-white shadow-lift sm:p-9"><div aria-hidden className="grid-fade absolute inset-0"/><div className="relative"><Badge tone="neutral" className="bg-white/15 text-white">Candidate · Resume</Badge><h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Your experience starts here.</h1><p className="mt-3 max-w-xl text-sm leading-7 text-white/80">Submit your resume securely for the vacancy you selected. You can replace it later while retaining your earlier submissions.</p></div></Reveal>
       {error&&<Alert className="mt-5">{error}</Alert>}
-      {notice&&<Alert tone="success" className="mt-5">{notice}</Alert>}
+      {notice&&<Alert tone="success" className="mt-5">{notice} Next, complete the required DISC and IQ result uploads below.</Alert>}
+      {application&&versions.length>0&&<div className="mt-5"><ApplicationCompletion key={application} applicationId={Number(application)} refresh={versions[0]?.id}/></div>}
       {loading?<div role="status" className="flex items-center gap-3 py-14"><Spinner/>Loading your submission options…</div>:!bindings.length?<section className={cn(cardClass,"mt-6 p-8 text-center")}><LockKeyhole aria-hidden className="mx-auto size-10 text-brand-500"/><h2 className="mt-4 text-lg font-semibold">Choose a vacancy to get started</h2><p className="mx-auto mt-2 max-w-lg text-sm leading-7 text-slate-500">Explore approved vacancies, choose a role and continue directly to resume upload.</p><Link href="/candidate/vacancies" className={buttonClass({className:"mt-5"})}>Explore vacancies</Link></section>:<div className="mt-6 grid gap-5 lg:grid-cols-[1.2fr_1fr]">
         <section className={cn(cardClass,"p-5 sm:p-7")}>
           <h2 className="text-lg font-semibold">Upload your resume</h2><p className="mt-1 text-sm leading-6 text-slate-500">PDF or DOCX · maximum {(maxBytes/1048576).toFixed(0)} MB · no password protection</p>

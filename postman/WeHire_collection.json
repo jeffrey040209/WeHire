@@ -511,6 +511,36 @@
       "key": "allow_pipeline_start",
       "value": "false",
       "type": "string"
+    },
+    {
+      "key": "assessment_submission_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "assessment_image_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "assessment_request_key",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reuse_assessment_request_key",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "application_recommendation_filter",
+      "value": "all",
+      "type": "string"
+    },
+    {
+      "key": "application_decision_filter",
+      "value": "all",
+      "type": "string"
     }
   ],
   "item": [
@@ -7160,6 +7190,262 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "DISC and IQ results",
+      "description": "Optional reports, separate from screening. Choose 1\u20133 PNG/JPEG/WebP files; enable extra files entries when needed. CSRF/request keys are automatic. reuse_assessment_request_key=true replays unchanged work.",
+      "item": [
+        {
+          "name": "My assessment results",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/applications/{{resume_application_id}}/assessments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===200) { const first=pm.response.json().items[0]; if(first){pm.collectionVariables.set(\"assessment_submission_id\",first.id);if(first.images.length)pm.collectionVariables.set(\"assessment_image_id\",first.images[0].id);} }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upload DISC result",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              }
+            ],
+            "url": "{{base_url}}/applications/{{resume_application_id}}/assessments/disc",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "provider",
+                  "value": "123test",
+                  "type": "text"
+                },
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": "",
+                  "disabled": false
+                },
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": "",
+                  "disabled": true
+                },
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": "",
+                  "disabled": true
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r=await pm.sendRequest({url:pm.variables.get(\"base_url\")+\"/auth/csrf\",method:\"GET\"});",
+                  "if(r.code!==200) throw new Error(\"Sign in first\");",
+                  "pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});",
+                  "let key=pm.collectionVariables.get(\"assessment_request_key\");",
+                  "if(!key || pm.variables.get(\"reuse_assessment_request_key\")!==\"true\") { key=pm.variables.replaceIn(\"{{$guid}}\"); pm.collectionVariables.set(\"assessment_request_key\",key); }",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:key});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===201) pm.collectionVariables.set(\"assessment_submission_id\",pm.response.json().submission_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upload IQ result",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              }
+            ],
+            "url": "{{base_url}}/applications/{{resume_application_id}}/assessments/iq",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "provider",
+                  "value": "mensa",
+                  "type": "text"
+                },
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": "",
+                  "disabled": false
+                },
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": "",
+                  "disabled": true
+                },
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": "",
+                  "disabled": true
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r=await pm.sendRequest({url:pm.variables.get(\"base_url\")+\"/auth/csrf\",method:\"GET\"});",
+                  "if(r.code!==200) throw new Error(\"Sign in first\");",
+                  "pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});",
+                  "let key=pm.collectionVariables.get(\"assessment_request_key\");",
+                  "if(!key || pm.variables.get(\"reuse_assessment_request_key\")!==\"true\") { key=pm.variables.replaceIn(\"{{$guid}}\"); pm.collectionVariables.set(\"assessment_request_key\",key); }",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:key});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===201) pm.collectionVariables.set(\"assessment_submission_id\",pm.response.json().submission_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My screenshot",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/applications/{{resume_application_id}}/assessments/{{assessment_submission_id}}/images/{{assessment_image_id}}"
+          }
+        },
+        {
+          "name": "Staff assessment results",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/assessments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===200) { const first=pm.response.json().items[0]; if(first){pm.collectionVariables.set(\"assessment_submission_id\",first.id);if(first.images.length)pm.collectionVariables.set(\"assessment_image_id\",first.images[0].id);} }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Staff screenshot",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/assessments/{{assessment_submission_id}}/images/{{assessment_image_id}}"
+          }
+        },
+        {
+          "name": "Admin assessment results",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/admin/applications/{{resume_application_id}}/assessments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===200) { const first=pm.response.json().items[0]; if(first){pm.collectionVariables.set(\"assessment_submission_id\",first.id);if(first.images.length)pm.collectionVariables.set(\"assessment_image_id\",first.images[0].id);} }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin screenshot",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/admin/applications/{{resume_application_id}}/assessments/{{assessment_submission_id}}/images/{{assessment_image_id}}"
+          }
+        },
+        {
+          "name": "Reinterpret assessment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              }
+            ],
+            "url": "{{base_url}}/staff/applications/{{resume_application_id}}/assessments/{{assessment_submission_id}}/interpret"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r=await pm.sendRequest({url:pm.variables.get(\"base_url\")+\"/auth/csrf\",method:\"GET\"});",
+                  "if(r.code!==200) throw new Error(\"Sign in first\");",
+                  "pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});",
+                  "let key=pm.collectionVariables.get(\"assessment_request_key\");",
+                  "if(!key || pm.variables.get(\"reuse_assessment_request_key\")!==\"true\") { key=pm.variables.replaceIn(\"{{$guid}}\"); pm.collectionVariables.set(\"assessment_request_key\",key); }",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:key});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter applications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/admin/applications?recommendation={{application_recommendation_filter}}&decision={{application_decision_filter}}&limit=25&offset=0"
+          }
         }
       ]
     }

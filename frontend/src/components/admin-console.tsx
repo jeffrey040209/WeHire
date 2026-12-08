@@ -8,6 +8,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from "react";
+import { ApplicationArtifacts } from "@/components/assessment-results";
 import { SignOut } from "@/components/sign-out";
 import { Brand } from "@/components/ui/brand";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
@@ -24,7 +25,7 @@ import { roleLabel } from "@/lib/roles";
 import { formatDate, formatDateTime, formatTime } from "@/lib/datetime";
 
 type Section = "users" | "vacancies" | "assignments" | "applications";
-type Row = { id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
+type Row = { recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
 type Page = { items: Row[]; total: number };
 type Mode = "user" | "password" | "roles" | "vacancy" | "edit-vacancy" | "assignment";
 type FormState = { mode: Mode; row?: Row };
@@ -174,6 +175,7 @@ export function AdminConsole({ user }: { user: Identity }) {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [query, setQuery] = useState("");
+  const [recommendation,setRecommendation]=useState("all"),[decision,setDecision]=useState("all");
   const [archived, setArchived] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -188,14 +190,14 @@ export function AdminConsole({ user }: { user: Identity }) {
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({ limit: "25", offset: String(page * 25), include_archived: String(archived), ...(["users", "vacancies"].includes(section) ? { q: query } : {}) });
+      const params = new URLSearchParams({ limit: "25", offset: String(page * 25), include_archived: String(archived), ...(["users", "vacancies"].includes(section) ? { q: query } : {}), ...(section==="applications"?{recommendation,decision}:{}) });
       const [data, counts] = await Promise.all([adminRequest<Page>(`/admin/${section}?${params}`), adminRequest<Partial<Record<Section, number>>>("/admin/summary")]);
       if (version !== loadVersion.current) return;
       setRows(data.items); setTotal(data.total); setSummary(counts);
       if (page > 0 && page * 25 >= data.total) setPage(Math.max(0, Math.ceil(data.total / 25) - 1));
     } catch (error) { if (version === loadVersion.current) setError(error instanceof Error ? error.message : "Unable to load records."); }
     finally { if (version === loadVersion.current) setLoading(false); }
-  }, [section, page, query, archived]);
+  }, [section, page, query, archived,recommendation,decision]);
   useEffect(() => { const timer = setTimeout(() => { void load(); }, 180); return () => clearTimeout(timer); }, [load]);
 
   // Success toast dismisses itself.
@@ -335,13 +337,17 @@ export function AdminConsole({ user }: { user: Identity }) {
             </div>
           </div>
 
+          {section==="applications"&&<div className="flex flex-wrap gap-4 border-b border-slate-200 p-4">
+           <label className="text-xs font-medium">AI recommendation<select aria-label="Filter AI recommendation" className={`${inputClass} mt-1 h-10`} value={recommendation} onChange={e=>{setRecommendation(e.target.value);setPage(0);}}>{['all','priority_review','standard_review','lower_match','requirement_check','processing_issue'].map(value=><option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}</select></label>
+           <label className="text-xs font-medium">Decision<select aria-label="Filter decision" className={`${inputClass} mt-1 h-10`} value={decision} onChange={e=>{setDecision(e.target.value);setPage(0);}}>{['all','not_reviewed','shortlist','hold','reject'].map(value=><option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}</select></label>
+          </div>}
           {loading && !rows.length ? <div role="status" aria-live="polite" className="divide-y divide-slate-200/60">
             <span className="sr-only">Loading records…</span>
             {[0, 1, 2, 3, 4].map(i => <div key={i} aria-hidden className="flex items-center gap-4 px-5 py-4"><Skeleton className="size-8 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="h-3.5 w-2/5" /><Skeleton className="h-3 w-1/4" /></div><Skeleton className="hidden h-6 w-16 rounded-full sm:block" /><Skeleton className="hidden h-3.5 w-24 md:block" /></div>)}
           </div> : !rows.length ? <motion.div key={`empty-${section}`} initial={{ opacity: 0, y: 24, scale: 0.94 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={popTransition(0.1)} className="px-6 py-16 text-center">
             <span aria-hidden className="mx-auto grid size-14 place-items-center rounded-2xl bg-slate-100 text-slate-400 [&_svg]:size-6">{icons[section]}</span>
-            <p className="mt-5 font-medium text-slate-700">No records found</p>
-            <p className="mt-2 text-sm text-slate-500">{section === "applications" ? "Candidate applications will appear here when they apply. You can also adjust your filters." : "Create a record or adjust your filters."}</p>
+            <p className="mt-5 font-medium text-slate-700">{error ? "Records could not be loaded" : "No records found"}</p>
+            <p className="mt-2 text-sm text-slate-500">{error ? "Retry the request above. This does not mean there are no records." : section === "applications" ? "Candidate applications will appear here when they apply. You can also adjust your filters." : "Create a record or adjust your filters."}</p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               {filtered && <button disabled={busy} onClick={() => { setQuery(""); setArchived(false); setPage(0); }} className={buttonClass({ variant: "secondary" })}><X aria-hidden />Clear filters</button>}
               <div className="flex flex-wrap gap-2">{section === "vacancies" && <Link href="/staff/vacancies" className={buttonClass({ variant: "secondary", size: "lg" })}><BriefcaseBusiness aria-hidden />Vacancy studio</Link>}{createMode[section] && <button disabled={busy} onClick={() => setForm({ mode: createMode[section]! })} className={buttonClass({ variant: "soft" })}><Plus aria-hidden />{createLabel[section]}</button>}</div>
@@ -351,7 +357,7 @@ export function AdminConsole({ user }: { user: Identity }) {
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[720px] text-left text-sm">
                 <caption className="sr-only">{labels[section]}</caption>
-                <thead className="bg-slate-50 text-[0.7rem] uppercase tracking-wider text-slate-500"><tr><th scope="col" className="px-5 py-3 font-semibold">ID</th><th scope="col" className="px-5 py-3 font-semibold">{section === "users" ? "Account" : section === "vacancies" ? "Vacancy" : "Person & vacancy"}</th><th scope="col" className="px-5 py-3 font-semibold">Status</th><th scope="col" className="px-5 py-3 font-semibold">Created</th><th scope="col" className="px-5 py-3 text-right font-semibold"><span className="sr-only">Actions</span><span aria-hidden>Actions</span></th></tr></thead>
+                <thead className="bg-slate-50 text-[0.7rem] uppercase tracking-wider text-slate-500"><tr><th scope="col" className="px-5 py-3 font-semibold">ID</th><th scope="col" className="px-5 py-3 font-semibold">{section === "users" ? "Account" : section === "vacancies" ? "Vacancy" : "Person & vacancy"}</th><th scope="col" className="px-5 py-3 font-semibold">Status</th>{section==="applications"&&<th scope="col" className="px-5 py-3 font-semibold">Resume · DISC · IQ</th>}<th scope="col" className="px-5 py-3 font-semibold">Created</th><th scope="col" className="px-5 py-3 text-right font-semibold"><span className="sr-only">Actions</span><span aria-hidden>Actions</span></th></tr></thead>
                 <tbody className="divide-y divide-slate-200/60">
                   {rows.map((row, index) => {
                     const created = splitDate(row.created_at);
@@ -359,7 +365,7 @@ export function AdminConsole({ user }: { user: Identity }) {
                       <td className="px-5 py-4 font-mono text-xs text-slate-400">#{row.id}</td>
                       <td className="px-5 py-4"><RecordSummary row={row} section={section} /></td>
                       <td className="px-5 py-4"><StatusBadge row={row} />{row.deleted_at && <p className="mt-1.5 whitespace-nowrap text-[0.7rem] text-slate-400">{formatDateTime(row.deleted_at)}</p>}</td>
-                      <td className="whitespace-nowrap px-5 py-4"><p className="text-sm text-slate-700">{created.date}</p><p className="text-xs text-slate-400">{created.time}</p></td>
+                      {section==="applications"&&<td className="px-5 py-4 align-top"><p className="mb-2 text-xs text-slate-500">AI: {row.recommendation?.replaceAll("_"," ")} · Decision: {row.decision?.replaceAll("_"," ")}</p><ApplicationArtifacts applicationId={row.id}/></td>}<td className="whitespace-nowrap px-5 py-4"><p className="text-sm text-slate-700">{created.date}</p><p className="text-xs text-slate-400">{created.time}</p></td>
                       <td className="px-5 py-4"><div className="flex justify-end">{renderActions(row)}</div></td>
                     </motion.tr>;
                   })}
@@ -370,6 +376,7 @@ export function AdminConsole({ user }: { user: Identity }) {
             <ul className="divide-y divide-slate-200/60 md:hidden">
               {rows.map((row, index) => <motion.li key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} className="px-4 py-4">
                 <div className="flex items-start justify-between gap-3"><RecordSummary row={row} section={section} />{renderActions(row)}</div>
+                {section==="applications"&&<div className="mt-3 space-y-2"><p className="text-xs text-slate-500">AI: {row.recommendation?.replaceAll("_"," ")} · Decision: {row.decision?.replaceAll("_"," ")}</p><ApplicationArtifacts applicationId={row.id}/></div>}
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-11 text-xs text-slate-500"><StatusBadge row={row} /><span className="font-mono text-slate-400">#{row.id}</span><span>Created {formatDateTime(row.created_at)}</span>{row.deleted_at && <span>Archived {formatDateTime(row.deleted_at)}</span>}</div>
               </motion.li>)}
             </ul>

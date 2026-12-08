@@ -8,7 +8,7 @@ class PreparationRequest(RevisionInput):
     draft_vacancy: bool = True
     salary: ResearchRequest | None = None
     draft_interviews: bool = True
-    question_count: int = Field(default=8, ge=1, le=15, strict=True)
+    question_count: int = Field(default=5, ge=1, le=15, strict=True)
 
     @model_validator(mode="after")
     def consistent(self):

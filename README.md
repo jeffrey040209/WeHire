@@ -2,7 +2,7 @@
 
 WeHire is an agentic AI recruitment platform designed to help HR teams and
 hiring managers create vacancies, screen resumes, prioritise applications and
-review candidate screening results alongside separate DISC records. Specialist
+review candidate screening results alongside separate DISC and IQ report records. Specialist
 agents coordinate bounded tasks through a shared workflow, while people approve
 vacancy configuration and candidate decisions.
 
@@ -47,12 +47,12 @@ Role-brief forms, Alibaba AI scorecard proposals, plain-language revisions, expl
 Resume submission, source-supported evidence extraction, original-file storage, mandatory-rule
 confirmations and evidence-based weighted matching are implemented. Staff can run matching and inspect
 partial/final rubric points, citations and history. Quality validation, ranking, hiring outcomes,
-The two event-driven LangGraph workflows are implemented with explicit rollout opt-in; project/DISC uploads and DISC interpretation remain **planned**. The sections below describe the intended product and architecture.
+The two event-driven LangGraph workflows are implemented with explicit rollout opt-in; project uploads/RAG and required DISC/IQ result uploads and report interpretation are implemented. The sections below describe the intended product and architecture.
 
 **Selected database: PostgreSQL.** The planned design stores application records
 and original uploaded files in PostgreSQL, using `BYTEA` for binary content and
 pgvector for project-document embeddings. Connection/session infrastructure, identity/access records and versioned manual vacancy configurations are implemented.
-Deterministic eligibility and candidate answer schemas are implemented. Matching proposals and deterministic weighted calculations are implemented; project/DISC storage and orchestration remain planned. Alibaba calls use the shared LangChain adapter with bounded HTTPX transport.
+Deterministic eligibility and candidate answer schemas are implemented. Matching proposals and deterministic weighted calculations are implemented; project storage/RAG, DISC/IQ result storage and orchestration are implemented. Alibaba calls use the shared LangChain adapter with bounded HTTPX transport.
 
 
 
@@ -88,7 +88,7 @@ socket address. With `AUTH_COOKIE_SECURE=true`, Safari will not sign in over pla
 
 **Implemented:** candidates open **Resume Submission** from `/candidate`, or directly visit
 `/candidate/resume`. This is a private input page, not a job board or application-tracking portal.
-Candidate mandatory-rule answers are implemented alongside Resume Submission. DISC Result Upload remains planned. Staff questionnaire drafting/publication and deterministic eligibility are implemented.
+Candidate mandatory-rule answers are implemented alongside Resume Submission. Required DISC and IQ result uploads and descriptive interpretations are implemented. Staff questionnaire drafting/publication and deterministic eligibility are implemented.
 
 ### Submission setup and behaviour
 
@@ -566,13 +566,13 @@ Authenticated candidate vacancy browsing and self-application are implemented. J
 
 | Layer | Technology | Purpose in WeHire | Status |
 | --- | --- | --- | --- |
-| Frontend | Next.js App Router, React, TypeScript | Three candidate input forms, HR dashboard and hiring-manager workspace. | Candidate sign-up/account confirmation, staff sign-in/out, protected admin/staff workspaces and setup implemented; role-brief workspace and read-only scorecard review implemented; AI scorecard proposal generation/revision/application implemented; resume submission/upload/download implemented; mandatory-rule answers and staff eligibility review implemented; DISC forms and interpretation planned. |
+| Frontend | Next.js App Router, React, TypeScript | Three candidate input forms, HR dashboard and hiring-manager workspace. | Candidate sign-up/account confirmation, staff sign-in/out, protected admin/staff workspaces and setup implemented; role-brief workspace and read-only scorecard review implemented; AI scorecard proposal generation/revision/application implemented; resume submission/upload/download implemented; mandatory-rule answers and staff eligibility review implemented; required DISC/IQ upload forms, report interpretation and application review implemented. |
 | Styling | Tailwind CSS | Separate candidate and HR themes and responsive components. | Installed; redesigned identity/admin pages and manual vacancy workspace implemented. |
 | API | Python 3.12+, FastAPI, Uvicorn | Authenticated endpoints, uploads, workflow requests and result retrieval. | Health, authentication, admin/access, scoped vacancy/version/approval and AI scorecard generation/revision/application endpoints implemented. |
 | Configuration | pydantic-settings | Backend environment configuration and validation. | Implemented for shared root configuration, database and authentication settings. |
 | Request and result validation | Pydantic | Typed API schemas and structured agent results. | Role-brief inputs and structured AI scorecard/result contracts implemented; candidate-processing schemas planned. |
 | Main database | PostgreSQL | Relational records, versions, permissions, processing jobs and audit events. | Identity/access, vacancy versions, background jobs/results, worker presence, audit and screening-result tables implemented. |
-| Original file storage | PostgreSQL `BYTEA` | Store actual PDF, DOCX, PNG and JPG bytes in a separate content table. | Implemented for original PDF/DOCX resumes; project/DISC file integration remains planned. |
+| Original file storage | PostgreSQL `BYTEA` | Store actual PDF, DOCX, PNG and JPG bytes in a separate content table. | Implemented for original PDF/DOCX resumes; project and DISC/IQ image storage are implemented. |
 | Flexible structured fields | PostgreSQL `JSONB` | Versioned extraction details, warnings and agent result payloads. | Implemented for job snapshots and scorecard proposals; source-supported candidate evidence is implemented; IDs, relationships and core scores remain typed columns/tables. |
 | Database access | SQLAlchemy with Psycopg 3 | Database models, transactions, connection pooling and PostgreSQL access. | Implemented; sessions require explicit commit. |
 | Schema migrations | Alembic | Reproducible changes to tables, constraints, indexes and extensions. | Baseline, identity/admin, vacancy/scorecard and background-job/audit migrations implemented. |
@@ -637,13 +637,14 @@ Object storage is not required for the selected initial design.
 
 ## Candidate input scope
 
-WeHire provides authenticated vacancy browsing and self-application, followed by these three scoped input pages (resume submission and mandatory-rule answers are implemented; DISC remains planned):
+WeHire provides authenticated vacancy browsing and self-application, followed by these scoped input pages (resume submission, mandatory-rule answers and required DISC/IQ result uploads are implemented):
 
 1. **Candidate Portal Resume Submission:** upload a PDF/DOCX resume for a specific
    HR-configured vacancy and start the screening process.
-2. **WeHire Candidate DISC Result Upload:** attach an optional completed external
+2. **WeHire Candidate DISC Result Upload:** attach a required completed external
    DISC screenshot to the same application for separate HR interpretation.
-3. **Candidate Portal Clarification Response:** answer published mandatory-rule
+3. **IQ Test Result Upload:** upload the required completed IQ challenge/test screenshots.
+4. **Candidate Portal Clarification Response:** answer published mandatory-rule
    questions using Yes / No / Need to discuss. This is not a post-screening follow-up conversation.
    Published mandatory questions and answer history are available within Resume Submission; HR reviews deterministic eligibility separately.
 
@@ -695,7 +696,7 @@ flowchart TD
     N --> P
     P --> Q[Save reviewed screening result and shortlist status]
     P --> R[Hold or reject with recorded reason]
-    E -. Separate optional record .-> W[Candidate uploads completed DISC result screenshot]
+    E -. Separate required upload .-> W[Candidate uploads completed DISC result screenshot]
     W --> X[Validate file and extract reported results]
     X --> Y[DISC Interpretation Agent prepares source-linked explanation]
     Y --> Z[HR views DISC record separately from screening scores]
@@ -706,7 +707,7 @@ The Clarification Agent only drafts mandatory-rule questions before candidate an
 automated post-screening question/reply/rerun loop. Unclear resume details remain for manual review.
 Queues organise recruiter work; they are not final hiring decisions. Reliability
 issues take precedence over ranking, and unresolved cases return to HR.
-The optional DISC branch attaches a separate record to the application; it does
+The separate DISC branch attaches a separate record to the application; it does
 not feed eligibility, match scoring, ranking, queue priority or automated decisions.
 
 This workflow ends with the reviewed candidate screening result and the separate
@@ -722,13 +723,13 @@ Follow these steps as the development checklist for the designed system. They
 describe the target delivery sequence. The scaffold and PostgreSQL connection,
 session and migration foundation, identity/access, and manual vacancy/scorecard setup are implemented.
 The numbered sections here describe the broader product workflow; delivery Step 4
-(manual setup) is documented below. Background jobs and job/vacancy audit records are implemented. Scorecard drafting and resume upload/storage are implemented; source-supported evidence extraction is implemented; project/DISC uploads, quality validation and orchestration remain planned. Each step identifies its
+(manual setup) is documented below. Background jobs and job/vacancy audit records are implemented. Scorecard drafting and resume upload/storage are implemented; source-supported evidence extraction is implemented; project and DISC/IQ uploads and orchestration are implemented; Quality Validation remains planned. Each step identifies its
 tech stack, work, responsible component, saved output and completion check.
 Technologies named in these steps are planned unless the stack table above marks
 them as installed. No additional dependencies are installed by this document.
 
 Build the prerequisites first. Eligibility (Step 10 part 2) uses published-question
-answers; matching (Step 11) uses extracted resume evidence. These have separate inputs. The optional
+answers; matching (Step 11) uses extracted resume evidence. These have separate inputs. The independent
 DISC branch (step 16) can run independently once an application exists; it never
 blocks or feeds screening. Add audit events and access checks as each module is
 built, and verify them throughout rather than waiting until the final step.
@@ -973,16 +974,16 @@ Live-provider anchor judgement and semantic accuracy still require human accepta
 
 The review/outcome work previously described here is now implemented in Step 14 above.
 This retained number avoids renumbering later plan references; it does not add a second review
-workflow. DISC remains a separate later feature and does not influence recommendations.
+workflow. DISC and IQ remain separate reported assessments and do not influence recommendations.
 
-### Optional DISC upload and interpretation (planned, separate from Step 16)
+### Required DISC and IQ result upload and interpretation (implemented, separate from Step 16)
 
-- **Tech stack:** Next.js DISC upload form and HR review tab; FastAPI ownership/file checks; PostgreSQL BYTEA image
-  and separate DISC records; Pillow plus selected OCR/vision tool; DISC Interpretation Agent
-  with Pydantic fields and source-region references. Keep this service/workflow separate from
+- **Tech stack:** Next.js DISC/IQ upload forms and application review panels; FastAPI ownership/file checks; PostgreSQL BYTEA image
+  and separate assessment records; Pillow plus the configured Alibaba vision adapter; DISC and IQ Interpretation Agents
+  with Pydantic fields, image references and OCR quotations. Keep this service/workflow separate from
   the screening graph.
 - **Build:** candidate screenshot upload, processing permission, private PostgreSQL
-  BYTEA content, OCR/vision extraction, field review and a separate Personality / DISC tab.
+  BYTEA content, OCR/vision extraction, field review and separate DISC/IQ panels beside the resume in application review.
 - **Responsible:** upload service, HR field reviewer and DISC Interpretation Agent.
 - **Output:** an application-linked record containing the original screenshot,
   reported fields, source-linked explanation, uncertainty and version history.
@@ -1038,7 +1039,7 @@ workflow. DISC remains a separate later feature and does not influence recommend
 - [x] Candidates can submit resumes and answer published mandatory-rule questions through scoped input pages.
 - [x] Assigned HR/hiring managers can review evidence-based ratings, backend-calculated partial/final points, citations and matching history.
 - [ ] Ranking and human screening-outcome recording are implemented and verified.
-- [ ] Candidates can upload DISC screenshots as separate optional application records.
+- [ ] Candidates can upload DISC screenshots as separate required application uploads.
 - [ ] HR can inspect the original DISC upload and its source-linked AI explanation.
 - [ ] The candidate vacancy pages, three input pages and HR assistant respect record permissions and result visibility.
 - [ ] Audit history, failure recovery and access-isolation checks cover the complete flow.
@@ -1058,7 +1059,7 @@ Use these documents alongside the checklist to review the intended flow and scre
 | Interface | Main capabilities |
 | --- | --- |
 | Resume Submission input | Choose an approved vacancy, self-apply and upload a resume against the resulting owned application and receive an inline acknowledgement. |
-| DISC Result Upload input | Upload an optional external test screenshot for the same application; HR reviews extracted fields and interpretation. |
+| DISC Result Upload input | Upload a required external test screenshot for the same application; HR reviews extracted fields and interpretation. |
 | Clarification Response input (implemented within Resume Submission) | Answer published mandatory-rule questions only; no post-screening follow-up conversation. |
 | HR dashboard | View recruitment metrics, draft vacancies from selected projects, inspect salary benchmarks, manage review queues, compare authorised applicants and record decisions. View uploaded DISC reports and AI explanations in a separate application tab. |
 | Hiring manager workspace | Upload and manage project references, select role and seniority, review AI-generated requirements and salary proposals, approve criteria and inspect authorised screening and DISC results. |
@@ -1188,10 +1189,10 @@ not a verified assessment certificate.
 
 **Keep DISC outside candidate selection calculations:** neither uploaded values
 nor AI explanations may alter resume scores, eligibility, ranking, review queues,
-salary proposals or trigger shortlist/rejection. The absence of a DISC upload
-must not penalise an application. HR explanations must not label a personality
+salary proposals or trigger shortlist/rejection. Missing DISC or IQ screenshots leave the upload checklist incomplete, but must not
+change screening points or recommendation categories. HR explanations must not label a personality
 style as better, worse or proof of suitability for a role. Treat this feature as
-optional descriptive context rather than a predictor of job performance.
+descriptive context rather than a predictor of job performance.
 
 ## Planned agent and service responsibilities
 
@@ -2108,7 +2109,7 @@ to `main` when changes are ready for review. Do not push changes directly to
 commit `.env.example` templates and the npm lockfile.
 
 
-### Step 9 — Source-supported résumé evidence (implemented)
+### Step 9 — Source-supported resume evidence (implemented)
 
 The internal extraction flow is:
 
@@ -2120,10 +2121,10 @@ No eligibility checks, matching, ranking or screening scores run in this step. D
 - **Source references:** PDF segments reference actual one-based pages (`pdf/page/2`). DOCX references identify the OOXML part and structural path, for example `word/document.xml/document[1]/body[1]/tbl[1]/tr[1]/tc[1]/p[1]`, or a header/footer paragraph. DOCX page numbers are never fabricated. Segment identifiers (`s000001`, etc.) come from the backend, not the LLM.
 - **Evidence contract:** skills, employment, projects and education contain nullable fields and citations. Descriptions may faithfully summarise or paraphrase the cited evidence; fields are no longer required to occur verbatim in quotations. A citation must reference a real backend segment and contain a matching source quotation (with Unicode/whitespace normalization). Server checks still reject malformed schema output, invalid references, fabricated quotations, blank/empty facts and duplicate facts. Missing categories remain empty and missing facts null. Citation checks do not establish semantic accuracy: a genuine quotation can still accompany an unsupported or misleading summary. HR must review evidence, especially OCR-derived sources. The planned quality/auditor review is an additional layer and is not implemented by this extraction step.
 - **Prompt contract:** each task uses its single current system prompt, repair prompt and Pydantic schema. There are no prompt/schema revision constants, selectors or new tracking fields. The backend accepts only the two obsolete labels when reading historical stored task/result JSON and omits them from current APIs; unrelated unexpected fields are still rejected. Schema-structure changes still require compatible readers or migrations. Parser metadata, document history and approved configuration versions remain intact.
-- **Prompts:** `app/prompts/evidence_extraction.py` owns the active extraction instructions; `app/prompts/resume_ocr.py` owns transcription instructions. Résumé text and images are untrusted data in user messages. They cannot change system instructions or select tools.
-- **Jobs and safety:** `resume.extract` is allowlisted. Jobs snapshot document/version, pinned approved configuration, parser/prompt/schema versions, model/endpoint and limits; no credentials or original bytes are copied into the queue. Scoped idempotency keys reuse accepted requests and reject conflicts. Repeated execution may repeat a provider call, but a unique extraction per job plus the existing fenced job/result transaction prevents duplicate saved evidence. Upload replacement marks older evidence superseded, including replacement during processing. New work targets only the latest résumé version.
+- **Prompts:** `app/prompts/evidence_extraction.py` owns the active extraction instructions; `app/prompts/resume_ocr.py` owns transcription instructions. Resume text and images are untrusted data in user messages. They cannot change system instructions or select tools.
+- **Jobs and safety:** `resume.extract` is allowlisted. Jobs snapshot document/version, pinned approved configuration, parser/prompt/schema versions, model/endpoint and limits; no credentials or original bytes are copied into the queue. Scoped idempotency keys reuse accepted requests and reject conflicts. Repeated execution may repeat a provider call, but a unique extraction per job plus the existing fenced job/result transaction prevents duplicate saved evidence. Upload replacement marks older evidence superseded, including replacement during processing. New work targets only the latest resume version.
 - **Accounting:** extraction, transcription and repairs all use `llm_calls`, with actual `input_tokens`, `output_tokens`, `total_tokens`. Missing usage stays null. Call outcomes survive failed validation and stale leases. Calls are linked through their job to the document/version snapshot. The existing scorecard adapter interface and behaviour are retained through compatibility imports; shared HTTP/accounting code lives in `agents/model_client.py`. No raw prompts or responses are logged.
-- **Storage:** `evidence_extractions` retains each completed run and provenance, `evidence_sources` retains parser/OCR segments, and `candidate_evidence` retains fields and citations referencing source IDs. All use integer IDs and trailing timestamp columns; PostgreSQL append-only guards preserve processing history. Deleting an account/application revokes access without deleting its original or evidence history. No résumé checksum or payload hashes are introduced; queue-level idempotency/lease hashes remain operational infrastructure.
+- **Storage:** `evidence_extractions` retains each completed run and provenance, `evidence_sources` retains parser/OCR segments, and `candidate_evidence` retains fields and citations referencing source IDs. All use integer IDs and trailing timestamp columns; PostgreSQL append-only guards preserve processing history. Deleting an account/application revokes access without deleting its original or evidence history. No resume checksum or payload hashes are introduced; queue-level idempotency/lease hashes remain operational infrastructure.
 
 **Internal APIs** (assigned HR/hiring manager only):
 
@@ -2134,7 +2135,7 @@ No eligibility checks, matching, ranking or screening scores run in this step. D
 | GET | `/extraction-jobs/{job_id}` | Status, safe failure reason, call/token summaries and result |
 | GET | `/evidence` | Source segments, structured evidence and superseded flags |
 
-Use the existing candidate/staff résumé `/text` and `/download` endpoints for the readable preview and original attachment. Evidence APIs do not create candidate tracking/browsing features.
+Use the existing candidate/staff resume `/text` and `/download` endpoints for the readable preview and original attachment. Evidence APIs do not create candidate tracking/browsing features.
 
 **Configuration and migration**
 
@@ -2160,7 +2161,7 @@ The approved `pypdfium2` + Pillow renderer converts one bounded page at a time t
 
 Alibaba documents text/image input for `deepseek-v4.1-flash` and a Singapore multimodal endpoint ([official reference](https://www.alibabacloud.com/help/en/model-studio/deepseek-api)). Workspace/model permissions must be verified for the configured deployment; the application preserves the existing Singapore base URL and fails safely on unavailable image requests. OCR is an AI transcription, not independently verified ground truth. It may be inaccurate. No malware scanning capability is added; uploads retain the existing `validated_unscanned` status and validation protections.
 
-**Verification boundary (Step 9):** The automated suite uses mocked provider responses. A separate live check used one synthetic scanned résumé against the configured Alibaba Singapore deployment and completed both transcription and evidence extraction with reported usage for both calls. It did not send real candidate data. This proves the tested deployment path, not general OCR accuracy or support for every document.
+**Verification boundary (Step 9):** The automated suite uses mocked provider responses. A separate live check used one synthetic scanned resume against the configured Alibaba Singapore deployment and completed both transcription and evidence extraction with reported usage for both calls. It did not send real candidate data. This proves the tested deployment path, not general OCR accuracy or support for every document.
 
 **Completed checks:** full backend suite on a new PostgreSQL database (401 passed, 1 expected skip); final focused PostgreSQL regressions after the last changes (141 passed); isolated Linux/Docker parser, upload and evidence checks (81 passed); frontend lint/build; candidate upload/download/preview/version-history and mobile browser checks; Postman evidence requests for queued and completed jobs; and the separate two-call live synthetic OCR/extraction check. Test containers were stopped with volumes retained. Development migrations/data were not modified.
 
@@ -2738,7 +2739,7 @@ Private service endpoints are authenticated GET `/health`, POST `/embed` and POS
 Existing staff APIs, document ownership and CSRF remain unchanged.
 
 Scanned or mixed scanned/text PDFs are **Scanned pages need OCR**, never silently indexed as
-complete. This step does not call the résumé OCR LLM for project files; an explicit OCR integration
+complete. This step does not call the resume OCR LLM for project files; an explicit OCR integration
 is still needed for scans. Empty, malformed, truncated or excessive source text fails safely.
 The shared validator rejects encrypted files, active content and unsafe DOCX archives, but it is
 not antivirus scanning (`security_status=validated_unscanned`).
@@ -3093,10 +3094,16 @@ This workflow is independent of screening and never changes candidate scores, DI
   Total compensation/unspecified basis, other currencies and duplicate source hosts are excluded.
   At least `SALARY_MIN_SOURCES=2` distinct source hosts are required (configurable 2–5). Host deduplication does not prove
   that publishers are independent or that syndicated listings are distinct observations.
-- Backend Decimal arithmetic converts monthly/annual periods, rounds each converted endpoint half-up
-  to two decimals, takes the median lower and upper endpoints separately, then rounds to whole
-  advertised units half-up. No FX, hourly conversion, experience uplift or invented sample is used.
-  Insufficient evidence returns NULL endpoints and cannot be approved/applied.
+- The LLM proposes the final positive minimum/maximum in the requested currency/pay period,
+  cites accepted salary-source IDs and explains its judgement about role/experience/location relevance.
+  The backend validates ordered amounts, units, source support and the minimum publisher count;
+  unsupported proposals enter bounded repair and are never silently replaced by a median.
+- Backend Decimal arithmetic converts monthly/annual source periods and calculates median endpoints
+  as a **reference benchmark only**, with signed differences from the AI proposal. The benchmark does
+  not set the approved/applied salary. No FX, hourly conversion, automatic experience uplift or invented
+  sample is used. Insufficient evidence returns NULL proposal endpoints and cannot be approved/applied.
+- Historical research retains its original stored median-based proposal and is labelled historical in
+  the UI. New queued executions use the current output contract. No historical results are rewritten.
 - Internal-band conflicts are calculated deterministically and require explicit acknowledgement plus
   a review reason. Internal bands are optional staff inputs, not inferred from advertised salary.
   Research expires for review after `SALARY_RESEARCH_FRESH_DAYS=30`, or immediately when its pinned
@@ -3196,3 +3203,124 @@ final recovery/gate changes, focused pipeline/vacancy/drafting/salary/scorecard/
 start, public-search consent, automatic proposal discovery, review navigation and mobile layout.
 Compose configuration and one-off backend graph/handler imports passed. Live Alibaba/Tavily calls,
 real RAG-model execution and development database migrations were not run by this task.
+
+
+## External DISC and IQ reports (implemented)
+
+Candidate account sections **02 DISC Result Upload** and **03 IQ Test Result Upload** are active.
+DISC includes the requested [123test](https://www.123test.com/disc-personality-test/),
+[Crystal](https://www.crystalknows.com/free-disc-assessment) and
+[Truity](https://www.truity.com/test/disc-personality-test) links. IQ includes only the
+[Mensa IQ Challenge](https://www.mensa.org/mensa-iq-challenge/#test) link. External accounts, provider
+terms and paid report upgrades remain outside WeHire. Mensa describes its online challenge as
+practice/entertainment and states it does not qualify users for membership; WeHire does not present
+its uploaded score as a verified intelligence measurement.
+
+1. Candidate selects an existing application and uploads **1–3 static images per assessment type and
+   submission**. PDF is not accepted for assessment screenshots. PNG/JPEG/WebP only, maximum 5 MiB
+   per image, 16 megapixels and 8000 pixels on either side. Filename extension must match decoded
+   content. Animation, malformed images and decompression bombs are rejected. Next's proxy permits
+   16 MB so three images plus multipart overhead reach the backend. Resume upload remains independent.
+2. Original image bytes are stored unchanged in PostgreSQL BYTEA, separate from metadata, under
+   integer identifiers. Candidate filenames remain metadata; there is no filesystem path derived
+   from filenames and no public file URL. Versions and earlier submissions are retained. Upload
+   retries use scoped idempotency keys and exact original bytes/filenames, without resume hashes.
+3. An assigned active HR/hiring-manager account owns the automatic interpretation job. If no such
+   account exists, uploads are retained as `awaiting_staff`; assigned staff can enqueue interpretation
+   later. No provider calls occur in the multipart request. Model calls use the existing configured
+   Alibaba/LangChain adapter; its deployment must support images. Unsupported vision fails explicitly.
+4. Vision OCR produces bounded transcriptions, reported fields and image-number/quotation references.
+   The DISC or IQ Interpretation Agent then receives only this reported result context, not resumes,
+   vacancies, eligibility or scores. Invalid references/quotes are rejected against the OCR text.
+   This validates transcription consistency, not the original test's authenticity or semantic accuracy.
+   Unreadable/wrong-type reports remain labelled accordingly; missing values are never invented.
+5. Explanations contain **2–5 short sentences**, with separate literal highlights rendered as React
+   `<strong>` elements. Raw model HTML/Markdown is not rendered. Reported fields and limitations are
+   collapsible. Candidate interfaces show their own images and processing/readability state; staff
+   see explanations, extracted reported fields and interpretation history.
+6. Staff resume review includes the separate assessment panels. Administrator **Applications** adds
+   **View resume · DISC · IQ** inside each row/card; expanding it groups resume downloads, original
+   screenshots, concise explanations and version/history controls. Global, server-side AI-recommendation
+   and decision filters apply before pagination and work together. Recommendation freshness uses only
+   screening, resume and eligibility records; assessment records are deliberately absent.
+
+**Separation:** both DISC and IQ uploads are required, candidate-supplied and unverified. Neither changes
+eligibility, screening points, recommendations, ranking, routing or salary. No test questions are
+generated, sites scraped, test answers submitted, intelligence/personality inferred beyond the
+reported content, or hiring actions recommended from these assessments. Definitions/scales remain
+provider-specific; no percentile conversion, diagnosis or candidate ability prediction is generated.
+An application’s upload checklist remains incomplete until its resume and both DISC and IQ screenshots are received (1–3 images per assessment). Resume screening still starts independently; assessment values and interpretation failures never change screening outcomes or upload completeness. Existing applications show missing uploads without automatic historical processing.
+
+**Persistence:** migration `0025_assessment_results` adds `assessment_submissions`, `assessment_images`,
+`assessment_image_contents`, `assessment_extractions` and `assessment_interpretations`. Originals,
+reported extraction and interpretation are separate, with PostgreSQL append-only guards and trailing
+created/updated/deleted timestamps. Archive of an application revokes normal candidate/staff access;
+administrator retention review remains explicit. There are no assessment deletion endpoints.
+
+**Execution:** the existing worker handles `assessment.interpret` with leases, bounded retries/repairs,
+actual token accounting and atomic extraction/interpretation/result/audit completion. An independent
+LangGraph assessment run records progress, including when recruitment automation is disabled; it has
+no edge into the screening graph. Existing screening automation remains unchanged. Every outbound OCR
+or explanation/repair request has its own llm_calls row; raw screenshots, prompts and responses are
+excluded from logs. Independent retries may repeat uncertain external calls. Failed re-interpretation
+retains earlier saved interpretations in history. The latest 100 submissions/30 jobs per submission
+are shown; original stored history is retained.
+
+**APIs:**
+- `GET /applications/{application_id}/assessments`: own submission history, links, limits and status.
+- `POST /applications/{application_id}/assessments/{disc|iq}`: multipart `provider` and repeated `files`
+  (1–3), authenticated candidate, CSRF and `Idempotency-Key` required.
+- `GET /applications/{application_id}/assessments/{submission_id}/images/{image_id}`: own original.
+- Staff equivalents under `/staff/applications/{application_id}/assessments` expose reported results;
+  `POST /{submission_id}/interpret` explicitly queues/reuses a job for assigned staff with CSRF/key.
+- Administrator-only counterparts under `/admin/applications/{application_id}/assessments` support
+  retention review and original-image access; resume downloads are available through the admin-scoped
+  `/admin/applications/{application_id}/resumes/{document_id}/download` route.
+- `GET /admin/applications?recommendation=...&decision=...` applies combined filters globally.
+
+All originals are served with authenticated scope, `no-store`, detected image MIME and `nosniff`.
+Image decoding is structural validation, not antivirus/malware scanning. Model previews remove metadata
+and are resized; the stored originals are untouched. No new model keys or dependencies are required
+(Pillow already exists). Do not assume live deployment vision compatibility from mocked tests.
+
+Apply explicitly, preserving existing database volumes:
+
+```bash
+docker compose build backend frontend
+docker compose stop backend worker
+docker compose up -d --wait postgres
+docker compose run --rm --no-deps backend uv run --locked alembic upgrade head
+docker compose up -d backend worker frontend
+```
+
+Assessment validation: full backend regression suite 911 passed / 5 skipped on an isolated
+PostgreSQL/pgvector database; final assessment/migration checks 20 passed. Frontend lint/build and
+synthetic Chrome checks passed for provider links, the three-image limit, CSRF upload, IQ page,
+bold explanations, screenshot/resume review, combined filters and mobile layout. Postman scripts
+parse successfully. Live provider acceptance and genuine assessment interpretation quality remain
+unverified; no paid model calls, real candidate processing or development migrations were run.
+
+### Required application upload checklist
+
+After resume upload, candidates see links to the required DISC and IQ uploads for that exact
+application. Both assessment pages retain the application selection and show received/missing
+files after submission and on revisits. `completion` is derived server-side from active resume
+and assessment records: `{complete, received: {resume, disc, iq}, missing}`. It is included in
+resume list/upload and assessment list/upload responses; assessment lists expose `required: true`.
+This is file-submission completeness, not a hiring outcome or a claim that an uploaded report
+is verified. AI processing may fail without undoing receipt. Staff/admin assessment panels show
+the same checklist. No migration is needed for this policy change; the pending assessment
+migration remains required for installations that have not applied it.
+
+Salary research output now includes `interpretation.proposal` with `status`, `minimum`, `maximum`,
+`currency`, `period`, `source_ids` and `rationale`. `calculation.minimum/maximum` contain the validated
+AI proposal used by existing review/apply APIs; `calculation.benchmark` and `benchmark_comparison`
+are informational only. Comparability and synthesis remain model judgements requiring staff review.
+No database migration or environment change is required; research remains an explicit optional workflow stage.
+
+Assessment status clarification: `completion.complete` describes upload receipt only.
+`completion.processing.disc/iq` reports the latest submission’s latest job as not_uploaded,
+awaiting_staff, queued, running, failed, succeeded or needs_review. Only readable extraction plus
+a saved interpretation is labelled interpretation complete. Failed/partial/unreadable/wrong-type
+reports remain visible as needing attention; the candidate checklist polls for transitions and
+never labels file receipt as “Application complete”. No assessment values change screening scores.

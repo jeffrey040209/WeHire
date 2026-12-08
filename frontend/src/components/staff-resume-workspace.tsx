@@ -1,4 +1,5 @@
 "use client";
+import { AssessmentResults } from "@/components/assessment-results";
 
 import { MatchingPanel } from "@/components/matching-panel";
 import { ReviewQueue } from "@/components/review-queue";
@@ -120,6 +121,7 @@ function ApplicationReview({ application, vacancyStatus }: { application: StaffA
       </select>
       <DocumentReview key={active.id} document={active} latest={active.id === documents[0]?.id} canExtract={vacancyStatus === "approved"} />
     </>}
+    <div className="my-6"><AssessmentResults applicationId={application.application_id}/></div>
     <EligibilityReview key={application.application_id} applicationId={application.application_id} />
   </section>;
 }

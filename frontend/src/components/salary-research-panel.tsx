@@ -9,8 +9,9 @@ import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 
 type Evidence = { source_id: string; minimum: string; maximum: string; currency: string; period: string; basis: string; comparable: boolean; reason: string; quote: string };
 type Result = { sources: { source_id: string; url: string; title: string; excerpt: string; published_date: string | null; retrieved_at: string }[];
-  as_of: string; interpretation: { summary: string; limitations: string[]; evidence: Evidence[] };
+  as_of: string; interpretation: { proposal?: {rationale:string;source_ids:string[]} | null; summary: string; limitations: string[]; evidence: Evidence[] };
   calculation: { status: string; minimum: number | null; maximum: number | null; currency: string; period: string; sample_count: number;
+    method?:string; benchmark?:{minimum:number|null;maximum:number|null}; benchmark_comparison?:{minimum_difference:string;maximum_difference:string}|null; proposal_issue?:string|null;
     required_sources: number; internal_band_conflict: boolean; limitations: string[]; excluded: { source_id: string; reason: string }[] } };
 type Job = { id: number; status: string; stale: boolean; failure_reason: string | null; result: Result | null;
   reviews: { action: string; reason: string; created_at: string }[];
@@ -71,7 +72,7 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
   }
   return <section aria-label="Market salary research" className={cn(cardClass, "space-y-5 p-5 sm:p-7")}>
     <header><h2 className="flex items-center gap-2 text-xl font-semibold"><Wallet aria-hidden className="size-5" />Market salary research</h2>
-      <p className="mt-2 text-sm leading-6 text-slate-500">Tavily finds public salary excerpts; AI interprets them and the backend calculates a base-pay benchmark. Staff approve and apply it separately.</p></header>
+      <p className="mt-2 text-sm leading-6 text-slate-500">Tavily finds public salary excerpts; AI proposes a source-supported salary range. The backend validates it and provides a separate median benchmark. Staff approve and apply it separately.</p></header>
     {error && <Alert>{error}</Alert>}{notice && <Alert tone="success">{notice}</Alert>}
     {!configured && <Alert tone="info">Set TAVILY_API_KEY on the server to enable research. Keep Tavily pay-as-you-go disabled to stay on its free plan.</Alert>}
     {dirty && <Alert tone="info">Save your role changes before researching or reviewing salary.</Alert>}
@@ -94,18 +95,23 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
       {current.llm_calls?.flatMap(call => call.validation_errors ?? []).map((e, i) => <p key={i} className="text-amber-700">Model validation: {e.type.replaceAll("_", " ")}</p>)}
     </div>}
     {result && calculation && <div className="space-y-4 rounded-2xl border border-slate-200 p-5">
+      <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">{calculation.method === "llm_evidence_based_proposal" ? "AI salary proposal" : "Historical median-based proposal"}</p>
       <h3 className="text-lg font-semibold">{calculation.status === "proposal" ? `${calculation.currency} ${calculation.minimum?.toLocaleString()}–${calculation.maximum?.toLocaleString()} / ${calculation.period}` : "Insufficient comparable base-pay evidence"}</h3>
       <p className="text-sm text-slate-500">Research date: {result.as_of} · {calculation.sample_count} comparable publisher samples · {calculation.required_sources} required</p>
       <p className="text-sm leading-6">{result.interpretation.summary}</p>
+      {result.interpretation.proposal&&<div className="rounded-xl bg-surface p-4"><h4 className="text-sm font-semibold">Why AI proposed this range</h4><p className="mt-2 text-sm leading-6">{result.interpretation.proposal.rationale}</p><p className="mt-2 text-xs text-slate-500">Supporting sources: {result.interpretation.proposal.source_ids.join(", ") || "None"}</p></div>}
+      {calculation.benchmark?.minimum!=null&&calculation.benchmark.maximum!=null&&<p className="text-sm text-slate-500">Reference median only: {calculation.currency} {calculation.benchmark.minimum.toLocaleString()}–{calculation.benchmark.maximum.toLocaleString()} / {calculation.period}. This does not replace the AI proposal.</p>}
+      {calculation.benchmark_comparison&&<p className="text-xs text-slate-500">AI minus reference median: minimum {calculation.benchmark_comparison.minimum_difference}, maximum {calculation.benchmark_comparison.maximum_difference} {calculation.currency}. Review differences alongside the rationale.</p>}
+      {calculation.proposal_issue&&<Alert tone="info">Proposal requires new research: {calculation.proposal_issue.replaceAll("_"," ")}</Alert>}
       {current.stale && <Alert tone="info">Role inputs changed or this research expired. Generate a new research request before approving or applying it.</Alert>}
       {calculation.internal_band_conflict && <Alert>Proposed range extends outside the supplied internal salary band. Review and explicitly acknowledge this conflict.</Alert>}
       <details><summary className="cursor-pointer text-sm font-semibold">Sources, extracted evidence and limitations</summary>
         <ul className="mt-3 space-y-4">{result.sources.map(s => <li key={s.source_id} className="min-w-0 rounded-xl bg-surface p-3 text-sm"><a href={s.url} target="_blank" rel="noopener noreferrer" className="break-words font-medium text-brand-600 underline">{s.title}</a><p className="mt-1 text-xs text-slate-500">{s.source_id} · Published: {s.published_date ?? "unknown"} · Retrieved: {s.retrieved_at}</p><blockquote className="mt-2 whitespace-pre-wrap break-words border-l-2 border-brand-200 pl-3">{s.excerpt}</blockquote>
-          {result.interpretation.evidence.filter(e => e.source_id === s.source_id).map(e => <p key={e.source_id} className="mt-2">{e.currency} {e.minimum}–{e.maximum}/{e.period} · {e.basis} · {e.reason}</p>)}
+          {result.interpretation.evidence.filter(e => e.source_id === s.source_id).map(e => <p key={e.source_id} className="mt-2">{e.currency} {e.minimum}–{e.maximum}{e.period === "unspecified" ? " (period not stated)" : `/${e.period}`} · {e.basis} · {e.reason}</p>)}
           {calculation.excluded.filter(e => e.source_id === s.source_id).map(e => <p key={e.source_id} className="mt-1 text-amber-700">Excluded: {e.reason.replaceAll("_", " ")}</p>)}
         </li>)}</ul>
         <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-slate-500">{[...result.interpretation.limitations, ...calculation.limitations].map((l, i) => <li key={i}>{l}</li>)}</ul>
-        <p className="mt-2 text-xs text-slate-500">Calculation: convert supported month/year periods, then median lower/upper endpoints, rounded half-up to whole advertised units. No FX conversion or experience uplift.</p>
+        <p className="mt-2 text-xs text-slate-500">AI selects the proposed range from supported evidence. The separate reference benchmark converts month/year periods and takes median endpoints. No FX conversion or automatic experience uplift.</p>
       </details>
       {!applied && !dismissed && <div className="space-y-3 border-t border-slate-200 pt-4">
         <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} />I reviewed sources, comparability, dates, calculations and limitations.</label>

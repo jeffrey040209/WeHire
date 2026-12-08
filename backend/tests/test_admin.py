@@ -194,3 +194,22 @@ def test_setup_is_disabled_without_private_key_and_does_not_promote_existing_use
 def test_display_datetime_uses_requested_seconds_format_and_malaysia_timezone():
     assert display_datetime(datetime(2026,11,27,4,9,48,999999,tzinfo=UTC)) == "2026-11-27 12:09:48"
     assert display_datetime(None) is None
+
+
+def test_assignment_listing_never_looks_up_candidate_application(administrator, monkeypatch):
+    from app.crud import application_overview
+    h=administrator
+    vacancy=h.client.post('/admin/vacancies',headers=h.headers,json={'title':'Assignment regression role'}).json()
+    response=h.client.post('/admin/assignments',headers=h.headers,json={
+        'user_id':h.users['manager'].id,'vacancy_id':vacancy['id']})
+    assert response.status_code==201,response.text
+    identifier=response.json()['id']
+    def forbidden(*args):
+        raise AssertionError('Staff assignments must not query application recommendations')
+    monkeypatch.setattr(application_overview,'for_application',forbidden)
+    for suffix in ('','?include_archived=true'):
+        listing=h.client.get('/admin/assignments'+suffix)
+        assert listing.status_code==200,listing.text
+        row=next(item for item in listing.json()['items'] if item['id']==identifier)
+        assert row['user_id']==h.users['manager'].id and row['vacancy_id']==vacancy['id']
+        assert 'recommendation' not in row and 'decision' not in row

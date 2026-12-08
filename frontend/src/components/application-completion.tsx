@@ -1,0 +1,63 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { ArrowRight, Brain, CheckCircle2, CircleDashed, CircleAlert, FileText, Fingerprint } from "lucide-react";
+import { adminRequest as request } from "@/lib/admin-api";
+import { Spinner } from "@/components/ui/feedback";
+import { cardClass, cn } from "@/components/ui/styles";
+
+export type Completion = {complete:boolean;received:Record<string,boolean>;missing:string[];processing:Record<string,string>};
+type Kind = "resume"|"disc"|"iq";
+
+const STEPS: {kind:Kind;label:string;icon:typeof FileText}[] = [
+ {kind:"resume",label:"Resume",icon:FileText},
+ {kind:"disc",label:"DISC result",icon:Fingerprint},
+ {kind:"iq",label:"IQ result",icon:Brain},
+];
+
+export function ApplicationCompletion({applicationId,refresh=0,current}:{applicationId:number;refresh?:number;current?:Kind}) {
+ const [value,setValue]=useState<Completion|null>(null);
+ const [error,setError]=useState("");
+ useEffect(()=>{
+  let active=true,inFlight=false;
+  async function load(){
+   if(inFlight)return;
+   inFlight=true;
+   try{const data=await request<{completion:Completion}>(`/applications/${applicationId}/assessments`);if(active){setValue(data.completion);setError("");}}
+   catch{if(active){setValue(null);setError("Unable to check upload and interpretation status. Refresh this page to try again.");}}
+   finally{inFlight=false;}
+  }
+  void load();const timer=setInterval(()=>{if(document.visibilityState!=="hidden")void load();},3000);
+  const focus=()=>void load();window.addEventListener("focus",focus);
+  return()=>{active=false;clearInterval(timer);window.removeEventListener("focus",focus);};
+ },[applicationId,refresh]);
+ const attention=value&&Object.values(value.processing||{}).some(state=>["failed","needs_review","awaiting_staff"].includes(state));
+ const pending=value&&Object.values(value.processing||{}).some(state=>["queued","running"].includes(state));
+ const done=value?STEPS.filter(step=>value.received[step.kind]).length:0;
+ return <section aria-label="Required application uploads" className={cn(cardClass,"p-5 sm:p-6")}>
+  <div className="flex flex-wrap items-end justify-between gap-3">
+   <div><h2 className="text-lg font-semibold">{error?"Status unavailable":!value?"Checking application status":!value.complete?"Complete your required uploads":attention?"Files uploaded · interpretation needs attention":pending?"Files uploaded · interpretation in progress":"All required files uploaded"}</h2>
+    <p className="mt-1 text-sm text-slate-500">Each application needs a resume plus DISC and IQ result screenshots.</p></div>
+   {value&&<p className="text-sm font-semibold tabular-nums text-slate-700">{done}<span className="text-slate-400"> / {STEPS.length} files uploaded</span></p>}
+  </div>
+  {value&&<div aria-hidden className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-200/70"><div className={cn("h-full rounded-full transition-[width] duration-700 ease-out",attention?"bg-amber-500":"bg-gradient-to-r from-brand-500 to-emerald-500")} style={{width:`${done/STEPS.length*100}%`}}/></div>}
+  {error?<p role="alert" className="mt-4 text-sm text-amber-700">{error}</p>
+  :!value?<p role="status" className="mt-4 flex items-center gap-2 text-sm text-slate-500"><Spinner/>Checking required uploads…</p>
+  :<ul className="mt-4 grid gap-2.5 sm:grid-cols-3">{STEPS.map(({kind,label,icon:Icon})=>{
+   const received=value.received[kind],here=kind===current;
+   const state=kind==="resume"?null:value.processing?.[kind];
+   const problem=state&&["failed","needs_review","awaiting_staff"].includes(state);
+   const successful=received&&(kind==="resume"||state==="succeeded");
+   const labels:Record<string,string>={failed:"Interpretation failed",queued:"Interpretation queued",running:"Interpreting…",awaiting_staff:"Awaiting staff processing",needs_review:"Report needs review",succeeded:"Interpretation complete"};
+   const statusLabel=!received?"Upload required":kind==="resume"?"File uploaded":labels[state||""]||"Uploaded · processing unconfirmed";
+   return <li key={kind}><Link aria-current={here?"page":undefined} href={kind==="resume"?`/candidate/resume?application_id=${applicationId}`:`/candidate/assessments/${kind}?application_id=${applicationId}`}
+    className={cn("group flex h-full items-center gap-3 rounded-2xl border p-3 transition duration-200 hover:-translate-y-px hover:shadow-lift",
+     problem?"border-amber-300 bg-amber-50/70":here?"border-brand-300 bg-brand-50/70 ring-2 ring-brand-100":successful?"border-emerald-200/80 bg-emerald-50/50":"border-slate-200/80 bg-white/50")}>
+    <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl",successful?"bg-emerald-500/10 text-emerald-600":"bg-brand-500/10 text-brand-600")}><Icon aria-hidden className="size-5"/></span>
+    <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-800">{label}</span>
+     <span className={cn("mt-0.5 flex items-center gap-1 text-xs font-medium",successful?"text-emerald-700":"text-amber-700")}>{problem?<CircleAlert aria-hidden className="size-3.5"/>:successful?<CheckCircle2 aria-hidden className="size-3.5"/>:<CircleDashed aria-hidden className="size-3.5"/>}{statusLabel}</span></span>
+    <ArrowRight aria-hidden className="size-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand-500"/>
+   </Link></li>;})}</ul>}
+  <p className="mt-4 text-xs leading-5 text-slate-500">File upload and AI interpretation are separate. An uploaded screenshot does not mean interpretation succeeded. Failed interpretation needs staff attention; screening points remain separate.</p>
+ </section>;
+}

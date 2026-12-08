@@ -69,6 +69,7 @@ def enqueue(db, auth, request, idempotency_key):
 
 
 FAILURE_MESSAGES = {
+    "assessment_unavailable": "The uploaded assessment images are no longer available",
     "research_configuration": "Configure the server-side Tavily API key",
     "research_budget": "Research search allowance exhausted; no paid upgrade is performed",
     "research_temporary": "Search provider is temporarily unavailable or rate limited",
@@ -107,7 +108,7 @@ FAILURE_MESSAGES = {
 def stored_result(job, result):
     if result is None or job.status != "succeeded":
         return None
-    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research"}:
+    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research", "assessment.interpret"}:
         return handlers.TASKS[job.task_type].result_schema.model_validate(result.data).model_dump(mode="json")
     return result.data
 
@@ -248,13 +249,13 @@ def complete(db, lease, data):
     if lease.task_type == "library.index":
         candidate = store.get(db, lease.job_id)
         if candidate is not None: rag_indexing.store.document(db, candidate.payload["document_id"], candidate.requested_by_id, lock=True)
-    if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research"}:
+    if lease.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research", "assessment.interpret"}:
         # Global order is vacancy -> job (enqueue/apply use the same order).
         # Re-evaluate the lease using database time AFTER acquiring both locks.
         candidate = store.get(db, lease.job_id)
         if candidate is not None:
             _persistence.lock_job_vacancy(db, candidate)
-    if lease.task_type in {"resume.extract", "resume.match", "resume.recommend"}:
+    if lease.task_type in {"resume.extract", "resume.match", "resume.recommend", "assessment.interpret"}:
         candidate = store.get(db, lease.job_id)
         if candidate is not None:document_store.application(db,candidate.application_id,lock=True)
     if lease.task_type in drafting.store.TASKS:
@@ -284,6 +285,9 @@ def complete(db, lease, data):
         validated = review.finish(db,job,validated)
     if job.task_type == "library.index":
         validated = rag_indexing.finish(db, job, validated)
+    if job.task_type == "assessment.interpret":
+        from app.services import assessments
+        validated = assessments.finish(db,job,validated)
     if job.task_type == "salary.research":
         validated = salary.finish(db, job, validated)
     if job.task_type in drafting.store.TASKS:

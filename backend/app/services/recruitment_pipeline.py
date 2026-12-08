@@ -19,7 +19,7 @@ from app.schemas.pipeline import PreparationRequest
 from app.services import review
 from app.schemas.matching import MatchingRequest
 from app.services import scorecards,questionnaires,evidence,matching,jobs,vacancies,audit
-from app.workflows import vacancy_graph,screening_graph
+from app.workflows import vacancy_graph,screening_graph,assessment_graph
 from app.workflows.checkpoints import TransactionalSaver
 
 
@@ -178,6 +178,22 @@ def on_approval(db,vacancy,configuration,actor_id):
         _persistence.assign_value(run, ('state',), {**run.state,'error':'automation_paused'})
 
 
+def on_assessment_job(db,job):
+    # Assessment uploads are an independent event even when screening automation is disabled.
+    key=f'assessment:{job.payload["submission_id"]}'
+    run=store.by_scope(db,key)
+    if run is None:
+        run=_persistence.make_run(scope_key=key,kind='assessment',vacancy_id=job.vacancy_id,
+            configuration_id=job.payload['configuration_id'],application_id=job.application_id,
+            actor_id=job.requested_by_id,stage_job_id=job.id,status='processing',state={})
+        _persistence.add_record(db,run);db.flush()
+        audit.record(db,'pipeline.created',actor_id=job.requested_by_id,vacancy_id=job.vacancy_id,application_id=job.application_id,configuration_id=run.configuration_id)
+    else:
+        _persistence.assign_value(run,('actor_id',),job.requested_by_id)
+        _persistence.assign_value(run,('stage_job_id',),job.id)
+    safe_advance(db,run)
+
+
 def on_upload(db,application,document):
     if not enabled():return
     # The upload owns no staff privileges. The run uses an actual assigned active staff account.
@@ -198,8 +214,11 @@ def inspect(db,run):
     config=vacancy_store.configuration(db,run.vacancy_id,run.configuration_id)
     if config is None:raise jobs.JobError(409,'Pinned configuration unavailable')
     stage=job_store.get(db,run.stage_job_id) if run.stage_job_id else None
-    if stage and stage.status in {'queued','running'}:return {'route':'finished' if run.kind=='screening' else 'waiting','status':'processing','job_id':stage.id}
-    if stage and stage.status=='failed':return {'route':'finished' if run.kind=='screening' else 'waiting','status':'failed','job_id':stage.id,'error':stage.failure_code}
+    if stage and stage.status in {'queued','running'}:return {'route':'finished' if run.kind in {'screening','assessment'} else 'waiting','status':'processing','job_id':stage.id}
+    if stage and stage.status=='failed':return {'route':'finished' if run.kind in {'screening','assessment'} else 'waiting','status':'failed','job_id':stage.id,'error':stage.failure_code}
+    if run.kind == 'assessment':
+        if stage is None:raise jobs.JobError(409,'Assessment task unavailable')
+        return {'route':'finished','status':'ready','job_id':stage.id}
     if run.kind == 'auxiliary':
         from app.services import drafting, salary
         if stage is None:
@@ -281,13 +300,13 @@ def advance(db,run):
     _persistence.lock_run(db, run)
     config=vacancy_store.configuration(db,run.vacancy_id,run.configuration_id)
     _persistence.assign_value(run, ('state',), {**run.state,'revision':config.revision if config else None})
-    routes=['vacancy_draft','salary','scorecard','questions','interview'] if run.kind=='vacancy' else [] if run.kind=='auxiliary' else ['extract','match','recommend']
-    end='finished' if run.kind=='screening' else 'waiting'
+    routes=['vacancy_draft','salary','scorecard','questions','interview'] if run.kind=='vacancy' else [] if run.kind in {'auxiliary','assessment'} else ['extract','match','recommend']
+    end='finished' if run.kind in {'screening','assessment'} else 'waiting'
     nodes={'inspect':lambda state:inspect(db,run),end:lambda state:{}}
     nodes.update({stage:(lambda state,stage=stage:dispatch(db,run,stage,state)) for stage in routes})
     # Synchronous durability is required: the Session must never cross graph executor threads.
     saver=TransactionalSaver(db,run.id)
-    graph=(screening_graph if run.kind=='screening' else vacancy_graph).build(nodes,saver)
+    graph=(assessment_graph if run.kind=='assessment' else screening_graph if run.kind=='screening' else vacancy_graph).build(nodes,saver)
     with tracing_context(enabled=False,parent=False):
         result=graph.invoke({'run_id':run.id,**{k:v for k,v in run.state.items() if k in {'status','job_id','extraction_id','screening_result_id','error'}}},
         {'configurable':{'thread_id':str(run.id)},'durability':'sync'},durability='sync')
@@ -299,7 +318,7 @@ def advance(db,run):
 
 
 def on_job(db,job):
-    if not enabled():return
+    if not enabled() and job.task_type!="assessment.interpret":return
     run=_persistence.run_for_job(db, job)
     if run:safe_advance(db,run)
 

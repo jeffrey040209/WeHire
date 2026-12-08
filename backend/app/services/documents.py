@@ -9,7 +9,7 @@ from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import documents as store,eligibility as eligibility_store
 from app.schemas.document import DocumentView
-from app.services import audit, evidence, application_context
+from app.services import audit, evidence, application_context, application_completion
 from app.services.document_processing import preview
 
 MEDIA={"pdf":"application/pdf","docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
@@ -56,7 +56,7 @@ def contexts(db,user_id):
 def list_documents(db,app_id,user_id,*,staff=False):
     application=owned(db,app_id,user_id,staff=staff)
     return {"items":[view(r) for r in store.versions(db,app_id)],"max_bytes":get_settings().resume_max_bytes,
-        "can_submit":context(db,application)[2] and not staff}
+        "can_submit":context(db,application)[2] and not staff,"completion":application_completion.status(db,app_id)}
 
 
 def filename(value):
@@ -111,7 +111,7 @@ def upload(db,app_id,user_id,name,data,kind,key,*,text=None):
         if existing.deleted_at is not None or record is None or existing.submitted_filename!=name or record.file_type!=kind or store.content(db,record.id)!=data:
             raise DocumentError(409,"Upload key is reserved for a different or archived submission")
         audit.record(db,"resume.upload_replayed",actor_id=user_id,vacancy_id=application.vacancy_id,application_id=app_id,configuration_id=record.configuration_id)
-        db.commit();return {"document":view(record),"created":False,"replayed":True,"duplicate":False}
+        db.commit();return {"document":view(record),"created":False,"replayed":True,"duplicate":False,"completion":application_completion.status(db,app_id)}
     vacancy,config,enabled=context(db,application)
     if not enabled:raise DocumentError(409,"Resume submission requires an active approved vacancy")
     try:application_context.pin(db,application,config,user_id,"first_resume")
@@ -127,7 +127,7 @@ def upload(db,app_id,user_id,name,data,kind,key,*,text=None):
     try:db.commit()
     except IntegrityError:
         db.rollback();raise DocumentError(409,"Submission changed concurrently; retry with the same upload key") from None
-    return {"document":view(record),"created":not duplicate,"replayed":False,"duplicate":duplicate}
+    return {"document":view(record),"created":not duplicate,"replayed":False,"duplicate":duplicate,"completion":application_completion.status(db,app_id)}
 
 
 def download(db,app_id,doc_id,user_id,*,staff=False):

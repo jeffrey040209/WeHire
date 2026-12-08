@@ -9,7 +9,7 @@ from app.crud import salary as store, jobs as job_store, vacancies as vacancy_st
 from app.schemas.salary import ResearchSnapshot, ResearchResult
 from app.services import vacancies, jobs, audit
 from app.services import llm_calls
-from app.services.salary_scoring import calculate
+from app.services.salary_scoring import calculate, validate_evidence
 from app.tools.tavily_search import TavilySearch, SearchError, sources
 
 TASK="salary.research"
@@ -139,6 +139,7 @@ def finish(db,job,raw):
         urls.add(item.url)
         if not any(all(getattr(item,k)==v for k,v in row.items()) for row in observed):
             raise ValueError('Salary source changed')
+    validate_evidence(result.interpretation,result.sources,snapshot)
     result.calculation=calculate(result.interpretation,result.sources,snapshot)
     config=vacancy_store.configuration(db,job.vacancy_id,snapshot.configuration_id)
     result.stale=config is None or not current(config,snapshot)

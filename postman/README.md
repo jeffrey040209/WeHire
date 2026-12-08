@@ -177,7 +177,7 @@ text-preview failures do not discard validated original files.
 
 ## Resume evidence (Step 9)
 
-Sign in as assigned staff (the Resumes folder includes Staff Login). Set `resume_application_id` and `resume_document_id` to an authorised latest résumé. The Resume evidence folder contains enqueue, history, status and evidence requests. Set `allow_extraction_jobs=true` only when ready to enqueue; `extraction_request_key` is generated/injected automatically and retained for retries. Set `new_idempotency_key=true` for an intentional new extraction. The enqueue pre-request script fetches the current CSRF token without exporting it. Save the returned `extraction_job_id`, then poll status until succeeded/failed. Evidence includes actual PDF page or DOCX structural references and quotations; it remains internal. Candidate sessions cannot access these endpoints. No scoring or DISC processing runs.
+Sign in as assigned staff (the Resumes folder includes Staff Login). Set `resume_application_id` and `resume_document_id` to an authorised latest resume. The Resume evidence folder contains enqueue, history, status and evidence requests. Set `allow_extraction_jobs=true` only when ready to enqueue; `extraction_request_key` is generated/injected automatically and retained for retries. Set `new_idempotency_key=true` for an intentional new extraction. The enqueue pre-request script fetches the current CSRF token without exporting it. Save the returned `extraction_job_id`, then poll status until succeeded/failed. Evidence includes actual PDF page or DOCX structural references and quotations; it remains internal. Candidate sessions cannot access these endpoints. No scoring or DISC processing runs.
 
 
 ## Candidate vacancies
@@ -311,3 +311,26 @@ Complete preparation: use Recruitment workflow → Start preparation with the sa
 `revision`, and set `allow_pipeline_start=true`. CSRF is injected automatically. Salary is optional
 (`null` by default); opt-in uses the existing salary request shape and public-search confirmation.
 Review/apply/approval/publication/save requests resume the graph; no approval is automatic.
+
+DISC and IQ results: candidate uploads use multipart `provider` and repeated `files` entries (1–3
+static PNG/JPEG/WebP, at most 5 MiB each). Select local files and enable the second/third entries only
+when needed. CSRF and request keys are injected; `reuse_assessment_request_key=true` replays the same
+unchanged batch. Upload queues interpretation automatically; staff can explicitly reinterpret using
+the separate request. Candidate history excludes internal interpretations. Administrator application
+filters use `application_recommendation_filter` and `application_decision_filter`, applied server-side
+before pagination. Screenshots and reported fields do not affect screening or recommendations.
+
+Required uploads: send a resume, then DISC and IQ screenshot batches for the same
+`resume_application_id`. Responses expose `completion.complete`, `received` and `missing`;
+both assessment types are required, independently of interpretation success. Check Candidate
+history after uploading both. Resume screening and recommendation categories remain separate.
+
+Salary result responses include `interpretation.proposal` (AI range, cited source IDs and rationale).
+`calculation.minimum/maximum` are the validated AI proposal that approval/application use;
+`calculation.benchmark` is a separate median reference with informational endpoint differences.
+Insufficient/unsupported proposals cannot be approved or applied. Request bodies are unchanged.
+
+Assessment completion also includes `processing.disc` and `processing.iq`. `complete` and
+`received` describe file receipt only; check `processing` for failed, queued, running,
+awaiting_staff, needs_review or succeeded interpretation. A failed latest job must not be
+represented as successful assessment completion. Screenshots remain stored for staff review.

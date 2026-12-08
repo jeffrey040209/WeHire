@@ -15,7 +15,6 @@ from app.models.scorecard import ScorecardApplication
 from app.models.workflow import AuditEvent, JobResult, ProcessingJob, WorkerPresence
 from app.db import soft_delete as _soft_delete  # noqa: F401 -- register Session listeners
 
-__all__ = ["ScreeningRecommendation", "ScreeningDecision", "RecruitmentRun", "GraphCheckpoint", "ScreeningResult", "ApplicationScreeningContext", "EligibilitySubmission", "CandidateMandatoryAnswer", "Questionnaire", "QuestionnaireItem", "EvidenceExtraction", "EvidenceSource", "CandidateEvidence", "Document","DocumentContent","ResumeUploadReceipt","LLMCall", "ScorecardApplication", "AuditEvent", "JobResult", "ProcessingJob", "WorkerPresence", "VacancyLifecycle", "EligibilityRule", "RatingAnchor", "ScreeningCriterion", "VacancyConfiguration", "Administrator", "AdminSetup", "Application", "AuthSession", "LoginRateLimit", "Role", "User", "UserRole", "Vacancy", "VacancyAssignment"]
 
 from app.models.library import (LibraryDocument, LibraryVersion, LibraryContent, LibraryReceipt, LibraryIndex, LibraryChunk, LibraryEmbedding, LibraryModelCall)
 from app.models.vacancy_context import VacancyContextDocument  # noqa: E402,F401 -- after library models it references
@@ -23,3 +22,50 @@ from app.models.vacancy_context import VacancyContextDocument  # noqa: E402,F401
 from app.models.drafting import VacancyDraftApplication, InterviewQuestionSet
 
 from app.models.salary import SalaryResearch, SalaryReview, ResearchToolCall, ResearchToolBudget
+
+from app.models.assessment import AssessmentSubmission, AssessmentImage, AssessmentImageContent, AssessmentExtraction, AssessmentInterpretation
+
+__all__ = [
+    "ScreeningRecommendation",
+    "ScreeningDecision",
+    "RecruitmentRun",
+    "GraphCheckpoint",
+    "ScreeningResult",
+    "ApplicationScreeningContext",
+    "EligibilitySubmission",
+    "CandidateMandatoryAnswer",
+    "Questionnaire",
+    "QuestionnaireItem",
+    "EvidenceExtraction",
+    "EvidenceSource",
+    "CandidateEvidence",
+    "Document",
+    "DocumentContent",
+    "ResumeUploadReceipt",
+    "LLMCall",
+    "ScorecardApplication",
+    "AuditEvent",
+    "JobResult",
+    "ProcessingJob",
+    "WorkerPresence",
+    "VacancyLifecycle",
+    "EligibilityRule",
+    "RatingAnchor",
+    "ScreeningCriterion",
+    "VacancyConfiguration",
+    "Administrator",
+    "AdminSetup",
+    "Application",
+    "AuthSession",
+    "LoginRateLimit",
+    "Role",
+    "User",
+    "UserRole",
+    "Vacancy",
+    "VacancyAssignment",
+    "AssessmentSubmission",
+    "AssessmentImage",
+    "AssessmentImageContent",
+    "AssessmentExtraction",
+    "AssessmentInterpretation",
+]

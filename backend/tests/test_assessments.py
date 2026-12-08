@@ -40,14 +40,14 @@ def test_animated_images_rejected():
     with pytest.raises(ImageError):validate(raw.getvalue(),'animation.png')
 
 @pytest.mark.parametrize('kind',['disc','iq'])
-def test_two_phase_report_only_agent_and_repair(kind):
-    seen=[];responses=iter([extracted(),{},explanation()])
+def test_two_phase_report_only_agent(kind):
+    seen=[];responses=iter([extracted(),explanation()])
     class Provider:
         def generate(self,snap,messages,context):
             import json
             seen.append(messages);return json.dumps(next(responses))
     result=interpret(SimpleNamespace(check=lambda:None),snapshot(kind),['data:image/png;base64,synthetic'],'mensa' if kind=='iq' else '123test',provider=Provider())
-    assert len(seen)==3 and result['kind']==kind
+    assert len(seen)==2 and result['kind']==kind
     assert len(result['explanation']['summary_sentences'])==2
     assert 'image_url' in str(seen[0]) and 'image_url' not in str(seen[1])
     assert 'role_context' not in str(seen) and 'screening_result' not in str(seen)
@@ -94,6 +94,7 @@ def test_no_usable_transcription_fails_with_named_diagnostic():
 
 
 def test_repair_prompt_names_failing_path_and_call_records_it():
+    from app.agents.model_client import ProviderError
     seen=[];finished=[];responses=iter([extracted(),{'summary_sentences':[]},explanation()])
     class Recorder:
         def start(self,*args,**kwargs):return len(finished)+1
@@ -103,6 +104,6 @@ def test_repair_prompt_names_failing_path_and_call_records_it():
         def generate(self,snap,messages,context):
             import json
             seen.append(messages);return json.dumps(next(responses))
-    interpret(SimpleNamespace(check=lambda:None,llm_recorder=Recorder()),snapshot(),['data:image/png;base64,x'],'123test',provider=Provider())
-    assert 'too_short' in seen[2][-1]['content'] and 'summary_sentences' in seen[2][-1]['content']
-    assert finished[1]==('failed',[{'type':'too_short','path':['summary_sentences']}]) and finished[2][0]=='passed'
+    with pytest.raises(ProviderError):interpret(SimpleNamespace(check=lambda:None,llm_recorder=Recorder()),snapshot(),['data:image/png;base64,x'],'123test',provider=Provider())
+    assert len(seen)==2
+    assert finished[1]==('failed',[{'type':'too_short','path':['summary_sentences']}])

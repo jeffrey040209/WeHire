@@ -54,9 +54,9 @@ def mock(monkeypatch,responses):
         return json.dumps(result)
     monkeypatch.setattr(model_client.AlibabaProvider,'generate',generate)
 
-def test_worker_sources_and_repairs_usage_and_originals(queue,monkeypatch):
+def test_worker_sources_and_single_call_usage_and_originals(queue,monkeypatch):
     q=queue;case=prepare(q,monkeypatch);identifier=submit(q,case)
-    mock(monkeypatch,[{},output()])
+    mock(monkeypatch,[output()])
     worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
     with q.sessions() as db:
         job=store.get(db,identifier);assert job.status=='succeeded',job.failure_code
@@ -65,9 +65,9 @@ def test_worker_sources_and_repairs_usage_and_originals(queue,monkeypatch):
         sources=list(db.scalars(select(EvidenceSource)))
         assert len(sources)==1 and sources[0].page==1
         calls=list(db.scalars(select(LLMCall).order_by(LLMCall.id)))
-        assert [c.validation_status for c in calls]==['failed','passed']
-        assert [c.call_purpose for c in calls]==['extraction','repair']
-        assert calls[1].parent_call_id==calls[0].id and sum(c.total_tokens for c in calls)==250
+        assert [c.validation_status for c in calls]==['passed']
+        assert [c.call_purpose for c in calls]==['extraction']
+        assert len(calls)==1 and calls[0].parent_call_id is None and sum(c.total_tokens for c in calls)==125
         assert all(c.agent_name=='evidence_extraction' for c in calls)
         assert document_store.content(db,case.document)==text_pdf()
         assert document_store.text(db,case.document)=='Original preview'
@@ -179,7 +179,7 @@ def test_call_usage_retained_after_expired_lease(queue,monkeypatch):
         record=db.get(LLMCall,call_id)
         assert record.status=='interrupted' and record.total_tokens==12
         assert db.scalar(select(func.count()).select_from(EvidenceExtraction))==0
-    with pytest.raises(LeaseLost):recorder.start(snapshot,2,call_id,agent_name='evidence_extraction',purpose='repair')
+    with pytest.raises(LeaseLost):recorder.start(snapshot,2,call_id,agent_name='evidence_extraction',purpose='extraction')
 
 
 def test_historical_queued_labels_extract_and_persist_current_contract(queue,monkeypatch):

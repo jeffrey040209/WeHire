@@ -88,16 +88,14 @@ def test_reject_invalid_model_outputs(change):
     with pytest.raises(ValidationError): Proposal.model_validate(data)
 
 
-def test_exact_decimal_total_and_bounded_repairs():
-    good=output(); good["criteria"][0]["weight"]="33.33"; good["criteria"][1]["weight"]="66.67"
-    mock=MockProvider(["not json",json.dumps(good)])
+def test_exact_decimal_total_and_single_attempt():
+    good=output(); good['criteria'][0]['weight']='33.33';good['criteria'][1]['weight']='66.67'
+    mock=MockProvider([json.dumps(good)])
     result=agent.draft(context(),snapshot(),provider=mock)
-    assert result["model_calls"] == 2 and len(mock.calls)==2
-    assert result["proposal"]["criteria"][0]["weight"] == "33.33"
-    mock=MockProvider(["not json","still invalid"])
-    with pytest.raises(agent.ProviderError, match="invalid_model_output"):
-        agent.draft(context(),snapshot(),provider=mock)
-    assert len(mock.calls)==2
+    assert result['model_calls']==1 and result['proposal']['criteria'][0]['weight']=='33.33'
+    mock=MockProvider(['not json',json.dumps(good)])
+    with pytest.raises(agent.ProviderError,match='invalid_model_output'):agent.draft(context(),snapshot(),provider=mock)
+    assert len(mock.calls)==1
 
 
 @pytest.mark.parametrize("level", ["junior", "senior"])

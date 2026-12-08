@@ -77,7 +77,7 @@ def enqueue(db,auth,vid,cid,request,key,*,commit=True):
         role=role,as_of=today,queries=[q[:1000] for q in queries],min_sources=settings.salary_min_sources,
         model=settings.scorecard_model,base_url=settings.dashscope_base_url,temperature=settings.llm_temperature,
         timeout_seconds=settings.scorecard_timeout_seconds,max_tokens=settings.llm_max_tokens,
-        repair_attempts=settings.scorecard_repair_attempts)
+        )
     job,created=job_store.insert_once(db,dict(requested_by_id=auth.user.id,vacancy_id=vid,application_id=None,
         task_type=TASK,payload=snapshot.model_dump(mode='json'),payload_hash=fingerprint,idempotency_hash=jobs.digest('salary:'+key),
         status='queued',attempts=0,max_attempts=settings.job_max_attempts,available_at=job_store.clock(db)))

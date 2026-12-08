@@ -86,7 +86,7 @@ class Recorder:
     def start(self, snapshot, number, parent_id=None, *, agent_name="scorecard_drafting", purpose=None):
         if agent_name not in {"scorecard_drafting", "evidence_extraction", "resume_ocr", "clarification", "matching", "recommendation", "quality_validation", "vacancy_drafting", "interview_drafting", "salary_research", "assessment_ocr", "disc_interpretation", "iq_interpretation", "staff_assistant"}:
             raise CallLoggingError("llm_call_conflict")
-        if purpose not in {None, "tool_selection", "recommendation", "validation", "matching", "extraction", "transcription", "repair", "generation", "revision"}:
+        if purpose not in {None, "tool_selection", "recommendation", "validation", "matching", "extraction", "transcription", "generation", "revision"}:
             raise CallLoggingError("llm_call_conflict")
         try:
             with self.sessions() as db:
@@ -104,7 +104,7 @@ class Recorder:
                         raise CallLoggingError("llm_call_conflict")
                 identifier=store.insert_once(db,{"job_id":job.id,"attempt":self.lease.attempt,
                     "agent_name":agent_name,"call_number":number,
-                    "call_purpose":purpose or ("repair" if number>1 else "revision" if snapshot.parent_job_id else "generation"),
+                    "call_purpose":purpose or ("revision" if snapshot.parent_job_id else "generation"),
                     "parent_call_id":parent_id,"configuration_id":snapshot.configuration_id,"source_revision":snapshot.source_revision,
                     "provider":snapshot.provider,"requested_model":snapshot.model,
                     "status":"started","validation_status":"pending","started_at":clock(db)})

@@ -46,11 +46,8 @@ def test_vacancy_prompt_separation_schema_and_sections():
 def test_repairs_include_value_free_diagnostics_and_reject_fabricated_quotes():
     wrong=proposal();wrong['citations']=[{'chunk_id':99}]
     provider=Provider([wrong,proposal()])
-    result=vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snapshot(),
-        passages=[{'chunk_id':7,'text':'Real source text','document_id':1,'version_id':1,'location':'pdf/page/1','page':1}],provider=provider)
-    assert result['model_calls']==2 and 'unknown_chunk_id' in provider.messages[1][-1]['content']
-    provider=Provider(['bad','bad'])
     with pytest.raises(ProviderError):vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)
+    assert len(provider.messages)==1
 
 
 def test_interview_count_criteria_and_provider_retry_preserved():
@@ -75,10 +72,11 @@ def test_drafting_records_safe_diagnostics_for_each_rejected_call():
         def finish(self, *args, **kwargs): self.outcomes.append((args, kwargs))
     recorder = Recorder()
     ctx = SimpleNamespace(check=lambda: None, llm_recorder=recorder)
-    vacancy_drafting.draft(ctx, snapshot(), provider=Provider([{}, proposal()]))
+    with pytest.raises(ProviderError):
+        vacancy_drafting.draft(ctx, snapshot(), provider=Provider([{}, proposal()]))
     first = recorder.outcomes[0][1]['validation_errors']
     assert {'type': 'missing', 'path': ['title']} in first
-    assert recorder.outcomes[1][1] == {}
+    assert len(recorder.outcomes)==1
     assert safe_validation_errors(first) == first
 
 
@@ -150,13 +148,10 @@ def test_citation_diagnostics_identify_each_failure_and_original_array_position(
 
 
 def test_specific_citation_errors_reach_repair_message():
-    output = proposal()
-    output['citations'] = [{'chunk_id': 99}]
-    provider = Provider([output, proposal()])
-    result = vacancy_drafting.draft(SimpleNamespace(check=lambda: None), snapshot(), provider=provider)
-    assert result['model_calls'] == 2
-    repair = provider.messages[1][-1]['content']
-    assert 'unknown_chunk_id' in repair and '["citations", 0, "chunk_id"]' in repair
+    wrong=proposal();wrong['citations']=[{'chunk_id':99}]
+    provider=Provider([wrong,proposal()])
+    with pytest.raises(ProviderError):vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)
+    assert len(provider.messages)==1
 
 
 def test_model_contract_uses_ids_only_backend_attaches_original_long_passage():
@@ -236,7 +231,7 @@ def test_project_tech_must_be_named_in_passages_and_both_stacks_render():
     provider=Provider([invented,invented])
     with pytest.raises(ProviderError):
         vacancy_drafting.draft(ctx,snapshot(),passages=[source],provider=provider)
-    assert 'unsupported_project_tech' in provider.messages[1][2]['content']
+    assert len(provider.messages)==1
     # Without passages there is no project stack; typical role stack alone is fine.
     with pytest.raises(ProviderError):
         vacancy_drafting.draft(ctx,snapshot(),provider=Provider([{**good,'citations':[]}]*2))
@@ -264,7 +259,7 @@ def test_cgpa_and_experience_thresholds_come_only_from_staff(brief, lines, ok):
         provider=Provider([output,output])
         with pytest.raises(ProviderError):
             vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snap,provider=provider)
-        assert 'threshold_mismatch' in provider.messages[1][2]['content']
+        assert len(provider.messages)==1
 
 
 def test_retired_details_are_absent_from_model_contract_and_historical_reads():

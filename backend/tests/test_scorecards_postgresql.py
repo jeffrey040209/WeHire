@@ -56,13 +56,13 @@ def test_worker_runs_real_task_with_demo_disabled_and_retries_provider(queue,mon
     assert len(calls)==2
 
 
-def test_invalid_output_repairs_are_bounded_not_retried_as_jobs(queue,monkeypatch):
+def test_invalid_output_fails_without_repair_not_retried_as_jobs(queue,monkeypatch):
     q=queue; vid,cid=prepare(q,monkeypatch);identifier=submit(q,vid,cid)
     calls=[]
     def invalid(*args): calls.append(1);return "not JSON"
     monkeypatch.setattr(agent.AlibabaProvider,"generate",invalid)
     worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
-    assert len(calls)==q.settings.scorecard_repair_attempts+1
+    assert len(calls)==1
     with q.sessions() as db:
         job=store.get(db,identifier)
         assert job.status=="failed" and job.attempts==1 and job.failure_code=="invalid_model_output"

@@ -157,7 +157,7 @@ Model calls can incur charges. Default collection runs skip AI writes.
 ## LLM accounting
 
 Jobs → Status and AI Scorecards → Status now return `llm_calls` and `llm_usage`.
-Each provider request, repair and retry has its own call row. Totals sum only reported usage;
+Each provider request and worker retry has its own call row. Invalid output fails without automatic repair; historical repair rows remain readable. Totals sum only reported usage;
 unknown values remain null. Only input_tokens, output_tokens and total_tokens are tracked.
 Historical jobs may show `no_calls_recorded`. Access remains assigned-staff-only. No new
 variables or endpoints are required; the status requests also validate the accounting response.

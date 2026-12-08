@@ -114,12 +114,12 @@ def test_approved_interview_history_save_revision_and_no_vacancy_edit(queue,monk
         assert db.scalar(select(func.count()).select_from(InterviewQuestionSet))==2
 
 
-def test_invalid_question_output_repairs_and_stops_without_saved_set(queue,monkeypatch):
+def test_invalid_question_output_stops_without_repair_or_saved_set(queue,monkeypatch):
     q=queue;vid,cid,rev=setup(q,monkeypatch,True);model(monkeypatch,{'questions':[],'assumptions':[]})
     identifier=enqueue(q,vid,cid,rev,'interview');run(q)
     with q.sessions() as db:
         assert job_store.get(db,identifier).status=='failed' and store.question_set(db,identifier) is None
-        assert db.scalar(select(func.count()).select_from(LLMCall).where(LLMCall.job_id==identifier))==2
+        assert db.scalar(select(func.count()).select_from(LLMCall).where(LLMCall.job_id==identifier))==1
 
 
 def test_migration_installs_history_guards(postgres_engine):

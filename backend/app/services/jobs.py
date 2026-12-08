@@ -94,7 +94,7 @@ FAILURE_MESSAGES = {
     "provider_configuration": "Check the server-side Alibaba credentials, region and model configuration",
     "provider_request": "Alibaba rejected the model request; check the configured model/endpoint",
     "provider_temporary": "Alibaba is temporarily unavailable or rate limited",
-    "invalid_model_output": "AI output failed schema/source validation after bounded repair attempts",
+    "invalid_model_output": "AI output failed schema/source validation; no automatic repair was attempted",
     "document_unavailable": "The original resume is no longer accessible",
     "parse_failed": "The original resume could not be parsed safely",
     "source_limit": "Resume text exceeds the bounded extraction limit; upload a shorter resume",

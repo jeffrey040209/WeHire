@@ -6,7 +6,7 @@ from langsmith import tracing_context
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.tools import StructuredTool
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
-from app.prompts.staff_assistant import SYSTEM_PROMPT, REPAIR_PROMPT
+from app.prompts.staff_assistant import SYSTEM_PROMPT
 from app.prompts.rendering import render_prompt
 from app.schemas.assistant import AssistantAnswer, AssistantResult
 from app.tools.staff_reads import build, CONTRACTS
@@ -124,15 +124,15 @@ def run(context, snapshot, history, execute, *, provider=None):
     read_tools = build(execute)
     final_tool = answer_tool()
     allowed_refs, seen_calls = {}, set()
-    executed, parent, repairing = 0, None, False
+    executed = 0
     for number in range(1, MAX_ROUNDS + 1):
         context.check()
         identifier = context.llm_recorder.start(
             snapshot,
             number,
-            parent,
+            None,
             agent_name="staff_assistant",
-            purpose="repair" if repairing else "tool_selection",
+            purpose="tool_selection",
         )
         observed = CallContext(context, context.llm_recorder, identifier)
         response = None
@@ -165,7 +165,6 @@ def run(context, snapshot, history, execute, *, provider=None):
             if number == MAX_ROUNDS or executed + len(calls) > MAX_TOOLS:
                 raise AnswerValidationError("assistant_tool_budget_exceeded", [])
             messages.append(response)
-            tool_feedback = []
             for call in calls:
                 context.check()
                 call_id, name = call["id"], call["name"]
@@ -173,37 +172,22 @@ def run(context, snapshot, history, execute, *, provider=None):
                     raise AnswerValidationError("assistant_duplicate_tool_call", [])
                 seen_calls.add(call_id)
                 executed += 1
-                try:
-                    if name not in CONTRACTS:
-                        raise AnswerValidationError("assistant_unknown_tool", [])
-                    CONTRACTS[name][0].model_validate(call["args"])
-                    with tracing_context(enabled=False, parent=False):
-                        result = next(t for t in read_tools if t.name == name).invoke(
-                            call["args"], config={"callbacks": []}
-                        )
-                    for ref in result.get("references", []):
-                        allowed_refs[ref["id"]] = ref
-                except (ValueError, ValidationError) as error:
-                    feedback = validation_feedback(error)
-                    tool_feedback.extend(feedback)
-                    result = {
-                        "error": "invalid_tool_arguments",
-                        "validation_errors": feedback,
-                        "notice": "Use only the supplied tool schema.",
-                    }
+                if name not in CONTRACTS:
+                    raise AnswerValidationError("assistant_unknown_tool", [])
+                CONTRACTS[name][0].model_validate(call["args"])
+                with tracing_context(enabled=False, parent=False):
+                    result = next(t for t in read_tools if t.name == name).invoke(
+                        call["args"], config={"callbacks": []}
+                    )
+                for ref in result.get("references", []):
+                    allowed_refs[ref["id"]] = ref
                 messages.append(
                     ToolMessage(
                         content=json.dumps(result, ensure_ascii=False, default=str),
                         tool_call_id=call_id,
                     )
                 )
-            observed.finish(
-                "completed",
-                "failed" if tool_feedback else "passed",
-                "invalid_model_output" if tool_feedback else None,
-                validation_errors=tool_feedback[:20] if tool_feedback else None,
-            )
-            parent, repairing = None, False
+            observed.finish("completed", "passed")
             continue
         except (ValueError, ValidationError) as error:
             feedback = validation_feedback(error)
@@ -218,32 +202,5 @@ def run(context, snapshot, history, execute, *, provider=None):
         observed.finish(
             "completed", "failed", "invalid_model_output", validation_errors=feedback
         )
-        parent, repairing = identifier, True
-        if number == MAX_ROUNDS:
-            raise ProviderError("invalid_model_output") from None
-        # Discard incomplete local protocol exchanges, retaining the original user/tool context.
-        # Complete every returned native call before requesting a corrected answer.
-        if isinstance(response, AIMessage):
-            if response in messages:
-                position = messages.index(response)
-                messages = messages[:position]
-            messages.append(response)
-            for call in response.tool_calls:
-                messages.append(
-                    ToolMessage(
-                        content=json.dumps({"validation_errors": feedback}),
-                        tool_call_id=call["id"],
-                    )
-                )
-        messages.append(
-            {
-                "role": "user",
-                "content": render_prompt(
-                    REPAIR_PROMPT,
-                    validation_errors=feedback,
-                    allowed_reference_ids=list(allowed_refs)[:200],
-                    output_schema=AssistantAnswer.model_json_schema(),
-                ),
-            }
-        )
+        raise ProviderError("invalid_model_output") from None
     raise ProviderError("invalid_model_output")

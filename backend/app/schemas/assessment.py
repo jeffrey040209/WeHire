@@ -1,4 +1,5 @@
 """Bounded reported-result contracts; no suitability or inferred psychometric traits."""
+from app.schemas.stored_ai import RetiredRepairCompatibility
 from typing import Literal
 from pydantic import Field, model_validator
 from app.schemas.vacancy import Input
@@ -12,7 +13,7 @@ LINKS = {"disc": [
     {"name":"Truity", "url":"https://www.truity.com/test/disc-personality-test"}],
     "iq":[{"name":"Mensa IQ Challenge", "url":"https://www.mensa.org/mensa-iq-challenge/#test"}]}
 
-class AssessmentSnapshot(Input):
+class AssessmentSnapshot(Input, RetiredRepairCompatibility):
     submission_id: int = Field(gt=0)
     application_id: int = Field(gt=0)
     configuration_id: int = Field(gt=0)
@@ -25,7 +26,7 @@ class AssessmentSnapshot(Input):
     timeout_seconds: int = Field(ge=1,le=60)
     temperature: float | None = None
     max_tokens: int = Field(ge=1,le=32768)
-    repair_attempts: int = Field(ge=0,le=2)
+
     parent_job_id: int | None = None
 
 class ImageText(Input):

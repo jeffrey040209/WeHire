@@ -29,9 +29,9 @@ def test_single_pass_rendering_and_strict_variable_names():
 
 
 @pytest.mark.parametrize("module",[card_prompt,evidence_prompt,ocr_prompt,clarification_prompt])
-def test_initial_and_repair_templates_have_real_dynamic_fields(module):
+def test_initial_templates_have_dynamic_fields_and_no_repairs(module):
     assert PromptTemplate.from_template(module.PROMPT).input_variables
-    assert PromptTemplate.from_template(module.REPAIR_PROMPT).input_variables
+    assert not hasattr(module, "REPAIR_PROMPT")
     assert "{output_schema}" in module.PROMPT
 
 
@@ -62,3 +62,14 @@ def test_agents_send_rendered_user_context_and_fixed_system_policy(task):
         value=data["brief"]["jd"] if task=="scorecard" else data["role_context"]["jd"] if task=="clarification" else data["segments"][0]["text"]
         assert ATTACK in value
     assert data["schema"]["type"]=="object" and data["synthetic_example"] is not None
+
+
+@pytest.mark.parametrize("factory", [card_snapshot, evidence_snapshot, clarification_snapshot])
+def test_retired_repair_budget_is_ignored_but_other_extra_fields_fail(factory):
+    original = factory()
+    data = original.model_dump()
+    data["repair_attempts"] = 2
+    parsed = type(original).model_validate(data)
+    assert "repair_attempts" not in parsed.model_dump()
+    with pytest.raises(ValueError):
+        type(original).model_validate({**data, "unexpected_control": True})

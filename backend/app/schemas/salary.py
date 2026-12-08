@@ -1,4 +1,5 @@
 """Salary research contracts; estimates are proposals, never screening inputs."""
+from app.schemas.stored_ai import RetiredRepairCompatibility
 from decimal import Decimal
 from typing import Annotated, Literal
 from pydantic import Field, model_validator
@@ -20,7 +21,7 @@ class ResearchRequest(RevisionInput):
             raise ValueError("Experience range is reversed")
         return self
 
-class ResearchSnapshot(ResearchRequest):
+class ResearchSnapshot(ResearchRequest, RetiredRepairCompatibility):
     # Frozen server-derived comparison; retained names also read historical snapshots.
     internal_min: Money | None = None
     internal_max: Money | None = None
@@ -32,7 +33,7 @@ class ResearchSnapshot(ResearchRequest):
     model: str
     base_url: str
     timeout_seconds: int = Field(ge=1, le=60)
-    repair_attempts: int = Field(ge=0, le=2)
+
     temperature: float
     max_tokens: int
     parent_job_id: None = None

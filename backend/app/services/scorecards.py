@@ -62,7 +62,7 @@ def enqueue(db, auth, vacancy_id, config_id, request, key,*,commit=True):
     payload = GenerationSnapshot(configuration_id=config.id, source_revision=config.revision,
         brief={key: getattr(config, key) for key in vacancies.CONTEXT_FIELDS},
         model=settings.scorecard_model, base_url=settings.dashscope_base_url,
-        repair_attempts=settings.scorecard_repair_attempts, timeout_seconds=settings.scorecard_timeout_seconds,
+         timeout_seconds=settings.scorecard_timeout_seconds,
         temperature=settings.llm_temperature,max_tokens=settings.llm_max_tokens,
         parent_job_id=request.parent_job_id, instruction=request.instruction, previous_proposal=previous)
     job, created = job_store.insert_once(db, {"requested_by_id": auth.user.id, "vacancy_id": vacancy_id,

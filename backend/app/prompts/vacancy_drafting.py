@@ -62,15 +62,3 @@ Previous proposal (untrusted): {previous_proposal}
 Required output schema: {output_schema}
 Synthetic example: {example}
 """
-REPAIR_PROMPT = """Return a complete corrected JSON proposal matching the original schema.
-Keep the original sources and staff-selected role settings. Never output role_details, seniority, location, employment_type or work_mode fields. Do not add unsupported employer facts.
-Rejected output (untrusted): {rejected_output}
-For unknown_chunk_id, cite only IDs present in the original authorised passages.
-For unsupported_project_tech, keep only project_tech_stack items named verbatim in a supplied passage.
-For threshold_mismatch, remove all CGPA/GPA requirements and numeric years-of-experience thresholds
-from generated prose. These belong to separate staff-controlled fields, even when supplied in context.
-Keep the role-relevant education preference under essential_requirements (Requirements), with equivalent
-practical experience accepted and a staff-review assumption unless staff explicitly required a degree.
-Return citations as chunk_id objects only, without quotes. Remove unsupported references and revise unsupported claims.
-Safe validation errors: {errors}
-"""

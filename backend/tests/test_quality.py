@@ -64,17 +64,17 @@ def test_contradiction_routes_to_requirement_check():
     assert not contradicted(SimpleNamespace(data={"issues": [issue(severity="warning")]})) and not contradicted(None)
 
 
-def test_agent_prompt_repair_and_drift_skip():
+def test_agent_prompt_and_drift_skip():
     seen = []
     class Provider:
         def generate(self, snap, messages, context):
             seen.append(messages); return json.dumps(next(values))
-    values = iter([{"issues": [{**issue(), "rule_id": 99}]}, {"issues": [issue()]}])
+    values = iter([{"issues": [issue()]}])
     result = quality_validation.run(SimpleNamespace(check=lambda: None), snapshot(), provider=Provider())
-    assert result["model_calls"] == 2 and result["output"]["issues"][0]["rule_id"] == 7
+    assert result["model_calls"] == 1 and result["output"]["issues"][0]["rule_id"] == 7
     prompt = seen[0][1]["content"]
     assert '"2026-12-08"' in prompt and "Do you have 3+ years?" in prompt and "all_conditions_confirmed" not in prompt
-    assert "unknown_rule_id" in seen[1][2]["content"]
+    assert len(seen)==1
     drift = QualityIssue(kind="version_mismatch", severity="critical", summary="Configuration changed.")
     skipped = quality_validation.run(SimpleNamespace(check=lambda: None), snapshot(checks=[drift]), provider=None)
     assert skipped == {"output": {"issues": []}, "model_calls": 0}

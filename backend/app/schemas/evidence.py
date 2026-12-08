@@ -69,7 +69,7 @@ class ExtractionSnapshot(Contract, StoredAICompatibility):
     provider: Literal["alibaba"] = "alibaba"
     model: str = Field(min_length=1, max_length=100)
     base_url: str = Field(max_length=500)
-    repair_attempts: int = Field(ge=0, le=2)
+
     temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
     max_tokens: int = Field(default=8000, ge=1, le=32768, strict=True)
     timeout_seconds: int = Field(ge=1, le=60)

@@ -1,4 +1,5 @@
 """Structured vacancy and interview proposals; no model-owned approval fields."""
+from app.schemas.stored_ai import RetiredRepairCompatibility
 from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, model_validator
 from app.schemas.vacancy import Input, RoleBriefInput, AnchorInput, RevisionInput
@@ -119,7 +120,7 @@ class DraftRequest(RevisionInput):
         return self
 
 
-class DraftSnapshot(Input):
+class DraftSnapshot(Input, RetiredRepairCompatibility):
     kind: Literal["vacancy", "interview"]
     configuration_id: int = Field(gt=0, strict=True)
     source_revision: int = Field(gt=0, strict=True)
@@ -132,7 +133,7 @@ class DraftSnapshot(Input):
     provider: Literal["alibaba"] = "alibaba"
     model: str
     base_url: str
-    repair_attempts: int = Field(ge=0, le=2)
+
     timeout_seconds: int = Field(ge=1, le=60)
     temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
     max_tokens: int = Field(ge=1, le=32768)

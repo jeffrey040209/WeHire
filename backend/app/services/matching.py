@@ -61,7 +61,7 @@ def enqueue(db,auth,application_id,document_id,request,key,*,commit=True,quality
             extraction_id=request.extraction_id,configuration_id=config.id,source_revision=config.revision,**data,
             seniority=config.seniority or "",min_experience_years=config.min_experience_years,quality_feedback=list(quality_feedback),
             model=settings.scorecard_model,base_url=settings.dashscope_base_url,temperature=settings.llm_temperature,
-            max_tokens=settings.llm_max_tokens,timeout_seconds=settings.scorecard_timeout_seconds,repair_attempts=settings.scorecard_repair_attempts)
+            max_tokens=settings.llm_max_tokens,timeout_seconds=settings.scorecard_timeout_seconds,)
     except ValueError:raise jobs.JobError(409,"The pinned scorecard or evidence is incomplete or exceeds matching limits") from None
     job,created=job_store.insert_once(db,{"requested_by_id":auth.user.id,"vacancy_id":application.vacancy_id,
         "application_id":application_id,"task_type":"resume.match","payload":snapshot.model_dump(mode="json"),

@@ -246,7 +246,7 @@ new dashboard, and no additional `.env` variables are required.
 | Recorded fields | Meaning |
 | --- | --- |
 | Integer `id`; unique `(job_id, attempt, agent_name, call_number)` | Stable local request identity. A duplicate reservation does not issue another provider request. |
-| `call_purpose`, `parent_call_id` | Initial generation, plain-language revision or repair. Repairs link to the immediately preceding call in the same job attempt; worker retries start a new attempt. |
+| `call_purpose`, `parent_call_id` | Initial generation, plain-language revision, or task-specific call. Worker retries start a new attempt; historical repair records are retained. |
 | `configuration_id`, `source_revision`, `job_id` | References to authorised input and output records. The saved proposal is retrieved through the job's existing `job_results`, not copied into the log. |
 | Provider, requested/returned model, provider request ID | Safe provenance; returned fields remain null if absent or malformed. |
 | Status, validation status, safe error code, duration and timestamps | Distinguishes a received but invalid answer from a failed provider request or interrupted execution. |
@@ -312,7 +312,7 @@ Existing `GET /staff/jobs/{job_id}` and scorecard proposal-list responses includ
 }
 ```
 
-Each total sums only known provider values across initial calls, repairs and worker retries,
+Each total sums only known provider values across provider calls and worker retries (including historical repairs),
 including invalid answers and failed jobs. If no value is reported for a field, its total is
 null. A reported zero is preserved. `unknown_usage_calls` counts rows missing any main token
 field; `unknown_by_field` reports missing counts separately for the three token fields.
@@ -344,7 +344,7 @@ New tests use HTTPX MockTransport and synthetic responses, not paid/live Alibaba
 | `crud/llm_calls.py`, `services/llm_calls.py` | Stable reservation, independent persistence, interrupted-call recovery and summaries. |
 | `agents/scorecard_drafting.py`, `workers/process_jobs.py` | Per-request observation and worker-owned job context. |
 | `services/jobs.py`, `services/audit.py` | Scoped summaries, recovery integration and safe failure codes. |
-| `tests/test_llm_calls*.py`, existing scorecard tests | Mocked usage, repairs/retries, failures, stale leases, rollback, isolation and retention checks. |
+| `tests/test_llm_calls*.py`, existing scorecard tests | Mocked usage, single-attempt validation, retries, failures, stale leases, rollback, isolation and retention checks. |
 
 
 ## AI scorecard generation (delivery Step 7)
@@ -364,7 +364,6 @@ Model Studio API key, model and matching region/endpoint. Never prefix credentia
 DASHSCOPE_API_KEY=
 DASHSCOPE_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
 SCORECARD_MODEL=deepseek-v4.1-flash
-SCORECARD_REPAIR_ATTEMPTS=1
 SCORECARD_TIMEOUT_SECONDS=45
 ```
 
@@ -387,10 +386,10 @@ docker compose up -d --wait worker frontend
 
 After changing `.env`, recreate backend/worker services to load their new configuration.
 No automatic migration or approval runs on startup. Local backend dependencies: `cd backend && uv sync --locked`.
-The per-request timeout is bounded; `JOB_MAX_RUNTIME_SECONDS` bounds a whole attempt, including repairs.
-Default at most two model calls per attempt (one initial + one repair), three job attempts; transient
-network/429/5xx failures retry with existing backoff. Authentication/configuration failures and exhausted
-output repairs fail without repeated job attempts. Slow calls may outlive shutdown grace until timeout;
+The per-request timeout is bounded; `JOB_MAX_RUNTIME_SECONDS` bounds a whole job attempt.
+Each generation stage makes one model request, without automatic output repair. Transient
+network/429/5xx failures retry with existing worker backoff. Authentication/configuration failures and
+invalid output fail without repeated job attempts. Slow calls may outlive shutdown grace until timeout;
 lease fencing prevents them saving stale results. External provider calls may repeat after a crash and
 may incur repeated charges; the database guarantees one saved result per job, not exactly-once API calls.
 
@@ -427,7 +426,7 @@ and an allowed Origin. Use positive integer IDs; `version_id` is the configurati
 
 ### Step 7 files and checks
 
-LLM system and repair instructions live in `backend/app/prompts/scorecard_drafting.py`.
+LLM system instructions live in `backend/app/prompts/scorecard_drafting.py`.
 The agent imports these definitions and supplies role context/schema separately. Prompt text
 and the existing `scorecard-v1` provenance are unchanged by this extraction.
 
@@ -463,7 +462,7 @@ This is an internal workspace; it neither publishes jobs nor runs screening.
    the review and choose **Apply proposal to draft**. Applying records a receipt and updates the
    draft; it does not approve it. Only assigned staff (HR or hiring manager) can subsequently approve the saved version.
 5. The backend rejects invalid output (duplicate names, missing descriptions/anchors, negative or
-   over-precision weights, or totals other than exactly 100). Bounded repairs run inside the job;
+   over-precision weights, or totals other than exactly 100). Invalid responses fail immediately without automatic repair;
    transient provider errors use bounded worker retries. Source snapshots, safe model provenance,
    job results and application receipts are retained. Existing legacy scorecards remain reviewable.
 6. Saving changed role details retires this draft's old rules/criteria/anchors through
@@ -857,8 +856,8 @@ vacancy draft is implemented (see *Vacancy project context*); the Vacancy Drafti
   The Pydantic schema and synthetic example are supplied as separate user data, never authoritative
   system instructions. No candidate identities, resumes or answers are sent to this agent.
 - **Validation:** exact rule coverage, no invented/cross-configuration IDs, no duplicate question text or flags, non-empty
-  questions/review reasons, strict structured output and bounded repairs. Repairs include rejected
-  output and safe field/type errors in data messages. Every provider request has its own usage record.
+  questions/review reasons and strict structured output. Invalid responses fail immediately; safe
+  field/type diagnostics remain available. Every provider request has its own usage record.
 - **Review:** questions should express one neutral, positive condition so Yes confirms that condition.
   Clear AND requirements split into questions sharing `combination=all`; explicit OR alternatives
   use `combination=any`. Repeated rule IDs across distinct questions are valid. Ambiguous, mixed/nested
@@ -898,7 +897,7 @@ vacancy draft is implemented (see *Vacancy project context*); the Vacancy Drafti
   quotations and calculations. Superseded documents/extractions are labelled historical. A failed
   latest request does not replace earlier successful results. New matching requires an active
   approved vacancy, the latest resume and a valid application configuration binding.
-- **Reliability:** leases, bounded repair/retry, independent call accounting, scoped idempotency,
+- **Reliability:** leases, bounded worker retries, independent call accounting, scoped idempotency,
   unique job/result constraints and atomic screening/result/audit completion. Newer extraction or
   resume inputs flag saved results as superseded; frozen inputs never change during retries.
 - **Boundary:** staff proposals only. No ranking, rejection, hiring decisions, Quality Validation,
@@ -2176,10 +2175,10 @@ No eligibility checks, matching, ranking or screening scores run in this step. D
 - **Shared parsing:** `services/document_parser.py` is the single parser used by upload text previews and background processing. `resume_text.py` is a compatibility entrypoint, not a separate extraction implementation. The original upload preview remains an immutable snapshot. Once an extraction succeeds, the existing authorised `/text` API returns the latest processing run's readable source text; original bytes and older runs are retained.
 - **Source references:** PDF segments reference actual one-based pages (`pdf/page/2`). DOCX references identify the OOXML part and structural path, for example `word/document.xml/document[1]/body[1]/tbl[1]/tr[1]/tc[1]/p[1]`, or a header/footer paragraph. DOCX page numbers are never fabricated. Segment identifiers (`s000001`, etc.) come from the backend, not the LLM.
 - **Evidence contract:** skills, employment, projects and education contain nullable fields and citations. Descriptions may faithfully summarise or paraphrase the cited evidence; fields are no longer required to occur verbatim in quotations. A citation must reference a real backend segment and contain a matching source quotation (with Unicode/whitespace normalization). Server checks still reject malformed schema output, invalid references, fabricated quotations, blank/empty facts and duplicate facts. Missing categories remain empty and missing facts null. Citation checks do not establish semantic accuracy: a genuine quotation can still accompany an unsupported or misleading summary. HR must review evidence, especially OCR-derived sources. The planned quality/auditor review is an additional layer and is not implemented by this extraction step.
-- **Prompt contract:** each task uses its single current system prompt, repair prompt and Pydantic schema. There are no prompt/schema revision constants, selectors or new tracking fields. The backend accepts only the two obsolete labels when reading historical stored task/result JSON and omits them from current APIs; unrelated unexpected fields are still rejected. Schema-structure changes still require compatible readers or migrations. Parser metadata, document history and approved configuration versions remain intact.
+- **Prompt contract:** each task uses its single current system prompt and Pydantic schema. There are no prompt/schema revision constants, selectors or new tracking fields. The backend accepts only the two obsolete labels when reading historical stored task/result JSON and omits them from current APIs; unrelated unexpected fields are still rejected. Schema-structure changes still require compatible readers or migrations. Parser metadata, document history and approved configuration versions remain intact.
 - **Prompts:** `app/prompts/evidence_extraction.py` owns the active extraction instructions; `app/prompts/resume_ocr.py` owns transcription instructions. Resume text and images are untrusted data in user messages. They cannot change system instructions or select tools.
 - **Jobs and safety:** `resume.extract` is allowlisted. Jobs snapshot document/version, pinned approved configuration, parser/prompt/schema versions, model/endpoint and limits; no credentials or original bytes are copied into the queue. Scoped idempotency keys reuse accepted requests and reject conflicts. Repeated execution may repeat a provider call, but a unique extraction per job plus the existing fenced job/result transaction prevents duplicate saved evidence. Upload replacement marks older evidence superseded, including replacement during processing. New work targets only the latest resume version.
-- **Accounting:** extraction, transcription and repairs all use `llm_calls`, with actual `input_tokens`, `output_tokens`, `total_tokens`. Missing usage stays null. Call outcomes survive failed validation and stale leases. Calls are linked through their job to the document/version snapshot. The existing scorecard adapter interface and behaviour are retained through compatibility imports; shared HTTP/accounting code lives in `agents/model_client.py`. No raw prompts or responses are logged.
+- **Accounting:** extraction and transcription all use `llm_calls`, with actual `input_tokens`, `output_tokens`, `total_tokens`. Missing usage stays null. Call outcomes survive failed validation and stale leases. Calls are linked through their job to the document/version snapshot. The existing scorecard adapter interface and behaviour are retained through compatibility imports; shared HTTP/accounting code lives in `agents/model_client.py`. No raw prompts or responses are logged.
 - **Storage:** `evidence_extractions` retains each completed run and provenance, `evidence_sources` retains parser/OCR segments, and `candidate_evidence` retains fields and citations referencing source IDs. All use integer IDs and trailing timestamp columns; PostgreSQL append-only guards preserve processing history. Deleting an account/application revokes access without deleting its original or evidence history. No resume checksum or payload hashes are introduced; queue-level idempotency/lease hashes remain operational infrastructure.
 
 **Internal APIs** (assigned HR/hiring manager only):
@@ -2213,7 +2212,7 @@ RESUME_OCR_MAX_PAGES=5
 
 **Scanned PDFs and limitations**
 
-The approved `pypdfium2` + Pillow renderer converts one bounded page at a time to PNG in a secret-free subprocess. Empty-text PDF pages use the existing Alibaba model for transcription, with bounded repairs and individual call accounting; sources carry `method=vision_ocr`. Blank/unreadable pages, unsupported models, page limits and provider failures never become successful empty evidence. Mixed documents require every empty-text page to be readable; blank decorative pages therefore need removal. DOCX embedded images and textless DOCX files currently require a text-based replacement document; DOCX image OCR is not implemented. PDFs with an incomplete existing text layer may need a corrected text-based copy; this is not a layout-quality classifier.
+The approved `pypdfium2` + Pillow renderer converts one bounded page at a time to PNG in a secret-free subprocess. Empty-text PDF pages use the existing Alibaba model for transcription, with single-attempt validation and individual call accounting; sources carry `method=vision_ocr`. Blank/unreadable pages, unsupported models, page limits and provider failures never become successful empty evidence. Mixed documents require every empty-text page to be readable; blank decorative pages therefore need removal. DOCX embedded images and textless DOCX files currently require a text-based replacement document; DOCX image OCR is not implemented. PDFs with an incomplete existing text layer may need a corrected text-based copy; this is not a layout-quality classifier.
 
 Alibaba documents text/image input for `deepseek-v4.1-flash` and a Singapore multimodal endpoint ([official reference](https://www.alibabacloud.com/help/en/model-studio/deepseek-api)). Workspace/model permissions must be verified for the configured deployment; the application preserves the existing Singapore base URL and fails safely on unavailable image requests. OCR is an AI transcription, not independently verified ground truth. It may be inaccurate. No malware scanning capability is added; uploads retain the existing `validated_unscanned` status and validation protections.
 
@@ -2253,7 +2252,7 @@ The shared `AlibabaChatModel` implements LangChain's `BaseChatModel` interface a
 Alibaba-compatible transport. Keeping this transport preserves the 500,000-byte response cap,
 worker deadline checks, timeout/error classification, endpoint restrictions, no redirects/proxy
 inheritance, and response accounting before lease cancellation. There are no implicit model/SDK
-retries or model-result caching. Repairs and worker retries remain explicit and separately recorded
+retries or model-result caching. Worker retries remain explicit and separately recorded
 in `llm_calls`; provider-reported usage stays authoritative and absent usage remains NULL.
 
 Root `.env` settings are unchanged: `DASHSCOPE_API_KEY`, `DASHSCOPE_BASE_URL` and `SCORECARD_MODEL`
@@ -2263,13 +2262,13 @@ a substitute for validating the Pydantic schema and screening rules. Mocked requ
 verify this integration; they do not prove current model availability or image support on a live
 Alibaba deployment. No paid verification call is required or made by the test suite.
 
-Prompts stay under `app/prompts/`, with one active system prompt and repair prompt per task.
+Prompts stay under `app/prompts/`, with one active system prompt per task.
 Every execution uses the latest code and Pydantic schema directly. Prompt/schema revision tracking
 and selection have been removed from active prompts, job creation, results, call logs and APIs.
 Stored historical JSON can still be read through narrow compatibility handling; it is not rewritten.
 
 Each LLM task has a fixed `SYSTEM_PROMPT` (or `system_prompt()`), a readable `PROMPT` user-message
-placeholder template and a `REPAIR_PROMPT` template under `app/prompts/`. The task-specific values
+placeholder template under `app/prompts/`. The task-specific values
 are filled at runtime from the immutable job snapshot and authorised source data:
 
 | Prompt file | Dynamic input placeholders |
@@ -2286,9 +2285,7 @@ JSON, XML-looking text and template-looking strings inside inserted data remain 
 are never rendered again as templates. `.format()` does not invoke an LLM or start tracing.
 Rendered strings are supplied as literal user messages to the existing shared model adapter;
 untrusted task inputs are never interpolated into the authoritative system instructions.
-Repair messages use the same renderer: source/schema/seniority context where relevant, or
-safe validation errors and rejected output for evidence/clarification. The original task messages
-remain present, OCR images remain image blocks, and repair counts/accounting are unchanged.
+Task messages use this renderer; OCR images remain separate image blocks. Invalid output fails without requesting a corrected response.
 No API, database, job snapshot/output schema, environment setting or prompt-version tracking changes
 are required. Matching remains a later step; the deterministic Eligibility Agent has no LLM prompt.
 
@@ -2444,9 +2441,9 @@ converted to questions or met outcomes. Publications cannot be replaced; same-pu
 idempotent. Configurations without mandatory rules need no questionnaire. Older/inactive configurations
 remain readable but cannot start generation or publish a draft.
 
-Provider outages use the worker's bounded retries; invalid output has bounded in-call repairs.
+Provider outages use the worker's bounded retries; invalid output fails on its first response.
 Short transactions save the draft, items, job result and completion audit together under the current
-lease. Token records are independently retained, including failed repairs. Human semantic review is
+lease. Token records are independently retained, including failed calls. Human semantic review is
 required; a valid question schema alone does not establish suitability or truth.
 
 ### Multiple questions for one mandatory rule
@@ -2679,7 +2676,7 @@ not bypass it. Candidates cannot access these internal review APIs.
 Use the existing `GET /staff/jobs/{job_id}` to inspect recommendation job status and tokens.
 `screening_recommendations` and `screening_decisions` preserve proposal/decision history, with
 integer IDs and timestamps at the end. PostgreSQL/ORM guards reject history update/deletion.
-Workflow transitions remain in `audit_events`; each actual recommendation provider call/repair
+Workflow transitions remain in `audit_events`; each actual recommendation provider call
 gets its own `llm_calls` record. Unknown usage remains null; technical bypasses use no model tokens.
 
 Build the changed services, apply the forward migration explicitly, then start them:
@@ -3054,8 +3051,8 @@ and CSRF; generation also needs an idempotency key. Postman **AI Drafting** inje
 Keep keys for uncertain retries; use a fresh key for a changed request. Existing configurations and
 source/parent references are server-scoped; client-supplied identities are never accepted.
 
-Jobs reuse bounded repairs/retries, leases, transactional completion and per-request `llm_calls`
-usage, including repairs. Model requests hold no database transaction and external tracing remains
+Jobs reuse single-attempt validation/retries, leases, transactional completion and per-request `llm_calls`
+usage, including retained historical calls. Model requests hold no database transaction and external tracing remains
 disabled. Changed role revisions, document selections, archive/replacement/reindex or revoked access
 make proposals stale/unusable; sources are never silently replaced. Document-backed proposals are
 private to their requester until explicitly applied, including through generic job-status APIs.
@@ -3086,13 +3083,13 @@ Compose configuration, Postman JSON/scripts and diff checks passed. Model respon
 were synthetic: no live paid requests, real-document processing, development migrations, data
 resets, historical migration rewrites, commits or pushes. The isolated test volume is retained.
 
-Model-output diagnostics: migration `0020_llm_validation_errors` adds nullable `llm_calls.validation_errors`. Vacancy/interview drafting records bounded safe error codes and field paths for each rejected call, including repairs, and displays them in proposal history. No raw output, prompts, source content or arbitrary error messages are retained. Historical calls remain NULL. Apply migrations explicitly before restarting the updated backend/worker.
+Model-output diagnostics: migration `0020_llm_validation_errors` adds nullable `llm_calls.validation_errors`. Vacancy/interview drafting records bounded safe error codes and field paths for each rejected call, including retained historical calls, and displays them in proposal history. No raw output, prompts, source content or arbitrary error messages are retained. Historical calls remain NULL. Apply migrations explicitly before restarting the updated backend/worker.
 
 Historical saved vacancy proposals retain their existing source quotations. The current generation path uses backend-attached passages as described below; generated descriptions may paraphrase faithfully.
 
-Citation diagnostics now distinguish `unknown_chunk_id` from `quote_not_found`, with original zero-based array positions (for example `citations.2.quote`). The safe diagnostics are included in bounded repair feedback, retained in `llm_calls.validation_errors` and shown in the existing proposal-history UI. Legacy stored-quotation validation remains exact; new model responses select IDs only. Quotations and document text are not included in diagnostics. Old error records are not rewritten.
+Citation diagnostics now distinguish `unknown_chunk_id` from `quote_not_found`, with original zero-based array positions (for example `citations.2.quote`). The safe diagnostics are retained in `llm_calls.validation_errors` and shown in the existing proposal-history UI. Legacy stored-quotation validation remains exact; new model responses select IDs only. Quotations and document text are not included in diagnostics. Old error records are not rewritten.
 
-Vacancy drafting source selection: the current provider output contract contains `citations: [{"chunk_id": 123}]` only. The backend resolves IDs against the retrieved passages, deduplicates IDs, and attaches original passage text in the existing stored/API `quote` field. Unknown IDs still fail and receive bounded repair feedback. Prior saved proposals remain readable with their original quotations; no historical rows are rewritten. Source selection does not prove semantic correctness, and drafts require staff review.
+Vacancy drafting source selection: the current provider output contract contains `citations: [{"chunk_id": 123}]` only. The backend resolves IDs against the retrieved passages, deduplicates IDs, and attaches original passage text in the existing stored/API `quote` field. Unknown IDs fail immediately without automatic repair. Prior saved proposals remain readable with their original quotations; no historical rows are rewritten. Source selection does not prove semantic correctness, and drafts require staff review.
 
 Vacancy role-setting ownership: seniority, location, employment type and work mode are staff-controlled form fields. They are included in the AI input context but excluded from the model output schema/example. Missing settings are listed for staff confirmation. Applying a proposal preserves these fields, including blanks, and ignores role metadata in historical AI proposals. Salary handling remains separate and unchanged.
 
@@ -3117,7 +3114,7 @@ This workflow is independent of screening and never changes candidate scores, DI
   unique call IDs, no extra arguments. Each tool result becomes a matching `ToolMessage` for the
   interpretation request. There is no unrestricted tool loop or automatic fallback to direct searches.
   Tool selection consumes one additional recorded model request per worker attempt, even when search
-  returns no usable evidence. Interpretation/repairs retain separate token records; external tracing
+  returns no usable evidence. Interpretation calls retain separate token records; external tracing
   and hidden retries remain disabled. Live Alibaba deployment tool-call support remains unverified.
   The Salary Research Agent invokes a bounded set of server-built queries; there is no unrestricted
   tool loop. Future tools can use this folder without expanding this tool's permissions.
@@ -3135,7 +3132,7 @@ This workflow is independent of screening and never changes candidate scores, DI
   available (NULL means unknown), with public source snippets only. Each outbound call reserves a
   budget slot first; uncertain calls are not refunded locally. Successful searches are reused within
   that job after worker retries. Crashes can cause external requests to repeat; no exactly-once
-  provider billing claim is made. `llm_calls` separately records model requests/repairs and token usage.
+  provider billing claim is made. `llm_calls` separately records model requests and token usage.
 
 ### Evidence and calculation rules
 
@@ -3144,7 +3141,7 @@ This workflow is independent of screening and never changes candidate scores, DI
   preserved when provided, otherwise unknown. Retrieval date is recorded separately.
 - Structured extraction requires source IDs, a matching quote with numeric range, explicit currency
   and monthly/annual period, compensation basis, comparability rationale and limitations. Unsupported
-  numbers/references fail bounded validation/repair. The model's semantic comparability judgment still
+  numbers/references fail validation. The model's semantic comparability judgment still
   needs staff review; a valid quotation does not establish market accuracy.
 - Only comparable, explicit positive **base/basic pay**, same-currency samples enter the range.
   Total compensation/unspecified basis, other currencies and duplicate source hosts are excluded.
@@ -3153,7 +3150,7 @@ This workflow is independent of screening and never changes candidate scores, DI
 - The LLM proposes the final positive minimum/maximum in the requested currency/pay period,
   cites accepted salary-source IDs and explains its judgement about role/experience/location relevance.
   The backend validates ordered amounts, units, source support and the minimum publisher count;
-  unsupported proposals enter bounded repair and are never silently replaced by a median.
+  unsupported proposals fail validation and are never silently replaced by a median.
 - Backend Decimal arithmetic converts monthly/annual source periods and calculates median endpoints
   as a **reference benchmark only**, with signed differences from the AI proposal. The benchmark does
   not set the approved/applied salary. No FX, hourly conversion, automatic experience uplift or invented
@@ -3313,11 +3310,11 @@ reported extraction and interpretation are separate, with PostgreSQL append-only
 created/updated/deleted timestamps. Archive of an application revokes normal candidate/staff access;
 administrator retention review remains explicit. There are no assessment deletion endpoints.
 
-**Execution:** the existing worker handles `assessment.interpret` with leases, bounded retries/repairs,
+**Execution:** the existing worker handles `assessment.interpret` with leases, bounded worker retries,
 actual token accounting and atomic extraction/interpretation/result/audit completion. An independent
 LangGraph assessment run records progress, including when recruitment automation is disabled; it has
 no edge into the screening graph. Existing screening automation remains unchanged. Every outbound OCR
-or explanation/repair request has its own llm_calls row; raw screenshots, prompts and responses are
+or explanation request has its own llm_calls row; raw screenshots, prompts and responses are
 excluded from logs. Independent retries may repeat uncertain external calls. Failed re-interpretation
 retains earlier saved interpretations in history. The latest 100 submissions/30 jobs per submission
 are shown; original stored history is retained.
@@ -3435,18 +3432,37 @@ Matching now rates every criterion 0-4 (missing evidence is 0).
 Staff assistant validation diagnostics are saved per call in `llm_calls.validation_errors`
 and returned by the owned assistant job-status endpoint. The chat's **Response validation details**
 shows attempt/call, safe error codes and field paths (for example `kind: missing` or
-`reference_ids.0: assistant_unknown_reference`). Repairs receive these exact diagnostics and
-current authorised reference IDs. Raw output, rejected field values and arbitrary field names
+`reference_ids.0: assistant_unknown_reference`). Invalid output fails immediately with these diagnostics; no automatic correction request is sent. Raw output, rejected field values and arbitrary field names
 are excluded. Older calls with NULL diagnostics cannot be reconstructed; submit a new question
-after updating the worker to obtain detailed diagnostics. A failed earlier call can precede a
-successful repaired answer; job status remains authoritative. No new migration is required.
+after updating the worker to obtain detailed diagnostics. Historical records can contain repair calls; job status remains authoritative. No new migration is required.
 
 
 Staff assistant answers now use the native LangChain `submit_staff_answer` output tool,
 with required `kind`, `answer` and `reference_ids` fields. The tool is an output contract,
 not a recruitment action, and never executes a database operation. Provider requests require
 native tool calls; ordinary prose/Markdown final answers are not saved. The last model round
-is reserved for the answer contract. Schema and citation checks, bounded repairs and per-request
+is reserved for the answer contract. Schema and citation checks, single-attempt validation and per-request
 usage logging remain active. This avoids parsing free-form answer text as JSON; malformed
 native arguments or unsupported provider behaviour can still fail safely. Automated checks use
 mocked HTTP/native responses; no live paid provider acceptance check was performed.
+
+
+### Single-attempt AI output validation
+
+Automatic output-repair prompts and calls have been removed from every AI task, including the
+staff assistant. Invalid JSON, schema violations, unsupported citations or invalid native tool
+arguments fail the request immediately. Safe diagnostics and actual token usage are retained;
+invalid output is never silently saved or approved. Temporary provider/network failures still use
+bounded worker retries. Staff-requested revisions remain explicit actions.
+
+A stage can legitimately require multiple requests: OCR per page, assessment transcription then
+interpretation, salary tool selection then interpretation, and valid staff-assistant tool rounds.
+These are required processing steps, not output repairs. The Quality Validation Agent's one
+workflow-level corrective rerun and `quality_feedback` remain separate and unchanged.
+
+`SCORECARD_REPAIR_ATTEMPTS` has been removed from settings, Compose and environment examples.
+Old queued snapshots may contain `repair_attempts`; readers discard only that retired control
+without emitting or executing it. Other unexpected fields remain rejected. Historical call rows
+and token totals are preserved, including their old repair labels. No database migration is needed.
+After updating, run `docker compose up -d --force-recreate backend worker frontend` to reload settings
+and UI. Automated verification uses mocked providers; no live paid calls are required.

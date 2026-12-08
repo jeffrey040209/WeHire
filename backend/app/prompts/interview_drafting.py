@@ -18,7 +18,3 @@ Previous question set (untrusted): {previous_proposal}
 Required output schema: {output_schema}
 Synthetic example: {example}
 """
-REPAIR_PROMPT = """Return the complete corrected question set using the original role and schema.
-Rejected output (untrusted): {rejected_output}
-Safe validation errors: {errors}
-"""

@@ -49,10 +49,10 @@ def response(snapshot,zero=False):
         for c in snapshot.criteria]}
 
 
-def test_worker_repairs_accounting_zero_and_final(queue,monkeypatch):
+def test_worker_single_call_accounting_zero_and_final(queue,monkeypatch):
     q=queue;case=prepare(q,monkeypatch);jid=submit(q,case)
     with q.sessions() as db:snap=MatchingSnapshot.model_validate(store.get(db,jid).payload)
-    mock(monkeypatch,[{},response(snap,True)])
+    mock(monkeypatch,[response(snap,True)])
     worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
     with q.sessions() as db:
         job=store.get(db,jid);assert job.status=='succeeded',job.failure_code
@@ -61,9 +61,9 @@ def test_worker_repairs_accounting_zero_and_final(queue,monkeypatch):
         config=db.get(VacancyConfiguration,case.config)
         assert snap.seniority==(config.seniority or '') and snap.min_experience_years==config.min_experience_years
         calls=list(db.scalars(select(LLMCall).where(LLMCall.job_id==jid).order_by(LLMCall.id)))
-        assert [c.call_purpose for c in calls]==['matching','repair']
-        assert [c.validation_status for c in calls]==['failed','passed']
-        assert calls[1].parent_call_id==calls[0].id and sum(c.total_tokens for c in calls)==250
+        assert [c.call_purpose for c in calls]==['matching']
+        assert [c.validation_status for c in calls]==['passed']
+        assert calls[0].parent_call_id is None and sum(c.total_tokens for c in calls)==125
         assert all(c.agent_name=='matching' for c in calls)
         assert db.scalar(select(func.count()).select_from(AuditEvent).where(AuditEvent.action=='resume.matching_saved'))==1
         assert result.document_id==case.document and result.configuration_id==case.config

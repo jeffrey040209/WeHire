@@ -1,4 +1,5 @@
 """Current questionnaire contracts; candidate answers are deliberately out of scope."""
+from app.schemas.stored_ai import RetiredRepairCompatibility
 from typing import Literal
 from pydantic import Field, model_validator
 from pydantic_core import PydanticCustomError
@@ -65,7 +66,7 @@ class GenerationRequest(Input):
 class PublishRequest(Input):
     review_confirmed: Literal[True]
 
-class QuestionnaireSnapshot(Input):
+class QuestionnaireSnapshot(Input, RetiredRepairCompatibility):
     configuration_id: int = Field(gt=0, strict=True)
     source_revision: int = Field(gt=0, strict=True)
     rules: list[MandatoryRule] = Field(min_length=1, max_length=50)
@@ -79,7 +80,7 @@ class QuestionnaireSnapshot(Input):
     temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
     max_tokens: int = Field(default=8000, ge=1, le=32768, strict=True)
     timeout_seconds: int = Field(ge=1, le=60, strict=True)
-    repair_attempts: int = Field(ge=0, le=2, strict=True)
+
 
     @model_validator(mode="after")
     def input_consistency(self):

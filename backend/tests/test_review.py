@@ -39,12 +39,16 @@ def test_zero_ratings_need_gaps_and_can_support_lower_match():
     p=proposal();p['gaps']=[{'criterion_id':999,'significance':'minor','explanation':'unknown'}]
     with pytest.raises(ValueError):validate_recommendation(Recommendation.model_validate(p),snapshot())
 
-def test_agent_repairs_and_technical_no_calls():
+def test_agent_single_attempt_and_technical_no_calls():
     class Provider:
         def generate(self,*args):return json.dumps(next(values))
-    values=iter([{},proposal()]);result=recommendation.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())
-    assert result['model_calls']==2
+    values=iter([proposal()]);result=recommendation.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())
+    assert result['model_calls']==1
     assert recommendation.run(SimpleNamespace(),snapshot(technical=True),provider=object())['model_calls']==0
+    values=iter([{},proposal()])
+    with pytest.raises(Exception, match='invalid_model_output'):
+        recommendation.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())
+    assert next(values)==proposal()
 
 
 def test_no_mandatory_checks_and_full_score_not_lower_match():

@@ -235,9 +235,9 @@ def test_unknown_citations_and_unbounded_loop_rejected():
         staff_assistant.run(
             context(rec), snapshot(), [], lambda *_: {}, provider=Invalid()
         )
-    assert len(rec.calls) == 5
-    assert [call["parent"] for call in rec.calls] == [None, 1, 2, 3, 4]
-    assert all(call["metadata"]["purpose"] == "repair" for call in rec.calls[1:])
+    assert len(rec.calls) == 1
+    assert [call["parent"] for call in rec.calls] == [None]
+    assert rec.calls[0]["metadata"]["purpose"] == "tool_selection"
 
     class Loop:
         def request_tools(self, *args, **kwargs):
@@ -258,38 +258,10 @@ def test_unknown_citations_and_unbounded_loop_rejected():
 
 def test_invalid_arguments_cannot_inject_identity():
     class Provider:
-        count = 0
-
-        def request_tools(self, *args, **kwargs):
-            self.count += 1
-            if self.count == 1:
-                return answer_message(
-                    content="",
-                    tool_calls=[
-                        {
-                            "id": "bad",
-                            "name": "list_my_vacancies",
-                            "args": {"user_id": 999},
-                        }
-                    ],
-                )
-            return answer_message(
-                content=json.dumps(
-                    {
-                        "kind": "clarification",
-                        "answer": "Please choose a vacancy.",
-                        "reference_ids": [],
-                    }
-                )
-            )
-
-    staff_assistant.run(
-        context(Recorder()),
-        snapshot(),
-        [],
-        lambda *_: pytest.fail("Identity injection reached service"),
-        provider=Provider(),
-    )
+        def request_tools(self,*args,**kwargs):return answer_message(tool_calls=[{'id':'bad','name':'list_my_vacancies','args':{'user_id':999}}])
+    recorder=Recorder()
+    with pytest.raises(ProviderError):staff_assistant.run(context(recorder),snapshot(),[],lambda *_:pytest.fail('Identity injection reached service'),provider=Provider())
+    assert len(recorder.calls)==1
 
 
 def test_private_api_idempotency_csrf_and_atomic_completion(harness, monkeypatch):
@@ -558,37 +530,11 @@ def test_specific_value_free_validation_feedback(content, expected, path):
 
 def test_repair_receives_specific_errors_and_diagnostics_survive_success():
     class Provider:
-        count = 0
-
-        def request_tools(self, snapshot, messages, context, tools, **kwargs):
-            self.count += 1
-            if self.count == 1:
-                return answer_message(content="{}")
-            repair = messages[-1]["content"]
-            assert "missing" in repair and "kind" in repair and "answer" in repair
-            assert "reference_ids" in repair
-            return answer_message(
-                content=json.dumps(
-                    {
-                        "kind": "clarification",
-                        "answer": "Which vacancy should I inspect?",
-                        "reference_ids": [],
-                    }
-                )
-            )
-
-    recorder = Recorder()
-    result = staff_assistant.run(
-        context(recorder), snapshot(), [], lambda *_: {}, provider=Provider()
-    )
-    assert result["answer"] == "Which vacancy should I inspect?"
-    assert recorder.calls[0]["validation_errors"][0] == {
-        "type": "missing",
-        "path": ["kind"],
-    }
-    assert (
-        recorder.calls[1]["parent"] == 1 and recorder.calls[1]["validation"] == "passed"
-    )
+        def request_tools(self,*args,**kwargs):return answer_message(content='{}')
+    recorder=Recorder()
+    with pytest.raises(ProviderError):staff_assistant.run(context(recorder),snapshot(),[],lambda *_:{},provider=Provider())
+    assert len(recorder.calls)==1
+    assert recorder.calls[0]['validation_errors'][0]=={'type':'missing','path':['kind']}
 
 
 def test_unknown_field_names_are_not_logged():
@@ -612,84 +558,17 @@ def test_unknown_field_names_are_not_logged():
 
 def test_plain_text_answer_is_repaired_into_native_contract():
     class Provider:
-        count = 0
-
-        def request_tools(self, snapshot, messages, context, tools, **kwargs):
-            assert kwargs["tool_choice"] == "required"
-            self.count += 1
-            if self.count == 1:
-                return AIMessage(content="Which application should I summarise?")
-            assert "submit_staff_answer" in messages[-1]["content"]
-            return answer_message(
-                content=json.dumps(
-                    {
-                        "kind": "clarification",
-                        "answer": "Which application should I summarise?",
-                        "reference_ids": [],
-                    }
-                )
-            )
-
-    recorder = Recorder()
-    result = staff_assistant.run(
-        context(recorder),
-        snapshot(),
-        [],
-        lambda *_: pytest.fail("Unexpected read"),
-        provider=Provider(),
-    )
-    assert result["answer"] == "Which application should I summarise?"
-    assert recorder.calls[0]["validation_errors"] == [
-        {"type": "assistant_structured_answer_required", "path": []}
-    ]
-    assert recorder.calls[1]["parent"] == 1
+        def request_tools(self,*args,**kwargs):return AIMessage(content='Which application should I summarise?')
+    recorder=Recorder()
+    with pytest.raises(ProviderError):staff_assistant.run(context(recorder),snapshot(),[],lambda *_:pytest.fail('Unexpected read'),provider=Provider())
+    assert len(recorder.calls)==1
+    assert recorder.calls[0]['validation_errors']==[{'type':'assistant_structured_answer_required','path':[]}]
 
 
 def test_mixed_final_and_read_calls_do_not_execute_reads():
     class Provider:
-        count = 0
-
-        def request_tools(self, *args, **kwargs):
-            self.count += 1
-            if self.count == 1:
-                return AIMessage(
-                    content="",
-                    tool_calls=[
-                        {"id": "read", "name": "list_my_vacancies", "args": {}},
-                        {
-                            "id": "final",
-                            "name": "submit_staff_answer",
-                            "args": {
-                                "kind": "clarification",
-                                "answer": "Which role?",
-                                "reference_ids": [],
-                            },
-                        },
-                    ],
-                )
-            messages = args[1]
-            assert len([m for m in messages if isinstance(m, ToolMessage)]) == 2
-            return answer_message(
-                content=json.dumps(
-                    {
-                        "kind": "clarification",
-                        "answer": "Which role?",
-                        "reference_ids": [],
-                    }
-                )
-            )
-
-    from langchain_core.messages import ToolMessage
-
-    recorder = Recorder()
-    staff_assistant.run(
-        context(recorder),
-        snapshot(),
-        [],
-        lambda *_: pytest.fail("Mixed reply executed a read"),
-        provider=Provider(),
-    )
-    assert (
-        recorder.calls[0]["validation_errors"][0]["type"]
-        == "assistant_mixed_answer_tools"
-    )
+        def request_tools(self,*args,**kwargs):return AIMessage(content='',tool_calls=[{'id':'read','name':'list_my_vacancies','args':{}},{'id':'final','name':'submit_staff_answer','args':{'kind':'clarification','answer':'Which role?','reference_ids':[]}}])
+    recorder=Recorder()
+    with pytest.raises(ProviderError):staff_assistant.run(context(recorder),snapshot(),[],lambda *_:pytest.fail('Mixed reply executed a read'),provider=Provider())
+    assert len(recorder.calls)==1
+    assert recorder.calls[0]['validation_errors'][0]['type']=='assistant_mixed_answer_tools'

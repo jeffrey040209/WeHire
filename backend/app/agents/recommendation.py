@@ -1,52 +1,146 @@
 """One bounded recommendation model task, using the shared LangChain provider and recorder."""
+
 import json
 import logging
 from pydantic import ValidationError
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
-from app.prompts.recommendation import SYSTEM_PROMPT, PROMPT, REPAIR_PROMPT, synthetic_example, DEFINITIONS
+from app.prompts.recommendation import (
+    SYSTEM_PROMPT,
+    PROMPT,
+    synthetic_example,
+    DEFINITIONS,
+)
 from app.prompts.rendering import render_prompt
-from app.schemas.review import Recommendation, RecommendationResult, validate_recommendation
+from app.schemas.review import (
+    Recommendation,
+    RecommendationResult,
+    validate_recommendation,
+)
 
-logger=logging.getLogger(__name__)
-SAFE_FIELDS={"category","rationale","strengths","gaps","significance","lower_match_basis","human_review_required","criteria","criterion_id","state","rating","explanation","citations","evidence_id","source_id","quote"}
-SAFE_ERRORS={"invalid_gap_coverage","technical_category_is_backend_owned","mandatory_requirement_precedence","unsupported_requirement_check","lower_match_needs_supported_basis","lower_match_basis_must_be_low_rated","unexpected_lower_match_basis","duplicate_criterion_id","criterion_coverage","unauthorised_citation","evidence_source_mismatch","unsupported_quotation"}
+logger = logging.getLogger(__name__)
+SAFE_FIELDS = {
+    "category",
+    "rationale",
+    "strengths",
+    "gaps",
+    "significance",
+    "lower_match_basis",
+    "human_review_required",
+    "criteria",
+    "criterion_id",
+    "state",
+    "rating",
+    "explanation",
+    "citations",
+    "evidence_id",
+    "source_id",
+    "quote",
+}
+SAFE_ERRORS = {
+    "invalid_gap_coverage",
+    "technical_category_is_backend_owned",
+    "mandatory_requirement_precedence",
+    "unsupported_requirement_check",
+    "lower_match_needs_supported_basis",
+    "lower_match_basis_must_be_low_rated",
+    "unexpected_lower_match_basis",
+    "duplicate_criterion_id",
+    "criterion_coverage",
+    "unauthorised_citation",
+    "evidence_source_mismatch",
+    "unsupported_quotation",
+}
+
 
 def safe_feedback(error):
-    if isinstance(error,ValidationError):
-        return [{"type":e["type"],"path":[p if isinstance(p,int) or p in SAFE_FIELDS else "unknown_field" for p in e["loc"]]}
-            for e in error.errors(include_input=False,include_context=False,include_url=False)[:20]]
-    return [{"type":str(error) if str(error) in SAFE_ERRORS else "invalid_model_output"}]
+    if isinstance(error, ValidationError):
+        return [
+            {
+                "type": e["type"],
+                "path": [
+                    p if isinstance(p, int) or p in SAFE_FIELDS else "unknown_field"
+                    for p in e["loc"]
+                ],
+            }
+            for e in error.errors(
+                include_input=False, include_context=False, include_url=False
+            )[:20]
+        ]
+    return [
+        {"type": str(error) if str(error) in SAFE_ERRORS else "invalid_model_output"}
+    ]
 
-def run(context,snapshot,*,provider=None):
+
+def run(context, snapshot, *, provider=None):
     if snapshot.technical_issue:
-        return RecommendationResult(output=Recommendation(category='processing_issue',rationale='Technical or superseded screening inputs require attention; no suitability judgement.',strengths=[],gaps=[],human_review_required=True),model_calls=0).model_dump(mode='json')
-    provider=provider or AlibabaProvider()
-    content=render_prompt(PROMPT,role_context=snapshot.role_context.model_dump(),
-        criteria=[c.model_dump(mode="json") for c in snapshot.criteria],calculation=snapshot.calculation,
-        evidence=[e.model_dump() for e in snapshot.evidence],sources=[s.model_dump() for s in snapshot.sources],
-        eligibility=snapshot.eligibility,categories=DEFINITIONS,output_schema=Recommendation.model_json_schema(),synthetic_example=synthetic_example(),
-        quality_feedback=snapshot.quality_feedback or "none")
-    messages=[{"role":"system","content":SYSTEM_PROMPT},{"role":"user","content":content}]
-    recorder=getattr(context,"llm_recorder",None);parent=None
-    for repair in range(snapshot.repair_attempts+1):
+        return RecommendationResult(
+            output=Recommendation(
+                category="processing_issue",
+                rationale="Technical or superseded screening inputs require attention; no suitability judgement.",
+                strengths=[],
+                gaps=[],
+                human_review_required=True,
+            ),
+            model_calls=0,
+        ).model_dump(mode="json")
+    provider = provider or AlibabaProvider()
+    content = render_prompt(
+        PROMPT,
+        role_context=snapshot.role_context.model_dump(),
+        criteria=[c.model_dump(mode="json") for c in snapshot.criteria],
+        calculation=snapshot.calculation,
+        evidence=[e.model_dump() for e in snapshot.evidence],
+        sources=[s.model_dump() for s in snapshot.sources],
+        eligibility=snapshot.eligibility,
+        categories=DEFINITIONS,
+        output_schema=Recommendation.model_json_schema(),
+        synthetic_example=synthetic_example(),
+        quality_feedback=snapshot.quality_feedback or "none",
+    )
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": content},
+    ]
+    recorder = getattr(context, "llm_recorder", None)
+    context.check()
+    identifier = (
+        recorder.start(
+            snapshot, 1, None, agent_name="recommendation", purpose="recommendation"
+        )
+        if recorder
+        else None
+    )
+
+    observed = CallContext(context, recorder, identifier)
+    raw = None
+    try:
+        raw = provider.generate(snapshot, messages, observed)
+        observed.record_response({})
         context.check()
-        identifier=recorder.start(snapshot,repair+1,parent,agent_name="recommendation",purpose="repair" if repair else "recommendation") if recorder else None
-        parent=identifier;observed=CallContext(context,recorder,identifier);raw=None
-        try:
-            raw=provider.generate(snapshot,messages,observed)
-            observed.record_response({});context.check()
-            output=Recommendation.model_validate_json(raw)
-            validate_recommendation(output,snapshot)
-            observed.finish("completed","passed")
-            return RecommendationResult(output=output,model_calls=repair+1).model_dump(mode="json")
-        except (ValueError,ProviderError) as error:
-            invalid=not isinstance(error,ProviderError) or error.code=="invalid_model_output"
-            observed.finish("completed" if invalid else "failed","failed" if invalid else "not_run","invalid_model_output" if invalid else error.code)
-            if not invalid:raise
-            feedback=safe_feedback(error)
-            logger.warning("Recommendation validation rejected: configuration_id=%s issues=%s",snapshot.configuration_id,json.dumps(feedback))
-            if repair==snapshot.repair_attempts:raise ProviderError("invalid_model_output") from None
-            messages=messages[:2]+[{"role":"user","content":render_prompt(REPAIR_PROMPT,previous_output=raw,validation_errors=feedback)}]
-        except BaseException:
-            observed.finish("interrupted","not_run","call_interrupted")
+        output = Recommendation.model_validate_json(raw)
+        validate_recommendation(output, snapshot)
+        observed.finish("completed", "passed")
+        return RecommendationResult(output=output, model_calls=1).model_dump(
+            mode="json"
+        )
+    except (ValueError, ProviderError) as error:
+        invalid = (
+            not isinstance(error, ProviderError) or error.code == "invalid_model_output"
+        )
+        observed.finish(
+            "completed" if invalid else "failed",
+            "failed" if invalid else "not_run",
+            "invalid_model_output" if invalid else error.code,
+        )
+        if not invalid:
             raise
+        feedback = safe_feedback(error)
+        logger.warning(
+            "Recommendation validation rejected: configuration_id=%s issues=%s",
+            snapshot.configuration_id,
+            json.dumps(feedback),
+        )
+        raise ProviderError("invalid_model_output") from None
+    except BaseException:
+        observed.finish("interrupted", "not_run", "call_interrupted")
+        raise

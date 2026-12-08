@@ -39,7 +39,7 @@ def task_output(task):
 
 
 @pytest.mark.parametrize("task",["scorecard","evidence","ocr"])
-def test_real_langchain_path_accounts_each_repair_once(task,monkeypatch):
+def test_real_langchain_invalid_output_is_accounted_without_repair(task,monkeypatch):
     requests=[];invocations=[];recorder=Recorder()
     original=model_client.AlibabaChatModel._generate
     def generate(self,*args,**kwargs):
@@ -52,11 +52,11 @@ def test_real_langchain_path_accounts_each_repair_once(task,monkeypatch):
             "usage":{"prompt_tokens":100,"completion_tokens":25,"total_tokens":125},
             "choices":[{"finish_reason":"stop","message":{"content":json.dumps({} if len(requests)==1 else task_output(task))}}]})
     provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
-    run_task(task,provider,recorder)
-    assert len(requests)==len(invocations)==len(recorder.calls)==2
-    assert [call["validation"] for call in recorder.calls]==["failed","passed"]
-    assert recorder.calls[1]["parent"]==1
-    assert sum(call["usage"]["total_tokens"] for call in recorder.calls)==250
+    with pytest.raises(model_client.ProviderError):run_task(task,provider,recorder)
+    assert len(requests)==len(invocations)==len(recorder.calls)==1
+    assert [call["validation"] for call in recorder.calls]==["failed"]
+    assert recorder.calls[0]["parent"] is None
+    assert sum(call["usage"]["total_tokens"] for call in recorder.calls)==125
     for body in requests:
         assert body["model"]=="deepseek-v4.1-flash"
         assert body["response_format"]=={"type":"json_object"} and body["enable_thinking"] is False

@@ -39,7 +39,7 @@ def snapshot(db,auth,app_id,result_id,quality_feedback=()):
         'screening_result_id':row.id,'quality_feedback':list(quality_feedback),'role_context':RoleBriefInput(**{k:getattr(config,k) for k in vacancies.BRIEF_FIELDS}),
         'calculation':row.calculation,'eligibility':mandatory,'eligibility_submission_id':mandatory['submission_id'],
         'model':settings.scorecard_model,'base_url':settings.dashscope_base_url,'temperature':settings.llm_temperature,
-        'max_tokens':settings.llm_max_tokens,'timeout_seconds':settings.scorecard_timeout_seconds,'repair_attempts':settings.scorecard_repair_attempts,
+        'max_tokens':settings.llm_max_tokens,'timeout_seconds':settings.scorecard_timeout_seconds,
         'technical_issue':technical(db,row) or mandatory['resume_configuration_mismatch'] or mandatory['configuration_id']!=row.configuration_id})
 
 

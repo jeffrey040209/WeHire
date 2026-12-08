@@ -119,7 +119,7 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
         brief={k: getattr(config, k) for k in vacancies.BRIEF_FIELDS}, short_brief=request.short_brief,
         facts=request.facts, criteria=criteria, question_count=request.question_count, context=frozen,
         model=settings.scorecard_model, base_url=settings.dashscope_base_url,
-        repair_attempts=settings.scorecard_repair_attempts, timeout_seconds=settings.scorecard_timeout_seconds,
+         timeout_seconds=settings.scorecard_timeout_seconds,
         temperature=settings.llm_temperature, max_tokens=settings.llm_max_tokens,
         parent_job_id=request.parent_job_id, instruction=request.instruction, previous_proposal=previous)
     job, created = job_store.insert_once(db, {"requested_by_id": auth.user.id, "vacancy_id": vacancy_id,

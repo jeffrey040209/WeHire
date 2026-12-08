@@ -98,7 +98,7 @@ def enqueue(db,auth,vacancy_id,configuration_id,request,key,*,commit=True):
         rules=required,role_context=context(configuration),parent_questionnaire_id=request.parent_questionnaire_id,
         instruction=request.instruction,previous_draft=previous,model=settings.scorecard_model,base_url=settings.dashscope_base_url,
         temperature=settings.llm_temperature,max_tokens=settings.llm_max_tokens,
-        timeout_seconds=settings.scorecard_timeout_seconds,repair_attempts=settings.scorecard_repair_attempts)
+        timeout_seconds=settings.scorecard_timeout_seconds,)
     job,created=job_store.insert_once(db,{"requested_by_id":auth.user.id,"vacancy_id":vacancy_id,"application_id":None,
         "task_type":"questionnaire.revise" if previous else "questionnaire.generate","payload":snapshot.model_dump(mode="json"),
         "payload_hash":fingerprint,"idempotency_hash":jobs.digest(key),"max_attempts":settings.job_max_attempts,

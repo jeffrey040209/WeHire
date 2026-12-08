@@ -133,7 +133,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, context
     {current && <p role="status" className="text-sm text-slate-500">{current.status} · Reported tokens: {current.llm_usage?.reported_totals.total_tokens ?? "not reported"}{current.failure_reason ? ` · ${current.failure_reason}` : ""}</p>}
     {current?.llm_calls?.some(call => call.validation_errors?.length) && <section aria-label="Validation details" className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
       <h4 className="text-sm font-semibold">Model output validation details</h4>
-      <p className="mt-1 text-sm text-slate-600">Each entry shows why a model response was rejected. A later repair may have succeeded.</p>
+      <p className="mt-1 text-sm text-slate-600">Each entry shows why a model response was rejected. Invalid output is rejected without an automatic repair call.</p>
       {current.llm_calls.filter(call => call.validation_errors?.length).map(call => <div key={call.id} className="mt-3 text-sm">
         <p className="font-medium">Attempt {call.attempt} · Call {call.call_number} · {call.call_purpose}</p>
         <ul className="mt-1 list-disc space-y-1 pl-5">{call.validation_errors!.map((error, index) => <li key={index}>

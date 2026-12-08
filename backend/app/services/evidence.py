@@ -52,7 +52,7 @@ def enqueue(db, auth, application_id, document_id, key,*,commit=True):
     snapshot=ExtractionSnapshot(document_id=document.id,document_version=document.version,application_id=application.id,
         configuration_id=document.configuration_id,source_revision=config.revision,file_type=document.file_type,
         model=settings.scorecard_model,base_url=settings.dashscope_base_url,
-        repair_attempts=settings.scorecard_repair_attempts,timeout_seconds=settings.scorecard_timeout_seconds,
+        timeout_seconds=settings.scorecard_timeout_seconds,
         temperature=settings.llm_temperature,max_tokens=settings.llm_max_tokens,
         max_bytes=settings.resume_max_bytes,max_pages=settings.resume_max_pages,
         max_uncompressed=settings.resume_docx_max_uncompressed_bytes,max_chars=settings.resume_text_max_chars,

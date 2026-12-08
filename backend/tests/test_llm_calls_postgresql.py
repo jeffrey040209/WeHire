@@ -42,9 +42,9 @@ def mocked_worker(q,monkeypatch,responses):
     return worker
 
 
-def test_repair_records_and_totals_survive_job_rollback(queue,monkeypatch):
+def test_single_call_record_and_totals_survive_job_rollback(queue,monkeypatch):
     q=queue;vid,cid=prepare(q,monkeypatch);identifier=submit(q,vid,cid);lease=claim(q,identifier)
-    responses=iter([response(content="{}",usage=usage()),response(usage={"prompt_tokens":200,"completion_tokens":50,"total_tokens":250})])
+    responses=iter([response(usage=usage())])
     depth=[0]
     @contextmanager
     def sessions():
@@ -65,11 +65,11 @@ def test_repair_records_and_totals_survive_job_rollback(queue,monkeypatch):
         assert store.result(db,identifier) is None
         data=summary(db,identifier)
     rows=data["llm_calls"]
-    assert len(rows)==2 and rows[1]["parent_call_id"]==rows[0]["id"]
-    assert [r["call_purpose"] for r in rows]==["generation","repair"]
-    assert [r["validation_status"] for r in rows]==["failed","passed"]
+    assert len(rows)==1 and rows[0]["parent_call_id"] is None
+    assert [r["call_purpose"] for r in rows]==["generation"]
+    assert [r["validation_status"] for r in rows]==["passed"]
     assert all(r["status"]=="completed" for r in rows)
-    assert data["llm_usage"]["reported_totals"]["total_tokens"]==375
+    assert data["llm_usage"]["reported_totals"]["total_tokens"]==125
     assert set(data["llm_usage"]["reported_totals"])=={"input_tokens","output_tokens","total_tokens"}
     assert set(data["llm_usage"]["unknown_by_field"])=={"input_tokens","output_tokens","total_tokens"}
     assert data["llm_usage"]["coverage"]=="reported"

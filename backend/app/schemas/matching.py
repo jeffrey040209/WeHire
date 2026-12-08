@@ -1,4 +1,5 @@
 """Strict matching contracts; model output never supplies calculated points."""
+from app.schemas.stored_ai import RetiredRepairCompatibility
 from decimal import Decimal
 from typing import Literal
 from pydantic import Field, model_validator
@@ -48,7 +49,7 @@ class MatchingOutput(Input):
 class MatchingRequest(Input):
     extraction_id: int = Field(gt=0, strict=True)
 
-class MatchingSnapshot(Input):
+class MatchingSnapshot(Input, RetiredRepairCompatibility):
     application_id: int = Field(gt=0, strict=True)
     document_id: int = Field(gt=0, strict=True)
     document_version: int = Field(gt=0, strict=True)
@@ -69,7 +70,7 @@ class MatchingSnapshot(Input):
     temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
     max_tokens: int = Field(default=8000, ge=1, le=32768, strict=True)
     timeout_seconds: int = Field(ge=1, le=60, strict=True)
-    repair_attempts: int = Field(ge=0, le=2, strict=True)
+
 
     @model_validator(mode="after")
     def valid_inputs(self):

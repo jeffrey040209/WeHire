@@ -34,7 +34,3 @@ Candidate-reported test provider (not verified): {provider}
 Extracted report data: {report}
 Required output schema: {schema}
 """
-REPAIR = """Return corrected JSON matching the original schema and original evidence only.
-Do not fill missing facts with guesses. Rejected output: {previous}
-Validation feedback: {errors}
-"""

@@ -35,18 +35,18 @@ def submit(q,case,key='recommendation-request-001'):
 def result():return {'category':'requirement_check','rationale':'Candidate confirmation is unknown.','strengths':[],'gaps':[],'human_review_required':True}
 
 
-def test_concurrent_enqueue_worker_repairs_and_usage(queue,monkeypatch):
+def test_concurrent_enqueue_worker_single_call_and_usage(queue,monkeypatch):
     q=queue;case=prepare_review(q,monkeypatch)
     with ThreadPoolExecutor(max_workers=4) as pool:ids=list(pool.map(lambda _:submit(q,case),range(4)))
     assert len(set(ids))==1
     assert submit(q,case,'different-review-key')==ids[0]
-    mock(monkeypatch,[{},result()]);worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
+    mock(monkeypatch,[result()]);worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
     with q.sessions() as db:
         assert store.get(db,ids[0]).status=='succeeded'
         calls=list(db.scalars(select(LLMCall).where(LLMCall.job_id==ids[0]).order_by(LLMCall.id)))
-        assert [c.call_purpose for c in calls]==['recommendation','repair']
-        assert [c.validation_status for c in calls]==['failed','passed']
-        assert calls[1].parent_call_id==calls[0].id and sum(c.total_tokens for c in calls)==250
+        assert [c.call_purpose for c in calls]==['recommendation']
+        assert [c.validation_status for c in calls]==['passed']
+        assert len(calls)==1 and calls[0].parent_call_id is None and sum(c.total_tokens for c in calls)==125
         assert db.scalar(select(func.count()).select_from(ScreeningRecommendation))==1
         auth=SimpleNamespace(user=store.user(db,q.user_id))
         with pytest.raises(jobs.JobError):review.enqueue(db,auth,case.app,RecommendationRequest(screening_result_id=999999),'recommendation-request-001')

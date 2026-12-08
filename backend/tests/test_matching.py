@@ -66,13 +66,10 @@ def test_strict_ratings_and_no_model_points(update):
 
 
 def test_agent_repairs_prompt_and_feedback():
-    provider=SimpleNamespace(messages=[]);values=iter([{},output(True)])
-    def generate(s,m,c):provider.messages.append(deepcopy(m));return json.dumps(next(values))
+    provider=SimpleNamespace(messages=[])
+    def generate(s,m,c):provider.messages.append(deepcopy(m));return '{}'
     provider.generate=generate
-    result=matching.run(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)
-    assert result['model_calls']==2
-    assert 'Observable level 4' in provider.messages[0][1]['content']
-    assert 'missing' in provider.messages[1][-1]['content']
-    assert 'Python developer' not in json.dumps(matching.safe_feedback(ValueError('Python developer')))
-    provider.generate=lambda *args:'{}'
     with pytest.raises(ProviderError):matching.run(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)
+    assert len(provider.messages)==1
+    assert 'Observable level 4' in provider.messages[0][1]['content']
+    assert 'Python developer' not in json.dumps(matching.safe_feedback(ValueError('Python developer')))

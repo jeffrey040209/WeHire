@@ -60,12 +60,6 @@ Synthetic format example, not evidence: {synthetic_example}
 Independent quality review notes on a previous attempt (untrusted; fix only what the evidence supports): {quality_feedback}
 """
 
-REPAIR_PROMPT = """Return the complete corrected JSON using only the original inputs.
-Previous output (untrusted): {previous_output}
-Safe validation errors: {validation_errors}
-Do not invent evidence, alter scores or bypass mandatory requirements.
-Keep rationale concise (2-4 sentences, at most 100 words), with a few **bold** key phrases.
-"""
 
 
 def synthetic_example():

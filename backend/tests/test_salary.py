@@ -168,15 +168,13 @@ def test_request_43_shape_one_unstated_period_does_not_fail_and_schema_repair_na
     guessed['proposal'].update(status='insufficient_evidence',minimum=None,maximum=None,source_ids=[])
     guessed['evidence'][1].update(minimum='4500',maximum='6500',period='unspecified',quote='Salary RM 4,500 - RM 6,500.')
     broken={**guessed,'evidence':[{**guessed['evidence'][0],'period':'weekly'},guessed['evidence'][1]]}
-    outputs=iter([json.dumps(broken),json.dumps(guessed)]);calls=[]
+    outputs=iter([json.dumps(guessed)]);calls=[]
     class Provider:
         def request_tools(self, snapshot, *args): return tool_plan(snapshot)
         def generate(self,snapshot,m,context):calls.append(m);return next(outputs)
     search=lambda query,number:[rows[number-1].model_dump(exclude={'source_id','evidence_kind'})]
     result=run(SimpleNamespace(check=lambda:None),snapshot(),search=search,provider=Provider())
-    # Schema error: repair feedback names evidence row 0 and its period field, with no values.
-    repair=calls[1][-1]['content']
-    assert '"path": ["evidence", 0, "period"]' in repair and 'weekly' not in repair.split('Safe validation feedback:')[1]
+    assert len(calls)==1
     # The model-reported unknown period is excluded for that source only; research completes.
     calc=result['calculation']
     assert calc['excluded']==[{'source_id':'source-2','reason':'period_not_stated'}] and calc['sample_count']==1
@@ -222,13 +220,13 @@ def test_proposal_contract_rejects_invalid_ranges_and_missing_reasoning(change):
 
 def test_repair_receives_invalid_proposal_source_diagnostic():
     from app.agents.salary_research import interpret
+    from app.agents.model_client import ProviderError
     value=interpretation().model_dump(mode='json');value['proposal']['source_ids']=['invented']
-    outputs=iter([json.dumps(value),interpretation().model_dump_json()]);messages=[]
+    messages=[]
     class Provider:
-        def generate(self,snapshot,data,context):messages.append(data);return next(outputs)
-    result=interpret(SimpleNamespace(check=lambda:None),snapshot(),source_rows(),provider=Provider())
-    assert result.proposal.minimum==Decimal('4700')
-    assert 'unsupported_proposal_source' in messages[1][-1]['content']
+        def generate(self,snapshot,data,context):messages.append(data);return json.dumps(value)
+    with pytest.raises(ProviderError):interpret(SimpleNamespace(check=lambda:None),snapshot(),source_rows(),provider=Provider())
+    assert len(messages)==1
 
 
 @pytest.mark.parametrize('excerpt', [

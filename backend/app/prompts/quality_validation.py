@@ -38,11 +38,6 @@ Required output JSON schema: {output_schema}
 Synthetic format example, not evidence: {synthetic_example}
 """
 
-REPAIR_PROMPT = """Return the complete corrected JSON using only the original inputs.
-Previous output (untrusted): {previous_output}
-Safe validation errors: {validation_errors}
-Drop any issue you cannot support with authorised IDs and exact quotations.
-"""
 
 
 def synthetic_example():

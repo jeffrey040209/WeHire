@@ -49,8 +49,8 @@ def provider(monkeypatch,*,invalid_first=False):
     return calls
 
 
-def test_real_worker_repair_accounting_and_concurrent_publication(queue,monkeypatch):
-    q=queue;vid,cid=prepare(q,monkeypatch);calls=provider(monkeypatch,invalid_first=True)
+def test_real_worker_single_call_accounting_and_concurrent_publication(queue,monkeypatch):
+    q=queue;vid,cid=prepare(q,monkeypatch);calls=provider(monkeypatch,invalid_first=False)
     identifier=enqueue(q,vid,cid)
     with ThreadPoolExecutor(max_workers=4) as pool:
         assert set(pool.map(lambda _:enqueue(q,vid,cid),range(4)))=={identifier}
@@ -60,10 +60,10 @@ def test_real_worker_repair_accounting_and_concurrent_publication(queue,monkeypa
         record=db.scalar(select(Questionnaire).where(Questionnaire.job_id==identifier));qid=record.id
         assert db.scalar(select(func.count()).select_from(JobResult))==1
         logs=list(db.scalars(select(LLMCall).where(LLMCall.job_id==identifier).order_by(LLMCall.id)))
-        assert [c.call_purpose for c in logs]==["generation","repair"]
-        assert logs[1].parent_call_id==logs[0].id
+        assert [c.call_purpose for c in logs]==["generation"]
+        assert len(logs)==1 and logs[0].parent_call_id is None
         assert all(c.agent_name=="clarification" and c.total_tokens==20 for c in logs)
-        assert [c.validation_status for c in logs]==["failed","passed"]
+        assert [c.validation_status for c in logs]==["passed"]
     revised=enqueue(q,vid,cid,"question-worker-revision",GenerationRequest(parent_questionnaire_id=qid,instruction="Make it shorter"))
     assert worker.tick()
     with q.sessions() as db:other=db.scalar(select(Questionnaire.id).where(Questionnaire.job_id==revised))

@@ -50,7 +50,7 @@ def snapshot(db, auth, app_id, recommendation_id, *, round=0, allow_rerun=False)
         "round": round, "allow_rerun": allow_rerun, "today": datetime.now(ZoneInfo("Asia/Kuala_Lumpur")).date().isoformat(),
         "model": settings.scorecard_model, "base_url": settings.dashscope_base_url, "temperature": settings.llm_temperature,
         "max_tokens": settings.llm_max_tokens, "timeout_seconds": settings.scorecard_timeout_seconds,
-        "repair_attempts": settings.scorecard_repair_attempts})
+        })
 
 
 def enqueue(db, auth, app_id, request, key, *, commit=True, round=0, allow_rerun=False):

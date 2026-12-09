@@ -318,6 +318,106 @@
     background-image: linear-gradient(150deg, #f4e6c8 0%, #d9ba7f 46%, #a8834b 100%);
     color: #1b150a;
   }
+
+  /* Liquid-glass lens (docked vacancy rail hover): tinted body, refracted rim, specular glint and bottom caustic. */
+  .glass-lens {
+    isolation: isolate;
+    background:
+      radial-gradient(90% 55% at 50% 112%, rgb(255 255 255 / 0.95), transparent 70%),
+      radial-gradient(70% 60% at 50% 0%, rgb(255 255 255 / 0.6), transparent 70%),
+      linear-gradient(165deg, rgb(226 232 244 / 0.9) 0%, rgb(203 213 230 / 0.62) 48%, rgb(232 237 247 / 0.85) 100%);
+    box-shadow:
+      inset 0 1px 1px rgb(255 255 255),
+      inset 0 -1px 1px rgb(255 255 255 / 0.85),
+      inset 0 7px 10px -8px rgb(15 23 42 / 0.22),
+      inset 0 -8px 12px -8px rgb(99 102 241 / 0.16),
+      0 1px 2px rgb(15 23 42 / 0.1),
+      0 8px 16px -8px rgb(15 23 42 / 0.32),
+      0 18px 28px -18px rgb(15 23 42 / 0.4);
+    -webkit-backdrop-filter: blur(10px) saturate(190%);
+    backdrop-filter: blur(10px) saturate(190%);
+  }
+  /* Rim: a hairline that catches light top-left and bottom-right, with a faint prismatic tint between. */
+  .glass-lens::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: conic-gradient(from 210deg, rgb(255 255 255) 0deg, rgb(199 210 254 / 0.75) 60deg, rgb(148 163 184 / 0.45) 110deg, rgb(255 255 255 / 0.95) 180deg, rgb(186 230 253 / 0.7) 240deg, rgb(148 163 184 / 0.4) 300deg, rgb(255 255 255) 360deg);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+  /* Specular glint: a soft curved highlight across the upper-left shoulder. */
+  .glass-lens::after {
+    content: "";
+    position: absolute;
+    top: 9%;
+    left: 17%;
+    width: 52%;
+    height: 30%;
+    border-radius: 50%;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0));
+    transform: rotate(-24deg);
+    filter: blur(0.4px);
+    pointer-events: none;
+  }
+  [data-mode="dark"] .glass-lens {
+    background:
+      radial-gradient(90% 55% at 50% 112%, rgb(255 255 255 / 0.16), transparent 70%),
+      linear-gradient(165deg, rgb(255 255 255 / 0.16) 0%, rgb(255 255 255 / 0.05) 50%, rgb(255 255 255 / 0.1) 100%);
+    box-shadow:
+      inset 0 1px 1px rgb(255 255 255 / 0.35),
+      inset 0 -1px 1px rgb(255 255 255 / 0.12),
+      inset 0 -8px 12px -8px rgb(129 140 248 / 0.25),
+      0 10px 22px -10px rgb(0 0 0 / 0.75);
+  }
+  [data-mode="dark"] .glass-lens::before { opacity: 0.45; }
+  [data-mode="dark"] .glass-lens::after { background: linear-gradient(180deg, rgb(255 255 255 / 0.4), rgb(255 255 255 / 0)); }
+
+  /* Tech-stack labels: gradient fill inside a gradient hairline (padding-box / border-box), soft sheen on top. */
+  .stack-chip {
+    --fill: linear-gradient(135deg, #ffffff, #f8fafc);
+    --edge: linear-gradient(135deg, #cbd5e1, #e2e8f0);
+    --glow: rgb(15 23 42 / 0.18);
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid transparent;
+    border-radius: 9999px;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.7), rgb(255 255 255 / 0) 55%) padding-box, var(--fill) padding-box, var(--edge) border-box;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 6px 14px -10px var(--glow);
+    transition: transform 200ms ease, box-shadow 200ms ease, filter 200ms ease;
+  }
+  .stack-chip:hover { transform: translateY(-1px); filter: saturate(1.15); box-shadow: 0 2px 4px rgb(15 23 42 / 0.05), 0 12px 24px -12px var(--glow); }
+  .stack-chip-sourced {
+    --fill: linear-gradient(135deg, #eef0ff 0%, #f3f1ff 45%, #eaf6ff 100%);
+    --edge: linear-gradient(135deg, #a5b4fc 0%, #c4b5fd 50%, #7dd3fc 100%);
+    --glow: rgb(99 102 241 / 0.55);
+    color: #27245c;
+  }
+  .stack-chip-common {
+    --fill: linear-gradient(135deg, #f2fbf9 0%, #ffffff 60%, #f1f8f7 100%);
+    --edge: linear-gradient(135deg, #99e0d3 0%, #dbe4ea 60%, #b9e6dc 100%);
+    --glow: rgb(13 148 136 / 0.4);
+    color: #1f4f4a;
+  }
+  [data-mode="dark"] .stack-chip { background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 55%) padding-box, var(--fill) padding-box, var(--edge) border-box; box-shadow: 0 6px 16px -12px var(--glow); }
+  [data-mode="dark"] .stack-chip-sourced {
+    --fill: linear-gradient(135deg, #24244a 0%, #26213f 50%, #1b2d42 100%);
+    --edge: linear-gradient(135deg, rgb(129 140 248 / 0.75), rgb(167 139 250 / 0.5), rgb(56 189 248 / 0.6));
+    --glow: rgb(99 102 241 / 0.7);
+    color: #e0e3ff;
+  }
+  [data-mode="dark"] .stack-chip-common {
+    --fill: linear-gradient(135deg, #17302e 0%, #1c2228 60%, #182b2a 100%);
+    --edge: linear-gradient(135deg, rgb(45 212 191 / 0.55), rgb(148 163 184 / 0.25), rgb(45 212 191 / 0.4));
+    --glow: rgb(13 148 136 / 0.6);
+    color: #c9efe8;
+  }
+  @media (prefers-reduced-motion: reduce) { .stack-chip, .stack-chip:hover { transition: none; transform: none; } }
   .btn-accent {
     /* Contains the ::after sheen; without it the sheen sizes to the nearest positioned ancestor
        (e.g. a whole table) and every button stacks a white wash over the page. */

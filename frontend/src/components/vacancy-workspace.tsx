@@ -1,9 +1,9 @@
 "use client";
 
-import { Archive, ArrowLeft, ArrowRight, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Pencil, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, type LucideIcon } from "lucide-react";
-import { motion } from "motion/react";
+import { Archive, ArrowLeft, ArrowRight, ArrowUp, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Pencil, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, type LucideIcon } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppHeader } from "@/components/app-frame";
 import { WorkflowWatcher } from "@/components/pipeline-status";
 import { SalaryResearchPanel } from "@/components/salary-research-panel";
@@ -97,7 +97,10 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
   const [vacancy, setVacancy] = useState<Vacancy | null>(null);
   const [versionId, setVersionId] = useState<number | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
-  const [tab, setTab] = useState<"brief" | "scorecard" | "preview" | "questions" | "interview">("brief");
+  const [tab, setTab] = useState<EditorTab>("brief");
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [docked, setDocked] = useState(false);
+  const reduceMotion = useReducedMotion();
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -116,6 +119,23 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
     catch (e) { setError((e as Error).message); }
   }, [id]);
   useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load]);
+  const loaded = Boolean(vacancy);
+  useEffect(() => {
+    // Dock the section tabs once the bar has scrolled up behind the sticky header.
+    const node = tabsRef.current;
+    if (!node) return;
+    const offset = headerOffset();
+    const observer = new IntersectionObserver(([entry]) => setDocked(!entry.isIntersecting && entry.boundingClientRect.bottom <= offset), { rootMargin: `-${offset}px 0px 0px 0px` });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [loaded]);
+  function jumpTo(next: EditorTab | null) {
+    if (next) setTab(next);
+    const node = tabsRef.current;
+    const top = next && node ? node.getBoundingClientRect().top + window.scrollY - headerOffset() - 16 : 0;
+    window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? "auto" : "smooth" });
+    if (next) document.getElementById(`tab-${next}`)?.focus({ preventScroll: true });
+  }
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
     window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn);
@@ -154,9 +174,9 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
     {notice && <Alert tone="success" className="mt-5">{notice}</Alert>}
     <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_290px] xl:gap-8">
       <div className="min-w-0">
-        <div className="glass mb-6 flex flex-wrap items-center gap-1 rounded-[1.75rem] p-1.5 xl:flex-nowrap xl:rounded-full" role="tablist" aria-label="Vacancy editor">
-          {([["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye], ["questions", "Mandatory questions", ClipboardList], ["interview", "Interview questions", MessagesSquare]] as const).map(([value, label, Icon]) => <button key={value} id={`tab-${value}`} role="tab" aria-controls={`panel-${value}`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onKeyDown={event => {
-            const tabs = ["brief", "scorecard", "preview", "questions", "interview"] as const;
+        <div ref={tabsRef} className="glass mb-6 flex flex-wrap items-center gap-1 rounded-[1.75rem] p-1.5 xl:flex-nowrap xl:rounded-full" role="tablist" aria-label="Vacancy editor">
+          {EDITOR_TABS.map(([value, label, Icon]) => <button key={value} id={`tab-${value}`} role="tab" aria-controls={`panel-${value}`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onKeyDown={event => {
+            const tabs = EDITOR_TABS.map(([key]) => key);
             const index = tabs.indexOf(value);
             const next = event.key === "ArrowRight" ? tabs[(index + 1) % tabs.length] : event.key === "ArrowLeft" ? tabs[(index + tabs.length - 1) % tabs.length] : event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length - 1] : null;
             if (next) { event.preventDefault(); setTab(next); document.getElementById(`tab-${next}`)?.focus(); }
@@ -267,8 +287,65 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
         </nav>
       </aside>
     </div>
+    <AnimatePresence>{docked && <DockedTabs key="dock" tab={tab} onSelect={value => jumpTo(value)} onTop={() => jumpTo(null)} />}</AnimatePresence>
     {confirmation}
   </>;
+}
+
+const EDITOR_TABS = [["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye], ["questions", "Mandatory questions", ClipboardList], ["interview", "Interview questions", MessagesSquare]] as const;
+type EditorTab = (typeof EDITOR_TABS)[number][0];
+/** Bottom edge of the sticky app header; it wraps to two rows on narrower screens. */
+const headerOffset = () => Math.round(document.querySelector("header")?.getBoundingClientRect().bottom ?? 80);
+const WIDE_RAIL = "(min-width: 1320px)";
+
+function useWideRail() {
+  return useSyncExternalStore(change => {
+    const query = window.matchMedia(WIDE_RAIL);
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, () => window.matchMedia(WIDE_RAIL).matches, () => false);
+}
+
+/** Section tabs docked to the left gutter (or the bottom edge on narrower screens) once the tab bar scrolls away. */
+function DockedTabs({ tab, onSelect, onTop }: { tab: EditorTab; onSelect: (value: EditorTab) => void; onTop: () => void }) {
+  const wide = useWideRail();
+  const reduce = useReducedMotion();
+  const offset = (distance: number) => reduce ? {} : wide ? { x: -distance } : { y: distance };
+  const rail: Variants = {
+    hidden: { opacity: 0, scale: reduce ? 1 : 0.94, filter: reduce ? "blur(0px)" : "blur(8px)", ...offset(28), transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } },
+    shown: { opacity: 1, scale: 1, filter: "blur(0px)", x: 0, y: 0, transition: reduce ? { duration: 0.15 } : { type: "spring", stiffness: 380, damping: 30, staggerChildren: 0.045, delayChildren: 0.08 } },
+  };
+  const item: Variants = {
+    hidden: { opacity: 0, ...offset(10) },
+    shown: { opacity: 1, x: 0, y: 0, transition: { type: "spring", stiffness: 520, damping: 34 } },
+  };
+  const tip = cn("pointer-events-none absolute z-10 whitespace-nowrap rounded-lg bg-[#141417] px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-[0_10px_24px_-10px_rgb(0_0_0/0.55)] ring-1 ring-white/10 transition duration-150 group-hover:opacity-100 group-focus-visible:opacity-100",
+    wide ? "left-full top-1/2 ml-3 -translate-x-1 -translate-y-1/2 group-hover:translate-x-0 group-focus-visible:translate-x-0" : "bottom-full left-1/2 mb-3 -translate-x-1/2 translate-y-1 group-hover:translate-y-0 group-focus-visible:translate-y-0");
+  // Liquid-glass lens that swells in under the pointer (styles in globals.css → .glass-lens).
+  const lens = <span aria-hidden className="glass-lens absolute inset-0 scale-75 rounded-full opacity-0 transition duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100" />;
+  const button = "group relative grid size-10 shrink-0 place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-400/60";
+  return <motion.div initial="hidden" animate="shown" exit="hidden" variants={rail}
+    className={cn("pointer-events-none fixed z-30 flex", wide ? "inset-y-0 items-center" : "inset-x-0 bottom-5 justify-center")}
+    style={wide ? { left: "max(0.75rem, calc((100vw - 74rem) / 2 - 3.75rem))" } : undefined}>
+    <nav aria-label="Vacancy sections" className={cn("glass-solid pointer-events-auto relative flex gap-1 rounded-full p-1.5", wide ? "flex-col" : "flex-row")}>
+      {EDITOR_TABS.map(([value, label, Icon]) => {
+        const active = tab === value;
+        return <motion.button key={value} type="button" variants={item} onClick={() => onSelect(value)} aria-label={label} aria-current={active ? "page" : undefined}
+          className={cn(button, active ? "text-white dark:text-[#111114]" : "text-slate-500 hover:text-slate-900")}>
+          {active && <motion.span aria-hidden layoutId="vacancy-rail-active" transition={{ type: "spring", stiffness: 480, damping: 36 }} className="btn-ink absolute inset-0 rounded-full shadow-[0_8px_18px_-8px_rgb(0_0_0/0.6)] ring-1 ring-white/10 dark:bg-white dark:[background-image:none] dark:shadow-[0_8px_20px_-8px_rgb(255_255_255/0.35)]" />}
+          {!active && lens}
+          <Icon aria-hidden className="relative size-[18px] transition-transform duration-300 group-hover:scale-110" />
+          <span aria-hidden className={tip}>{label}</span>
+        </motion.button>;
+      })}
+      <motion.span aria-hidden variants={item} className={cn("shrink-0 self-center bg-slate-200", wide ? "my-0.5 h-px w-5" : "mx-0.5 h-5 w-px")} />
+      <motion.button type="button" variants={item} onClick={onTop} aria-label="Back to top" className={cn(button, "text-slate-400 hover:text-slate-900")}>
+        {lens}
+        <ArrowUp aria-hidden className="relative size-[18px] transition-transform group-hover:-translate-y-0.5" />
+        <span aria-hidden className={tip}>Back to top</span>
+      </motion.button>
+    </nav>
+  </motion.div>;
 }
 
 

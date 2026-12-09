@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ClipboardList, Copy, FilePenLine, PencilLine, RefreshCw, Save, Send, Wallet } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { formatSalary, type Brief, type Configuration, type Vacancy } from "@/lib/vacancies";
@@ -42,11 +42,8 @@ function TechStack({ project, common, legacy = [] }: { project: string[]; common
       <span className="shrink-0 text-xs tabular-nums text-slate-400">{items.length}</span>
     </div>
     <p className="mt-1 text-xs text-slate-400">{note}</p>
-    <ul aria-label={label} style={{ "--c": sourced ? "#6366f1" : "#0d9488" } as CSSProperties} className="mt-3 flex flex-wrap gap-2">{items.map(item => <li key={item}
-      className={cn("rounded-md border px-3 py-1.5 text-[13px] tracking-tight transition-colors duration-200",
-        "border-[color-mix(in_oklab,var(--c)_20%,transparent)] text-[color-mix(in_oklab,var(--c)_62%,#0f172a)] hover:border-[color-mix(in_oklab,var(--c)_38%,transparent)] dark:text-[color-mix(in_oklab,var(--c)_42%,white)]",
-        sourced ? "bg-[color-mix(in_oklab,var(--c)_9%,transparent)] font-medium hover:bg-[color-mix(in_oklab,var(--c)_14%,transparent)] dark:bg-[color-mix(in_oklab,var(--c)_16%,transparent)]"
-          : "bg-[color-mix(in_oklab,var(--c)_5%,transparent)] hover:bg-[color-mix(in_oklab,var(--c)_10%,transparent)] dark:bg-[color-mix(in_oklab,var(--c)_10%,transparent)]")}>{item}</li>)}</ul>
+    <ul aria-label={label} className="mt-3 flex flex-wrap gap-2">{items.map(item => <li key={item}
+      className={cn("stack-chip px-3.5 py-1.5 text-[13px] leading-5 tracking-tight", sourced ? "stack-chip-sourced font-medium" : "stack-chip-common")}>{item}</li>)}</ul>
   </div> : null;
   return <section className="rounded-2xl border border-slate-200/70 bg-white/60 p-5">
     <h4 className="font-semibold tracking-tight">Tech Stack</h4>

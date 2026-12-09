@@ -49,6 +49,16 @@ Do not let a list of supporting libraries crowd out fundamental skills or higher
 Avoid generic soft skills, unrelated popular tools, redundant synonyms and duplicates already covered
 by project_tech_stack. Do not fill a quota or demand expert proficiency from junior applicants.
 Include important capabilities previously kept only in skill_tags in common_tech_stack instead.
+Make broad common_tech_stack labels concrete where helpful by adding one or two relevant tools
+in parentheses, using "e.g." and "or" to show illustrative alternatives rather than requiring all tools.
+For example: "RAG (e.g. vector search with Pinecone, Chroma, pgvector or Qdrant)",
+"Automated testing (e.g. pytest or Jest)", or "ERP systems (e.g. SAP or Microsoft Dynamics)".
+These examples explain formatting only: choose tools appropriate to the actual role, responsibilities,
+seniority and supplied context; do not copy AI/software examples into unrelated vacancies.
+Prefer staff-specified technologies; do not suggest incompatible alternatives to an explicit requirement.
+Keep labels concise and avoid repeating tools already named in the project stack. Suggested tools
+are examples for staff confirmation, not verified project technologies or new mandatory requirements.
+Do not append illustrative tools to project_tech_stack: its entries must remain source-supported names.
 Keep skill_tags empty for new proposals; the backend retains it only for historical compatibility.
 Note in assumptions that common items are typical expectations for staff to confirm. Reflect key
 capabilities in responsibilities and requirements; project context is not automatically a mandatory

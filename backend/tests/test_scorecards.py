@@ -166,6 +166,57 @@ def test_proposal_completion_application_and_hr_approval(harness,monkeypatch):
     assert h.db.scalar(select(func.count()).select_from(JobResult))==1
 
 
+@pytest.mark.parametrize("save_before_completion", [True, False])
+def test_salary_only_save_keeps_proposal_current_on_reload(harness, monkeypatch, save_before_completion):
+    h = harness
+    _, _, head, base, identifier, lease, result = enqueue(h, monkeypatch)
+    if not save_before_completion:
+        assert jobs.complete(h.db, lease, result)
+        h.db.commit()
+    saved = h.client.put(base, headers=head, json={**brief(), "revision": 1,
+        "salary_min": 3500, "salary_max": 5000, "salary_currency": "MYR", "salary_period": "month"})
+    assert saved.status_code == 200, saved.text
+    if save_before_completion:
+        assert jobs.complete(h.db, lease, result)
+        h.db.commit()
+    # Repeated reads simulate leaving and returning to the Scorecard tab.
+    for _ in range(2):
+        proposal = h.client.get(base + "/scorecard-jobs").json()["items"][0]
+        assert not proposal["stale"]
+        assert not proposal["result"]["stale_at_completion"]
+    url = base + f"/scorecard-jobs/{identifier}/apply"
+    assert h.client.post(url, headers=head, json={"revision": 1, "review_confirmed": True}).status_code == 409
+    applied = h.client.post(url, headers=head, json={"revision": 2, "review_confirmed": True})
+    assert applied.status_code == 200, applied.text
+    config = applied.json()["versions"][0]
+    assert config["weight_total"] == "100.00"
+    assert float(config["salary_min"]) == 3500 and float(config["salary_max"]) == 5000
+
+
+def test_newer_applied_scorecard_invalidates_other_proposals(harness, monkeypatch):
+    h = harness
+    _, _, head, base, identifier, lease, result = enqueue(h, monkeypatch)
+    assert jobs.complete(h.db, lease, result)
+    h.db.commit()
+    second = h.client.post(base + "/scorecard-jobs", headers={**head, "Idempotency-Key": "another-proposal"},
+        json={"revision": 1})
+    assert second.status_code == 202, second.text
+    worker = store.register_worker(h.db, "second-mock-worker")
+    h.db.commit()
+    second_lease = jobs.claim(h.db, worker.id)
+    h.db.commit()
+    second_result = agent.draft(context(), GenerationSnapshot.model_validate(second_lease.payload), provider=MockProvider())
+    assert jobs.complete(h.db, second_lease, second_result)
+    h.db.commit()
+    applied = h.client.post(base + f"/scorecard-jobs/{second.json()['id']}/apply", headers=head,
+        json={"revision": 1, "review_confirmed": True})
+    assert applied.status_code == 200, applied.text
+    rows = h.client.get(base + "/scorecard-jobs").json()["items"]
+    assert next(row for row in rows if row["id"] == identifier)["stale"]
+    assert h.client.post(base + f"/scorecard-jobs/{identifier}/apply", headers=head,
+        json={"revision": 2, "review_confirmed": True}).status_code == 409
+
+
 def test_stale_source_blocks_application_and_revision(harness,monkeypatch):
     h=harness; vacancy,version,head,base,identifier,lease,result=enqueue(h,monkeypatch)
     changed={**brief(),"revision":1,"responsibilities":"Own senior architecture"}

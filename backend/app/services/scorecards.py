@@ -16,8 +16,15 @@ def source(db, auth, vacancy_id, config_id, *, lock=False):
 def current(db, job):
     payload = GenerationSnapshot.model_validate(job.payload)
     config = vacancy_store.configuration(db, job.vacancy_id, payload.configuration_id)
-    return bool(config and config.status == "draft" and config.revision == payload.source_revision and
-        all(getattr(config, key) == value for key, value in payload.brief.model_dump(include=set(vacancies.CONTEXT_FIELDS)).items()))
+    if config is None or config.status != "draft" or config.revision < payload.source_revision:
+        return False
+    # General draft revisions also include salary-only and unchanged saves. Compare
+    # the actual model inputs, while fencing out a subsequently applied scorecard.
+    applied = store.latest_receipt(db, config.id)
+    if applied and applied.applied_revision > payload.source_revision:
+        return False
+    return all(getattr(config, key) == value for key, value in
+        payload.brief.model_dump(include=set(vacancies.CONTEXT_FIELDS)).items())
 
 
 def view(db, auth, job):

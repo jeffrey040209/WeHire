@@ -78,7 +78,7 @@ def enqueue(db,auth,vid,cid,request,key,*,commit=True):
     queries=[f"{base} base salary job vacancy {today[:4]}", f"{base} salary survey guide {today[:4]}"]
     snapshot=ResearchSnapshot(**request.model_dump(),**salary_reference(config,request),configuration_id=cid,source_revision=config.revision,
         role=role,as_of=today,queries=[q[:1000] for q in queries],min_sources=settings.salary_min_sources,
-        model=settings.scorecard_model,base_url=settings.dashscope_base_url,temperature=settings.llm_temperature,
+        model=settings.llm_model,base_url=settings.dashscope_base_url,temperature=settings.llm_temperature,
         timeout_seconds=settings.scorecard_timeout_seconds,max_tokens=settings.llm_max_tokens,
         )
     job,created=job_store.insert_once(db,dict(requested_by_id=auth.user.id,vacancy_id=vid,application_id=None,

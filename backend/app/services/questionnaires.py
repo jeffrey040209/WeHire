@@ -96,7 +96,7 @@ def enqueue(db,auth,vacancy_id,configuration_id,request,key,*,commit=True):
         previous=draft_for(db,parent)
     snapshot=QuestionnaireSnapshot(configuration_id=configuration_id,source_revision=configuration.revision,
         rules=required,role_context=context(configuration),parent_questionnaire_id=request.parent_questionnaire_id,
-        instruction=request.instruction,previous_draft=previous,model=settings.scorecard_model,base_url=settings.dashscope_base_url,
+        instruction=request.instruction,previous_draft=previous,model=settings.llm_model,base_url=settings.dashscope_base_url,
         temperature=settings.llm_temperature,max_tokens=settings.llm_max_tokens,
         timeout_seconds=settings.scorecard_timeout_seconds,)
     job,created=job_store.insert_once(db,{"requested_by_id":auth.user.id,"vacancy_id":vacancy_id,"application_id":None,

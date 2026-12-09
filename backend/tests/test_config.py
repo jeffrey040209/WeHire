@@ -11,20 +11,25 @@ def test_default_env_file_is_repository_root() -> None:
 def test_shared_env_loads_backend_settings_and_allows_process_overrides(tmp_path, monkeypatch) -> None:
     monkeypatch.delenv("APP_NAME", raising=False)
     monkeypatch.delenv("CORS_ORIGINS", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
     env_file = tmp_path / ".env"
     env_file.write_text(
         'APP_NAME="Shared WeHire"\n'
+        'LLM_MODEL=shared-test-model\n'
         'CORS_ORIGINS=["http://localhost:3012"]\n'
         'POSTGRES_PASSWORD=shared-test-secret\n'
         'NEXT_PUBLIC_API_URL=http://localhost:8012\n'
     )
     settings = Settings(_env_file=env_file)
     assert settings.app_name == "Shared WeHire"
+    assert settings.llm_model == "shared-test-model"
     assert settings.cors_origins == ["http://localhost:3012"]
     assert "shared-test-secret" not in repr(settings)
 
     monkeypatch.setenv("APP_NAME", "Process override")
     assert Settings(_env_file=env_file).app_name == "Process override"
+    monkeypatch.setenv("LLM_MODEL", "process-test-model")
+    assert Settings(_env_file=env_file).llm_model == "process-test-model"
 
 
 

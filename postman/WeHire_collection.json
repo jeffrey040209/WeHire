@@ -7418,7 +7418,7 @@
     },
     {
       "name": "Staff assistant and dashboard",
-      "description": "Sign in through Staff Login first. Conversations are private. Send message queues a read-only job; poll its status. CSRF and request keys are automatic. Set reuse_assistant_request_key=true only to replay unchanged content. No live calls in automated tests.",
+      "description": "Sign in through Staff Login first. Conversations are private. Send message queues a read-only job; poll its status. CSRF and request keys are automatic. Set reuse_assistant_request_key=true only to replay unchanged content. No live calls in automated tests. Ask Show all DISC images for application <id>, or Show earlier resume versions for application <id>. The native get_application_attachments tool returns paginated metadata; history and successful job results include an attachments array for every returned file. File URLs are backend-generated and use existing authenticated staff download/image APIs; no bytes or file URLs are sent to the model.",
       "item": [
         {
           "name": "Create private conversation",

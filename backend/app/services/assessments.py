@@ -48,7 +48,7 @@ def enqueue(db,application,submission,user_id,key):
     settings=get_settings()
     snapshot=AssessmentSnapshot(submission_id=submission.id,application_id=application.id,configuration_id=config.id,
         source_revision=config.revision,kind=submission.kind,image_ids=[image.id for image in store.images(db,submission.id)],
-        model=settings.scorecard_model,base_url=settings.dashscope_base_url,timeout_seconds=settings.scorecard_timeout_seconds,
+        model=settings.llm_model,base_url=settings.dashscope_base_url,timeout_seconds=settings.scorecard_timeout_seconds,
         max_tokens=settings.llm_max_tokens,temperature=settings.llm_temperature,)
     job,created=job_store.insert_once(db,dict(requested_by_id=user_id,vacancy_id=application.vacancy_id,application_id=application.id,
         task_type='assessment.interpret',payload=snapshot.model_dump(mode='json'),payload_hash=jobs.digest(snapshot.model_dump_json()),

@@ -363,7 +363,7 @@ Model Studio API key, model and matching region/endpoint. Never prefix credentia
 ```dotenv
 DASHSCOPE_API_KEY=
 DASHSCOPE_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
-SCORECARD_MODEL=deepseek-v4.1-flash
+LLM_MODEL=deepseek-v4.1-flash
 SCORECARD_TIMEOUT_SECONDS=45
 ```
 
@@ -2255,7 +2255,7 @@ inheritance, and response accounting before lease cancellation. There are no imp
 retries or model-result caching. Worker retries remain explicit and separately recorded
 in `llm_calls`; provider-reported usage stays authoritative and absent usage remains NULL.
 
-Root `.env` settings are unchanged: `DASHSCOPE_API_KEY`, `DASHSCOPE_BASE_URL` and `SCORECARD_MODEL`
+Root `.env` settings are unchanged: `DASHSCOPE_API_KEY`, `DASHSCOPE_BASE_URL` and `LLM_MODEL`
 remain server-side. The Singapore compatible-mode endpoint and configured model are passed through
 unchanged, including OCR image content and `response_format=json_object`. JSON object mode is not
 a substitute for validating the Pydantic schema and screening rules. Mocked request-contract tests
@@ -2326,7 +2326,7 @@ Shared LangChain parameters for newly enqueued scorecard/evidence jobs (includin
 
 | Parameter | Root environment setting | Behaviour |
 | --- | --- | --- |
-| Model | `SCORECARD_MODEL` | Copied into the immutable job snapshot |
+| Model | `LLM_MODEL` | Copied into the immutable job snapshot |
 | API key | `DASHSCOPE_API_KEY` | Server-only `SecretStr`; excluded from LangChain model serialization, snapshots and logs |
 | Endpoint | `DASHSCOPE_BASE_URL` | Snapshot-backed, validated Alibaba HTTPS compatible endpoint |
 | Temperature | `LLM_TEMPERATURE=0.1` | Finite value from 0 inclusive to 2 exclusive; passed in the provider request |
@@ -3510,3 +3510,24 @@ docker compose up -d --build --scale worker=2 backend worker frontend
 This changes worker capacity; it does not regenerate historical vacancies or auto-publish question sets.
 No schema migration is required for parallel question scheduling. Approval replays reuse existing branch
 jobs. Explicit retry of one failed branch retains its sibling's job and saved result.
+
+
+Staff assistant file cards: `get_application_attachments(application_id, kind="all", include_history=false,
+limit=10, offset=0)` is a native read-only tool. It lists metadata for the latest resume and **all
+images** in the latest DISC/IQ submissions (up to three each). Select `kind` to show one type;
+`include_history=true` includes earlier resume/assessment versions. Results include total, has_more
+and next_offset; the assistant can fetch subsequent pages within its existing tool/context budget.
+Every returned attachment is added to chat cards, even if the model cites only one. No automatic
+model calls or historical processing are triggered by viewing files.
+
+Examples: “Show all DISC images for application 15”, “Show the resume and IQ screenshots for
+application 15”, or “Show earlier resume versions for application 15”. Image cards offer enlarged
+previews and downloads; PDF cards offer a browser-dependent inline viewer and download fallback;
+DOCX cards download the original. Failed loads show a safe error and can be retried.
+
+Only canonical references are persisted in the existing assistant-message references JSON; message
+history and owned job-status responses expose a separate `attachments` array. No migration is
+needed. File bytes and file URLs are not sent to the chat model. History, completion and file opens
+recheck assigned-staff permissions. Browser file actions use authenticated no-store APIs and short-lived
+blob URLs; originals have no public links. Existing assessment/resume APIs enforce access again.
+No changes to screening, DISC/IQ interpretation, recommendations or recruitment decisions.

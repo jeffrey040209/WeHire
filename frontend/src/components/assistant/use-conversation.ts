@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { adminRequest as request } from "@/lib/admin-api";
-import type { ChatMessage, ChatPhase, Reference } from "./contracts";
+import type { ChatMessage, ChatPhase, Reference, Attachment } from "./contracts";
 
 type Conversation = { id: number; created_at: string };
 type History = {
@@ -12,6 +12,7 @@ type History = {
     role: "user" | "assistant";
     content: string;
     references: Reference[];
+    attachments?: Attachment[];
   }[];
 };
 export type DiagnosticCall = {
@@ -53,6 +54,7 @@ export function useConversation() {
           text: m.content,
           status: "done",
           references: m.references,
+          attachments: m.attachments ?? [],
         })),
       );
     }

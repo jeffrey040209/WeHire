@@ -1,12 +1,18 @@
 "use client";
 // Shared presentation contracts; replies now come from the authenticated backend.
 export type Reference = { id: string; label: string; url: string };
+export type Attachment = {
+  type: "attachment"; id: string; application_id: number; vacancy_id: number;
+  record_id: number; submission_id: number | null; kind: "resume" | "disc" | "iq";
+  version: number; label: string; filename: string; media_type: string; size_bytes: number; url: string;
+};
 export type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   text: string;
   status: "done" | "streaming" | "stopped";
   references?: Reference[];
+  attachments?: Attachment[];
 };
 export type ChatPhase = "idle" | "typing" | "streaming";
 export const MAX_PROMPT = 2000;

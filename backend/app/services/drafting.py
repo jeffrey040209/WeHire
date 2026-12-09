@@ -120,7 +120,7 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
     snapshot = DraftSnapshot(kind=kind, configuration_id=config.id, source_revision=config.revision,
         brief=request.brief if request.brief is not None else {k: getattr(config, k) for k in vacancies.BRIEF_FIELDS}, short_brief=request.short_brief,
         facts=request.facts, criteria=criteria, question_count=request.question_count, context=frozen,
-        model=settings.scorecard_model, base_url=settings.dashscope_base_url,
+        model=settings.llm_model, base_url=settings.dashscope_base_url,
          timeout_seconds=settings.scorecard_timeout_seconds,
         temperature=settings.llm_temperature, max_tokens=settings.llm_max_tokens,
         parent_job_id=request.parent_job_id, instruction=request.instruction, previous_proposal=previous)

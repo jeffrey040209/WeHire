@@ -35,7 +35,7 @@ def valid_endpoint(value):
 
 def configured(settings):
     return bool(settings.dashscope_api_key and settings.dashscope_api_key.get_secret_value() and
-                settings.scorecard_model and valid_endpoint(settings.dashscope_base_url))
+                settings.llm_model and valid_endpoint(settings.dashscope_base_url))
 
 
 class AlibabaChatModel(BaseChatModel):

@@ -7,9 +7,19 @@ from app.schemas.assistant import (
     ApplicationInput,
     ApplicationListInput,
     MetricsInput,
+    AttachmentListInput,
 )
 
 CONTRACTS = {
+    "get_application_attachments": (
+        AttachmentListInput,
+        "Show original resume files or DISC/IQ screenshot attachments for an assigned application. "
+        "Use for requests to show, view or download files/images, not merely describe results. "
+        "Returns all images in the latest submission(s), and latest resume, with pagination. "
+        "Set kind=resume/disc/iq/all; include_history=true for earlier versions. "
+        "Follow has_more with offset to fetch additional requested files; never say only one exists from a partial page. "
+        "No file bytes or file URLs are sent to the model. DISC/IQ are never suitability evidence.",
+    ),
     "list_my_vacancies": (
         PageInput,
         "List my assigned vacancies, IDs and preparation statuses. Use this to resolve an ambiguous vacancy.",

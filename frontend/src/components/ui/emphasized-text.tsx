@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 
-const boldClass = "font-bold text-slate-900 dark:text-slate-100";
+const boldClass = "font-bold text-slate-900"; // slate is inverted in dark mode, so this stays high-contrast there too
 
 /** Safe emphasis only: source text is never interpreted as HTML. */
 export function EmphasizedText({ text, highlights = [] }: { text: string; highlights?: string[] }) {

@@ -122,12 +122,15 @@ function FloatingAssistant({ viewport }: { viewport: Size }) {
       {!open && <motion.div key="launcher" className="fixed left-0 top-0 z-40" style={{ x: launcher.x, y: launcher.y }}
         initial={{ opacity: 0, scale: 0.3 }} animate={{ opacity: 1, scale: launcher.dragging ? 1.1 : 1 }} exit={{ opacity: 0, scale: 0.3, transition: { duration: 0.18 } }} transition={launcherSpring}>
         <div className="group relative">
+          {/* Behind the button: a gold glow trailing the rim's highlight, and a slow champagne ripple. */}
+          <span aria-hidden className="launcher-glow pointer-events-none absolute -inset-2 rounded-full" />
+          {!launcher.dragging && <span aria-hidden className="launcher-ripple pointer-events-none absolute inset-0 rounded-full" />}
           <motion.button ref={launcherRef} type="button" aria-label="Open WeHire Assistant" aria-expanded={false} aria-controls={panelId} aria-describedby={launcherHintId}
             {...launcher.handlers} onClick={() => setOpen(true)} whileHover={launcher.dragging ? undefined : { scale: 1.07 }} whileTap={{ scale: 0.92 }} transition={launcherSpring}
-            className={cn("btn-accent relative grid touch-none place-items-center rounded-full text-white ring-1 ring-inset ring-white/25 transition-shadow duration-300",
-              launcher.dragging ? "cursor-grabbing shadow-[0_24px_48px_-14px_var(--color-accent-glow)]" : "cursor-pointer shadow-[0_14px_32px_-12px_var(--color-accent-glow),0_2px_6px_rgb(28_23_29/0.12)] hover:shadow-[0_18px_40px_-12px_var(--color-accent-glow),0_2px_6px_rgb(28_23_29/0.12)]")}
+            className={cn("btn-ink ink-rim ink-rim-strong relative grid touch-none place-items-center rounded-full text-white transition-shadow duration-300",
+              launcher.dragging ? "cursor-grabbing shadow-[0_24px_48px_-14px_rgb(0_0_0/0.6)]" : "cursor-pointer shadow-[0_14px_32px_-12px_rgb(0_0_0/0.55),0_2px_6px_rgb(0_0_0/0.12)] hover:shadow-[0_18px_40px_-12px_rgb(169_131_75/0.55),0_2px_6px_rgb(0_0_0/0.12)]")}
             style={{ width: LAUNCHER_SIZE, height: LAUNCHER_SIZE }}>
-            <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-b from-white/30 via-white/5 to-transparent" />
+            <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-b from-white/20 via-white/[0.03] to-transparent" />
             <motion.span initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...launcherSpring, delay: 0.05 }} className="grid place-items-center">
               <LogoGlyph className="size-11" />
             </motion.span>

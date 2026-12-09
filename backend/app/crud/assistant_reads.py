@@ -1,7 +1,8 @@
 """Bounded read queries shared by assistant tools; no commits."""
 
-from sqlalchemy import select, func
-from app.models import ProcessingJob, Application
+from sqlalchemy import select, func, literal, null, Integer, cast, union_all
+from app.models import ProcessingJob, Application, Document
+from app.models.assessment import AssessmentSubmission, AssessmentImage
 from app.crud.application_overview import statement
 
 
@@ -32,3 +33,33 @@ def jobs(db, vacancy_id):
             .limit(20)
         )
     )
+
+
+def attachment_rows(db, application_id, kind, include_history, limit, offset):
+    """Metadata only: content/BYTEA tables are never queried by assistant tools."""
+    resumes = select(literal("resume").label("kind"), Document.id.label("record_id"),
+        cast(null(), Integer).label("submission_id"), Document.version.label("version"),
+        Document.original_filename.label("filename"), Document.media_type.label("media_type"),
+        Document.size_bytes.label("size_bytes")).where(
+            Document.application_id == application_id, Document.deleted_at.is_(None))
+    images = select(AssessmentSubmission.kind.label("kind"), AssessmentImage.id.label("record_id"),
+        AssessmentSubmission.id.label("submission_id"), AssessmentSubmission.version.label("version"),
+        AssessmentImage.original_filename.label("filename"), AssessmentImage.media_type.label("media_type"),
+        AssessmentImage.size_bytes.label("size_bytes")).join(
+            AssessmentSubmission, AssessmentSubmission.id == AssessmentImage.submission_id).where(
+            AssessmentSubmission.application_id == application_id, AssessmentSubmission.deleted_at.is_(None),
+            AssessmentImage.deleted_at.is_(None))
+    if not include_history:
+        resumes = resumes.where(Document.id == select(func.max(Document.id)).where(
+            Document.application_id == application_id, Document.deleted_at.is_(None)).scalar_subquery())
+        images = images.where(AssessmentSubmission.id.in_(select(func.max(AssessmentSubmission.id)).where(
+            AssessmentSubmission.application_id == application_id, AssessmentSubmission.deleted_at.is_(None)
+        ).group_by(AssessmentSubmission.kind)))
+    if kind != "all":
+        images = images.where(AssessmentSubmission.kind == kind)
+    combined = (resumes if kind == "resume" else images if kind in {"disc", "iq"}
+        else union_all(resumes, images)).subquery()
+    total = db.scalar(select(func.count()).select_from(combined)) or 0
+    rows = db.execute(select(combined).order_by(combined.c.kind, combined.c.version.desc(),
+        combined.c.record_id).limit(limit).offset(offset)).mappings()
+    return [dict(row) for row in rows], total

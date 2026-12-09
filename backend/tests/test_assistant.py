@@ -275,7 +275,7 @@ def test_private_api_idempotency_csrf_and_atomic_completion(harness, monkeypatch
         assistant,
         "get_settings",
         lambda: Settings(
-            _env_file=None, dashscope_api_key="synthetic", scorecard_model="mock"
+            _env_file=None, dashscope_api_key="synthetic", llm_model="mock"
         ),
     )
     head = headers(h, "hr")

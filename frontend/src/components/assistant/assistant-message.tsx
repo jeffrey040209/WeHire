@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ChatMessage } from "@/components/assistant/contracts";
+import { AttachmentCards } from "./attachment-cards";
 import { LogoGlyph } from "@/components/ui/brand";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { cn } from "@/components/ui/styles";
@@ -20,7 +21,7 @@ function MessageText({ text }: { text: string }) {
       return <div key={index} className="space-y-2">
         {lead && <p><EmphasizedText text={lead}/></p>}
         {bullets.length > 0 && <ul className="space-y-1.5">{bullets.map((line, i) => <li key={i} className="flex gap-2.5">
-          <span aria-hidden className="mt-[0.55rem] size-1.5 shrink-0 rounded-full bg-gradient-to-br from-brand-400 to-brand-600" /><span><EmphasizedText text={line.slice(2)}/></span>
+          <span aria-hidden className="mt-[0.55rem] size-1.5 shrink-0 rounded-full bg-slate-400 dark:bg-white/40" /><span><EmphasizedText text={line.slice(2)}/></span>
         </li>)}</ul>}
       </div>;
     })}
@@ -28,7 +29,7 @@ function MessageText({ text }: { text: string }) {
 }
 
 export function AssistantAvatar({ className }: { className?: string }) {
-  return <span aria-hidden className={cn("btn-accent relative grid size-7 shrink-0 place-items-center rounded-full text-white shadow-[0_4px_12px_-4px_var(--color-accent-glow)] ring-2 ring-white dark:ring-white/10", className)}>
+  return <span aria-hidden className={cn("btn-ink relative grid size-7 shrink-0 place-items-center rounded-full text-white shadow-[0_4px_12px_-4px_rgb(0_0_0/0.5)] ring-2 ring-white dark:ring-white/10", className)}>
     <LogoGlyph className="size-7" />
   </span>;
 }
@@ -63,7 +64,7 @@ export function MessageBubble({ message, delay = 0, onAnnounce }: { message: Cha
 
   if (user) return <motion.li initial={{ opacity: 0, y: 14, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={transition}
     className="flex justify-end pl-12" style={{ transformOrigin: "100% 100%" }}>
-    <p className="btn-accent max-w-full whitespace-pre-wrap break-words rounded-[1.3rem] rounded-br-md px-4 py-2.5 text-sm leading-6 text-white shadow-[0_10px_24px_-14px_var(--color-accent-glow)] ring-1 ring-inset ring-white/15">{message.text}</p>
+    <p className="btn-ink max-w-full whitespace-pre-wrap break-words rounded-[1.3rem] rounded-br-md px-4 py-2.5 text-sm leading-6 text-white shadow-[0_10px_24px_-14px_rgb(0_0_0/0.55),inset_0_1px_0_rgb(255_255_255/0.12)] ring-1 ring-inset ring-[rgb(217_186_127/0.22)]">{message.text}</p>
   </motion.li>;
 
   // Assistant replies read as a document rather than a bubble: avatar + name line, then text.
@@ -75,8 +76,9 @@ export function MessageBubble({ message, delay = 0, onAnnounce }: { message: Cha
     </div>
     <div className="mt-2 break-words pl-9 pr-2 text-[0.9rem] leading-[1.65] text-slate-700">
       <MessageText text={message.text} />
-      {!!message.references?.length&&<ul aria-label="Answer sources" className="mt-3 flex flex-wrap gap-2">{message.references.map(ref=><li key={ref.id}>{/^\/staff(?:[/?]|$)/.test(ref.url)&&!ref.url.includes("\\")&&<a href={ref.url} className="rounded-lg bg-brand-50 px-2 py-1 text-xs font-medium text-brand-700 underline dark:bg-white/10">{ref.label}</a>}</li>)}</ul>}
-      {message.status === "streaming" && <span aria-hidden className="ml-0.5 inline-block h-4 w-[3px] translate-y-[3px] rounded-full bg-brand-500 motion-safe:animate-pulse" />}
+      {!!message.attachments?.length && <AttachmentCards attachments={message.attachments} />}
+      {!!message.references?.length&&<ul aria-label="Answer sources" className="mt-3 flex flex-wrap gap-2">{message.references.map(ref=><li key={ref.id}>{/^\/staff(?:[/?]|$)/.test(ref.url)&&!ref.url.includes("\\")&&<a href={ref.url} className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-800 underline decoration-slate-300 underline-offset-2 dark:bg-white/10 dark:text-white/90">{ref.label}</a>}</li>)}</ul>}
+      {message.status === "streaming" && <span aria-hidden className="ml-0.5 inline-block h-4 w-[3px] translate-y-[3px] rounded-full bg-slate-800 motion-safe:animate-pulse dark:bg-white/80" />}
     </div>
     {message.status !== "streaming" && <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay: 0.05 }}
       className="mt-2.5 flex items-center gap-2 pl-9">
@@ -92,7 +94,7 @@ export function TypingIndicator() {
   return <motion.li initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4, transition: { duration: 0.15 } }} transition={enter} className="flex items-center gap-2" aria-label="Assistant is typing">
     <AssistantAvatar />
     <span className="flex h-8 items-center gap-1 rounded-full bg-white/80 px-3.5 ring-1 ring-inset ring-slate-200/80 dark:bg-white/[0.05]">
-      {[0, 1, 2].map(i => <motion.span key={i} className="size-1.5 rounded-full bg-brand-400"
+      {[0, 1, 2].map(i => <motion.span key={i} className="size-1.5 rounded-full bg-slate-500 dark:bg-white/60"
         animate={reduce ? undefined : { y: [0, -3, 0], opacity: [0.4, 1, 0.4] }} transition={reduce ? undefined : { duration: 0.9, repeat: Infinity, ease: "easeInOut", delay: i * 0.15 }} />)}
     </span>
   </motion.li>;

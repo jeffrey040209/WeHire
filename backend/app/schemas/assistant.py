@@ -32,6 +32,28 @@ class ApplicationListInput(PageInput):
     decision: Literal["all", "not_reviewed", "shortlist", "hold", "reject"] = "all"
 
 
+class AttachmentListInput(ApplicationInput, PageInput):
+    kind: Literal["all", "resume", "disc", "iq"] = "all"
+    include_history: bool = False
+
+
+class AttachmentReference(Input):
+    type: Literal["attachment"] = "attachment"
+    id: str = Field(pattern=r"^attachment:(resume|disc|iq):[1-9][0-9]*$")
+    application_id: int = Field(gt=0, strict=True)
+    vacancy_id: int = Field(gt=0, strict=True)
+    kind: Literal["resume", "disc", "iq"]
+    record_id: int = Field(gt=0, strict=True)
+    submission_id: int | None = Field(default=None, gt=0, strict=True)
+    version: int = Field(gt=0, strict=True)
+    label: str = Field(min_length=1, max_length=400)
+    filename: str = Field(min_length=1, max_length=255)
+    media_type: Literal["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "image/png", "image/jpeg", "image/webp"]
+    size_bytes: int = Field(gt=0, strict=True)
+    url: str = Field(min_length=1, max_length=300)
+
+
 class MetricsInput(Input):
     vacancy_id: int | None = Field(default=None, gt=0)
     start_date: date | None = None
@@ -73,5 +95,6 @@ class AssistantAnswer(Input):
 
 
 class AssistantResult(Input):
+    attachments: list[AttachmentReference] = Field(default_factory=list, max_length=200)
     answer: str = Field(min_length=1, max_length=6000)
     references: list[dict] = Field(default_factory=list, max_length=20)

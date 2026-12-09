@@ -21,6 +21,7 @@ from app.services import (
     llm_calls,
     documents,
     vacancies,
+    assistant_attachments,
 )
 from app.tools.staff_reads import CONTRACTS
 
@@ -40,6 +41,10 @@ def references_visible(db, user_id, refs):
     dashboard.staff(db, user_id)
     permitted = {v.id for v in dashboard_store.vacancies(db, user_id)}
     for ref in refs:
+        if ref.get("type") == "attachment":
+            if not assistant_attachments.visible(db, user_id, ref):
+                return False
+            continue
         if ref.get("id") in {"metrics:self", "scope:self"}:
             kind = ref["id"].split(":")[0]
             current = assistant_reads.scope_reference(db, user_id, kind)
@@ -103,25 +108,20 @@ def listing(db, user_id, limit, offset):
 def history(db, user_id, identifier, limit=50, before_id=None):
     owned(db, user_id, identifier)
     rows = store.messages(db, identifier, limit, before_id)
+    items = []
+    for message in rows:
+        visible = references_visible(db, user_id, message.references)
+        items.append({
+            "id": message.id,
+            "role": message.role,
+            "content": message.content if message.role == "user" or visible else
+                "Access to the referenced records changed. Ask about your current assignments.",
+            "references": [ref for ref in message.references if ref.get("type") != "attachment"] if visible else [],
+            "attachments": [ref for ref in message.references if ref.get("type") == "attachment"] if visible else [],
+            "created_at": display_datetime(message.created_at),
+        })
     return {
-        "items": [
-            {
-                "id": m.id,
-                "role": m.role,
-                "content": (
-                    m.content
-                    if m.role == "user" or references_visible(db, user_id, m.references)
-                    else "Access to the referenced records changed. Ask about your current assignments."
-                ),
-                "references": (
-                    m.references
-                    if references_visible(db, user_id, m.references)
-                    else []
-                ),
-                "created_at": display_datetime(m.created_at),
-            }
-            for m in rows
-        ],
+        "items": items,
         "latest_job_id": (
             latest.id if (latest := store.latest_job(db, identifier)) else None
         ),
@@ -166,7 +166,7 @@ def enqueue(db, user_id, identifier, payload, key):
     snapshot = AssistantSnapshot(
         conversation_id=identifier,
         message_id=message.id,
-        model=settings.scorecard_model,
+        model=settings.llm_model,
         base_url=settings.dashscope_base_url,
         temperature=settings.llm_temperature,
         max_tokens=min(settings.llm_max_tokens, 2000),
@@ -208,10 +208,11 @@ def job_status(db, user_id, identifier):
         if result and job.status == "succeeded"
         else None
     )
-    if data and not references_visible(db, user_id, data["references"]):
+    if data and not references_visible(db, user_id, [*data["references"], *data["attachments"]]):
         data = {
             "answer": "Access to the referenced records changed. Ask about your current assignments.",
             "references": [],
+            "attachments": [],
         }
     return {
         "id": job.id,
@@ -324,7 +325,7 @@ def finish(db, job, data):
     snapshot = AssistantSnapshot.model_validate(job.payload)
     owned(db, job.requested_by_id, snapshot.conversation_id)
     result = AssistantResult.model_validate(data)
-    if not references_visible(db, job.requested_by_id, result.references):
+    if not references_visible(db, job.requested_by_id, [*result.references, *[ref.model_dump() for ref in result.attachments]]):
         raise jobs.JobError(409, "Referenced access changed")
     if store.answer_for_job(db, job.id) is None:
         store.add_message(
@@ -333,7 +334,7 @@ def finish(db, job, data):
             job_id=job.id,
             role="assistant",
             content=result.answer,
-            references=result.references,
+            references=[*result.references, *[ref.model_dump() for ref in result.attachments]],
         )
         audit.record(
             db, "assistant.answered", actor_id=job.requested_by_id, job_id=job.id

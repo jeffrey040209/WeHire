@@ -51,7 +51,7 @@ def enqueue(db, auth, application_id, document_id, key,*,commit=True):
     if config is None or config.status!="approved":raise jobs.JobError(409,"The pinned approved configuration is unavailable")
     snapshot=ExtractionSnapshot(document_id=document.id,document_version=document.version,application_id=application.id,
         configuration_id=document.configuration_id,source_revision=config.revision,file_type=document.file_type,
-        model=settings.scorecard_model,base_url=settings.dashscope_base_url,
+        model=settings.llm_model,base_url=settings.dashscope_base_url,
         timeout_seconds=settings.scorecard_timeout_seconds,
         temperature=settings.llm_temperature,max_tokens=settings.llm_max_tokens,
         max_bytes=settings.resume_max_bytes,max_pages=settings.resume_max_pages,

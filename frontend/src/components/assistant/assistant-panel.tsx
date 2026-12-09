@@ -59,7 +59,7 @@ function ConversationBar({ history }: { history: ConversationHistory }) {
     <div className="flex items-center gap-2">
       <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} aria-controls={menuId} disabled={history.disabled || !history.items.length} onClick={() => setOpen(value => !value)}
         className={cn("group flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-2 text-left transition-colors hover:bg-slate-100/80 disabled:cursor-default disabled:hover:bg-transparent dark:hover:bg-white/[0.05]", open && "bg-slate-100/80 dark:bg-white/[0.05]")}>
-        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-xl bg-[color-mix(in_oklab,#6d5ce8_10%,transparent)] text-[#6d5ce8] ring-1 ring-inset ring-[color-mix(in_oklab,#6d5ce8_18%,transparent)] dark:text-[#b4abf7]">
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-xl bg-slate-900/[0.04] text-slate-700 ring-1 ring-inset ring-slate-900/10 dark:bg-white/[0.06] dark:text-white/80 dark:ring-white/10">
           {current ? <MessageSquareText className="size-4" /> : <SquarePen className="size-4" />}
         </span>
         <span className="min-w-0 flex-1">
@@ -69,7 +69,7 @@ function ConversationBar({ history }: { history: ConversationHistory }) {
         {history.items.length > 0 && <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-slate-400 transition-transform duration-200", open && "rotate-180 text-slate-600")} />}
       </button>
       <motion.button type="button" disabled={history.disabled} onClick={() => { setOpen(false); history.onNew(); }} whileTap={{ scale: 0.95 }}
-        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[linear-gradient(135deg,#2e2640,#17121f)] pl-3 pr-3.5 text-xs font-medium text-white shadow-[0_8px_18px_-10px_rgb(23_18_31/0.7),inset_0_1px_0_rgb(255_255_255/0.14)] transition hover:-translate-y-px hover:shadow-[0_12px_24px_-12px_rgb(23_18_31/0.75),inset_0_1px_0_rgb(255_255_255/0.18)] disabled:pointer-events-none disabled:opacity-45 dark:bg-[linear-gradient(135deg,#ffffff,#ece8f4)] dark:text-[#17121f]">
+        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[linear-gradient(160deg,#2c2c32,#0b0b0d)] pl-3 pr-3.5 text-xs font-medium text-white shadow-[0_8px_18px_-10px_rgb(0_0_0/0.7),inset_0_1px_0_rgb(255_255_255/0.14)] transition hover:-translate-y-px hover:shadow-[0_12px_24px_-12px_rgb(0_0_0/0.75),inset_0_1px_0_rgb(255_255_255/0.18)] disabled:pointer-events-none disabled:opacity-45 dark:bg-[linear-gradient(160deg,#ffffff,#e9e9ec)] dark:text-[#0b0b0d]">
         <SquarePen aria-hidden className="size-3.5" />New chat
       </motion.button>
     </div>
@@ -81,10 +81,10 @@ function ConversationBar({ history }: { history: ConversationHistory }) {
         <div className="max-h-64 space-y-0.5 overflow-y-auto overscroll-contain">
           {history.items.map(item => { const selected = item.id === history.current; return <button key={item.id} type="button" role="menuitemradio" aria-checked={selected} data-current={selected}
             onClick={() => { closeMenu(); if (!selected) history.onSelect(item.id); }}
-            className={cn("flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left outline-none transition-colors hover:bg-slate-100/80 focus-visible:bg-slate-100/80 dark:hover:bg-white/[0.06] dark:focus-visible:bg-white/[0.06]", selected && "bg-[color-mix(in_oklab,#6d5ce8_8%,transparent)]")}>
-            <MessageSquareText aria-hidden className={cn("size-4 shrink-0", selected ? "text-[#6d5ce8] dark:text-[#b4abf7]" : "text-slate-400")} />
+            className={cn("flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left outline-none transition-colors hover:bg-slate-100/80 focus-visible:bg-slate-100/80 dark:hover:bg-white/[0.06] dark:focus-visible:bg-white/[0.06]", selected && "bg-slate-100 dark:bg-white/[0.06]")}>
+            <MessageSquareText aria-hidden className={cn("size-4 shrink-0", selected ? "text-slate-900 dark:text-white" : "text-slate-400")} />
             <span className="min-w-0 flex-1"><span className="block truncate text-[0.8rem] font-medium text-slate-800">Conversation {item.id}</span><span className="block truncate text-[0.68rem] text-slate-400">{when(item.created_at)}</span></span>
-            {selected && <Check aria-hidden className="size-4 shrink-0 text-[#6d5ce8] dark:text-[#b4abf7]" />}
+            {selected && <Check aria-hidden className="size-4 shrink-0 text-slate-900 dark:text-white" />}
           </button>; })}
         </div>
       </motion.div>}
@@ -122,7 +122,7 @@ export type PanelProps = {
 
 const spring = { type: "spring", stiffness: 380, damping: 32, mass: 0.9 } as const;
 const SUGGESTION_STYLES: Record<string, { icon: ReactNode; tile: string; hex: string }> = {
-  summary: { icon: <FileText />, tile: "from-violet-500 to-indigo-600", hex: "#8b5cf6" },
+  summary: { icon: <FileText />, tile: "from-zinc-600 to-zinc-900", hex: "#3f3f46" },
   screening: { icon: <ListChecks />, tile: "from-sky-400 to-blue-600", hex: "#0ea5e9" },
   pending: { icon: <Inbox />, tile: "from-amber-400 to-orange-600", hex: "#f59e0b" },
   workload: { icon: <ChartColumn />, tile: "from-emerald-400 to-teal-600", hex: "#10b981" },
@@ -130,7 +130,7 @@ const SUGGESTION_STYLES: Record<string, { icon: ReactNode; tile: string; hex: st
 
 function IconButton({ label, children, className, ...props }: ComponentProps<typeof motion.button> & { label: string }) {
   return <motion.button type="button" aria-label={label} title={label} whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }}
-    className={cn("grid size-8 place-items-center rounded-full text-white/70 transition-colors hover:bg-white/15 hover:text-white [&_svg]:size-4", className)} {...props}>{children}</motion.button>;
+    className={cn("grid size-8 place-items-center rounded-full text-white/65 transition-colors hover:bg-white/10 hover:text-white [&_svg]:size-4", className)} {...props}>{children}</motion.button>;
 }
 
 function EmptyState({ onPick, disabled }: { onPick: (prompt: string) => void; disabled: boolean }) {
@@ -138,16 +138,16 @@ function EmptyState({ onPick, disabled }: { onPick: (prompt: string) => void; di
     {/* mt-auto (not justify-end) keeps the top reachable when the content is taller than the panel. */}
     <motion.div className="mt-auto flex flex-col items-center text-center" variants={{ hidden: { opacity: 0, y: 12, scale: 0.96 }, show: { opacity: 1, y: 0, scale: 1, transition: spring } }}>
       <span aria-hidden className="relative grid size-14 place-items-center">
-        {/* Slow colour halo behind the mark. */}
-        <span className="absolute -inset-2 rounded-[1.6rem] bg-[conic-gradient(from_0deg,#8b5cf6,#0ea5e9,#10b981,#f59e0b,#ec4899,#8b5cf6)] opacity-45 blur-lg motion-safe:animate-[spin_9s_linear_infinite]" />
-        <span className="relative grid size-14 place-items-center rounded-[1.1rem] bg-[linear-gradient(145deg,#7c3aed,#4338ca)] text-white shadow-[0_16px_32px_-14px_rgb(79_70_229/0.8),inset_0_1px_0_rgb(255_255_255/0.3)] ring-1 ring-inset ring-white/20"><LogoGlyph className="size-14" /></span>
+        {/* Soft champagne halo behind an obsidian tile with a metallic rim. */}
+        <span className="absolute -inset-3 rounded-[1.8rem] bg-[radial-gradient(closest-side,rgb(217_186_127/0.45),transparent)] blur-md" />
+        <span className="btn-ink ink-rim relative grid size-14 place-items-center rounded-[1.1rem] text-white shadow-[0_18px_34px_-16px_rgb(0_0_0/0.65),inset_0_1px_0_rgb(255_255_255/0.18)]"><LogoGlyph className="size-14" /></span>
       </span>
-      <h3 className="mt-4 text-lg font-semibold tracking-tight text-slate-900">How can I <span className="bg-gradient-to-r from-violet-600 via-indigo-500 to-sky-500 bg-clip-text text-transparent dark:from-violet-300 dark:via-indigo-300 dark:to-sky-300">help</span> today?</h3>
+      <h3 className="mt-4 text-lg font-semibold tracking-tight text-slate-900">How can I <span className="font-normal italic text-[#9a7540] dark:text-[#e4c891]" style={{ fontFamily: 'Georgia, "Times New Roman", ui-serif, serif' }}>help</span> today?</h3>
       <p className="mt-1 max-w-[17rem] text-[0.82rem] leading-5 text-slate-500">Applications, screening results, pending reviews and recruitment workload.</p>
     </motion.div>
     <ul className="space-y-1.5" aria-label="Suggested questions">
       {SUGGESTIONS.map(item => { const look = SUGGESTION_STYLES[item.id]; return <motion.li key={item.id} variants={{ hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0, transition: spring } }}>
-        <motion.button type="button" disabled={disabled} onClick={() => onPick(item.prompt)} whileTap={{ scale: 0.98 }} style={{ "--c": look?.hex ?? "#8b5cf6" } as CSSProperties}
+        <motion.button type="button" disabled={disabled} onClick={() => onPick(item.prompt)} whileTap={{ scale: 0.98 }} style={{ "--c": look?.hex ?? "#3f3f46" } as CSSProperties}
           className="group relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-slate-200/70 bg-white px-3 py-2 text-left shadow-[0_1px_2px_rgb(28_23_29/0.04),0_6px_16px_-12px_rgb(28_23_29/0.18)] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-[color-mix(in_oklab,var(--c)_45%,transparent)] hover:shadow-[0_14px_30px_-16px_var(--c)] disabled:opacity-50 dark:bg-white/[0.04]">
           <span aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(100deg,color-mix(in_oklab,var(--c)_9%,transparent),transparent_60%)] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
           <span aria-hidden className={cn("relative grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-[0_8px_18px_-10px_var(--c),inset_0_1px_0_rgb(255_255_255/0.35)] transition-transform duration-300 motion-safe:group-hover:-rotate-6 motion-safe:group-hover:scale-105 [&_svg]:size-[18px]", look?.tile)}>{look?.icon}</span>
@@ -168,9 +168,9 @@ function Composer({ phase, onSend, onStop, autoFocus, field }: { phase: ChatPhas
   function submit() { if (!ready) return; onSend(draft); setDraft(""); }
   return <form onSubmit={event => { event.preventDefault(); submit(); }} className="relative shrink-0 px-3 pb-3">
     {/* Soft fade so the conversation slides under the floating composer. */}
-    <span aria-hidden className="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-white to-transparent dark:from-[#1e1b28]" />
-    <div className="rounded-[1.4rem] bg-slate-200/80 p-px shadow-[0_10px_30px_-14px_rgb(28_23_29/0.22),0_1px_2px_rgb(28_23_29/0.04)] transition-shadow focus-within:bg-[linear-gradient(120deg,#8b5cf6,#6366f1_45%,#0ea5e9)] focus-within:shadow-[0_14px_34px_-14px_rgb(99_102_241/0.55),0_0_0_4px_var(--color-brand-100)]">
-    <div className="flex items-end gap-2 rounded-[calc(1.4rem-1px)] bg-white p-1.5 pl-4 dark:bg-[#1e1b28]">
+    <span aria-hidden className="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-white to-transparent dark:from-[#141417]" />
+    <div className="rounded-[1.4rem] bg-slate-200/80 p-px shadow-[0_10px_30px_-14px_rgb(28_23_29/0.22),0_1px_2px_rgb(28_23_29/0.04)] transition-shadow focus-within:bg-[linear-gradient(120deg,#d9ba7f,#9a9aa4_50%,#d9ba7f)] focus-within:shadow-[0_14px_34px_-16px_rgb(169_131_75/0.45),0_0_0_4px_rgb(217_186_127/0.14)]">
+    <div className="flex items-end gap-2 rounded-[calc(1.4rem-1px)] bg-white p-1.5 pl-4 dark:bg-[#141417]">
       <label htmlFor={`${hintId}-field`} className="sr-only">Message the assistant</label>
       <textarea id={`${hintId}-field`} ref={field} rows={1} value={draft} maxLength={MAX_PROMPT} aria-describedby={hintId} placeholder="Ask about applications, screening…"
         onChange={event => setDraft(event.target.value)}
@@ -179,7 +179,7 @@ function Composer({ phase, onSend, onStop, autoFocus, field }: { phase: ChatPhas
       <motion.button type={busy ? "button" : "submit"} onClick={busy ? onStop : undefined} disabled={!busy && !ready} aria-label={busy ? "Minimise while processing" : "Send message"}
         animate={{ scale: ready || busy ? 1 : 0.92 }} whileHover={ready || busy ? { scale: 1.06 } : undefined} whileTap={{ scale: 0.88 }} transition={spring}
         className={cn("relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full transition-[background-color,color,box-shadow] duration-200",
-          ready || busy ? "btn-accent text-white shadow-brand" : "bg-slate-100 text-slate-400")}>
+          ready || busy ? "btn-champagne shadow-[0_8px_20px_-8px_rgb(169_131_75/0.7),inset_0_1px_0_rgb(255_255_255/0.6)] ring-1 ring-inset ring-[rgb(120_92_50/0.25)]" : "bg-slate-100 text-slate-400 dark:bg-white/[0.06]")}>
         <AnimatePresence initial={false} mode="popLayout">
           <motion.span key={busy ? "stop" : "send"} initial={{ opacity: 0, y: busy ? 0 : 10, scale: 0.6 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: busy ? 0 : -10, scale: 0.6 }} transition={spring} className="grid place-items-center">
             {busy ? <Square className="size-3.5 fill-current" /> : <ArrowUp className="size-4" strokeWidth={2.4} />}
@@ -226,13 +226,11 @@ export function AssistantPanel(props: PanelProps) {
       style={sheet ? undefined : { x, y, width, height, transformOrigin: origin }}
       className={cn("glass-solid fixed z-50 flex flex-col overflow-hidden text-slate-900 shadow-[0_30px_70px_-28px_rgb(28_23_29/0.4),0_2px_8px_rgb(28_23_29/0.06)] focus:outline-none",
         sheet ? "inset-x-0 bottom-0 h-[min(88dvh,44rem)] rounded-t-[1.75rem] pb-[env(safe-area-inset-bottom)]" : "left-0 top-0 rounded-[1.6rem]",
-        dragging && "shadow-[0_32px_80px_-24px_rgb(28_23_29/0.45)] ring-2 ring-brand-200")}>
+        dragging && "shadow-[0_32px_80px_-24px_rgb(0_0_0/0.45)] ring-2 ring-slate-300 dark:ring-white/20")}>
 
-      {/* Header banner: deep violet with a soft aurora; the chat body sits on top as a rounded sheet. */}
-      <div className="relative shrink-0 overflow-hidden bg-[linear-gradient(135deg,#1e1452_0%,#3b1d8f_48%,#5b21b6_100%)] pb-6 text-white">
-        <span aria-hidden className="pointer-events-none absolute -right-10 -top-16 size-48 rounded-full bg-fuchsia-500/40 blur-3xl" />
-        <span aria-hidden className="pointer-events-none absolute -left-12 top-6 size-40 rounded-full bg-sky-500/30 blur-3xl" />
-        <span aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.14)_1px,transparent_1px)] [background-size:16px_16px] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" />
+      {/* Header banner: obsidian with drifting champagne / teal light and film grain (.assistant-banner); the chat body sits on top as a rounded sheet. */}
+      <div className="assistant-banner relative shrink-0 overflow-hidden pb-5 text-white">
+        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[rgb(244_230_200/0.55)] to-transparent" />
         <header className="relative flex items-center gap-2 px-3 pb-3 pt-3">
           {sheet && <span aria-hidden className="absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-white/35" />}
           {!sheet && <>
@@ -246,15 +244,15 @@ export function AssistantPanel(props: PanelProps) {
           <div {...(sheet ? {} : { onPointerDown: drag.onPointerDown, onPointerMove: drag.onPointerMove, onPointerUp: drag.onPointerUp, onPointerCancel: drag.onPointerCancel })}
             className={cn("flex min-w-0 flex-1 select-none items-center gap-3", !sheet && "touch-none", !sheet && (dragging ? "cursor-grabbing" : "cursor-grab"), sheet && "pl-1 pt-2")}>
             <span aria-hidden className="relative shrink-0">
-              <span className="grid size-11 place-items-center rounded-[0.95rem] bg-white/12 shadow-[0_10px_24px_-10px_rgb(0_0_0/0.5),inset_0_1px_0_rgb(255_255_255/0.25)] ring-1 ring-inset ring-white/20 backdrop-blur"><LogoGlyph className="size-10" /></span>
-              <span className="absolute -bottom-0.5 -right-0.5 grid size-3.5 place-items-center rounded-full bg-[#2c1a72]"><span className="size-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153/0.9)]" /></span>
+              <span className="ink-rim relative grid size-11 place-items-center rounded-[0.95rem] bg-[linear-gradient(160deg,rgb(255_255_255/0.14),rgb(255_255_255/0.03))] shadow-[0_12px_26px_-10px_rgb(0_0_0/0.7),inset_0_1px_0_rgb(255_255_255/0.2)] backdrop-blur"><LogoGlyph className="size-10" /></span>
+              <span className="absolute -bottom-0.5 -right-0.5 grid size-3.5 place-items-center rounded-full bg-[#111114]"><span className="size-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153/0.9)]" /></span>
             </span>
             <div className="min-w-0">
               <h2 id={titleId} className="truncate text-[0.95rem] font-semibold tracking-tight text-white">WeHire Assistant</h2>
               <p className="truncate text-xs text-white/60">Read-only recruitment assistant</p>
             </div>
           </div>
-          <div className={cn("flex shrink-0 items-center gap-0.5 rounded-full bg-white/10 p-0.5 ring-1 ring-inset ring-white/15 backdrop-blur", sheet && "mt-2")}>
+          <div className={cn("flex shrink-0 items-center gap-0.5 rounded-full bg-white/[0.06] p-0.5 ring-1 ring-inset ring-white/10 backdrop-blur", sheet && "mt-2")}>
             <AnimatePresence initial={false}>
               {moved && <motion.span key="reset" initial={{ opacity: 0, scale: 0.6, width: 0 }} animate={{ opacity: 1, scale: 1, width: "auto" }} exit={{ opacity: 0, scale: 0.6, width: 0 }} transition={spring} className="overflow-hidden">
                 <IconButton label="Reset position" onClick={onReset}><RotateCcw /></IconButton>
@@ -264,15 +262,10 @@ export function AssistantPanel(props: PanelProps) {
             <IconButton label="Close assistant" onClick={onClose} className="hover:bg-red-500/25 hover:text-white"><X /></IconButton>
           </div>
         </header>
-        <div role="note" title="Only your authorised records are read. Conversation history is private to your account." className="relative mx-3 flex items-center gap-2 rounded-full bg-white/[0.08] px-3 py-1.5 text-[0.7rem] leading-4 text-white/85 ring-1 ring-inset ring-white/15 backdrop-blur">
-          <span aria-hidden className="relative grid size-2 shrink-0 place-items-center"><span className="absolute inset-0 rounded-full bg-emerald-400/60 motion-safe:animate-ping" /><span className="size-1.5 rounded-full bg-emerald-400" /></span>
-          <p className="min-w-0"><span className="font-semibold text-white">Read-only · Your assigned records.</span> <span className="text-white/60">Decisions stay with staff.</span></p>
-        </div>
       </div>
 
       {/* Chat body: a rounded sheet overlapping the banner; conversation controls sit at its top. */}
-      <div className="relative -mt-4 flex min-h-0 flex-1 flex-col rounded-t-[1.35rem] bg-white dark:bg-[#1e1b28] shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.25)]">
-        <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-40 rounded-b-[inherit] bg-[radial-gradient(80%_100%_at_0%_100%,color-mix(in_oklab,#0ea5e9_7%,transparent),transparent_70%)]" />
+      <div className="relative -mt-4 flex min-h-0 flex-1 flex-col rounded-t-[1.35rem] bg-white dark:bg-[#141417] shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.25)]">
         <ConversationBar history={props.history} />
         {props.diagnostics}
         <span aria-hidden className="mx-4 h-px shrink-0 bg-gradient-to-r from-transparent via-slate-200 to-transparent dark:via-white/10" />

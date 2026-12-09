@@ -24,6 +24,7 @@ SAFE_FIELDS = frozenset(
         "offset",
         "vacancy_id",
         "application_id",
+        "include_history",
         "recommendation",
         "decision",
         "start_date",
@@ -160,7 +161,8 @@ def run(context, snapshot, history, execute, *, provider=None):
                 observed.finish("completed", "passed")
                 return AssistantResult(
                     answer=answer.answer,
-                    references=[allowed_refs[key] for key in answer.reference_ids],
+                    references=[allowed_refs[key] for key in answer.reference_ids if allowed_refs[key].get("type") != "attachment"],
+                    attachments=[ref for ref in allowed_refs.values() if ref.get("type") == "attachment"],
                 ).model_dump()
             if number == MAX_ROUNDS or executed + len(calls) > MAX_TOOLS:
                 raise AnswerValidationError("assistant_tool_budget_exceeded", [])
@@ -181,9 +183,13 @@ def run(context, snapshot, history, execute, *, provider=None):
                     )
                 for ref in result.get("references", []):
                     allowed_refs[ref["id"]] = ref
+                # Retain canonical file links server-side; the model sees IDs/metadata only.
+                model_result = {**result, "references": [
+                    {key: value for key, value in ref.items() if key != "url"} if ref.get("type") == "attachment" else ref
+                    for ref in result.get("references", [])]}
                 messages.append(
                     ToolMessage(
-                        content=json.dumps(result, ensure_ascii=False, default=str),
+                        content=json.dumps(model_result, ensure_ascii=False, default=str),
                         tool_call_id=call_id,
                     )
                 )

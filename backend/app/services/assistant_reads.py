@@ -11,7 +11,7 @@ from app.crud import (
     evidence as evidence_store,
 )
 from app.core.datetime_display import display_datetime
-from app.services import dashboard, documents, review, eligibility, assessments, jobs
+from app.services import dashboard, documents, review, eligibility, assessments, jobs, assistant_attachments
 
 
 def reference(kind, identifier, vacancy_id, label):
@@ -60,6 +60,9 @@ def read(db, user_id, name, args):
         vacancy = dashboard.vacancy(db, user_id, app.vacancy_id)
         refs = [reference("application", app.id, vacancy.id, f"Application {app.id}")]
         auth = SimpleNamespace(user=job_store.user(db, user_id))
+        if name == "get_application_attachments":
+            value, attachments = assistant_attachments.listing(db, user_id, args)
+            return value, [*refs, *attachments]
         if name == "get_eligibility_results":
             return eligibility.staff(db, app.id, user_id), refs
         if name == "get_assessment_summary":

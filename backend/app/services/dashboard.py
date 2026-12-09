@@ -28,6 +28,8 @@ def metrics(db, user_id, request):
     staff(db, user_id)
     if request.vacancy_id is not None:
         vacancy(db, user_id, request.vacancy_id)
+        if not store.is_active(db, user_id, request.vacancy_id):
+            raise jobs.JobError(404, "Vacancy is not active")
     end = request.end_date or datetime.now(ZONE).date()
     start = request.start_date or end - timedelta(days=29)
     if not 0 <= (end - start).days <= 365:
@@ -40,7 +42,7 @@ def metrics(db, user_id, request):
         "start_date": str(start),
         "end_date": str(end),
         "timezone": "Asia/Kuala_Lumpur",
-        "scope": "Current staff assignments. Application charts use submission dates; job counts use job creation dates. Vacancy counts are current totals.",
+        "scope": "Active (approved) vacancies in current staff assignments; drafts awaiting approval exclude archived vacancies. Application charts use submission dates; job counts use job creation dates. Vacancy counts are current totals.",
         "by_vacancy_limit": 12,
         "generated_at": datetime.now(UTC).isoformat(),
     }

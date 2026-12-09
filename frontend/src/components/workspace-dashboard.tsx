@@ -22,6 +22,8 @@ type Metrics = {
   decisions: Record<string, number>;
   by_vacancy: { vacancy_id: number; title: string; count: number }[];
   trend: { date: string; count: number }[];
+  /** Per category, the vacancy holding most matching applications; links open that vacancy's review queue. */
+  link_vacancy?: { recommendation: Record<string, number>; decision: Record<string, number> };
   start_date: string;
   end_date: string;
   timezone: string;
@@ -32,6 +34,20 @@ const ease = [0.22, 1, 0.36, 1] as const;
 const LINE = "#6d5ce8";
 const pct = (value: number, total: number) => (total ? Math.round((value / total) * 100) : 0);
 const tint = (hex: string) => ({ "--c": hex }) as CSSProperties;
+/** Link into the resume review queue, pre-filtered and on the vacancy that holds the matches. */
+type Linker = (filter?: { recommendation?: string; decision?: string }) => string;
+function linker(data: Metrics, vacancy: string): Linker {
+  return filter => {
+    const params = new URLSearchParams();
+    const kind = filter?.recommendation ? "recommendation" : filter?.decision ? "decision" : null;
+    const key = filter?.recommendation ?? filter?.decision;
+    const target = vacancy || (kind && key ? data.link_vacancy?.[kind]?.[key] : undefined);
+    if (target) params.set("vacancy_id", String(target));
+    if (kind && key) params.set(kind, key);
+    const query = params.toString();
+    return `/staff/resumes${query ? `?${query}` : ""}`;
+  };
+}
 
 export function WorkspaceDashboard({ vacancies }: { vacancies: { id: number; title: string }[] }) {
   const [data, setData] = useState<Metrics | null>(null),
@@ -52,7 +68,6 @@ export function WorkspaceDashboard({ vacancies }: { vacancies: { id: number; tit
       .catch(e => { if (active) { setError(e.message); setData(null); setBusy(false); } });
     return () => { active = false; };
   }, [vacancy, start, end, refresh]);
-  const scope = vacancy ? `vacancy_id=${vacancy}&` : "";
   const field = cn(inputClass, "mt-1.5 h-10 rounded-xl text-sm");
 
   return (
@@ -61,7 +76,7 @@ export function WorkspaceDashboard({ vacancies }: { vacancies: { id: number; tit
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">Your workload</p>
           <h2 className="mt-1 text-2xl font-semibold tracking-tight">Recruitment overview</h2>
-          <p className="mt-1 text-sm text-slate-500">Live records from your assigned vacancies · Asia/Kuala_Lumpur</p>
+          <p className="mt-1 text-sm text-slate-500">Live records from your active vacancies · Asia/Kuala_Lumpur</p>
         </div>
         <button className={buttonClass({ variant: "soft", size: "sm" })} onClick={() => { setBusy(true); setRefresh(n => n + 1); }} aria-label="Refresh dashboard">
           <RefreshCw className={busy ? "animate-spin" : ""} />Refresh
@@ -70,7 +85,7 @@ export function WorkspaceDashboard({ vacancies }: { vacancies: { id: number; tit
       <div className={cn(cardClass, "relative z-20 flex flex-wrap items-end gap-3 p-4")}>
         <label className="min-w-48 flex-1 text-xs font-medium text-slate-600">Vacancy
           <select value={vacancy} onChange={e => { setBusy(true); setVacancy(e.target.value); }} className={field}>
-            <option value="">All assigned vacancies</option>
+            <option value="">All active vacancies</option>
             {vacancies.map(v => <option value={v.id} key={v.id}>{v.title}</option>)}
           </select>
         </label>
@@ -83,17 +98,17 @@ export function WorkspaceDashboard({ vacancies }: { vacancies: { id: number; tit
       {!data && !error && <p role="status" className="p-8 text-center text-slate-500">Loading workload…</p>}
       {data && (
         <div aria-busy={busy} className={cn("space-y-5 transition-opacity", busy && "opacity-60")}>
-          <Kpis data={data} />
+          <Kpis data={data} link={linker(data, vacancy)} />
           <Activity data={data} />
           <div className="grid gap-5 lg:grid-cols-2">
-            <Recommendations data={data} scope={scope} />
-            <Outcomes data={data} scope={scope} />
+            <Recommendations data={data} link={linker(data, vacancy)} />
+            <Outcomes data={data} link={linker(data, vacancy)} />
           </div>
           <ByVacancy data={data} />
           <p className="text-xs leading-5 text-slate-500">
-            Application counts use the submission-date filter and latest recommendation/decision. Job counts use job creation dates.
-            Active vacancies and draft configurations are current, independent of dates. Chart links open current review lists; they do
-            not carry the date filter. Eligibility, weighted points and DISC/IQ remain separate.
+            Only active (approved) vacancies are counted; drafts and archived vacancies are left out. Application counts use the
+            submission-date filter and latest recommendation/decision; job counts use job creation dates. Links open the filtered review
+            queue of the vacancy with the most matches and do not carry the date filter. Eligibility, weighted points and DISC/IQ remain separate.
           </p>
         </div>
       )}
@@ -103,15 +118,15 @@ export function WorkspaceDashboard({ vacancies }: { vacancies: { id: number; tit
 
 /* ---------------------------------------------------------------- KPI tiles */
 
-function Kpis({ data }: { data: Metrics }) {
+function Kpis({ data, link }: { data: Metrics; link: Linker }) {
   const share = (n: number) => `${pct(n, data.applications)}% of applications`;
   const tiles = [
-    { label: "Applications", value: data.applications, icon: UsersRound, hex: "#6d5ce8", href: "/staff/resumes", note: "In the selected period" },
-    { label: "Awaiting review", value: data.awaiting_review, icon: Hourglass, hex: "#d97706", href: "/staff/resumes", note: share(data.awaiting_review) },
-    { label: "Priority review", value: data.priority_review, icon: Flag, hex: "#0284c7", href: "/staff/resumes", note: share(data.priority_review) },
-    { label: "Shortlisted", value: data.shortlisted, icon: UserRoundCheck, hex: "#059669", href: "/staff/resumes", note: share(data.shortlisted) },
+    { label: "Applications", value: data.applications, icon: UsersRound, hex: "#6d5ce8", href: link(), note: "In the selected period" },
+    { label: "Awaiting review", value: data.awaiting_review, icon: Hourglass, hex: "#d97706", href: link({ decision: "not_reviewed" }), note: share(data.awaiting_review) },
+    { label: "Priority review", value: data.priority_review, icon: Flag, hex: "#0284c7", href: link({ recommendation: "priority_review" }), note: share(data.priority_review) },
+    { label: "Shortlisted", value: data.shortlisted, icon: UserRoundCheck, hex: "#059669", href: link({ decision: "shortlist" }), note: share(data.shortlisted) },
     { label: "Active vacancies", value: data.active_vacancies, icon: BriefcaseBusiness, hex: "#a21caf", href: "/staff/vacancies", note: `${data.pending_approvals} draft${data.pending_approvals === 1 ? "" : "s"} awaiting approval` },
-    { label: "Failed jobs", value: data.failed_jobs, icon: TriangleAlert, hex: "#dc2626", href: "/staff/resumes", note: `${data.processing_jobs} queued or running` },
+    { label: "Failed jobs", value: data.failed_jobs, icon: TriangleAlert, hex: "#dc2626", href: link({ recommendation: "processing_issue" }), note: `${data.processing_jobs} queued or running` },
   ];
   return (
     <Stagger className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" gap={0.05}>
@@ -305,9 +320,9 @@ function LineChart({ days }: { days: { date: string; count: number }[] }) {
 
 /* ---------------------------------------------------------------- recommendation donut */
 
-function Recommendations({ data, scope }: { data: Metrics; scope: string }) {
+function Recommendations({ data, link }: { data: Metrics; link: Linker }) {
   const slices: Slice[] = Object.entries(recommendationTones).map(([key, tone]) => ({
-    key, label: tone.label, color: tone.color, value: data.recommendations[key] || 0, href: `/staff/resumes?${scope}recommendation=${key}`,
+    key, label: tone.label, color: tone.color, value: data.recommendations[key] || 0, href: link({ recommendation: key }),
   }));
   const total = slices.reduce((sum, s) => sum + s.value, 0);
   const [hover, setHover] = useState<string | null>(null);
@@ -375,10 +390,10 @@ function Legend({ slices, total, hover, setHover }: { slices: Slice[]; total: nu
 
 /* ---------------------------------------------------------------- human outcomes */
 
-function Outcomes({ data, scope }: { data: Metrics; scope: string }) {
+function Outcomes({ data, link }: { data: Metrics; link: Linker }) {
   const reduce = useReducedMotion();
   const slices: Slice[] = Object.entries(decisionTones).map(([key, tone]) => ({
-    key, label: tone.label, color: tone.color, value: data.decisions[key] || 0, href: `/staff/resumes?${scope}decision=${key}`,
+    key, label: tone.label, color: tone.color, value: data.decisions[key] || 0, href: link({ decision: key }),
   }));
   const total = slices.reduce((sum, s) => sum + s.value, 0);
   const reviewed = total - (data.decisions.not_reviewed || 0);

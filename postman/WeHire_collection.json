@@ -7408,6 +7408,7 @@
         {
           "name": "Filter applications",
           "request": {
+            "description": "Returns screening_score and score_scopes. To sort complete numeric scores globally before pagination, add configuration_id=<selected score_scopes configuration_id> and score_order=desc (or asc). Sorting requires one pinned configuration; missing/partial totals stay last. Default application order is unchanged. No model call is made.",
             "method": "GET",
             "header": [],
             "url": "{{base_url}}/admin/applications?recommendation={{application_recommendation_filter}}&decision={{application_decision_filter}}&limit=25&offset=0"

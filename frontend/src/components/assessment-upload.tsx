@@ -86,7 +86,7 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
    {loading?<div role="status" className="flex items-center gap-3 py-14 text-sm text-slate-500"><Spinner/>Loading your applications…</div>
    :!contexts.length?<section className={cn(cardClass,"mt-6 p-8 text-center")}><ImagePlus aria-hidden className="mx-auto size-10 text-brand-500"/><h2 className="mt-4 text-lg font-semibold">Apply to a vacancy first</h2><p className="mx-auto mt-2 max-w-md text-sm leading-7 text-slate-500">Assessment results are attached to an application. Choose a role to get started.</p><Link href="/candidate/vacancies" className={buttonClass({className:"mt-5"})}>Explore vacancies</Link></section>
    :<div className="mt-6 space-y-5">
-    {application&&<ApplicationCompletion key={application} applicationId={Number(application)} refresh={refresh} current={kind}/>}
+    {application&&<ApplicationCompletion key={application} applicationId={Number(application)} refresh={refresh} current={kind} roleTitle={active?.role_title}/>}
     <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
      <section className={cn(cardClass,"p-5 sm:p-7")}>
       <h2 className="text-lg font-semibold">Upload your result</h2>

@@ -291,14 +291,22 @@ def unassign_vacancy(assignment_id: RecordId, auth: AuthContext = Depends(requir
 
 @router.get("/applications")
 def applications(include_archived: bool = False, recommendation: Literal["all","priority_review","standard_review","lower_match","requirement_check","processing_issue"] = "all", decision: Literal["all","not_reviewed","shortlist","hold","reject"] = "all", limit: int = Query(default=25, ge=1, le=100),
-                 offset: int = Query(default=0, ge=0), db: Session = Depends(get_db_session)) -> dict:
-    records, total = page(db, application_overview.statement(recommendation,decision), Application, include_archived, limit, offset)
+                 offset: int = Query(default=0, ge=0), configuration_id: int | None = Query(default=None, gt=0),
+                 score_order: Literal["default", "desc", "asc"] = "default", db: Session = Depends(get_db_session)) -> dict:
+    if score_order != "default" and configuration_id is None:
+        raise HTTPException(422, "Select a vacancy scorecard configuration before sorting scores")
+    records, total = page(db, application_overview.scored_statement(recommendation,decision,configuration_id,score_order), Application, include_archived, limit, offset)
     items = []
     for record in records:
         user = get_record(db, User, record.candidate_user_id, archived=True)
         vacancy = get_record(db, Vacancy, record.vacancy_id, archived=True)
         items.append({"id": record.id, "candidate_user_id": user.id, "email": user.email, "vacancy_id": vacancy.id, "vacancy_title": vacancy.title, **dates(record), **application_overview.for_application(db,record.id)})
-    return envelope(items, total)
+    for item in items:
+        calculation = application_overview.score_for_application(db, item["id"])
+        item["screening_score"] = ({"final_total": calculation.get("final_total"),
+            "earned_points": calculation.get("earned_points"), "assessed_weight": calculation.get("assessed_weight"),
+            "status": calculation.get("status")} if calculation else None)
+    return {**envelope(items, total), "score_scopes": application_overview.score_scopes(db, include_archived)}
 
 
 @router.delete("/applications/{application_id}", status_code=204)

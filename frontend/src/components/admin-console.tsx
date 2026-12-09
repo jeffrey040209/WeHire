@@ -27,8 +27,16 @@ import { formatDate, formatDateTime, formatTime } from "@/lib/datetime";
 import { RecordId } from "@/components/ui/record-id";
 
 type Section = "users" | "vacancies" | "assignments" | "applications";
-type Row = { recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
-type Page = { items: Row[]; total: number };
+type ScreeningScore = { final_total: string | null; earned_points: string; assessed_weight: string; status: string };
+type ScoreScope = { configuration_id: number; vacancy_id: number; title: string; version: number };
+type Row = { screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
+type Page = { items: Row[]; total: number; score_scopes?: ScoreScope[] };
+
+function ApplicationScore({ row }: { row: Row }) {
+  const score = row.screening_score;
+  if (!score) return <span className="text-xs text-slate-500">Awaiting assessment</span>;
+  return <div className="whitespace-nowrap tabular-nums"><p className="font-semibold text-slate-900">{score.final_total != null ? `${Number(score.final_total).toFixed(2)} / 100` : `${Number(score.earned_points).toFixed(2)} points`}</p><p className="mt-1 text-xs text-slate-500">{score.final_total != null ? "Complete" : `Partial · ${score.assessed_weight}% assessed`}</p></div>;
+}
 
 /** AI category and latest human decision as colour-coded pills. */
 function ApplicationTones({ row, className }: { row: Row; className?: string }) {
@@ -187,6 +195,9 @@ export function AdminConsole({ user }: { user: Identity }) {
   const [page, setPage] = useState(0);
   const [query, setQuery] = useState("");
   const [recommendation,setRecommendation]=useState("all"),[decision,setDecision]=useState("all");
+  const [scoreScopes, setScoreScopes] = useState<ScoreScope[]>([]);
+  const [scoreScope, setScoreScope] = useState("");
+  const [scoreOrder, setScoreOrder] = useState("default");
   const [archived, setArchived] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -201,14 +212,15 @@ export function AdminConsole({ user }: { user: Identity }) {
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({ limit: "25", offset: String(page * 25), include_archived: String(archived), ...(["users", "vacancies"].includes(section) ? { q: query } : {}), ...(section==="applications"?{recommendation,decision}:{}) });
+      const params = new URLSearchParams({ limit: "25", offset: String(page * 25), include_archived: String(archived), ...(["users", "vacancies"].includes(section) ? { q: query } : {}), ...(section==="applications"?{recommendation,decision,score_order:scoreOrder,...(scoreScope?{configuration_id:scoreScope}:{})}:{}) });
       const [data, counts] = await Promise.all([adminRequest<Page>(`/admin/${section}?${params}`), adminRequest<Partial<Record<Section, number>>>("/admin/summary")]);
       if (version !== loadVersion.current) return;
       setRows(data.items); setTotal(data.total); setSummary(counts);
+      if (section === "applications") setScoreScopes(data.score_scopes ?? []);
       if (page > 0 && page * 25 >= data.total) setPage(Math.max(0, Math.ceil(data.total / 25) - 1));
     } catch (error) { if (version === loadVersion.current) setError(error instanceof Error ? error.message : "Unable to load records."); }
     finally { if (version === loadVersion.current) setLoading(false); }
-  }, [section, page, query, archived,recommendation,decision]);
+  }, [section, page, query, archived,recommendation,decision,scoreScope,scoreOrder]);
   useEffect(() => { const timer = setTimeout(() => { void load(); }, 180); return () => clearTimeout(timer); }, [load]);
 
   // Success toast dismisses itself.
@@ -349,6 +361,8 @@ export function AdminConsole({ user }: { user: Identity }) {
           </div>
 
           {section==="applications"&&<div className="flex flex-wrap gap-4 border-b border-slate-200 p-4">
+           <label className="text-xs font-medium">Vacancy / scorecard<select aria-label="Filter vacancy scorecard" className={cn(inputClass,"mt-1 h-10 min-w-48")} value={scoreScope} onChange={e=>{setScoreScope(e.target.value);setScoreOrder(e.target.value ? "desc" : "default");setPage(0);}}><option value="">All vacancies</option>{scoreScopes.map(scope=><option key={scope.configuration_id} value={scope.configuration_id}>{scope.title} · v{scope.version} · #{scope.configuration_id}</option>)}</select></label>
+           <label className="text-xs font-medium">Sort by<select aria-label="Sort screening scores" className={cn(inputClass,"mt-1 h-10 min-w-40")} value={scoreOrder} onChange={e=>{setScoreOrder(e.target.value);setPage(0);}}><option value="default">Application order</option><option value="desc" disabled={!scoreScope}>Score: highest first</option><option value="asc" disabled={!scoreScope}>Score: lowest first</option></select></label>
            <label className="text-xs font-medium">AI recommendation<select aria-label="Filter AI recommendation" style={toneStyle(recommendationTones[recommendation])} className={cn(inputClass,"tone-dot mt-1 h-10 min-w-48",recommendation!=="all"&&"tone-select")} value={recommendation} onChange={e=>{setRecommendation(e.target.value);setPage(0);}}>{['all',...Object.keys(recommendationTones)].map(value=><option key={value} value={value} className="tone-dot" style={toneStyle(recommendationTones[value])}>{recommendationTones[value]?.label??"All recommendations"}</option>)}</select></label>
            <label className="text-xs font-medium">Decision<select aria-label="Filter decision" style={toneStyle(decisionTones[decision])} className={cn(inputClass,"tone-dot mt-1 h-10 min-w-40",decision!=="all"&&"tone-select")} value={decision} onChange={e=>{setDecision(e.target.value);setPage(0);}}>{['all',...Object.keys(decisionTones)].map(value=><option key={value} value={value} className="tone-dot" style={toneStyle(decisionTones[value])}>{decisionTones[value]?.label??"All decisions"}</option>)}</select></label>
           </div>}
@@ -368,14 +382,15 @@ export function AdminConsole({ user }: { user: Identity }) {
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[720px] text-left text-sm">
                 <caption className="sr-only">{labels[section]}</caption>
-                <thead className="bg-slate-50 text-[0.7rem] uppercase tracking-wider text-slate-500"><tr><th scope="col" className="px-5 py-3 font-semibold">ID</th><th scope="col" className="px-5 py-3 font-semibold">{section === "users" ? "Account" : section === "vacancies" ? "Vacancy" : "Person & vacancy"}</th><th scope="col" className="px-5 py-3 font-semibold">Status</th>{section==="applications"&&<th scope="col" className="px-5 py-3 font-semibold">Resume · DISC · IQ</th>}<th scope="col" className="px-5 py-3 font-semibold">Created</th><th scope="col" className="px-5 py-3 text-right font-semibold"><span className="sr-only">Actions</span><span aria-hidden>Actions</span></th></tr></thead>
+                <thead className="bg-slate-50 text-[0.7rem] uppercase tracking-wider text-slate-500"><tr><th scope="col" className="px-5 py-3 font-semibold">ID</th><th scope="col" className="px-5 py-3 font-semibold">{section === "users" ? "Account" : section === "vacancies" ? "Vacancy" : "Person & vacancy"}</th><th scope="col" className="px-5 py-3 font-semibold">Status</th>{section==="applications"&&<><th scope="col" aria-sort={scoreOrder==="default"?"none":scoreOrder==="desc"?"descending":"ascending"} className="px-5 py-3 font-semibold"><button type="button" disabled={!scoreScope} title={scoreScope?"Toggle screening score order":"Select a vacancy scorecard to sort"} onClick={()=>{setScoreOrder(scoreOrder==="desc"?"asc":"desc");setPage(0);}} className="whitespace-nowrap disabled:cursor-default">Screening score {scoreOrder==="desc"?"↓":scoreOrder==="asc"?"↑":""}</button></th><th scope="col" className="px-5 py-3 font-semibold">Resume · DISC · IQ</th></>}<th scope="col" className="px-5 py-3 font-semibold">Created</th><th scope="col" className="px-5 py-3 text-right font-semibold"><span className="sr-only">Actions</span><span aria-hidden>Actions</span></th></tr></thead>
                 <tbody className="divide-y divide-slate-200/60">
                   {rows.map((row, index) => {
                     const created = splitDate(row.created_at);
-                    return <motion.tr key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} style={section==="applications"?toneStyle(recommendationTones[row.recommendation??""]):undefined} className={cn("align-middle transition-colors hover:bg-brand-50/50", row.deleted_at && "bg-slate-50", section==="applications"&&recommendationTones[row.recommendation??""]&&"tone-row")}>
+                    return <motion.tr key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} style={section==="applications"?toneStyle(recommendationTones[row.recommendation??""]):undefined} className={cn("align-middle transition-colors hover:bg-brand-50/50", row.deleted_at && "bg-slate-50", section==="applications"&&!row.deleted_at&&recommendationTones[row.recommendation??""]&&"tone-row", section==="applications"&&!row.deleted_at&&recommendationTones[row.recommendation??""]?.shine&&"tone-shine")}>
                       <td className="px-5 py-4 text-sm font-medium tabular-nums text-slate-400">{row.id}</td>
                       <td className="px-5 py-4"><RecordSummary row={row} section={section} /></td>
                       <td className="px-5 py-4"><StatusBadge row={row} />{row.deleted_at && <p className="mt-1.5 whitespace-nowrap text-[0.7rem] text-slate-400">{formatDateTime(row.deleted_at)}</p>}</td>
+                      {section==="applications"&&<td className="px-5 py-4"><ApplicationScore row={row}/></td>}
                       {section==="applications"&&<td className="px-5 py-4 align-top"><ApplicationTones row={row} className="mb-2.5"/><ApplicationArtifacts applicationId={row.id}/></td>}<td className="whitespace-nowrap px-5 py-4"><p className="text-sm text-slate-700">{created.date}</p><p className="text-xs text-slate-400">{created.time}</p></td>
                       <td className="px-5 py-4"><div className="flex justify-end">{renderActions(row)}</div></td>
                     </motion.tr>;
@@ -385,9 +400,9 @@ export function AdminConsole({ user }: { user: Identity }) {
             </div>
             {/* Mobile cards */}
             <ul className="divide-y divide-slate-200/60 md:hidden">
-              {rows.map((row, index) => <motion.li key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} style={section==="applications"?toneStyle(recommendationTones[row.recommendation??""]):undefined} className={cn("px-4 py-4", section==="applications"&&recommendationTones[row.recommendation??""]&&"tone-row")}>
+              {rows.map((row, index) => <motion.li key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} style={section==="applications"?toneStyle(recommendationTones[row.recommendation??""]):undefined} className={cn("px-4 py-4", section==="applications"&&!row.deleted_at&&recommendationTones[row.recommendation??""]&&"tone-row", section==="applications"&&!row.deleted_at&&recommendationTones[row.recommendation??""]?.shine&&"tone-shine")}>
                 <div className="flex items-start justify-between gap-3"><RecordSummary row={row} section={section} />{renderActions(row)}</div>
-                {section==="applications"&&<div className="mt-3 space-y-2"><ApplicationTones row={row}/><ApplicationArtifacts applicationId={row.id}/></div>}
+                {section==="applications"&&<div className="mt-3 space-y-2"><ApplicationScore row={row}/><ApplicationTones row={row}/><ApplicationArtifacts applicationId={row.id}/></div>}
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-11 text-xs text-slate-500"><StatusBadge row={row} /><RecordId value={row.id} /><span>Created {formatDateTime(row.created_at)}</span>{row.deleted_at && <span>Archived {formatDateTime(row.deleted_at)}</span>}</div>
               </motion.li>)}
             </ul>

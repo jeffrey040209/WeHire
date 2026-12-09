@@ -14,6 +14,21 @@ def assigned_ids(user_id):
     )
 
 
+def active_ids(user_id):
+    """Assigned vacancies that are live (approved); drafts and archived roles stay off the dashboard."""
+    return (
+        select(VacancyAssignment.vacancy_id)
+        .join(Vacancy, Vacancy.id == VacancyAssignment.vacancy_id)
+        .join(VacancyLifecycle, VacancyLifecycle.vacancy_id == Vacancy.id)
+        .where(VacancyAssignment.user_id == user_id, VacancyLifecycle.status == "approved")
+    )
+
+
+def is_active(db, user_id, identifier):
+    return db.scalar(select(func.count()).where(VacancyAssignment.vacancy_id == identifier,
+        VacancyAssignment.vacancy_id.in_(active_ids(user_id)))) > 0
+
+
 def vacancies(db, user_id, identifier=None):
     query = select(Vacancy).where(Vacancy.id.in_(assigned_ids(user_id)))
     if identifier is not None:
@@ -23,10 +38,10 @@ def vacancies(db, user_id, identifier=None):
 
 def metrics(db, user_id, start, end, identifier=None):
     ids = (
-        assigned_ids(user_id)
+        active_ids(user_id)
         if identifier is None
         else select(Vacancy.id).where(
-            Vacancy.id == identifier, Vacancy.id.in_(assigned_ids(user_id))
+            Vacancy.id == identifier, Vacancy.id.in_(active_ids(user_id))
         )
     )
     apps = select(Application.id).where(
@@ -48,22 +63,19 @@ def metrics(db, user_id, start, end, identifier=None):
     recommendation, decision = labels()
     by_recommendation = groups(recommendation)
     by_decision = groups(decision)
-    vacancy_status = func.coalesce(VacancyLifecycle.status, "draft")
-    vacancy_counts = dict(
-        db.execute(
-            select(vacancy_status, func.count())
-            .select_from(Vacancy)
-            .outerjoin(VacancyLifecycle, VacancyLifecycle.vacancy_id == Vacancy.id)
-            .where(Vacancy.id.in_(ids))
-            .group_by(vacancy_status)
-        ).all()
-    )
+    active = db.scalar(select(func.count()).select_from(Vacancy).where(Vacancy.id.in_(ids))) or 0
+    # Drafts awaiting approval are the one count that looks beyond live vacancies: they are the
+    # staff's to-do list for getting a role live. Archived vacancies never count.
+    archived = select(VacancyLifecycle.vacancy_id).where(VacancyLifecycle.status == "archived")
     pending = (
         db.scalar(
             select(func.count())
             .select_from(VacancyConfiguration)
             .where(
-                VacancyConfiguration.vacancy_id.in_(ids),
+                VacancyConfiguration.vacancy_id.in_(
+                    assigned_ids(user_id) if identifier is None else ids
+                ),
+                VacancyConfiguration.vacancy_id.not_in(archived),
                 VacancyConfiguration.status == "draft",
             )
         )
@@ -90,6 +102,19 @@ def metrics(db, user_id, start, end, identifier=None):
             .limit(12)
         ).all()
     )
+    def busiest(expression):
+        """Per category, the vacancy holding most matching applications, so links land where they are."""
+        rows = db.execute(
+            select(expression, Application.vacancy_id, func.count())
+            .where(Application.id.in_(apps))
+            .group_by(expression, Application.vacancy_id)
+            .order_by(func.count().desc(), Application.vacancy_id)
+        ).all()
+        best = {}
+        for key, vacancy_id, _ in rows:
+            best.setdefault(key, vacancy_id)
+        return best
+
     local_time = (
         func.timezone("Asia/Kuala_Lumpur", Application.created_at)
         if db.bind.dialect.name == "postgresql"
@@ -106,7 +131,7 @@ def metrics(db, user_id, start, end, identifier=None):
     )
     return {
         "applications": sum(by_decision.values()),
-        "active_vacancies": vacancy_counts.get("approved", 0),
+        "active_vacancies": active,
         "pending_approvals": pending,
         "awaiting_review": by_decision.get("not_reviewed", 0),
         "shortlisted": by_decision.get("shortlist", 0),
@@ -119,4 +144,5 @@ def metrics(db, user_id, start, end, identifier=None):
             {"vacancy_id": v, "title": t, "count": n} for v, t, n in by_vacancy
         ],
         "trend": [{"date": str(d), "count": n} for d, n in trend],
+        "link_vacancy": {"recommendation": busiest(recommendation), "decision": busiest(decision)},
     }

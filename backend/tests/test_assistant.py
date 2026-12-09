@@ -348,6 +348,8 @@ def test_private_api_idempotency_csrf_and_atomic_completion(harness, monkeypatch
 def test_metrics_unpaginated_scope_and_tool_permissions(harness):
     h = harness
     head = headers(h, "hr")
+    h.vacancies[0].status = "approved"
+    h.db.commit()
     # There are two applications in the assigned vacancy and one outside it.
     metric = dashboard.metrics(h.db, h.users["hr"].id, MetricsInput())
     assert metric["applications"] == 2 and metric["awaiting_review"] == 2
@@ -383,6 +385,7 @@ def test_metrics_unpaginated_scope_and_tool_permissions(harness):
 
 def test_metrics_count_all_records_and_inclusive_dates(harness):
     h = harness
+    h.vacancies[0].status = "approved"
     for i in range(28):
         user = User(email=f"metric-{i}@example.com", password_hash="synthetic")
         h.db.add(user)
@@ -400,6 +403,31 @@ def test_metrics_count_all_records_and_inclusive_dates(harness):
         )["applications"]
         == 0
     )
+
+
+def test_metrics_cover_active_vacancies_only(harness):
+    h = harness
+    hr = h.users["hr"].id
+    vacancy = h.vacancies[0]
+    # Draft: nothing on the dashboard, and the vacancy filter refuses it.
+    assert dashboard.metrics(h.db, hr, MetricsInput())["applications"] == 0
+    with pytest.raises(jobs.JobError) as refused:
+        dashboard.metrics(h.db, hr, MetricsInput(vacancy_id=vacancy.id))
+    assert refused.value.status == 404
+    vacancy.status = "approved"
+    h.db.commit()
+    live = dashboard.metrics(h.db, hr, MetricsInput())
+    assert live["applications"] == 2 and live["active_vacancies"] == 1
+    assert [row["vacancy_id"] for row in live["by_vacancy"]] == [vacancy.id]
+    # Category links point at the vacancy that holds the matching applications.
+    assert live["link_vacancy"]["decision"]["not_reviewed"] == vacancy.id
+    assert live["link_vacancy"]["recommendation"]["processing_issue"] == vacancy.id
+    assert dashboard.metrics(h.db, hr, MetricsInput(vacancy_id=vacancy.id))["applications"] == 2
+    vacancy.status = "archived"
+    h.db.commit()
+    archived = dashboard.metrics(h.db, hr, MetricsInput())
+    assert archived["applications"] == 0 and archived["active_vacancies"] == 0
+    assert archived["by_vacancy"] == [] and archived["link_vacancy"]["decision"] == {}
 
 
 def test_provider_failure_is_single_accounted_request():

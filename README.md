@@ -3331,7 +3331,14 @@ are shown; original stored history is retained.
 - Administrator-only counterparts under `/admin/applications/{application_id}/assessments` support
   retention review and original-image access; resume downloads are available through the admin-scoped
   `/admin/applications/{application_id}/resumes/{document_id}/download` route.
-- `GET /admin/applications?recommendation=...&decision=...` applies combined filters globally.
+- `GET /admin/applications?recommendation=...&decision=...` applies combined filters globally. The table also shows the latest current
+  stored screening score after Status (and on mobile cards). Complete results display `/ 100`;
+  historical partial results retain earned points and coverage; pending, failed or superseded
+  results display Awaiting assessment. `configuration_id` filters the pinned vacancy scorecard;
+  `score_order=desc|asc` requires that filter and sorts numeric complete totals before pagination,
+  with missing/partial totals last and application ID as the stable tie-breaker. The All vacancies default is
+  application order; selecting a vacancy/scorecard defaults the UI to highest score first. `score_scopes` supplies the available vacancy/configuration filter options.
+  Eligibility, DISC/IQ, AI categories and staff decisions do not change these scores.
 
 All originals are served with authenticated scope, `no-store`, detected image MIME and `nosniff`.
 Image decoding is structural validation, not antivirus/malware scanning. Model previews remove metadata

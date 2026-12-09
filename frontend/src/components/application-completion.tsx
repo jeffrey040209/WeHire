@@ -5,6 +5,7 @@ import { ArrowRight, Brain, CheckCircle2, CircleDashed, CircleAlert, FileText, F
 import { adminRequest as request } from "@/lib/admin-api";
 import { Spinner } from "@/components/ui/feedback";
 import { cardClass, cn } from "@/components/ui/styles";
+import { SubmissionAcknowledgement, acknowledgementKey } from "@/components/submission-acknowledgement";
 
 export type Completion = {complete:boolean;received:Record<string,boolean>;missing:string[];processing:Record<string,string>};
 type Kind = "resume"|"disc"|"iq";
@@ -15,8 +16,9 @@ const STEPS: {kind:Kind;label:string;icon:typeof FileText}[] = [
  {kind:"iq",label:"IQ result",icon:Brain},
 ];
 
-export function ApplicationCompletion({applicationId,refresh=0,current}:{applicationId:number;refresh?:number;current?:Kind}) {
+export function ApplicationCompletion({applicationId,refresh=0,current,roleTitle}:{applicationId:number;refresh?:number;current?:Kind;roleTitle?:string}) {
  const [value,setValue]=useState<Completion|null>(null);
+ const [dismissed,setDismissed]=useState(false);
  const [error,setError]=useState("");
  useEffect(()=>{
   let active=true,inFlight=false;
@@ -34,6 +36,11 @@ export function ApplicationCompletion({applicationId,refresh=0,current}:{applica
  const attention=value&&Object.values(value.processing||{}).some(state=>["failed","needs_review","awaiting_staff"].includes(state));
  const pending=value&&Object.values(value.processing||{}).some(state=>["queued","running"].includes(state));
  const done=value?STEPS.filter(step=>value.received[step.kind]).length:0;
+ // Shown once per application in this browser, only after every required file is in and the
+ // DISC and IQ interpretations have both succeeded (not while queued, running or needing review).
+ const processed=!!value?.complete&&["disc","iq"].every(kind=>value.processing?.[kind]==="succeeded");
+ const acknowledge=processed&&!dismissed&&window.localStorage.getItem(acknowledgementKey(applicationId))===null;
+ const closeAcknowledgement=()=>{window.localStorage.setItem(acknowledgementKey(applicationId),new Date().toISOString());setDismissed(true);};
  return <section aria-label="Required application uploads" className={cn(cardClass,"p-5 sm:p-6")}>
   <div className="flex flex-wrap items-end justify-between gap-3">
    <div><h2 className="text-lg font-semibold">{error?"Status unavailable":!value?"Checking application status":!value.complete?"Complete your required uploads":attention?"Files uploaded · interpretation needs attention":pending?"Files uploaded · interpretation in progress":"All required files uploaded"}</h2>
@@ -58,6 +65,7 @@ export function ApplicationCompletion({applicationId,refresh=0,current}:{applica
      <span className={cn("mt-0.5 flex items-center gap-1 text-xs font-medium",successful?"text-emerald-700":"text-amber-700")}>{problem?<CircleAlert aria-hidden className="size-3.5"/>:successful?<CheckCircle2 aria-hidden className="size-3.5"/>:<CircleDashed aria-hidden className="size-3.5"/>}{statusLabel}</span></span>
     <ArrowRight aria-hidden className="size-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand-500"/>
    </Link></li>;})}</ul>}
+  <SubmissionAcknowledgement open={acknowledge} onClose={closeAcknowledgement} applicationId={applicationId} roleTitle={roleTitle}/>
   <p className="mt-4 text-xs leading-5 text-slate-500">File upload and AI interpretation are separate. An uploaded screenshot does not mean interpretation succeeded. Failed interpretation needs staff attention; screening points remain separate.</p>
  </section>;
 }

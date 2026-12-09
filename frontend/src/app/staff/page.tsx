@@ -80,7 +80,7 @@ async function StaffWorkspace() {
         </div>
       </Stagger>
 
-      <WorkspaceDashboard vacancies={assigned} />
+      <WorkspaceDashboard vacancies={vacancies} />
 
       <Stagger as="section" aria-labelledby="assigned-heading" className={cn(cardClass, "mt-5 overflow-hidden")} delay={0.4}>
         <Item className="flex items-center justify-between gap-4 border-b border-slate-200/70 px-5 py-4 sm:px-6">

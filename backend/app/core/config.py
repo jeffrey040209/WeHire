@@ -89,7 +89,7 @@ class Settings(BaseSettings):
     app_env: Literal["development", "test", "production"] = "development"
     recruitment_automation_enabled: bool = False
     demo_jobs_enabled: bool = False
-    job_max_attempts: int = Field(default=3, ge=1, le=10)
+    job_max_attempts: int = Field(default=2, ge=1, le=10)
     job_retry_base_seconds: int = Field(default=2, ge=1, le=300)
     job_retry_max_seconds: int = Field(default=60, ge=1, le=3600)
     job_max_runtime_seconds: int = Field(default=120, ge=5, le=3600)

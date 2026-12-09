@@ -1617,7 +1617,7 @@ the worker 30 seconds to stop; configurable handler grace is capped at 10 second
 | Root setting | Default | Purpose |
 | --- | --- | --- |
 | `APP_ENV`, `DEMO_JOBS_ENABLED` | `development`, `false` | Explicit development/test demo gate. |
-| `JOB_MAX_ATTEMPTS` | 3 | Total attempts, including the first. |
+| `JOB_MAX_ATTEMPTS` | 2 | Total attempts, including the first. |
 | `JOB_RETRY_BASE_SECONDS`, `JOB_RETRY_MAX_SECONDS` | 2, 60 | Exponential backoff base/cap. |
 | `JOB_MAX_RUNTIME_SECONDS` | 120 | Absolute per-attempt execution budget. |
 | `WORKER_POLL_SECONDS` | 1 | Idle queue polling interval. |

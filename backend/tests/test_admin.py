@@ -213,3 +213,32 @@ def test_assignment_listing_never_looks_up_candidate_application(administrator, 
         row=next(item for item in listing.json()['items'] if item['id']==identifier)
         assert row['user_id']==h.users['manager'].id and row['vacancy_id']==vacancy['id']
         assert 'recommendation' not in row and 'decision' not in row
+
+
+def test_admin_vacancy_overview_is_read_only_and_unscoped(administrator):
+    from app.models import ProcessingJob
+    from app.models.drafting import InterviewQuestionSet
+    h = administrator
+    vacancy = h.client.post("/admin/vacancies", headers=h.headers, json={"title": "Overview role"}).json()
+    data = h.client.get(f"/admin/vacancies/{vacancy['id']}/overview")
+    assert data.status_code == 200
+    body = data.json()
+    config = body["configuration"]
+    assert body["title"] == "Overview role" and config["status"] == "draft"
+    assert [v["id"] for v in body["versions"]] == [config["id"]]
+    assert body["rules"] == [] and body["questionnaire"] is None and body["interview_sets"] == [] and body["criterion_names"] == {}
+
+    job = ProcessingJob(requested_by_id=h.users["hr"].id, vacancy_id=vacancy["id"], task_type="interview.generate",
+        payload={"configuration_id": config["id"]}, payload_hash="0" * 64, idempotency_hash="1" * 64, status="succeeded", max_attempts=1)
+    h.db.add(job); h.db.flush()
+    question = {"question": "Walk me through a recent fix.", "topic": "Debugging", "purpose": "Problem solving",
+        "criterion_ids": [], "expected_indicators": ["Clear steps"], "follow_ups": ["What would you change?"]}
+    h.db.add(InterviewQuestionSet(job_id=job.id, configuration_id=config["id"], data={"questions": [question], "assumptions": []}))
+    h.db.commit()
+    sets = h.client.get(f"/admin/vacancies/{vacancy['id']}/overview?version_id={config['id']}").json()["interview_sets"]
+    assert len(sets) == 1 and sets[0]["saved"] is False and sets[0]["questions"][0]["question"] == question["question"]
+
+    assert h.client.get("/admin/vacancies/999999/overview").status_code == 404
+    assert h.client.get(f"/admin/vacancies/{vacancy['id']}/overview?version_id=999999").status_code == 404
+    h.login(who="manager")
+    assert h.client.get(f"/admin/vacancies/{vacancy['id']}/overview").status_code == 403

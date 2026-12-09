@@ -2556,7 +2556,7 @@ Two independent StateGraphs share the event coordinator in `services/recruitment
 
 - `workflows/vacancy_graph.py`: explicit full preparation → vacancy drafting → staff applies proposal →
   optional salary research → staff applies or dismisses research → scorecard → staff review/application/
-  approval → mandatory questions → staff publication → optional interview questions → staff saves set → ready.
+  approval → mandatory questions and optional interview questions queued independently → staff publishes questionnaire / saves interview set in either order → ready.
   Each agent stage has its own checkpointed route and durable worker task. No mandatory rules skips questions.
   Existing brief-only scorecard preparation remains available without opting into the full plan.
 - `workflows/screening_graph.py`: inspect → extraction task (parser/OCR/evidence validation) →
@@ -3209,7 +3209,7 @@ insufficient evidence because searchable snippets do not explicitly establish ba
 In the vacancy editor, open **Automatic recruitment workflow → Prepare this vacancy automatically**.
 Save staff-owned metadata and select optional project documents first. Enter the short brief, choose
 optional salary research (with public-search consent and experience/currency), and choose whether
-interview questions should be generated after approval/publication. **Start preparation** is an explicit
+interview questions should be generated after configuration approval. **Start preparation** is an explicit
 opt-in; it does not approve content, process historical records, or trigger on each keystroke.
 For an existing complete manual brief, uncheck vacancy drafting to start at salary/scorecard preparation.
 
@@ -3227,7 +3227,7 @@ Use Postman's **Recruitment workflow / Start preparation** with `version_id`, `r
 | Salary Research Agent and Tavily tool | Optional `salary` route; bounded native LangChain tool calls | Approve then apply, or dismiss; no silent salary write |
 | Scorecard Drafting Agent | `scorecard` route after role/salary steps | Apply and approve configuration |
 | Clarification Agent | `questions` route after configuration approval | Publish immutable mandatory questionnaire |
-| Interview Question Drafting Agent | Optional `interview` route after publication/no-rule branch | Review/revise and save question set |
+| Interview Question Drafting Agent | Optional `interview` job queued alongside `questions` after configuration approval | Review/revise and save question set |
 | OCR and Evidence Extraction Agents | Screening extraction stage; OCR only when needed | Unreadable/failed input remains a processing issue |
 | Matching and Recommendation Agents | Screening matching/calculation/recommendation stages | Final shortlist/hold/reject remains staff-owned |
 | Deterministic Eligibility Agent | Candidate answer submission evaluates confirmations independently | Unknowns remain unresolved; no points or automatic rejection |
@@ -3405,9 +3405,12 @@ compatibility; they represent the frozen saved-role reference for new research. 
 
 
 Interview drafting also runs automatically for manually created vacancies when recruitment automation
-is enabled. After vacancy approval, publish the mandatory questionnaire to continue to interview
-question generation; configurations with no mandatory rules proceed immediately. Staff still review
-and save the generated interview set. Explicit preparation plans with `draft_interviews=false` retain
+is enabled. Vacancy approval queues mandatory-question and interview-question generation in the same
+transaction; neither waits for the other's generation or human review. With two worker processes,
+the provider calls can run concurrently. Each job retains its own lease, request accounting and retry
+history. Staff can publish the mandatory questionnaire and save the interview set in either order;
+the preparation run becomes ready only after both required review gates are complete. Configurations
+with no mandatory rules queue interviews directly. Staff still review and save the generated interview set. Explicit preparation plans with `draft_interviews=false` retain
 that opt-out. Existing historical vacancies are not bulk processed.
 
 
@@ -3496,3 +3499,14 @@ click is required. The apply endpoint accepts optional `brief` alongside `revisi
 `review_confirmed: true`. Requests omitting it retain the original snapshot-based behaviour.
 Permissions, source/configuration freshness and explicit vacancy approval still apply. Interview
 question generation continues to use the saved approved configuration only.
+
+
+To run two queue consumers for parallel approved-question generation (one task per process):
+
+```bash
+docker compose up -d --build --scale worker=2 backend worker frontend
+```
+
+This changes worker capacity; it does not regenerate historical vacancies or auto-publish question sets.
+No schema migration is required for parallel question scheduling. Approval replays reuse existing branch
+jobs. Explicit retry of one failed branch retains its sibling's job and saved result.

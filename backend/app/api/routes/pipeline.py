@@ -41,7 +41,7 @@ def resume(vacancy_id:int,run_id:int,auth:AuthContext=Depends(require_csrf),db:S
         raise HTTPException(409,'Use the existing task revision/generation controls to retry this manual task')
     if stage and stage.status=='failed':
         # Fresh explicit attempt identity, no rewriting old terminal jobs or outputs.
-        stage_name={'vacancy':'vacancy_draft','salary':'salary','interview':'interview'}.get(stage.task_type.split('.')[0])
+        stage_name={'vacancy':'vacancy_draft','salary':'salary','interview':'interview','questionnaire':'questions'}.get(stage.task_type.split('.')[0])
         if stage_name:
             _persistence.assign_value(run, ('state',), {**run.state,f'{stage_name}_job_id':None})
         _persistence.assign_value(run, ('stage_job_id',), None);_persistence.assign_value(run, ('state',), {**run.state,'generation':run.state.get('generation',0)+1})

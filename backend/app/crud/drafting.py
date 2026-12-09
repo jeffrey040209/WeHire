@@ -37,3 +37,9 @@ def create_set(db, **values):
 
 def save_set(row, user_id, timestamp):
     row.saved_by, row.saved_at = user_id, timestamp
+
+
+def sets_for(db, config_id, limit=20):
+    """Interview question sets generated for one configuration, newest first."""
+    return list(db.scalars(select(InterviewQuestionSet).where(InterviewQuestionSet.configuration_id == config_id)
+        .order_by(InterviewQuestionSet.id.desc()).limit(limit)))

@@ -343,3 +343,90 @@ def test_manual_vacancy_interview_dispatch_uses_default_count(monkeypatch):
     result = pipeline.dispatch(None, run, "interview", {})
     assert result["status"] == "processing"
     assert run.stage_job_id == run.state["interview_job_id"] == 10
+
+
+@pytest.mark.parametrize("publish_first", [False, True])
+def test_approved_questions_run_on_two_workers_before_either_review(queue, monkeypatch, publish_first):
+    """Both model calls overlap; review order cannot lose or regenerate a sibling."""
+    import json
+    from threading import Barrier
+    q = queue
+    q.settings.recruitment_automation_enabled = True
+    q.settings.dashscope_api_key = SecretStr('synthetic-key')
+    for module in [pipeline, scorecards, questionnaires, drafting]:
+        monkeypatch.setattr(module, 'get_settings', lambda: q.settings)
+    with q.sessions() as db:
+        created = vacancies.create(db, RoleBriefInput(**brief()), q.user_id)
+        vid, cid = created['id'], created['versions'][0]['id']
+        rid = db.scalar(select(RecruitmentRun.id))
+    proposal = scorecard_output()
+    proposal['mandatory_rules'] = [{'name': 'Availability', 'requirement': 'Accept full-time work.'}]
+    mock(monkeypatch, [proposal])
+    first = Worker(sessions=q.sessions)
+    first.register()
+    assert first.tick()
+    with q.sessions() as db:
+        run = db.get(RecruitmentRun, rid)
+        config = db.get(VacancyConfiguration, cid)
+        scorecards.apply(db, auth(q, db), vid, cid, run.stage_job_id,
+            ApplyRequest(revision=config.revision, review_confirmed=True))
+        vacancies.approve(db, vacancies.scoped(db, vid, q.user_id), config, config.revision, q.user_id)
+        interview_id, question_id = run.state['interview_job_id'], run.state['questions_job_id']
+        assert interview_id != question_id
+        assert job_store.get(db, interview_id).status == job_store.get(db, question_id).status == 'queued'
+        assert job_store.get(db, interview_id).payload['question_count'] == 5
+        count = db.scalar(select(func.count()).select_from(ProcessingJob))
+        pipeline.on_approval(db, vacancies.scoped(db, vid, q.user_id), config, q.user_id)
+        pipeline.advance(db, run)
+        db.commit()
+        assert db.scalar(select(func.count()).select_from(ProcessingJob)) == count
+        rule_id = questionnaires.rules(db, cid)[0].rule_id
+    overlap = Barrier(2)
+    def generate(self, snapshot, messages, context):
+        assert snapshot.configuration_id == cid
+        overlap.wait(timeout=10)
+        if getattr(snapshot, 'kind', None) == 'interview':
+            return json.dumps({'questions': [{'question': f'How would you approach API scenario {i}?',
+                'topic': 'APIs', 'purpose': 'Explore approach.', 'criterion_ids': [],
+                'expected_indicators': ['Explain a concrete approach.'], 'follow_ups': []} for i in range(5)],
+                'assumptions': []})
+        return json.dumps({'questions': [{'rule_id': rule_id, 'question': 'Can you accept full-time work?',
+            'combination': 'all'}], 'review_flags': []})
+    monkeypatch.setattr(AlibabaProvider, 'generate', generate)
+    second = Worker(sessions=q.sessions)
+    second.register()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert all(pool.map(lambda worker: worker.tick(), [first, second]))
+    with q.sessions() as db:
+        run = db.get(RecruitmentRun, rid)
+        assert job_store.get(db, interview_id).status == job_store.get(db, question_id).status == 'succeeded'
+        assert run.status == 'awaiting_question_review'
+        config = db.get(VacancyConfiguration, cid)
+        def publish():
+            publication = questionnaires.store.by_job(db, question_id)
+            questionnaires.publish(db, SimpleNamespace(user=job_store.user(db, q.user_id), roles=frozenset({'hr'})),
+                vid, cid, publication.id, PublishRequest(review_confirmed=True))
+        def save():
+            drafting.save_interviews(db, auth(q, db), vid, cid, interview_id,
+                ReviewRequest(revision=config.revision, review_confirmed=True))
+        if publish_first:
+            publish()
+            assert run.status == 'awaiting_interview_review'
+            save()
+        else:
+            save()
+            assert run.status == 'awaiting_question_review'
+            publish()
+        assert run.status == 'ready'
+        assert db.scalar(select(func.count()).select_from(ProcessingJob)) == count
+
+
+@pytest.mark.parametrize("status,expected", [("queued", "processing"), ("running", "processing"),
+    ("failed", "failed"), ("succeeded", "awaiting_interview_review")])
+def test_interview_branch_status_is_not_assumed_ready(monkeypatch, status, expected):
+    run = SimpleNamespace(state={'interview_job_id': 12})
+    job = SimpleNamespace(status=status, failure_code='provider_request')
+    monkeypatch.setattr(job_store, 'get', lambda *args: job)
+    monkeypatch.setattr(drafting, 'current', lambda *args: True)
+    monkeypatch.setattr(drafting.store, 'question_set', lambda *args: None)
+    assert pipeline.after_questions(None, run, None)['status'] == expected

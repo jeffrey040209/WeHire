@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import select, or_, and_
 from app.models.pipeline import RecruitmentRun
 from app.models import RecruitmentRun, VacancyAssignment, User, Document, ProcessingJob
 
@@ -23,7 +23,8 @@ def lock_run(db, run):
     return db.scalar(select(RecruitmentRun).where(RecruitmentRun.id==run.id).with_for_update().execution_options(populate_existing=True))
 
 def run_for_job(db, job):
-    return db.scalar(select(RecruitmentRun).where(RecruitmentRun.stage_job_id==job.id).with_for_update())
+    return db.scalar(select(RecruitmentRun).where(or_(RecruitmentRun.stage_job_id==job.id,
+        and_(RecruitmentRun.kind=='vacancy', RecruitmentRun.state['interview_job_id'].as_integer()==job.id))).with_for_update())
 
 def document_for_job(db, job):
     return db.get(Document,job.payload['document_id'])

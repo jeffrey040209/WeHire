@@ -15,6 +15,7 @@ from app.core.security import AuthContext, normalize_email, now, password_hasher
 from app.db.session import get_db_session
 from app.services.identity import add_role
 from app.services import vacancies as vacancy_service
+from app.services import vacancy_overview
 from app.schemas.vacancy import RoleBriefInput
 from app.api.errors import vacancy_call
 
@@ -228,6 +229,13 @@ def vacancies(q: str = Query(default="", max_length=200), include_archived: bool
     statement = _persistence.vacancy_statement(q)
     records, total = page(db, statement, Vacancy, include_archived, limit, offset)
     return envelope([{"id": record.id, "title": record.title, **dates(record)} for record in records], total)
+
+
+@router.get("/vacancies/{vacancy_id}/overview")
+def vacancy_details(vacancy_id: RecordId, version_id: int | None = Query(default=None, gt=0),
+                    db: Session = Depends(get_db_session)) -> dict:
+    """Read-only preview, mandatory questions and interview questions for any live vacancy."""
+    return vacancy_call(vacancy_overview.overview, db, vacancy_id, version_id)
 
 
 @router.post("/vacancies", status_code=201)

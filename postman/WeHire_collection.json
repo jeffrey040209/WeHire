@@ -5788,7 +5788,7 @@
                 }
               }
             },
-            "description": "Explicitly start vacancy drafting -> optional salary research -> scorecard -> published mandatory questions -> interview draft. Existing review APIs resume the graph. Set salary to a validated ResearchRequest with public_search_confirmed=true to opt in. No provider calls run in this request."
+            "description": "Explicitly start vacancy drafting -> optional salary research -> scorecard approval -> mandatory questions and optional interview draft queued independently. Existing review APIs publish/save either branch in either order. Set salary to a validated ResearchRequest with public_search_confirmed=true to opt in. No provider calls run in this request."
           },
           "event": [
             {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, ArrowRight, Bot, CalendarClock, BriefcaseBusiness, Building2, Calculator, Check, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Pencil, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, type LucideIcon } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Pencil, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
@@ -10,6 +10,7 @@ import { SalaryResearchPanel } from "@/components/salary-research-panel";
 import { DraftingPanel } from "@/components/drafting-panel";
 import { ProjectContext } from "@/components/project-context";
 import { QuestionnairePanel } from "@/components/questionnaire-panel";
+import { ScorecardReview } from "@/components/scorecard-review";
 import { ScorecardGenerator } from "@/components/scorecard-generator";
 import { UserMenu } from "@/components/user-menu";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
@@ -200,11 +201,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
             </>}
           </div>}
           {tab === "questions" && (version?.status === "approved" ? <QuestionnairePanel key={version.id} vacancyId={id} configurationId={version.id} /> : <Alert tone="info">Approve the vacancy configuration before generating mandatory-rule questions.</Alert>)}
-          {tab === "preview" && <div className={cn(cardClass, "space-y-6 p-5 sm:p-7")}>
-            <div><Badge tone="brand">{dirty ? "Unsaved preview" : `Version ${version?.version}`}</Badge><h2 className="mt-4 text-2xl font-semibold">{brief.title}</h2><div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"><span className="inline-flex items-center gap-1.5 text-slate-500"><MapPin aria-hidden className="size-4" />{brief.location || "Location needed"}</span><span aria-hidden className="hidden h-4 w-px bg-slate-200 sm:block" /><ul aria-label="Role details" className="flex flex-wrap gap-2"><MetaChip icon={TrendingUp} label="Level" value={brief.seniority} missing="Level needed" /><MetaChip icon={BriefcaseBusiness} label="Type" value={brief.employment_type.replaceAll("_", " ")} missing="Type needed" />{brief.min_cgpa != null && <MetaChip icon={GraduationCap} label="Min. CGPA" value={formatCgpa(brief.min_cgpa)} missing="" plain />}{brief.min_experience_years != null && <MetaChip icon={Hourglass} label="Experience" value={formatExperience(brief.min_experience_years)} missing="" plain />}{brief.work_mode && <MetaChip icon={Building2} label="Work mode" value={workModeLabel(brief.work_mode)} missing="" />}{formatSalary(brief) && <MetaChip icon={Wallet} label="Salary" value={formatSalary(brief)} missing="" plain />}</ul></div></div>
-            {([ ["Job description", brief.jd], ["Responsibilities", brief.responsibilities] ] as const).map(([title, value]) => <section key={title}><h3 className="text-sm font-semibold">{title}</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">{value || "Not yet provided"}</p></section>)}
-            <div className="border-t border-slate-200/70 pt-6"><ScorecardReview version={version} dirty={dirty} /></div>
-          </div>}
+          {tab === "preview" && <VacancyPreview brief={brief} version={version} dirty={dirty} />}
         </motion.div>
         </section> : <div className={cn(cardClass, "p-8 text-center text-sm text-slate-500")}>No active configuration. Start a new draft to continue.</div>}
       </div>
@@ -275,56 +272,13 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
 }
 
 
-/** Applied draft or approved scorecard, separate from unapplied AI proposals. */
-function ScorecardReview({ version, dirty }: { version?: Configuration; dirty: boolean }) {
-  const headingId = useId();
-  const hasScorecard = Boolean(version?.criteria.length || version?.mandatory_rules.length);
-  const provenance = version?.generation_provenance;
-  const status = !hasScorecard ? { tone: "neutral" as const, label: "Not applied yet" } : version?.status === "approved" ? { tone: "success" as const, label: "Approved · read-only" } : { tone: "brand" as const, label: "Draft" };
-  return <section className="space-y-6" aria-labelledby={headingId}>
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div className="flex min-w-0 items-start gap-3.5">
-        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-md"><ClipboardCheck className="size-5" /></span>
-        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2.5"><h2 id={headingId} className="text-lg font-semibold">Saved scorecard</h2><Badge tone={status.tone} dot>{status.label}</Badge></div><p className="mt-1 text-sm leading-6 text-slate-500">What is currently saved on this version. Proposals you have not applied stay in the AI drafting step.</p></div>
-      </div>
-    </header>
-
-    {!hasScorecard && <div className="rounded-2xl border border-dashed border-slate-300 px-5 py-8 text-center"><ClipboardCheck aria-hidden className="mx-auto size-8 text-slate-400" /><p className="mt-3 text-sm font-medium">No scorecard applied yet</p><p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-slate-500">Generate a proposal from the saved brief, review it, then choose “Apply proposal to draft”.</p></div>}
-    {dirty && hasScorecard && <Alert tone="warning">This scorecard reflects the saved brief. Save changed role details before reviewing; changed context requires a new scorecard.</Alert>}
-
-    {hasScorecard && version && <dl className="grid grid-cols-3 gap-3">
-      {([["Mandatory rules", String(version.mandatory_rules.length)], ["Criteria", String(version.criteria.length)], ["Weight allocated", `${Number(version.weight_total)}%`]] as const).map(([label, value]) => <div key={label} className="rounded-2xl border border-slate-200/70 bg-slate-50 p-3.5"><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd></div>)}
-    </dl>}
-
-    {provenance && <details className="group rounded-2xl border border-slate-200/70 bg-slate-50">
-      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
-        <span className="flex min-w-0 items-center gap-3"><span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100"><Bot className="size-4" /></span><span className="min-w-0"><span className="block text-sm font-semibold">Generated by AI · proposal {provenance.job_id}</span><span className="block break-words text-xs text-slate-500">{provenance.provider} / {provenance.model} · source revision r{provenance.source_revision}</span></span></span>
-        <span className="flex items-center gap-2 text-xs text-slate-500">{provenance.proposal.unsupported_requirements.length} not enforced<ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" /></span>
-      </summary>
-      <div className="grid gap-3 border-t border-slate-200/70 p-4">
-        <NoteList title="Not enforced · missing from the brief" notes={provenance.proposal.unsupported_requirements} tone="slate" />
-      </div>
-    </details>}
-
-    {hasScorecard && version && <>
-      <section aria-label="Mandatory rules">
-        <h3 className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck aria-hidden className="size-4 text-brand-600" />Mandatory rules<span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">{version.mandatory_rules.length}</span></h3>
-        {version.mandatory_rules.length ? <ol className="mt-3 grid gap-2">{version.mandatory_rules.map((r, i) => <li key={i} className="flex gap-3 rounded-xl border border-slate-200/70 bg-slate-50 p-3.5 text-sm"><span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700 ring-1 ring-brand-100">{i + 1}</span><div className="min-w-0"><p className="break-words font-medium">{r.name}</p><p className="mt-0.5 break-words text-slate-500">{r.requirement}</p></div></li>)}</ol> : <p className="mt-2 text-sm text-slate-500">No mandatory rules saved.</p>}
-      </section>
-      <section aria-label="Weighted criteria">
-        <h3 className="flex items-center gap-2 text-sm font-semibold"><ClipboardCheck aria-hidden className="size-4 text-brand-600" />Weighted criteria<span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">{Number(version.weight_total)}% allocated</span></h3>
-        <div className="mt-3 space-y-2">{version.criteria.map((c, i) => <details key={i} className="group rounded-xl border border-slate-200/70 bg-slate-50 transition-colors open:bg-surface">
-          <summary className="flex cursor-pointer list-none items-center gap-4 p-4 [&::-webkit-details-marker]:hidden">
-            <span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold">{c.name}</span><span aria-hidden className="mt-2 block h-1.5 overflow-hidden rounded-full bg-slate-200"><span className="block h-full rounded-full bg-gradient-to-r from-brand-400 to-brand-600" style={{ width: `${Math.min(100, Number(c.weight) || 0)}%` }} /></span></span>
-            <span className="font-mono text-sm font-semibold tabular-nums text-brand-600">{Number(c.weight)}%</span>
-            <ChevronDown aria-hidden className="size-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="border-t border-slate-200/70 px-4 pb-4 pt-3"><p className="break-words text-sm leading-6 text-slate-500">{c.description}</p><ol className="mt-3 space-y-2 text-sm">{c.anchors.map(a => <li key={a.rating} className="flex gap-3 rounded-lg bg-slate-50 p-3"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700">{a.rating}</span><span className="break-words">{a.description}</span></li>)}</ol></div>
-        </details>)}</div>
-      </section>
-      <p className="flex gap-2.5 rounded-xl bg-slate-50 p-3.5 text-xs leading-5 text-slate-500"><Calculator aria-hidden className="mt-0.5 size-4 shrink-0" />Points = weight × evidenced rating ÷ 4. Round half-up to two decimals per criterion, then sum. Missing evidence stays unknown. DISC is separate.</p>
-    </>}
-  </section>;
+/** The candidate-facing role summary plus the saved scorecard; shared with the read-only admin overview. */
+export function VacancyPreview({ brief, version, dirty = false }: { brief: Brief; version?: Configuration; dirty?: boolean }) {
+  return <div className={cn(cardClass, "space-y-6 p-5 sm:p-7")}>
+    <div><Badge tone="brand">{dirty ? "Unsaved preview" : `Version ${version?.version}`}</Badge><h2 className="mt-4 text-2xl font-semibold">{brief.title}</h2><div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"><span className="inline-flex items-center gap-1.5 text-slate-500"><MapPin aria-hidden className="size-4" />{brief.location || "Location needed"}</span><span aria-hidden className="hidden h-4 w-px bg-slate-200 sm:block" /><ul aria-label="Role details" className="flex flex-wrap gap-2"><MetaChip icon={TrendingUp} label="Level" value={brief.seniority} missing="Level needed" /><MetaChip icon={BriefcaseBusiness} label="Type" value={brief.employment_type.replaceAll("_", " ")} missing="Type needed" />{brief.min_cgpa != null && <MetaChip icon={GraduationCap} label="Min. CGPA" value={formatCgpa(brief.min_cgpa)} missing="" plain />}{brief.min_experience_years != null && <MetaChip icon={Hourglass} label="Experience" value={formatExperience(brief.min_experience_years)} missing="" plain />}{brief.work_mode && <MetaChip icon={Building2} label="Work mode" value={workModeLabel(brief.work_mode)} missing="" />}{formatSalary(brief) && <MetaChip icon={Wallet} label="Salary" value={formatSalary(brief)} missing="" plain />}</ul></div></div>
+    {([ ["Job description", brief.jd], ["Responsibilities", brief.responsibilities] ] as const).map(([title, value]) => <section key={title}><h3 className="text-sm font-semibold">{title}</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">{value || "Not yet provided"}</p></section>)}
+    <div className="border-t border-slate-200/70 pt-6"><ScorecardReview version={version} dirty={dirty} /></div>
+  </div>;
 }
 
 /** Form field: one fixed-height label row so every title sits the same distance from its control. */
@@ -369,13 +323,6 @@ function MetaChip({ icon: Icon, label, value, missing, plain }: { icon: LucideIc
     <span className="text-slate-500">{label}</span>
     <span className={plain ? "" : "capitalize"}>{value || missing}</span>
   </li>;
-}
-
-function NoteList({ title, notes, tone }: { title: string; notes: string[]; tone: "amber" | "slate" }) {
-  return <div className={cn("rounded-xl border p-3.5", tone === "amber" ? "border-amber-200 bg-amber-50" : "border-slate-200/70 bg-surface")}>
-    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600">{title}</h4>
-    {notes.length ? <ul className="mt-2 space-y-1.5 text-sm leading-6">{notes.map((note, i) => <li key={i} className="flex gap-2"><span aria-hidden className={cn("mt-2.5 size-1.5 shrink-0 rounded-full", tone === "amber" ? "bg-amber-500" : "bg-slate-400")} /><span className="break-words">{note}</span></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">None flagged.</p>}
-  </div>;
 }
 
 type Status = "done" | "attention" | "pending";

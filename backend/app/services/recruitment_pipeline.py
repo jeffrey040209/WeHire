@@ -92,6 +92,10 @@ def after_questions(db, run, config):
     question_set = drafting.store.question_set(db, job_id)
     if job is None or not drafting.current(db, job):
         raise jobs.JobError(409, "Interview inputs changed")
+    if job.status in {'queued', 'running'}:
+        return {'route': 'waiting', 'status': 'processing', 'job_id': job_id}
+    if job.status == 'failed':
+        return {'route': 'waiting', 'status': 'failed', 'job_id': job_id, 'error': job.failure_code}
     return {'route': 'waiting', 'status': 'ready' if question_set and question_set.saved_by else 'awaiting_interview_review', 'job_id': job_id}
 
 
@@ -104,7 +108,9 @@ def on_reviewed_stage(db, job, stage, actor_id):
         changes = {flags[stage]: True} if stage in flags else {}
         _persistence.assign_value(run, ('state',), {**run.state, **changes, 'expected_revision': config.revision})
         _persistence.assign_value(run, ('actor_id',), actor_id)
-        _persistence.assign_value(run, ('stage_job_id',), None)
+        # Reviewing the interview sibling must not discard a still-pending questionnaire.
+        if run.stage_job_id == job.id:
+            _persistence.assign_value(run, ('stage_job_id',), None)
         if enabled():
             safe_advance(db, run)
         else:
@@ -127,10 +133,12 @@ def on_reviewed_stage(db, job, stage, actor_id):
 def on_auxiliary(db, job):
     if not enabled(): return
     run = store.by_scope(db, f'vacancy:{job.payload["configuration_id"]}')
-    if run and run.state.get('options') and job.application_id is None:
+    if run and job.application_id is None and (run.state.get('options') or
+            (job.task_type.startswith('interview.') and config_is_approved(db, run))):
         stage = {'vacancy': 'vacancy_draft', 'interview': 'interview', 'salary': 'salary'}[job.task_type.split('.')[0]]
         old = job_store.get(db, run.stage_job_id) if run.stage_job_id else None
-        if old and old.id != job.id and old.status in {'queued', 'running'}:
+        sibling_interview = stage == 'interview' and config_is_approved(db, run)
+        if old and old.id != job.id and old.status in {'queued', 'running'} and not sibling_interview:
             raise jobs.JobError(409, "Preparation already has processing in progress")
         config = vacancy_store.configuration(db, job.vacancy_id, run.configuration_id)
         reset = {}
@@ -138,7 +146,8 @@ def on_auxiliary(db, job):
             reset = {'draft_applied': False, 'salary_resolved': False, 'salary_job_id': None, 'interview_job_id': None}
         _persistence.assign_value(run, ('state',), {**run.state, **reset, f'{stage}_job_id': job.id,
             'expected_revision': config.revision, 'generation': run.state.get('generation', 0)+1})
-        _persistence.assign_value(run, ('stage_job_id',), job.id)
+        if not sibling_interview:
+            _persistence.assign_value(run, ('stage_job_id',), job.id)
         _persistence.assign_value(run, ('actor_id',), job.requested_by_id)
         safe_advance(db, run)
         return
@@ -221,6 +230,10 @@ def inspect(db,run):
     except vacancies.VacancyError: raise jobs.JobError(409,'Vacancy is archived') from None
     config=vacancy_store.configuration(db,run.vacancy_id,run.configuration_id)
     if config is None:raise jobs.JobError(409,'Pinned configuration unavailable')
+    if run.kind == 'vacancy' and config.status == 'approved' and not questionnaire_store.published(db,config.id):
+        question_id = run.state.get('questions_job_id')
+        if question_id:
+            _persistence.assign_value(run, ('stage_job_id',), question_id)
     stage=job_store.get(db,run.stage_job_id) if run.stage_job_id else None
     if stage and stage.status in {'queued','running'}:return {'route':'finished' if run.kind in {'screening','assessment'} else 'waiting','status':'processing','job_id':stage.id}
     if stage and stage.status=='failed':return {'route':'finished' if run.kind in {'screening','assessment'} else 'waiting','status':'failed','job_id':stage.id,'error':stage.failure_code}
@@ -250,7 +263,11 @@ def inspect(db,run):
             if stage and stage.task_type.startswith('scorecard.') and (scorecards.current(db,stage) or scorecards.store.receipt(db,stage.id)):
                 return {'route':'waiting','status':'awaiting_scorecard_review','job_id':stage.id}
             return {'route':'scorecard','status':'pending'}
-        if questionnaire_store.published(db,config.id) or not vacancy_store.rules(db,config.id):return after_questions(db,run,config)
+        if questionnaire_store.published(db,config.id) or not vacancy_store.rules(db,config.id):
+            outcome = after_questions(db,run,config)
+            if outcome.get('job_id'):
+                _persistence.assign_value(run, ('stage_job_id',), outcome['job_id'])
+            return outcome
         if stage and stage.task_type.startswith('questionnaire.') and questionnaires.current(db,stage):return {'route':'waiting','status':'awaiting_question_review','job_id':stage.id}
         return {'route':'questions','status':'pending'}
     document=_persistence.document_for_run(db, run)
@@ -310,7 +327,13 @@ def dispatch(db,run,stage,state):
     elif stage=='scorecard':
         config=vacancy_store.configuration(db,run.vacancy_id,run.configuration_id)
         result=scorecards.enqueue(db,auth,run.vacancy_id,config.id,GenerationRequest(revision=config.revision),key,commit=False)
-    elif stage=='questions':result=questionnaires.enqueue(db,auth,run.vacancy_id,run.configuration_id,QuestionRequest(),key,commit=False)
+    elif stage=='questions':
+        result=questionnaires.enqueue(db,auth,run.vacancy_id,run.configuration_id,QuestionRequest(),key,commit=False)
+        _persistence.assign_value(run, ('state',), {**run.state, 'questions_job_id': result['id']})
+        if run.state.get('options', {}).get('draft_interviews', True) and not run.state.get('interview_job_id'):
+            # Enqueue both under the approval transaction. Actual model execution is
+            # independent and leased to separate workers, never run in graph threads.
+            dispatch(db,run,'interview',{})
     elif stage=='extract':result=evidence.enqueue(db,auth,run.application_id,run.document_id,key,commit=False)
     elif stage=='recommend':
         completed=review.store.screening(db,state['screening_result_id'])
@@ -378,10 +401,20 @@ def safe_advance(db,run):
         db.flush()
 
 
+def config_is_approved(db, run):
+    config = vacancy_store.configuration(db, run.vacancy_id, run.configuration_id)
+    return bool(config and config.status == 'approved')
+
+
 def guard_manual(db,configuration_id,document_id=None,*,stage=None):
     if not enabled():return
     scope=f'screening:{document_id}' if document_id else f'vacancy:{configuration_id}'
     run=store.by_scope(db,scope)
+    if stage == 'interview' and run and config_is_approved(db, run):
+        sibling = job_store.get(db, run.state['interview_job_id']) if run.state.get('interview_job_id') else None
+        if sibling and sibling.status in {'queued', 'running'}:
+            raise jobs.JobError(409,'Interview generation is already in progress')
+        return
     if stage and run and run.state.get('options'):
         config=vacancy_store.configuration(db,run.vacancy_id,configuration_id)
         options=run.state['options']
@@ -401,4 +434,6 @@ def on_manual(db,job):
     document=_persistence.document_for_job(db, job) if job.application_id else None
     run=new(db,'screening' if document else 'vacancy',job.vacancy_id,job.payload['configuration_id'],job.requested_by_id,document=document)
     _persistence.assign_value(run, ('actor_id',), job.requested_by_id);_persistence.assign_value(run, ('stage_job_id',), job.id);_persistence.assign_value(run, ('status',), 'processing')
+    if job.task_type.startswith('questionnaire.'):
+        _persistence.assign_value(run, ('state',), {**run.state, 'questions_job_id': job.id})
     _persistence.assign_value(run, ('state',), {**run.state,'screening_result_id':None,'quality_round':0,'quality_rerun':None,'quality_feedback':[],'revision':job.payload['source_revision'],'expected_revision':job.payload['source_revision'],'generation':run.state.get('generation',0)+1})

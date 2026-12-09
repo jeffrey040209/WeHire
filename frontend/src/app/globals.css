@@ -634,3 +634,10 @@ select.tone-dot::before { margin-inline-end: 0.55rem; }
     color: var(--tone, var(--color-brand-600));
   }
 }
+
+/* Files dialog: the section opened from a file chip glows briefly so the eye lands on it. */
+[data-artifact] { transition: box-shadow 0.5s ease, border-color 0.5s ease; }
+.artifact-focus {
+  border-color: color-mix(in oklab, var(--color-brand-500) 45%, transparent) !important;
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-brand-500) 14%, transparent);
+}

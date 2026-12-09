@@ -112,13 +112,8 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
       const result = await request<Vacancy | Job>(`${base}/${kind}/jobs/${current.id}/${action}`, "POST",
         { revision: version.revision, review_confirmed: true, ...(action === "apply" && formBrief ? { brief: formBrief } : {}) });
       if (action === "apply") onApplied?.(result as Vacancy);
-      await load(); setNotice(action === "apply" ? "Proposal applied to this draft. Submit for scorecard preparation after review." : "Interview question set saved.");
+      await load(); setNotice(action === "apply" ? "Proposal applied to this draft. With automation enabled, scorecard preparation continues when required role details are complete; check the Scorecard tab." : "Interview question set saved.");
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  }
-  async function prepare() {
-    setBusy(true); setError("");
-    try { const result = await request<Vacancy>(`${base}/prepare`, "POST", { revision: version.revision, review_confirmed: true }); onApplied?.(result); setNotice("Role submitted to the existing scorecard workflow. Open the Scorecard tab to review progress."); }
-    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   const vp = current?.result?.kind === "vacancy" ? current.result.proposal as VacancyProposal : null;
   const vacancyHighlights = vp ? [...(vp.highlights ?? []), vp.title, ...vp.skill_tags, ...(vp.project_tech_stack ?? []), ...(vp.common_tech_stack ?? [])] : [];
@@ -181,11 +176,9 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
           <span>I reviewed the wording and source context. <span className="text-slate-500">This does not approve a vacancy or evaluate a candidate.</span></span>
         </label>
         <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
-          {kind === "vacancy" && version.status === "draft" && !!current.applied_revision && <button type="button" disabled={busy || dirty || version.role_brief_errors.length > 0} onClick={() => void prepare()} className={buttonClass({ variant: "secondary" })}><Send />Submit for scorecard preparation</button>}
           <button type="button" disabled={busy || locked || !reviewed || current.stale || !!current.applied_revision || current.saved} onClick={() => void act(kind === "vacancy" ? "apply" : "save")} className={buttonClass()}>{current.applied_revision || current.saved ? <Check /> : <Save />}{kind === "vacancy" ? (current.applied_revision ? "Applied to draft" : "Apply proposal to draft") : current.saved ? "Question set saved" : "Save question set"}</button>
         </div>
       </section>
     </div>}
-    {!current?.result && kind === "vacancy" && version.status === "draft" && !!current?.applied_revision && <div className="flex justify-end border-t border-slate-200/70 pt-6"><button type="button" disabled={busy || dirty || version.role_brief_errors.length > 0} onClick={() => void prepare()} className={buttonClass({ variant: "secondary" })}><Send />Submit for scorecard preparation</button></div>}
   </section>;
 }

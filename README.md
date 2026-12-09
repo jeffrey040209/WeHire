@@ -2991,17 +2991,20 @@ Structured role metadata (including work mode: on-site/hybrid/remote) can fill b
 explicitly supported by staff brief/revision text; it cannot overwrite existing saved metadata.
 **Salary range:** staff may enter it manually, or use the separate Market salary research panel.
 Ordinary vacancy drafting preserves saved compensation and cannot invent or apply an estimated range.
-Research proposals require source evidence, deterministic calculations and explicit staff approval before
-application to a draft. Historical unsourced estimates remain visible but are not applied. Human review
+Research proposals require source evidence, deterministic validation and explicit staff review when
+applying to a draft. Historical unsourced estimates remain visible but are not applied. Human review
 is required: prompts/schema/source checks do not establish semantic accuracy or fairness.
 
 Generate → monitor queued/running/failed status → inspect proposal and assumptions
 and quotations → request plain-language revisions → confirm review → **Apply proposal to draft**.
 Applying writes a structured, readable JD and responsibilities using existing fields, clears this
-draft's old scorecard and records a receipt. It never changes an approved configuration. It does
-not itself queue scorecards: after completing required role details, explicitly **Submit for
-scorecard preparation** to reuse the existing vacancy LangGraph, scorecard and questionnaire stages.
-Existing manual saves retain their current automatic-preparation behaviour. Approval/publication
+draft's old scorecard and records a receipt. It never changes an approved configuration.
+With `RECRUITMENT_AUTOMATION_ENABLED=true`, applying a standalone vacancy proposal automatically
+queues scorecard drafting through the existing LangGraph once title, JD, responsibilities, seniority,
+location and employment type are complete. Saving a complete manual role brief uses the same path.
+If details are missing, complete them and Save role brief; no separate preparation button is needed.
+Repeated Apply/Save callbacks reuse active work for that revision. Explicit preparation plans keep
+any configured salary-review stage before scorecard generation. Disabled automation queues nothing. Approval/publication
 still requires assigned HR or hiring-manager action. No generation occurs on keystrokes.
 
 For interviews, select an **approved configuration** → **Interview questions**. Choose 1–15

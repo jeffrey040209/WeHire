@@ -116,6 +116,12 @@ def on_reviewed_stage(db, job, stage, actor_id):
         _persistence.assign_value(auxiliary, ('state',), {**auxiliary.state, 'reviewed': True})
         if enabled(): safe_advance(db, auxiliary)
         else: _persistence.assign_value(auxiliary, ('status',), 'ready')
+    if stage == 'vacancy_draft' and (run is None or not run.state.get('options')):
+        # A standalone reviewed proposal joins the same preparation path as a saved manual brief.
+        # Explicit plans above retain their salary/review gates and stage ordering.
+        vacancy = vacancies.scoped(db, job.vacancy_id, actor_id)
+        configuration = vacancy_store.configuration(db, job.vacancy_id, job.payload['configuration_id'])
+        on_brief(db, vacancy, configuration, actor_id)
 
 
 def on_auxiliary(db, job):
@@ -149,7 +155,8 @@ def on_auxiliary(db, job):
 
 
 def on_brief(db,vacancy,configuration,actor_id):
-    if not enabled() or not (configuration.seniority and (configuration.jd or configuration.responsibilities) and configuration.location and configuration.employment_type):return
+    if not enabled() or configuration.status != 'draft':return
+    if vacancies.brief_errors({key: getattr(configuration, key) for key in vacancies.REQUIRED_BRIEF_FIELDS}):return
     run=new(db,'vacancy',vacancy.id,configuration.id,actor_id)
     _persistence.assign_value(run, ('actor_id',), actor_id)
     if run.state.get('options'):

@@ -21,8 +21,8 @@ from app.services import drafting, vacancies, jobs, vacancy_context, recruitment
 from app.workers.process_jobs import Worker
 from test_vacancy_context_postgresql import setup as context_setup, scope, drain
 from test_library_postgresql import upload
-from app.models import Application
-from app.services import application_context
+from app.models import Application, RecruitmentRun
+from app.services import application_context, scorecards
 from test_evidence_postgresql import claim, context
 from app.schemas.drafting import DraftSnapshot
 
@@ -64,7 +64,7 @@ def model(monkeypatch,output):
     monkeypatch.setattr(drafting_common.AlibabaProvider,'generate',generate)
 
 
-def test_vacancy_concurrent_idempotency_apply_is_reviewed_and_does_not_prepare(queue,monkeypatch):
+def test_vacancy_apply_is_reviewed_and_respects_disabled_automation(queue,monkeypatch):
     q=queue;vid,cid,rev=setup(q,monkeypatch);model(monkeypatch,proposal())
     with ThreadPoolExecutor(max_workers=3) as pool:ids=list(pool.map(lambda _:enqueue(q,vid,cid,rev),range(3)))
     assert len(set(ids))==1
@@ -268,3 +268,36 @@ def test_unsaved_role_context_is_snapshotted_and_applied_atomically(queue, monke
         assert proposal()["about_role"] in saved["jd"]
         assert proposal()["responsibilities"][0] in saved["responsibilities"]
         assert store.receipt(db, identifier).applied_revision == saved["revision"]
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_standalone_apply_and_later_brief_save_automatically_queue_one_scorecard(queue, monkeypatch, complete):
+    q = queue
+    vid, cid, revision = setup(q, monkeypatch)
+    monkeypatch.setattr(recruitment_pipeline, 'enabled', lambda: True)
+    monkeypatch.setattr(scorecards, 'get_settings', lambda: q.settings)
+    model(monkeypatch, proposal())
+    form = RoleBriefInput(**{**brief(), 'location': 'Penang' if complete else ''})
+    identifier = enqueue(q, vid, cid, revision, brief=form)
+    run(q)
+    with q.sessions() as db:
+        result = drafting.apply(db, auth(q, db), vid, cid, identifier,
+            ApplyVacancyRequest(revision=revision, review_confirmed=True, brief=form))
+        saved = next(item for item in result['versions'] if item['id'] == cid)
+        cards = lambda: list(db.scalars(select(job_store.ProcessingJob).where(job_store.ProcessingJob.task_type == 'scorecard.generate')))
+        assert len(cards()) == (1 if complete else 0)
+        # Applying the same proposal again never queues duplicate preparation.
+        drafting.apply(db, auth(q, db), vid, cid, identifier,
+            ApplyVacancyRequest(revision=revision, review_confirmed=True, brief=form))
+        if not complete:
+            vacancy = vacancies.scoped(db, vid, q.user_id)
+            config = vacancy_store.configuration(db, vid, cid)
+            vacancies.save_brief(db, vacancy, config,
+                UpdateRoleBriefInput(**{**{key: saved[key] for key in vacancies.BRIEF_FIELDS}, 'revision': saved['revision'], 'location': 'Penang'}), actor_id=q.user_id)
+        assert len(cards()) == 1
+        preparation = db.scalar(select(RecruitmentRun).where(RecruitmentRun.scope_key == f'vacancy:{cid}'))
+        assert preparation.status == 'processing' and preparation.stage_job_id == cards()[0].id
+        config = vacancy_store.configuration(db, vid, cid)
+        recruitment_pipeline.on_brief(db, vacancies.scoped(db, vid, q.user_id), config, q.user_id)
+        db.commit()
+        assert len(cards()) == 1 and config.status == 'draft'

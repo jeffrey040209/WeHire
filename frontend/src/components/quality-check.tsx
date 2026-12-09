@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ScanSearch } from "lucide-react";
-import { Citation, SectionLabel } from "@/components/ui/evidence";
+import { CitedEvidence, Citation, SectionLabel } from "@/components/ui/evidence";
 import { Alert, Badge } from "@/components/ui/feedback";
 import { buttonClass } from "@/components/ui/styles";
 import { adminRequest as request } from "@/lib/admin-api";
@@ -69,7 +69,7 @@ export function QualityCheck({ applicationId, recommendationId, canRun, quality,
             {target && <span className="text-xs text-slate-500">{target}</span>}
           </div>
           <p className="mt-1.5 text-sm leading-6 text-slate-700">{issue.summary}</p>
-          {issue.citations.length > 0 && <div className="mt-3 space-y-2">{issue.citations.map((cite, j) => { const source = sources.find(s => s.source_id === cite.source_id); return <Citation key={j} evidenceId={cite.evidence_id} location={source?.location} quote={cite.quote} sourceText={source?.text} />; })}</div>}
+          {issue.citations.length > 0 && <CitedEvidence compact className="mt-2.5" count={issue.citations.length} preview={issue.citations[0].quote}>{issue.citations.map((cite, j) => { const source = sources.find(s => s.source_id === cite.source_id); return <Citation key={j} evidenceId={cite.evidence_id} location={source?.location} quote={cite.quote} sourceText={source?.text} />; })}</CitedEvidence>}
         </li>;
       })}</ul>}
     </div>

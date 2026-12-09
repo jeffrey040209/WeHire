@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
-import { ChevronRight, FileText, Quote } from "lucide-react";
+"use client";
+import { useId, useState, type ReactNode } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ChevronDown, ChevronRight, FileText, Quote } from "lucide-react";
 import { cn } from "@/components/ui/styles";
 
 /**
@@ -34,4 +36,37 @@ export function SectionLabel({ icon, children, count, className }: { icon?: Reac
   return <h4 className={cn("flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 [&_svg]:size-4 [&_svg]:text-brand-500", className)}>
     {icon}{children}{count != null && <span className="rounded-full bg-slate-100 px-1.5 py-px text-[0.7rem] tabular-nums text-slate-500">{count}</span>}
   </h4>;
+}
+
+/**
+ * Collapsible list of cited quotes. Closed by default so long evidence never buries the
+ * reasoning around it; the header keeps the count and a one-line preview of the first quote.
+ * `compact` drops the section heading style for citations nested inside a card.
+ */
+export function CitedEvidence({ count, preview, children, label = "Cited evidence", compact = false, className }: {
+  count: number; preview?: string; children: ReactNode; label?: string; compact?: boolean; className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const reduce = useReducedMotion();
+  const id = useId();
+  return <div className={className}>
+    <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)}
+      className={cn("group flex w-full min-w-0 items-center gap-2 rounded-lg text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-400",
+        compact ? "py-1 text-xs font-medium text-slate-500 hover:text-brand-600" : "py-0.5 text-xs font-semibold uppercase tracking-wide text-slate-500 hover:text-slate-700")}>
+      <Quote aria-hidden className={cn("shrink-0 text-brand-500", compact ? "size-3.5" : "size-4")} />
+      <span className="shrink-0">{compact ? `${count} cited ${count === 1 ? "quote" : "quotes"}` : label}</span>
+      {!compact && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-px text-[0.7rem] tabular-nums text-slate-500">{count}</span>}
+      <span className={cn("min-w-0 flex-1 truncate text-xs font-normal normal-case tracking-normal text-slate-400 transition-opacity", open && "opacity-0")}>{preview ? `“${preview}”` : ""}</span>
+      <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-medium normal-case tracking-normal text-slate-400 group-hover:text-brand-600">
+        {open ? "Hide" : "Show"}<ChevronDown aria-hidden className={cn("size-4 transition-transform duration-300", open && "rotate-180")} />
+      </span>
+    </button>
+    <AnimatePresence initial={false}>
+      {open && <motion.div id={id} key="body" className="overflow-hidden"
+        initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+        transition={{ duration: reduce ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}>
+        <div className="space-y-2.5 pt-3">{children}</div>
+      </motion.div>}
+    </AnimatePresence>
+  </div>;
 }

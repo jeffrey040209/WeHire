@@ -306,7 +306,7 @@ Poll Interview Status and explicitly Save after review. Generated keys persist f
 new_idempotency_key=true before a changed body or intentional new generation. CSRF is fetched
 automatically. No candidate answers, interview scores or automatic hiring decisions are created.
 
-Salary Research folder: staff login → Research Salary → Research Status/History → Approve Research → Apply Salary (draft only), or Dismiss Research. Uses automatic CSRF/Origin and stable research keys; changing the resolved request body generates a new key, while resending unchanged data reuses the prior job. Set `new_idempotency_key=true` for deliberate fresh research with unchanged inputs. Configure Tavily only in the server root `.env`, never Postman/browser credentials. No real search is performed merely by importing the collection.
+Salary Research folder: staff login → Research Salary → Research Status/History → review and Apply Salary directly (draft only), or Dismiss Research. Uses automatic CSRF/Origin and stable research keys; changing the resolved request body generates a new key, while resending unchanged data reuses the prior job. Set `new_idempotency_key=true` for deliberate fresh research with unchanged inputs. Configure Tavily only in the server root `.env`, never Postman/browser credentials. No real search is performed merely by importing the collection.
 
 Complete preparation: use Recruitment workflow → Start preparation with the saved `version_id` and
 `revision`, and set `allow_pipeline_start=true`. CSRF is injected automatically. Salary is optional

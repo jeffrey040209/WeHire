@@ -3154,18 +3154,17 @@ This workflow is independent of screening and never changes candidate scores, DI
 - Backend Decimal arithmetic converts monthly/annual source periods and calculates median endpoints
   as a **reference benchmark only**, with signed differences from the AI proposal. The benchmark does
   not set the approved/applied salary. No FX, hourly conversion, automatic experience uplift or invented
-  sample is used. Insufficient evidence returns NULL proposal endpoints and cannot be approved/applied.
+  sample is used. Insufficient evidence returns NULL proposal endpoints and cannot be applied.
 - Historical research retains its original stored median-based proposal and is labelled historical in
   the UI. New queued executions use the current output contract. No historical results are rewritten.
-- Internal-band conflicts are calculated deterministically and require explicit acknowledgement plus
-  a review reason. Comparison limits come from the saved Define the role salary; there are no separate internal-band inputs. Comparison is skipped if either limit is missing or currency/pay period differs.
+- Internal-band conflicts are calculated deterministically and require explicit acknowledgement. Comparison limits come from the saved Define the role salary; there are no separate internal-band inputs. Comparison is skipped if either limit is missing or currency/pay period differs.
   Research expires for review after `SALARY_RESEARCH_FRESH_DAYS=30`, or immediately when its pinned
   role/revision changes. Older sources may still be outdated; inspect dates and limitations.
-- Both assigned HR and hiring managers can approve/dismiss. Applying requires prior approval and a
-  draft configuration. Existing salary is never automatically overwritten; scorecard/role fields are
+- Both assigned HR and hiring managers can apply/dismiss. Applying requires explicit review confirmation and a
+  draft configuration; there is no separate Approve research action. Existing salary is never automatically overwritten; scorecard/role fields are
   preserved. Approved configurations and historical proposals/reviews are immutable.
 - Ordinary vacancy drafting no longer invents or auto-applies unsourced salary ranges. Manual salary
-  entry still works; researched salary goes through this separate approval/application workflow.
+  entry still works; researched salary goes through this separate reviewed application workflow.
 
 ### Files, APIs and local setup
 
@@ -3181,7 +3180,7 @@ Prefix: `/staff/vacancies/{vacancy_id}/versions/{version_id}/salary-research`
 | POST | `/jobs` | Enqueue research; requires CSRF, public-search confirmation and request key. |
 | GET | `/jobs` | Authorised history and server configuration availability. |
 | GET | `/jobs/{job_id}` | Status, sources, calculations, tool/LLM usage, reviews and warnings. |
-| POST | `/jobs/{job_id}/review` | Explicit approve/dismiss/apply with review reason and current revision. |
+| POST | `/jobs/{job_id}/review` | Explicit dismiss/apply with review confirmation and current revision; no review reason required. |
 
 Migration `0024_salary_research` adds `salary_research`, `salary_reviews`,
 `research_tool_calls`, and `research_tool_budgets`. All use integer IDs and trailing timestamps.

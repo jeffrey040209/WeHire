@@ -164,12 +164,10 @@ def review(db,auth,vid,cid,identifier,request):
         raise jobs.JobError(409,'Research is stale; generate a fresh proposal')
     result=ResearchResult.model_validate(row.data); calculation=result.calculation
     if any(r.action=='dismiss' for r in previous): raise jobs.JobError(409,'Research was dismissed')
-    if request.action in {'approve','apply'}:
-        if calculation['status']!='proposal': raise jobs.JobError(409,'Insufficient evidence cannot be approved or applied')
+    if request.action=='apply':
+        if calculation['status']!='proposal': raise jobs.JobError(409,'Insufficient evidence cannot be applied')
         if calculation['internal_band_conflict'] and not request.acknowledge_band_conflict:
             raise jobs.JobError(409,'Explicitly acknowledge the saved salary-reference conflict')
-    if request.action=='apply':
-        if not any(r.action=='approve' for r in previous): raise jobs.JobError(409,'Approve the research first')
         vacancies.ensure_draft(config,request.revision)
         values={key:getattr(config,key) for key in vacancies.BRIEF_FIELDS}
         values.update(salary_min=calculation['minimum'],salary_max=calculation['maximum'],

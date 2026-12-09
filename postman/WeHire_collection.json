@@ -7062,54 +7062,6 @@
           "response": []
         },
         {
-          "name": "Approve Research",
-          "request": {
-            "method": "POST",
-            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/salary-research/jobs/{{salary_job_id}}/review",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"revision\": {{revision}},\n  \"action\": \"approve\",\n  \"reason\": \"Reviewed comparability, dates, base-pay evidence and saved role salary.\",\n  \"review_confirmed\": true,\n  \"acknowledge_band_conflict\": false\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "function fail(m){pm.execution.skipRequest();throw new Error(m);}",
-                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
-                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
-                  "if(!/^[1-9][0-9]*$/.test(String(pm.variables.get(\"revision\")||\"\")))fail(\"Set the current configuration revision.\");",
-                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(e,r){if(e||!r||r.code!==200)fail(\"Sign in as staff first.\");pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});pm.request.headers.upsert({key:\"Origin\",value:origin});});"
-                ]
-              }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if(pm.response.code===202){const id=pm.response.json().id;pm.collectionVariables.set(\"salary_job_id\",id);if(pm.environment.has(\"salary_job_id\"))pm.environment.set(\"salary_job_id\",id);}",
-                  "if(pm.response.code===200){const revision=pm.response.json().configuration_revision;if(revision){pm.collectionVariables.set(\"revision\",revision);if(pm.environment.has(\"revision\"))pm.environment.set(\"revision\",revision);}}"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Apply Salary",
           "request": {
             "method": "POST",
@@ -7122,7 +7074,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"revision\": {{revision}},\n  \"action\": \"apply\",\n  \"reason\": \"Apply approved salary to this draft.\",\n  \"review_confirmed\": true,\n  \"acknowledge_band_conflict\": false\n}",
+              "raw": "{\n  \"revision\": {{revision}},\n  \"action\": \"apply\",\n  \"review_confirmed\": true,\n  \"acknowledge_band_conflict\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7170,7 +7122,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"revision\": {{revision}},\n  \"action\": \"dismiss\",\n  \"reason\": \"Sources insufficient for our role.\",\n  \"review_confirmed\": true\n}",
+              "raw": "{\n  \"revision\": {{revision}},\n  \"action\": \"dismiss\",\n  \"review_confirmed\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"

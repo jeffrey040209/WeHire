@@ -178,9 +178,7 @@ def test_complete_preparation_drafting_salary_interviews_and_human_gates(queue,m
         with q.sessions() as db:
             run=db.get(RecruitmentRun,rid);assert run.status=='awaiting_salary_review'
             salary_job=run.stage_job_id;config=db.get(VacancyConfiguration,cid)
-            salary.review(db,auth(q,db),vid,cid,salary_job,ResearchReview(revision=config.revision,action='approve',reason='Reviewed evidence',review_confirmed=True))
-            assert run.status=='awaiting_salary_review'
-            salary.review(db,auth(q,db),vid,cid,salary_job,ResearchReview(revision=config.revision,action='apply',reason='Apply approved pay',review_confirmed=True))
+            salary.review(db,auth(q,db),vid,cid,salary_job,ResearchReview(revision=config.revision,action='apply',review_confirmed=True))
             assert job_store.get(db,run.stage_job_id).task_type=='scorecard.generate'
     scorecard=scorecard_output()
     if with_rules: scorecard['mandatory_rules']=[{'name':'Availability','requirement':'Accept full-time work.'}]

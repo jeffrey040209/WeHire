@@ -66,14 +66,14 @@ def test_complete_research_review_and_apply_preserves_role_and_scorecard(queue,m
         assert value['llm_calls'][0]['call_purpose']=='tool_selection'
         assert db.scalar(select(func.count()).select_from(SalaryResearch))==1
         with pytest.raises(jobs.JobError):
-            salary.review(db,auth(q,db),vid,cid,identifier,ResearchReview(revision=rev,action='approve',reason='Reviewed',review_confirmed=True))
-        salary.review(db,auth(q,db),vid,cid,identifier,ResearchReview(revision=rev,action='approve',reason='Reviewed publisher samples',review_confirmed=True,acknowledge_band_conflict=True))
+            salary.review(db,auth(q,db),vid,cid,identifier,ResearchReview(revision=rev,action='apply',reason='Reviewed',review_confirmed=True))
         before={key:getattr(config,key) for key in ('title','jd','seniority','employment_type','work_mode','location')}
-        salary.review(db,auth(q,db),vid,cid,identifier,ResearchReview(revision=rev,action='apply',reason='Approved budget exception',review_confirmed=True,acknowledge_band_conflict=True))
+        salary.review(db,auth(q,db),vid,cid,identifier,ResearchReview(revision=rev,action='apply',review_confirmed=True,acknowledge_band_conflict=True))
         assert (config.salary_min,config.salary_max)==(4700,6800)
         assert all(getattr(config,key)==value for key,value in before.items())
         salary.review(db,auth(q,db),vid,cid,identifier,ResearchReview(revision=rev,action='apply',reason='Replay',review_confirmed=True,acknowledge_band_conflict=True))
-        assert db.scalar(select(func.count()).select_from(SalaryReview))==2
+        assert db.scalar(select(func.count()).select_from(SalaryReview))==1
+        assert all(row.reason == '' for row in db.scalars(select(SalaryReview)))
 
 
 def test_retry_reuses_committed_search_results_and_caps_local_budget(queue,monkeypatch):
@@ -106,7 +106,7 @@ def test_budget_exhaustion_makes_no_search_call(queue,monkeypatch):
         assert calls==[] and store.research(db,identifier) is None
 
 
-def test_no_results_and_stale_configuration_cannot_be_approved(queue,monkeypatch):
+def test_no_results_and_stale_configuration_cannot_be_applied(queue,monkeypatch):
     q=queue;vid,cid,rev,calls=prepare(q,monkeypatch)
     monkeypatch.setattr(TavilySearch,'search',lambda *args:{'results':[]})
     identifier=enqueue(q,vid,cid,rev);work(q)
@@ -114,7 +114,7 @@ def test_no_results_and_stale_configuration_cannot_be_approved(queue,monkeypatch
         _,config,job=salary.record(db,auth(q,db),vid,cid,identifier)
         assert job.status=='succeeded' and job_store.result(db,identifier).data['calculation']['minimum'] is None
         assert db.scalar(select(func.count()).select_from(LLMCall))==1
-        with pytest.raises(jobs.JobError):salary.review(db,auth(q,db),vid,cid,identifier,ResearchReview(revision=rev,action='approve',reason='Check',review_confirmed=True))
+        with pytest.raises(jobs.JobError):salary.review(db,auth(q,db),vid,cid,identifier,ResearchReview(revision=rev,action='apply',reason='Check',review_confirmed=True))
         config.revision+=1;db.commit()
         assert salary.view(db,auth(q,db),job,config)['stale']
 

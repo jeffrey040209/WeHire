@@ -101,7 +101,8 @@ class ResearchResult(Input):
     stale: bool = False
 
 class ResearchReview(RevisionInput):
-    action: Literal["approve", "dismiss", "apply"]
-    reason: Text
+    action: Literal["dismiss", "apply"]
+    # Accept historical clients' comments; current reviews require no reason.
+    reason: str = Field(default="", max_length=2000)
     review_confirmed: Literal[True]
     acknowledge_band_conflict: bool = False

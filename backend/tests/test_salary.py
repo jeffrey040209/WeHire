@@ -9,7 +9,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import ValidationError
 from app.core.config import Settings
 from app.tools.tavily_search import TavilySearch, SearchError, sources, public_url
-from app.schemas.salary import ResearchSnapshot, PublicSource, Interpretation, ResearchRequest
+from app.schemas.salary import ResearchSnapshot, PublicSource, Interpretation, ResearchRequest, ResearchReview
 from app.services.salary_scoring import calculate, validate_evidence
 from app.agents.salary_research import run
 from app.agents.model_client import ProviderError
@@ -282,3 +282,9 @@ def test_retired_manual_band_fields_are_not_public_research_inputs():
             internal_min='1',internal_max='2')
     historical=snapshot(internal_min=Decimal('4000'),internal_max=Decimal('6000'))
     assert historical.internal_min==4000 and historical.comparison_basis is None
+
+
+def test_salary_review_applies_directly_and_retires_separate_approval():
+    assert ResearchReview(revision=1, action="apply", review_confirmed=True).reason == ""
+    with pytest.raises(ValueError):
+        ResearchReview(revision=1, action="approve", review_confirmed=True)

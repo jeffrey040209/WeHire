@@ -35,7 +35,7 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
   const [minimum, setMinimum] = useState("0"), [maximum, setMaximum] = useState("2");
   const [currency, setCurrency] = useState(version.salary_currency || "MYR"), [period, setPeriod] = useState("month");
   const [confirmed, setConfirmed] = useState(false), [reviewed, setReviewed] = useState(false), [ack, setAck] = useState(false);
-  const [reason, setReason] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [configured, setConfigured] = useState(true);
   const submission = useRef<{ payload: string; key: string } | null>(null);
   const load = useCallback(async () => {
@@ -52,7 +52,7 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
   useEffect(() => { if (!running) return; const timer = setInterval(() => void load(), 2500); return () => clearInterval(timer); }, [running, load]);
   const current = items.find(j => j.id === selected) ?? items[0];
   const result = current?.result, calculation = result?.calculation;
-  const approved = current?.reviews.some(r => r.action === "approve"), dismissed = current?.reviews.some(r => r.action === "dismiss"), applied = current?.reviews.some(r => r.action === "apply");
+  const dismissed = current?.reviews.some(r => r.action === "dismiss"), applied = current?.reviews.some(r => r.action === "apply");
   const roleMissing = !version.title || !version.seniority || !version.location || !version.employment_type;
   const invalid = !Number.isInteger(Number(minimum)) || !Number.isInteger(Number(maximum)) || minimum === "" || maximum === "" || Number(minimum) < 0 || Number(maximum) > 60 || Number(minimum) > Number(maximum) || !/^[A-Z]{3}$/.test(currency);
   async function generate() {
@@ -63,22 +63,22 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
     if (!submission.current || submission.current.payload !== serialized) submission.current = { payload: serialized, key: crypto.randomUUID() };
     try {
       const job = await request<Job>(`${base}/jobs`, "POST", payload, { "Idempotency-Key": submission.current.key });
-      submission.current = null; setSelected(job.id); setReviewed(false); setReason(""); setAck(false); await load();
+      submission.current = null; setSelected(job.id); setReviewed(false); setAck(false); await load();
       setNotice("Research queued. Two bounded Basic Search queries run in the background; no paid search upgrade is enabled.");
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  async function act(action: "approve" | "dismiss" | "apply") {
+  async function act(action: "dismiss" | "apply") {
     if (!current) return;
     setBusy(true); setError("");
     try {
-      await request(`${base}/jobs/${current.id}/review`, "POST", { action, revision: version.revision, reason: reason.trim(), review_confirmed: true, acknowledge_band_conflict: ack });
+      await request(`${base}/jobs/${current.id}/review`, "POST", { action, revision: version.revision, review_confirmed: true, acknowledge_band_conflict: ack });
       if (action === "apply") onApplied(await request<Vacancy>(`/staff/vacancies/${vacancyId}`));
-      await load(); setNotice(action === "apply" ? "Reviewed salary applied to this draft. Role settings and scorecard are preserved." : action === "approve" ? "Research approved. Applying advertised salary remains a separate action." : "Research dismissed; salary fields remain unchanged.");
+      await load(); setNotice(action === "apply" ? "Reviewed salary applied to this draft. Role settings and scorecard are preserved." : "Research dismissed; salary fields remain unchanged.");
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <section aria-label="Market salary research" className={cn(cardClass, "space-y-5 p-5 sm:p-7")}>
     <header><h2 className="flex items-center gap-2 text-xl font-semibold"><Wallet aria-hidden className="size-5" />Market salary research</h2>
-      <p className="mt-2 text-sm leading-6 text-slate-500">Tavily finds public salary excerpts; AI proposes a source-supported salary range. The backend validates it and provides a separate median benchmark. Staff approve and apply it separately.</p></header>
+      <p className="mt-2 text-sm leading-6 text-slate-500">Tavily finds public salary excerpts; AI proposes a source-supported salary range. The backend validates it and provides a separate median benchmark. Staff review and apply it directly to a draft.</p></header>
     {error && <Alert>{error}</Alert>}{notice && <Alert tone="success">{notice}</Alert>}
     {!configured && <Alert tone="info">Set TAVILY_API_KEY on the server to enable research. Keep Tavily pay-as-you-go disabled to stay on its free plan.</Alert>}
     {dirty && <Alert tone="info">Save your role changes before researching or reviewing salary.</Alert>}
@@ -101,7 +101,7 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
       : "No saved role salary range. Research can proceed without a salary comparison."}</p>
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />I confirm the saved role title, seniority, location, employment arrangement and experience range may be used in public web searches. Private project documents and applicant data are excluded.</label>
     <div className="flex flex-wrap gap-3"><button type="button" disabled={busy || running || dirty || !confirmed || invalid || roleMissing || !configured} onClick={() => void generate()} className={buttonClass()}>{busy || running ? <Spinner /> : <Search />}Research salary</button><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost" })}><RefreshCw />Refresh research</button></div>
-    {!!items.length && <label className="block text-sm font-medium">Research history<select className={cn(inputClass, "mt-2 h-11")} value={current?.id ?? ""} onChange={e => { setSelected(Number(e.target.value)); setReviewed(false); setAck(false); setReason(""); }}><option disabled value="">Select research</option>{items.map(j => <option key={j.id} value={j.id}>Request {j.id} · {j.status}{j.stale ? " · stale" : ""}</option>)}</select></label>}
+    {!!items.length && <label className="block text-sm font-medium">Research history<select className={cn(inputClass, "mt-2 h-11")} value={current?.id ?? ""} onChange={e => { setSelected(Number(e.target.value)); setReviewed(false); setAck(false); }}><option disabled value="">Select research</option>{items.map(j => <option key={j.id} value={j.id}>Request {j.id} · {j.status}{j.stale ? " · stale" : ""}</option>)}</select></label>}
     {current && <div className="space-y-2 text-sm"><p>Request {current.id} · {current.status} · Reported model tokens: {current.llm_usage?.reported_totals.total_tokens ?? "unknown"}</p>{current.failure_reason && <Alert>{current.failure_reason}</Alert>}
       {current.tool_calls.map(c => <p key={c.id} className="text-slate-500">Search call {c.id}: {c.status} · reported credits: {c.reported_credits ?? "unknown"}{c.error_code ? ` · ${c.error_code.replaceAll("_", " ")}` : ""}</p>)}
       {current.llm_calls?.flatMap(call => call.validation_errors ?? []).map((e, i) => <p key={i} className="text-amber-700">Model validation: {e.type.replaceAll("_", " ")}</p>)}
@@ -129,13 +129,12 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
       {!applied && !dismissed && <div className="space-y-3 border-t border-slate-200 pt-4">
         <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} />I reviewed sources, comparability, dates, calculations and limitations.</label>
         {calculation.internal_band_conflict && <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} />I acknowledge the salary-reference conflict.</label>}
-        <label className="block text-sm">Review reason<textarea className={cn(inputClass, "mt-1 min-h-20 py-2")} maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} /></label>
-        <div className="flex flex-wrap gap-2"><button disabled={busy || dirty || !reviewed || !reason.trim() || current.stale || approved || calculation.status !== "proposal" || (calculation.internal_band_conflict && !ack)} onClick={() => void act("approve")} className={buttonClass()}>Approve research</button>
-          <button disabled={busy || dirty || !reviewed || !reason.trim() || current.stale || !approved || version.status !== "draft" || (calculation.internal_band_conflict && !ack)} onClick={() => void act("apply")} className={buttonClass({ variant: "secondary" })}>Apply salary to draft</button>
-          <button disabled={busy || dirty || !reviewed || !reason.trim() || current.stale} onClick={() => void act("dismiss")} className={buttonClass({ variant: "ghost" })}>Dismiss</button></div>
+        <div className="flex flex-wrap gap-2">
+          <button disabled={busy || dirty || !reviewed || current.stale || calculation.status !== "proposal" || version.status !== "draft" || (calculation.internal_band_conflict && !ack)} onClick={() => void act("apply")} className={buttonClass()}>Apply salary to draft</button>
+          <button disabled={busy || dirty || !reviewed || current.stale} onClick={() => void act("dismiss")} className={buttonClass({ variant: "ghost" })}>Dismiss</button></div>
         {version.status !== "draft" && <p className="text-xs text-slate-500">Approved configurations are immutable. Advertised pay can only be applied to a draft.</p>}
       </div>}
-      {!!current.reviews.length && <ul className="space-y-1 text-sm">{current.reviews.map(r => <li key={r.action}>{r.action} · {r.created_at} · {r.reason}</li>)}</ul>}
+      {!!current.reviews.length && <ul className="space-y-1 text-sm">{current.reviews.map(r => <li key={r.action}>{r.action} · {r.created_at}{r.reason ? ` · ${r.reason}` : ""}</li>)}</ul>}
     </div>}
   </section>;
 }

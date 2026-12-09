@@ -16,7 +16,7 @@ from app.crud import jobs as job_store, drafting as store, vacancies as vacancy_
 from app.models import LLMCall, VacancyAssignment, User
 from app.models.drafting import VacancyDraftApplication, InterviewQuestionSet
 from app.schemas.vacancy import RoleBriefInput, UpdateRoleBriefInput
-from app.schemas.drafting import DraftRequest, ReviewRequest
+from app.schemas.drafting import DraftRequest, ReviewRequest, ApplyVacancyRequest
 from app.services import drafting, vacancies, jobs, vacancy_context, recruitment_pipeline
 from app.workers.process_jobs import Worker
 from test_vacancy_context_postgresql import setup as context_setup, scope, drain
@@ -240,3 +240,31 @@ def test_apply_legacy_role_details_cannot_fill_or_replace_staff_settings(queue, 
         view=drafting.apply(db,auth(q,db),vid,cid,identifier,ReviewRequest(revision=rev,review_confirmed=True))
         config=next(c for c in view['versions'] if c['id']==cid)
         assert all(config[key]==value for key,value in settings.items())
+
+
+def test_unsaved_role_context_is_snapshotted_and_applied_atomically(queue, monkeypatch):
+    q = queue
+    vid, cid, revision = setup(q, monkeypatch)
+    model(monkeypatch, proposal())
+    unsaved = RoleBriefInput(**{**brief(), "location": "Penang", "work_mode": "hybrid",
+        "salary_min": 4000, "salary_max": 6500, "min_cgpa": 3.2})
+    identifier = enqueue(q, vid, cid, revision, brief=unsaved)
+    with q.sessions() as db:
+        config = vacancy_store.configuration(db, vid, cid)
+        assert config.location != "Penang"  # Enqueue does not save the form.
+        assert config.revision == revision
+        assert job_store.get(db, identifier).payload["brief"]["location"] == "Penang"
+    run(q)
+    # Staff can also edit the form after generation; explicit review applies the current controls.
+    current_form = unsaved.model_copy(update={"location": "Ipoh", "min_experience_years": 2})
+    with q.sessions() as db:
+        result = drafting.apply(db, auth(q, db), vid, cid, identifier,
+            ApplyVacancyRequest(revision=revision, review_confirmed=True, brief=current_form))
+        saved = next(item for item in result["versions"] if item["id"] == cid)
+        assert saved["location"] == "Ipoh" and saved["work_mode"] == "hybrid"
+        assert (saved["salary_min"], saved["salary_max"], saved["min_experience_years"]) == (4000, 6500, 2)
+        assert saved["min_cgpa"] == 3.2 and saved["status"] == "draft"
+        assert saved["title"] == proposal()["title"]
+        assert proposal()["about_role"] in saved["jd"]
+        assert proposal()["responsibilities"][0] in saved["responsibilities"]
+        assert store.receipt(db, identifier).applied_revision == saved["revision"]

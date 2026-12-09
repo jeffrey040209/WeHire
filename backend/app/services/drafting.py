@@ -80,7 +80,7 @@ def record(db, auth, vacancy_id, config_id, kind, job_id, *, lock=False):
 
 def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True):
     vacancy, config = source(db, auth.user.id, vacancy_id, config_id, kind, lock=True, application_id=request.application_id)
-    fingerprint = jobs.digest(json.dumps({"kind": kind, "config_id": config_id, **request.model_dump()}, sort_keys=True))
+    fingerprint = jobs.digest(json.dumps({"kind": kind, "config_id": config_id, **request.model_dump(exclude={"brief"} if request.brief is None else set())}, sort_keys=True))
     prior = job_store.by_key(db, auth.user.id, vacancy_id, jobs.digest(key))
     if prior:
         if prior.deleted_at or prior.payload_hash != fingerprint or prior.task_type not in (f"{kind}.generate", f"{kind}.revise"):
@@ -95,6 +95,8 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
         if commit: recruitment_pipeline.guard_manual(db, config.id, stage="vacancy_draft")
         frozen = vacancy_context.snapshot(db, vacancy, config, auth.user.id)
     else:
+        if request.brief is not None:
+            raise jobs.JobError(422, "Interview drafting uses the approved role only")
         if commit and request.application_id is None: recruitment_pipeline.guard_manual(db, config.id, stage="interview")
         if config.revision != request.revision:
             raise jobs.JobError(409, "Configuration changed; reload")
@@ -116,7 +118,7 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
         "anchors": [{"rating": a.rating, "description": a.description} for a in vacancy_store.anchors(db, c.id)]}
         for c in vacancy_store.criteria(db, config.id)] if kind == "interview" else []
     snapshot = DraftSnapshot(kind=kind, configuration_id=config.id, source_revision=config.revision,
-        brief={k: getattr(config, k) for k in vacancies.BRIEF_FIELDS}, short_brief=request.short_brief,
+        brief=request.brief if request.brief is not None else {k: getattr(config, k) for k in vacancies.BRIEF_FIELDS}, short_brief=request.short_brief,
         facts=request.facts, criteria=criteria, question_count=request.question_count, context=frozen,
         model=settings.scorecard_model, base_url=settings.dashscope_base_url,
          timeout_seconds=settings.scorecard_timeout_seconds,
@@ -229,7 +231,10 @@ def apply(db, auth, vacancy_id, config_id, job_id, request):
     responsibilities = "\n".join(f"• {x}" for x in proposal.responsibilities)
     if len(jd) > 20000 or len(responsibilities) > 20000:
         raise jobs.JobError(422, "Draft exceeds vacancy field limits; request a shorter revision")
-    values = {**snapshot.brief.model_dump(), "title": proposal.title, "jd": jd, "responsibilities": responsibilities}
+    # Save the current staff form and reviewed AI prose together, without a separate brief-save request.
+    # Older callers omit brief and retain their original immutable snapshot behaviour.
+    staff_brief = getattr(request, "brief", None) or snapshot.brief
+    values = {**staff_brief.model_dump(), "title": proposal.title, "jd": jd, "responsibilities": responsibilities}
     # Seniority, location, employment type and work mode belong to staff.
     # Ignore legacy model role_details even when a staff field is blank.
     # Advertised salary is edited by staff or applied through the researched salary workflow.

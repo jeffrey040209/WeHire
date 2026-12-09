@@ -110,6 +110,7 @@ class InterviewProposal(Input):
 
 
 class DraftRequest(RevisionInput):
+    brief: RoleBriefInput | None = None
     short_brief: str = Field(default="", max_length=4000)
     instruction: str = Field(default="", max_length=4000)
     parent_job_id: int | None = Field(default=None, gt=0, strict=True)
@@ -168,3 +169,7 @@ class DraftResult(Input):
 
 class ReviewRequest(RevisionInput):
     review_confirmed: Literal[True]
+
+
+class ApplyVacancyRequest(ReviewRequest):
+    brief: RoleBriefInput | None = None

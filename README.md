@@ -3476,3 +3476,14 @@ repeatable isolated-database runner, runtime commands and remaining acceptance c
 PostgreSQL/pgvector suite, or add `--suite pipeline` for the connected workflow/recovery checks.
 Each execution creates a new test database and retains it; existing databases and volumes are
 never reset or removed. The fixtures apply/check migrations themselves.
+
+
+### Apply a vacancy proposal without saving the form first
+
+Vacancy drafting accepts the current role form as optional `brief` input. Generation freezes it in
+the job snapshot without saving the role. After reviewing a successful proposal, Apply saves the
+current staff-controlled details and AI title/JD/responsibilities together; no prior Save role brief
+click is required. The apply endpoint accepts optional `brief` alongside `revision` and
+`review_confirmed: true`. Requests omitting it retain the original snapshot-based behaviour.
+Permissions, source/configuration freshness and explicit vacancy approval still apply. Interview
+question generation continues to use the saved approved configuration only.

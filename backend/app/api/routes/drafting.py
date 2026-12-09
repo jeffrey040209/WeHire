@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.permissions import require_staff
 from app.core.security import AuthContext, require_csrf
 from app.db.session import get_db_session
-from app.schemas.drafting import DraftRequest, ReviewRequest
+from app.schemas.drafting import DraftRequest, ReviewRequest, ApplyVacancyRequest
 from app.services import drafting, jobs, vacancies, vacancy_context, application_context
 
 router = APIRouter(prefix="/staff/vacancies/{vacancy_id}/versions/{version_id}/drafting", tags=["AI drafting"])
@@ -47,7 +47,7 @@ def status(vacancy_id: Identifier, version_id: Identifier, kind: Kind, job_id: I
 
 
 @router.post("/vacancy/jobs/{job_id}/apply")
-def apply(vacancy_id: Identifier, version_id: Identifier, job_id: Identifier, payload: ReviewRequest,
+def apply(vacancy_id: Identifier, version_id: Identifier, job_id: Identifier, payload: ApplyVacancyRequest,
           auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):
     return call(drafting.apply, db, auth, vacancy_id, version_id, job_id, payload)
 

@@ -167,7 +167,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
           {tab === "brief" && <div className="space-y-6">
           {version && <>
             <ProjectContext key={version.id} vacancyId={id} versionId={version.id} onReady={setContextReady} />
-            <DraftingPanel vacancyId={id} version={version} kind="vacancy" dirty={dirty} contextReady={contextReady} onApplied={record => accept(record, version.id)} />
+            <DraftingPanel vacancyId={id} version={version} kind="vacancy" dirty={dirty} formBrief={brief} contextReady={contextReady} onApplied={record => accept(record, version.id)} />
           </>}
           <fieldset disabled={locked || busy} className={cn(cardClass, "min-w-0 space-y-6 p-5 sm:p-7")}>
             <div><h2 className="text-lg font-semibold">Define the role</h2><p className="mt-1 text-sm text-slate-500">Be specific about the work and the level of ownership.</p></div>

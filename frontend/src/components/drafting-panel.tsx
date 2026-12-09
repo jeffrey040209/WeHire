@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Check, ClipboardList, Copy, FilePenLine, PencilLine, RefreshCw, Save, Send, Wallet } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
-import { formatSalary, type Configuration, type Vacancy } from "@/lib/vacancies";
+import { formatSalary, type Brief, type Configuration, type Vacancy } from "@/lib/vacancies";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { autoTextareaClass, buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
@@ -68,8 +68,8 @@ function ProposalDetails({ proposal, version }: { proposal: VacancyProposal; ver
   </ul>;
 }
 
-export function DraftingPanel({ vacancyId, version, kind, dirty = false, contextReady = true, onApplied }: {
-  vacancyId: number; version: Configuration; kind: "vacancy" | "interview"; dirty?: boolean; contextReady?: boolean; onApplied?: (record: Vacancy) => void;
+export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBrief, contextReady = true, onApplied }: {
+  vacancyId: number; version: Configuration; kind: "vacancy" | "interview"; dirty?: boolean; formBrief?: Brief | null; contextReady?: boolean; onApplied?: (record: Vacancy) => void;
 }) {
   const base = `/staff/vacancies/${vacancyId}/versions/${version.id}/drafting`;
   const [jobs, setJobs] = useState<Job[]>([]), [selected, setSelected] = useState<number | null>(null);
@@ -80,7 +80,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, context
   const pending = useRef<{ body: string; key: string } | null>(null);
   const current = jobs.find(j => j.id === selected) ?? jobs[0];
   const running = jobs.some(j => ["queued", "running"].includes(j.status));
-  const locked = dirty || !contextReady || (kind === "vacancy" ? version.status !== "draft" : version.status !== "approved");
+  const locked = (kind !== "vacancy" && dirty) || !contextReady || (kind === "vacancy" ? version.status !== "draft" : version.status !== "approved");
   const load = useCallback(async () => {
     try { const data = await request<{ items: Job[] }>(`${base}/${kind}/jobs`); setJobs(data.items); }
     catch (e) { setError((e as Error).message); }
@@ -97,7 +97,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, context
     setBusy(true); setError(""); setNotice("");
     const payload = { revision: version.revision, short_brief: brief || (revise ? current?.inputs?.short_brief ?? "" : ""), question_count: count,
       application_id: application ? Number(application) : null,
-      parent_job_id: revise ? current?.id : null, instruction: revise ? instruction : "" };
+      parent_job_id: revise ? current?.id : null, instruction: revise ? instruction : "", ...(kind === "vacancy" && formBrief ? { brief: formBrief } : {}) };
     const body = JSON.stringify(payload);
     if (pending.current?.body !== body) pending.current = { body, key: crypto.randomUUID() };
     try {
@@ -110,7 +110,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, context
     if (!current || busy) return; setBusy(true); setError("");
     try {
       const result = await request<Vacancy | Job>(`${base}/${kind}/jobs/${current.id}/${action}`, "POST",
-        { revision: version.revision, review_confirmed: true });
+        { revision: version.revision, review_confirmed: true, ...(action === "apply" && formBrief ? { brief: formBrief } : {}) });
       if (action === "apply") onApplied?.(result as Vacancy);
       await load(); setNotice(action === "apply" ? "Proposal applied to this draft. Submit for scorecard preparation after review." : "Interview question set saved.");
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -134,7 +134,8 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, context
     <header><Badge tone="brand">{kind === "vacancy" ? "Draft with AI" : "Interview preparation"}</Badge><h2 className="mt-3 text-xl font-semibold">{kind === "vacancy" ? "Turn a short brief into a professional vacancy" : "Prepare questions for this approved role"}</h2><p className="mt-2 text-sm leading-6 text-slate-500">{kind === "vacancy" ? "Uses the optional project context above. Review the proposal before applying; nothing is approved automatically." : "Questions use the approved role, seniority and rating anchors. Expected indicators are examples; no interview scoring is performed."}</p></header>
     {error && <Alert>{error}</Alert>}{notice && <Alert tone="success">{notice}</Alert>}
     {!contextReady && kind === "vacancy" && <Alert tone="info">Selected project documents must be Ready. Retry indexing or remove them to draft without documents.</Alert>}
-    {dirty && <Alert tone="info">Save or discard your manual changes before generating or applying a proposal.</Alert>}
+    {dirty && kind === "vacancy" && <Alert tone="info">Your current role details will be used for drafting. Applying a reviewed proposal saves those details and replaces the title, job description and responsibilities with the proposal.</Alert>}
+    {dirty && kind !== "vacancy" && <Alert tone="info">Save or discard your manual changes before drafting interview questions.</Alert>}
     {kind === "vacancy" ? <>
       <label className="block text-sm font-medium">Short role brief<textarea value={brief} maxLength={4000} onChange={e => setBrief(e.target.value)} className={cn(inputClass, "mt-2 min-h-28 py-3")} placeholder="e.g. Hire a junior AI engineer to help build our internal support chatbot." /></label>
     </> : <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Number of questions<input type="number" min={1} max={15} value={count} onChange={e => setCount(Number(e.target.value))} className={cn(inputClass, "mt-2 h-11")} /></label><label className="text-sm font-medium">Application ID (optional)<input type="number" min={1} value={application} onChange={e => setApplication(e.target.value)} className={cn(inputClass, "mt-2 h-11")} placeholder="Leave blank for a role-level set" /><span className="mt-1 block text-xs font-normal text-slate-500">Must be pinned to this exact approved configuration. No applicant answers or personal data are used.</span></label></div>}

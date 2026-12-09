@@ -50,10 +50,14 @@ class VacancyContent(Input):
     title: str = Field(min_length=1, max_length=200)
     salary_range: SalaryRange | None = None
     about_role: str = Field(min_length=1, max_length=6000)
+    highlights: list[Annotated[str, Field(min_length=2, max_length=160)]] = Field(
+        default_factory=list, max_length=24,
+        description="Short exact phrases from the vacancy prose to display in bold; presentation only.",
+    )
     responsibilities: list[Text] = Field(min_length=1, max_length=15)
     essential_requirements: list[Text] = Field(min_length=1, max_length=15)
     desirable_requirements: list[Text] = Field(max_length=15)
-    skill_tags: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(max_length=20)
+    skill_tags: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(default_factory=list, max_length=20)
     # Defaults keep earlier stored proposals valid. Project items must be named in a sent passage.
     project_tech_stack: list[Tech] = Field(default_factory=list, max_length=20)
     common_tech_stack: list[Tech] = Field(default_factory=list, max_length=20)

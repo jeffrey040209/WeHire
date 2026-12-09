@@ -193,12 +193,18 @@ def finish(db, job, raw):
 
 
 def render_vacancy(proposal, snapshot):
+    # Consolidate historical skill tags without rewriting saved proposals or source provenance.
+    seen = {item.casefold() for item in proposal.project_tech_stack}
+    common = []
+    for item in [*proposal.common_tech_stack, *proposal.skill_tags]:
+        if item.casefold() not in seen:
+            common.append(item)
+            seen.add(item.casefold())
     sections = [("About the Role", proposal.about_role),
         ("Requirements", "\n".join(f"• {x}" for x in proposal.essential_requirements)),
         ("Nice to Have", "\n".join(f"• {x}" for x in proposal.desirable_requirements)),
         ("Tech Stack", "\n".join(f"{name}: {', '.join(items)}" for name, items in (
-            ("Project stack", proposal.project_tech_stack), ("Common for this role", proposal.common_tech_stack)) if items)),
-        ("Skill Tags", " | ".join(proposal.skill_tags))]
+            ("Project stack", proposal.project_tech_stack), ("Common for this role", common)) if items))]
     # Legacy jobs may carry employer facts; new requests leave them empty so these sections are omitted.
     facts = snapshot.facts
     details = [("Type", facts.contract_type), ("Work Mode", facts.work_mode), ("Working Days", facts.working_days)]

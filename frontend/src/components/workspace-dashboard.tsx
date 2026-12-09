@@ -200,7 +200,7 @@ function Activity({ data }: { data: Metrics }) {
   const stats: { label: string; value: ReactNode }[] = [
     { label: "Submitted", value: String(total) },
     { label: "Daily average", value: days.length ? (total / days.length).toFixed(1) : "0" },
-    { label: "Busiest day", value: peak && peak.count ? <span className="inline-flex items-center gap-2.5">{dayLabel(peak.date)}<span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium tracking-normal text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-white/[0.06] dark:text-[#cfc6ff] dark:ring-white/10">{peak.count} {peak.count === 1 ? "application" : "applications"}</span></span> : "—" },
+    { label: "Busiest day", value: peak && peak.count ? dayLabel(peak.date) : "—" },
   ];
   return (
     <Panel title="Application activity" subtitle={`${dayLabel(data.start_date, true)} – ${dayLabel(data.end_date, true)} · submissions per day`}
@@ -220,7 +220,7 @@ function LineChart({ days }: { days: { date: string; count: number }[] }) {
     const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
     ro.observe(el); return () => ro.disconnect();
   }, []);
-  const H = 240, pad = { top: 16, right: 12, bottom: 28, left: 34 };
+  const H = 240, pad = { top: 26, right: 12, bottom: 28, left: 34 };
   const max = Math.max(...days.map(d => d.count), 1);
   const step = Math.max(1, Math.ceil(max / 4));
   const top = step * Math.ceil(max / step);
@@ -244,6 +244,9 @@ function LineChart({ days }: { days: { date: string; count: number }[] }) {
   };
   const point = active === null ? null : days[active];
   const last = days.length - 1;
+  // Count above every day that had submissions; on long, dense ranges keep only the local peaks so labels don't collide.
+  const dense = innerW / Math.max(1, days.length) < 16;
+  const counted = days.map((d, i) => ({ ...d, i })).filter(({ count, i }) => count > 0 && (!dense || (count >= (days[i - 1]?.count ?? 0) && count >= (days[i + 1]?.count ?? 0))));
 
   return (
     <div className="mt-6 min-w-0">
@@ -270,6 +273,16 @@ function LineChart({ days }: { days: { date: string; count: number }[] }) {
           {line && <motion.path d={line} fill="none" stroke="url(#activity-line)" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round"
             initial={{ pathLength: reduce ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.3, ease }} />}
           {days.length === 1 && <circle cx={pts[0][0]} cy={pts[0][1]} r={5} fill={LINE} />}
+          {counted.map(({ date, count, i }, n) => (
+            <motion.g key={date} initial={{ opacity: 0, y: reduce ? 0 : 6 }} animate={{ opacity: 1, y: 0 }}
+              transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 300, damping: 22, delay: 1.1 + n * 0.04 }}>
+              <g className="transition-opacity duration-300" opacity={active === null || active === i ? 1 : 0.35}>
+              {days.length > 1 && active !== i && <circle cx={x(i)} cy={y(count)} r={3.5} fill={LINE} className="stroke-[var(--color-surface-solid)]" strokeWidth={1.5} />}
+              <text x={x(i)} y={y(count) - (active === i ? 16 : 10)} textAnchor="middle" paintOrder="stroke" strokeWidth={4} strokeLinejoin="round"
+                className="fill-slate-700 stroke-[var(--color-surface-solid)] text-[11px] font-semibold tabular-nums">{count}</text>
+              </g>
+            </motion.g>
+          ))}
           {point && <>
             <line x1={x(active!)} x2={x(active!)} y1={pad.top} y2={y(0)} className="stroke-slate-300" strokeWidth={1} />
             <circle cx={x(active!)} cy={y(point.count)} r={9} fill={LINE} opacity={0.16} />

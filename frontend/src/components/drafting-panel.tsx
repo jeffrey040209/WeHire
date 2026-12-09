@@ -4,13 +4,14 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { Check, ClipboardList, Copy, FilePenLine, PencilLine, RefreshCw, Save, Send, Wallet } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { formatSalary, type Configuration, type Vacancy } from "@/lib/vacancies";
+import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { autoTextareaClass, buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 
 type SalaryRange = { minimum: number; maximum: number; currency: string; period: string };
 
 type Citation = { chunk_id: number; quote: string };
-type VacancyProposal = { title: string; salary_range?: SalaryRange | null; about_role: string; responsibilities: string[]; essential_requirements: string[];
+type VacancyProposal = { title: string; salary_range?: SalaryRange | null; about_role: string; highlights?: string[]; responsibilities: string[]; essential_requirements: string[];
   desirable_requirements: string[]; skill_tags: string[]; project_tech_stack?: string[]; common_tech_stack?: string[]; assumptions: string[]; citations: Citation[] };
 type Question = { question: string; topic: string; purpose: string; criterion_ids: number[]; expected_indicators: string[]; follow_ups: string[] };
 type InterviewProposal = { questions: Question[]; assumptions: string[] };
@@ -24,7 +25,15 @@ function Notes({ title, items }: { title: string; items: string[] }) {
 }
 
 /** Project technologies (named in selected documents) kept apart from typical role technologies. */
-function TechStack({ project, common }: { project: string[]; common: string[] }) {
+function TechStack({ project, common, legacy = [] }: { project: string[]; common: string[]; legacy?: string[] }) {
+  // Historical tags join the common list; preserve the document-sourced group as supplied.
+  const seen = new Set(project.map(item => item.toLocaleLowerCase()));
+  common = [...common, ...legacy].filter(item => {
+    const key = item.toLocaleLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   if (!project.length && !common.length) return null;
   const group = (label: string, note: string, items: string[], sourced: boolean) => items.length ? <div>
     <div className="flex items-center gap-3">
@@ -112,6 +121,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, context
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   const vp = current?.result?.kind === "vacancy" ? current.result.proposal as VacancyProposal : null;
+  const vacancyHighlights = vp ? [...(vp.highlights ?? []), vp.title, ...vp.skill_tags, ...(vp.project_tech_stack ?? []), ...(vp.common_tech_stack ?? [])] : [];
   const ip = current?.result?.kind === "interview" ? current.result.proposal as InterviewProposal : null;
   async function copy() {
     try {
@@ -144,7 +154,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, context
     {current?.status === "failed" && !current.llm_calls?.some(call => call.validation_errors?.length) && <p className="text-sm text-slate-500">Detailed validation diagnostics are unavailable for this request. Older requests cannot be reconstructed.</p>}
 
     {current?.stale && <Alert tone="info">Source inputs changed, or this proposal was applied. Historical content is retained; generate a fresh proposal before applying again.</Alert>}
-    {vp && <article className="space-y-5 rounded-2xl border border-slate-200 bg-white/50 p-5"><header><h3 className="text-xl font-semibold">{vp.title}</h3><ProposalDetails proposal={vp} version={version} /></header><section><h4 className="font-semibold">About the Role</h4><p className="mt-2 whitespace-pre-wrap text-sm leading-7">{vp.about_role}</p></section>{[["Key Responsibilities", vp.responsibilities], ["Requirements", vp.essential_requirements], ["Nice to Have", vp.desirable_requirements]].map(([title, items]) => <section key={title as string}><h4 className="font-semibold">{title as string}</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-7">{(items as string[]).map((x, i) => <li key={i}>{x}</li>)}</ul></section>)}<TechStack project={vp.project_tech_stack ?? []} common={vp.common_tech_stack ?? []} /><section><h4 className="font-semibold">Skill Tags</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-7">{vp.skill_tags.map((x, i) => <li key={i}>{x}</li>)}</ul></section>{current?.inputs?.facts && Object.values(current.inputs.facts).some(value => Array.isArray(value) ? value.length : value) && <>
+    {vp && <article className="space-y-5 rounded-2xl border border-slate-200 bg-white/50 p-5"><header><h3 className="text-xl font-semibold">{vp.title}</h3><ProposalDetails proposal={vp} version={version} /></header><section><h4 className="font-semibold">About the Role</h4><p className="mt-2 whitespace-pre-wrap text-sm leading-7"><EmphasizedText text={vp.about_role} highlights={vacancyHighlights} /></p></section>{[["Key Responsibilities", vp.responsibilities], ["Requirements", vp.essential_requirements], ["Nice to Have", vp.desirable_requirements]].map(([title, items]) => <section key={title as string}><h4 className="font-semibold">{title as string}</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-7">{(items as string[]).map((x, i) => <li key={i}><EmphasizedText text={x} highlights={vacancyHighlights} /></li>)}</ul></section>)}<TechStack project={vp.project_tech_stack ?? []} common={vp.common_tech_stack ?? []} legacy={vp.skill_tags} />{current?.inputs?.facts && Object.values(current.inputs.facts).some(value => Array.isArray(value) ? value.length : value) && <>
       {Object.entries(current.inputs.facts).filter(([key, value]) => key !== "benefits" && !!value).map(([key, value]) => <section key={key}><h4 className="font-semibold capitalize">{key.replaceAll("_", " ")}</h4><p className="mt-2 whitespace-pre-wrap text-sm leading-7">{value as string}</p></section>)}
       <Notes title="What you'll gain (staff-confirmed)" items={current.inputs.facts.benefits} />
     </>}{!!vp.citations.length && <details><summary className="cursor-pointer text-sm font-medium">Project source support</summary>{vp.citations.map(c => <blockquote key={c.chunk_id} className="mt-3 border-l-2 border-brand-200 pl-3 text-sm">Chunk {c.chunk_id}: {c.quote}</blockquote>)}</details>}</article>}

@@ -16,7 +16,6 @@ export function QuestionnairePanel({ vacancyId, configurationId }: { vacancyId: 
   const base = `/staff/vacancies/${vacancyId}/versions/${configurationId}`;
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [instruction, setInstruction] = useState("");
   const [reviewed, setReviewed] = useState(false);
@@ -43,7 +42,7 @@ export function QuestionnairePanel({ vacancyId, configurationId }: { vacancyId: 
     const body = revision ? { parent_questionnaire_id: selected?.id, instruction: instruction.trim() } : {};
     const fingerprint = JSON.stringify(body);
     if (pending.current?.fingerprint !== fingerprint) pending.current = { fingerprint, key: crypto.randomUUID() };
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError("");
     try {
       await request(`${base}/questionnaire-jobs`, "POST", body, { "Idempotency-Key": pending.current.key });
       pending.current = null; setSelectedId(null); setReviewed(false); setInstruction(""); await load();
@@ -52,10 +51,11 @@ export function QuestionnairePanel({ vacancyId, configurationId }: { vacancyId: 
   }
   async function publish() {
     if (!selected || !reviewed) return;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError("");
     try {
       const result = await request<Overview>(`${base}/questionnaires/${selected.id}/publish`, "POST", { review_confirmed: true });
-      if (mounted.current) { setData(result); setReviewed(false); setNotice("Questionnaire published. Its questions and review flags are now immutable."); }
+      if (mounted.current) { setData(result); setReviewed(false); }
+      window.dispatchEvent(new Event("wehire:workflow-updated"));
     } catch (e) { setError(e instanceof Error ? e.message : "Publication failed."); }
     finally { if (mounted.current) setBusy(false); }
   }
@@ -63,7 +63,7 @@ export function QuestionnairePanel({ vacancyId, configurationId }: { vacancyId: 
     <section className={cn(cardClass, "p-5 sm:p-7")}>
       <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-wider text-brand-600">Mandatory requirements</p><h2 className="mt-2 text-2xl font-semibold">Prepare candidate questions</h2><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Split each approved rule into clear condition questions. Review the wording and whether all or any conditions are required before publication.</p></div><button disabled={!available || busy || running} onClick={() => void generate()} className={buttonClass()}>{busy || running ? <Spinner /> : <ClipboardList aria-hidden />}Regenerate questions</button></div>
       <div className="mt-4 flex flex-wrap items-center gap-3"><button disabled={busy} onClick={() => void load()} className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden />Refresh</button>{running && <span role="status" className="text-sm text-brand-600">Processing in background…</span>}</div>
-      {error && <Alert className="mt-4">{error}</Alert>}{notice && <Alert tone="success" className="mt-4">{notice}</Alert>}
+      {error && <Alert className="mt-4">{error}</Alert>}
       {!data && !error && <div role="status" className="mt-5 flex items-center gap-2"><Spinner />Loading questionnaires…</div>}
       {data && <div className="mt-4 space-y-3">{!data.source_active && <Alert tone="info">This configuration is not the active approved version. Its questionnaire history is read-only.</Alert>}{!data.rules.length && <Alert tone="info">No mandatory rules. A questionnaire is not required.</Alert>}{!data.generation_available && <Alert>Configure the server-side model before generating questions.</Alert>}<p className="text-xs leading-5 text-slate-500">Candidates answer published questions through resume submission. Assigned HR or hiring managers review their reported confirmations separately; publication does not contact candidates or start follow-up conversations.</p></div>}
     </section>

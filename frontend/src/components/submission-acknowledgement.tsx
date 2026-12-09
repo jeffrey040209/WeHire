@@ -104,7 +104,7 @@ function Surface({ onClose, applicationId, roleTitle }: {
 }
 
 /** Check mark drawn inside a double ring, with one soft ripple. */
-function Seal({ reduce }: { reduce: boolean }) {
+export function Seal({ reduce }: { reduce: boolean }) {
   return <div aria-hidden className="relative mx-auto grid size-20 place-items-center">
     {!reduce && <motion.span className="absolute inset-0 rounded-full ring-2 ring-emerald-400/50"
       initial={{ scale: 0.8, opacity: 0.8 }} animate={{ scale: 1.6, opacity: 0 }} transition={{ duration: 1.4, delay: 0.45, ease: "easeOut" }} />}

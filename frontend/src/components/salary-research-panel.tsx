@@ -36,7 +36,7 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
   const [minimum, setMinimum] = useState("0"), [maximum, setMaximum] = useState("2");
   const [currency, setCurrency] = useState(version.salary_currency || "MYR"), [period, setPeriod] = useState("month");
   const [confirmed, setConfirmed] = useState(false), [reviewed, setReviewed] = useState(false), [ack, setAck] = useState(false);
-  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [configured, setConfigured] = useState(true);
   const submission = useRef<{ payload: string; key: string } | null>(null);
   const load = useCallback(async () => {
@@ -57,7 +57,7 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
   const roleMissing = !version.title || !version.seniority || !version.location || !version.employment_type;
   const invalid = !Number.isInteger(Number(minimum)) || !Number.isInteger(Number(maximum)) || minimum === "" || maximum === "" || Number(minimum) < 0 || Number(maximum) > 60 || Number(minimum) > Number(maximum) || !/^[A-Z]{3}$/.test(currency);
   async function generate() {
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError("");
     const payload = { revision: version.revision, experience_min: Number(minimum), experience_max: Number(maximum), currency, period,
       public_search_confirmed: true };
     const serialized = JSON.stringify(payload);
@@ -65,7 +65,6 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
     try {
       const job = await request<Job>(`${base}/jobs`, "POST", payload, { "Idempotency-Key": submission.current.key });
       submission.current = null; setSelected(job.id); setReviewed(false); setAck(false); await load();
-      setNotice("Research queued. Two bounded Basic Search queries run in the background; no paid search upgrade is enabled.");
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   async function act(action: "dismiss" | "apply") {
@@ -74,13 +73,13 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
     try {
       await request(`${base}/jobs/${current.id}/review`, "POST", { action, revision: version.revision, review_confirmed: true, acknowledge_band_conflict: ack });
       if (action === "apply") onApplied(await request<Vacancy>(`/staff/vacancies/${vacancyId}`));
-      await load(); setNotice(action === "apply" ? "Reviewed salary applied to this draft. Role settings and scorecard are preserved." : "Research dismissed; salary fields remain unchanged.");
+      await load();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <section aria-label="Market salary research" className={cn(cardClass, "space-y-5 p-5 sm:p-7")}>
     <header><h2 className="flex items-center gap-2 text-xl font-semibold"><Wallet aria-hidden className="size-5" />Market salary research</h2>
       <p className="mt-2 text-sm leading-6 text-slate-500">Tavily finds public salary excerpts; AI proposes a source-supported salary range. The backend validates it and provides a separate median benchmark. Staff review and apply it directly to a draft.</p></header>
-    {error && <Alert>{error}</Alert>}{notice && <Alert tone="success">{notice}</Alert>}
+    {error && <Alert>{error}</Alert>}
     {!configured && <Alert tone="info">Set TAVILY_API_KEY on the server to enable research. Keep Tavily pay-as-you-go disabled to stay on its free plan.</Alert>}
     {dirty && <Alert tone="info">Save your role changes before researching or reviewing salary.</Alert>}
     {roleMissing && <Alert tone="info">Save the role title, seniority, location and employment type first.</Alert>}

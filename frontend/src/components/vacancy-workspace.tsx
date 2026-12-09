@@ -13,6 +13,7 @@ import { QuestionnairePanel } from "@/components/questionnaire-panel";
 import { ScorecardReview } from "@/components/scorecard-review";
 import { ScorecardGenerator } from "@/components/scorecard-generator";
 import { UserMenu } from "@/components/user-menu";
+import { VacancyReadyAcknowledgement, useVacancyReadiness, type StepState } from "@/components/vacancy-ready";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { Reveal, RollingNumber, popHidden, popShown, popSpring, popTransition } from "@/components/ui/motion";
@@ -104,11 +105,12 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [contextReady, setContextReady] = useState(false);
   const [confirm, confirmation] = useConfirm();
   const version = vacancy?.versions?.find(v => v.id === versionId);
   const locked = version?.status !== "draft" || vacancy?.status === "archived";
+  const approvedId = version?.status === "approved" && vacancy?.status !== "archived" ? version.id : null;
+  const readiness = useVacancyReadiness(id, approvedId);
   function accept(record: Vacancy, preferred?: number | null) {
     setVacancy(record);
     const chosen = record.versions?.find(v => v.id === preferred) ?? record.versions?.find(v => v.id === record.draft_id) ?? record.versions?.[0];
@@ -145,12 +147,12 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
     if (dirty && !await confirm({ title: "Switch versions?", message: "Your unsaved changes will be lost.", confirmLabel: "Switch version" })) return;
     if (vacancy) accept(vacancy, nextId);
   }
-  async function run(path: string, method: string, body?: unknown, message = "Role brief saved.") {
-    setBusy(true); setError(""); setNotice("");
-    try { const record = await request<Vacancy>(`${base}/${id}${path}`, method, body); accept(record); setNotice(message); }
+  async function run(path: string, method: string, body?: unknown) {
+    setBusy(true); setError("");
+    try { const record = await request<Vacancy>(`${base}/${id}${path}`, method, body); accept(record); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  function change(values: Partial<Brief>) { setBrief(current => current ? { ...current, ...values } : current); setDirty(true); setNotice(""); }
+  function change(values: Partial<Brief>) { setBrief(current => current ? { ...current, ...values } : current); setDirty(true); }
   if (!vacancy) return <div className="space-y-5"><button onClick={onBack} className={buttonClass({ variant: "ghost" })}><ArrowLeft aria-hidden />All vacancies</button>{error ? <Alert action={<button onClick={() => void load()} className="underline">Retry</button>}>{error}</Alert> : <div role="status" className="flex items-center gap-3 py-20"><Spinner />Loading configuration…</div>}</div>;
   const salaryError = brief && brief.salary_min != null && brief.salary_max != null && brief.salary_min > brief.salary_max ? "Minimum salary cannot exceed the maximum." : "";
   const cgpaError = brief?.min_cgpa != null && brief.min_cgpa > 4 ? "CGPA must be between 0.00 and 4.00." : "";
@@ -165,13 +167,12 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
     <Reveal className="mt-5 flex flex-wrap items-start justify-between gap-5">
       <div><div className="flex flex-wrap items-center gap-2"><p className="font-mono text-xs text-slate-400">VAC-{String(id).padStart(3, "0")}</p><Badge tone={statusTone[vacancy.status]} dot>{vacancy.status}</Badge>{dirty && <Badge tone="warning">Unsaved changes</Badge>}</div><h1 className="mt-3 break-words text-3xl font-semibold tracking-tight">{brief?.title || vacancy.title}</h1><p className="mt-2 text-sm text-slate-500">Internal role configuration · {vacancy.approved_version ? `Approved v${vacancy.approved_version} preserved` : "Not yet approved"}</p></div>
       <div className="flex flex-wrap gap-2">
-        {vacancy.status !== "archived" && !vacancy.draft_id && <button disabled={busy} onClick={() => void run("/drafts", "POST", { source_version_id: version?.id }, "New draft created. Previous approvals are preserved.")} className={buttonClass({ variant: "secondary" })}><Copy aria-hidden />{version ? "Create new draft" : "Start configuration"}</button>}
+        {vacancy.status !== "archived" && !vacancy.draft_id && <button disabled={busy} onClick={() => void run("/drafts", "POST", { source_version_id: version?.id })} className={buttonClass({ variant: "secondary" })}><Copy aria-hidden />{version ? "Create new draft" : "Start configuration"}</button>}
         {locked && vacancy.draft_id && vacancy.status !== "archived" && <button onClick={() => void switchVersion(vacancy.draft_id!)} className={buttonClass({ variant: "secondary" })}>Open current draft</button>}
       </div>
     </Reveal>
     <WorkflowWatcher vacancyId={id} />
     {error && <Alert className="mt-5" action={<button onClick={() => void load()} className="shrink-0 underline">Reload</button>}>{error}</Alert>}
-    {notice && <Alert tone="success" className="mt-5">{notice}</Alert>}
     <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_290px] xl:gap-8">
       <div className="min-w-0">
         <div ref={tabsRef} className="glass mb-6 flex flex-wrap items-center gap-1 rounded-[1.75rem] p-1.5 xl:flex-nowrap xl:rounded-full" role="tablist" aria-label="Vacancy editor">
@@ -217,7 +218,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
           {tab === "interview" && (version?.status === "approved" ? <DraftingPanel vacancyId={id} version={version} kind="interview" /> : <Alert tone="info">Approve a vacancy configuration before drafting interview questions.</Alert>)}
           {tab === "scorecard" && <div className="space-y-3">
             {version && <>
-              <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardGenerator key={version.id} vacancyId={id} version={version} dirty={dirty} locked={locked} onApplied={record => { accept(record, version.id); setNotice("AI proposal applied. HR approval is still required."); }} /></div>
+              <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardGenerator key={version.id} vacancyId={id} version={version} dirty={dirty} locked={locked} onApplied={record => accept(record, version.id)} /></div>
             </>}
           </div>}
           {tab === "questions" && (version?.status === "approved" ? <QuestionnairePanel key={version.id} vacancyId={id} configurationId={version.id} /> : <Alert tone="info">Approve the vacancy configuration before generating mandatory-rule questions.</Alert>)}
@@ -229,24 +230,29 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
         {(() => {
           const briefState: Status = dirty || version?.role_brief_errors.length ? "attention" : version ? "done" : "pending";
           const scoreState: Status = dirty ? "attention" : version?.scorecard_state === "ready" ? "done" : version?.scorecard_state === "needs_review" ? "attention" : "pending";
-          const doneCount = [briefState, scoreState].filter(state => state === "done").length;
+          const [mandatoryState, mandatoryDetail] = stepStatus(readiness.mandatoryState, "publish", readiness.mandatory);
+          const [interviewState, interviewDetail] = stepStatus(readiness.interviewState, "save", readiness.interview);
+          const steps = [briefState, scoreState, mandatoryState, interviewState];
+          const doneCount = steps.filter(state => state === "done").length;
           const weight = Math.min(100, Number(version?.weight_total ?? 0));
           return <section className={cn(cardClass, "overflow-hidden")}>
             <div className="border-b border-slate-200/70 px-5 pb-4 pt-5">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="flex items-center gap-2.5 text-sm font-semibold tracking-tight"><InkIcon icon={ClipboardList} />Vacancy readiness</h2>
-                <span className="text-xs font-medium tabular-nums text-slate-500"><span className="text-slate-900">{doneCount}</span> of 2 ready</span>
+                <span className="text-xs font-medium tabular-nums text-slate-500"><span className="text-slate-900">{doneCount}</span> of {steps.length} ready</span>
               </div>
-              <div aria-hidden className="mt-3.5 grid grid-cols-2 gap-1.5">{[briefState, scoreState].map((state, index) => <span key={index} className={cn("h-1 rounded-full transition-colors duration-500", state === "done" ? "bg-emerald-500" : state === "attention" ? "bg-amber-400" : "bg-slate-200")} />)}</div>
+              <div aria-hidden className="mt-3.5 grid grid-cols-4 gap-1.5">{steps.map((state, index) => <span key={index} className={cn("h-1 rounded-full transition-colors duration-500", state === "done" ? "bg-emerald-500" : state === "attention" ? "bg-amber-400" : "bg-slate-200")} />)}</div>
             </div>
             <ol className="px-5 pt-4">
               <ReadinessItem icon={FileText} title="Role brief" state={briefState} live detail={dirty ? "Unsaved changes" : version?.role_brief_errors.length ? "Draft saved · details can be completed later" : "Saved and complete"} />
-              <ReadinessItem icon={ClipboardCheck} title="Scorecard" state={scoreState} last detail={dirty ? "Save role changes before review" : version?.scorecard_state === "ready" ? "Ready for review" : version?.scorecard_state === "needs_review" ? "Saved scorecard needs validation" : "Awaiting AI generation"}>
+              <ReadinessItem icon={ClipboardCheck} title="Scorecard" state={scoreState} detail={dirty ? "Save role changes before review" : version?.scorecard_state === "ready" ? "Ready for review" : version?.scorecard_state === "needs_review" ? "Saved scorecard needs validation" : "Awaiting AI generation"}>
                 {!dirty && version?.scorecard_state === "ready" && <div className="mt-2.5">
                   <div className="flex items-center justify-between text-[11px] text-slate-500"><span>Weight allocated</span><span className="font-medium tabular-nums text-slate-700">{Number(version.weight_total)}%</span></div>
                   <div aria-hidden className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[linear-gradient(90deg,#8b5cf6,#6366f1)] transition-[width] duration-700" style={{ width: `${weight}%` }} /></div>
                 </div>}
               </ReadinessItem>
+              <ReadinessItem icon={ClipboardList} title="Mandatory questions" state={mandatoryState} live detail={mandatoryDetail} />
+              <ReadinessItem icon={MessagesSquare} title="Interview questions" state={interviewState} live last detail={interviewDetail} />
             </ol>
             <div className="px-5 pb-5">
               {contextDirty && version?.criteria.length ? <p className="mt-4 text-xs leading-5 text-amber-700">Changing role details will retire this draft’s scorecard and require regeneration. Approved versions remain unchanged.</p> : null}
@@ -254,7 +260,7 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
               {!dirty && version && version.scorecard_state !== "awaiting_generation" && version.approval_errors.length > 0 && <ul className="mt-4 space-y-2">{version.approval_errors.map(e => <li key={e} className="flex gap-2 text-xs leading-5 text-slate-500"><ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 text-amber-500" />{e}</li>)}</ul>}
               {!locked && version?.scorecard_state === "awaiting_generation" && <p className="mt-3 text-xs leading-5 text-slate-500">Approval unlocks after a complete scorecard is available and validated.</p>}
               {!locked && <p className="mt-4 text-xs leading-5 text-slate-500">Any assigned HR or hiring manager can approve the completed configuration. Approval publishes the vacancy to candidates.</p>}
-              {!locked && version ? <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: "This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.", confirmLabel: "Approve version" })) void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision }, "HR approval recorded. This version is now immutable."); }} className={buttonClass({ className: "mt-4 w-full" })}><ShieldCheck aria-hidden />Approve version</button> :
+              {!locked && version ? <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: "This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.", confirmLabel: "Approve version" })) void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision }); }} className={buttonClass({ className: "mt-4 w-full" })}><ShieldCheck aria-hidden />Approve version</button> :
                 locked && <p className="mt-1 flex items-center gap-2.5 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs leading-5 text-emerald-800 ring-1 ring-inset ring-emerald-200/70"><LockKeyhole aria-hidden className="size-3.5 shrink-0" />{vacancy.status === "archived" ? "Archived · read-only" : "Approved · locked and published"}</p>}
             </div>
           </section>;
@@ -281,13 +287,15 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
         </section>
 
         <nav aria-label="Vacancy actions" className={cn(cardClass, "space-y-0.5 overflow-hidden p-1.5")}>
-          {vacancy.status !== "archived" && !locked && version && <SideAction icon={Trash2} label="Discard draft" hint="Approved history is kept" tone="danger" disabled={busy} onClick={async () => { if (await confirm({ title: "Discard this draft?", message: "The draft is soft-deleted. Approved history is preserved.", confirmLabel: "Discard draft", tone: "danger" })) void run(`/versions/${version.id}`, "DELETE", { revision: version.revision }, "Draft discarded. Approved history retained."); }} />}
-          {vacancy.status !== "archived" && <SideAction icon={Archive} label="Archive vacancy" hint="Make this vacancy read-only" tone="danger" disabled={busy} onClick={async () => { if (await confirm({ title: "Archive this vacancy?", message: "The vacancy becomes read-only. All versions and assignments remain available to authorised staff.", confirmLabel: "Archive vacancy", tone: "danger" })) void run("/archive", "POST", undefined, "Vacancy archived. History retained."); }} />}
+          {vacancy.status !== "archived" && !locked && version && <SideAction icon={Trash2} label="Discard draft" hint="Approved history is kept" tone="danger" disabled={busy} onClick={async () => { if (await confirm({ title: "Discard this draft?", message: "The draft is soft-deleted. Approved history is preserved.", confirmLabel: "Discard draft", tone: "danger" })) void run(`/versions/${version.id}`, "DELETE", { revision: version.revision }); }} />}
+          {vacancy.status !== "archived" && <SideAction icon={Archive} label="Archive vacancy" hint="Make this vacancy read-only" tone="danger" disabled={busy} onClick={async () => { if (await confirm({ title: "Archive this vacancy?", message: "The vacancy becomes read-only. All versions and assignments remain available to authorised staff.", confirmLabel: "Archive vacancy", tone: "danger" })) void run("/archive", "POST"); }} />}
           <SideAction icon={ArrowLeft} label="Recruitment workspace" hint="Back to your vacancies" href="/staff" />
         </nav>
       </aside>
     </div>
     <AnimatePresence>{docked && <DockedTabs key="dock" tab={tab} onSelect={value => jumpTo(value)} onTop={() => jumpTo(null)} />}</AnimatePresence>
+    <VacancyReadyAcknowledgement vacancyId={id} versionId={approvedId} version={version?.version} title={brief?.title || vacancy.title}
+      readiness={readiness} onPreview={() => jumpTo("preview")} />
     {confirmation}
   </>;
 }
@@ -404,6 +412,21 @@ function MetaChip({ icon: Icon, label, value, missing, plain }: { icon: LucideIc
 
 type Status = "done" | "attention" | "pending";
 
+/** Card status and detail line for the post-approval question steps. */
+function stepStatus(state: StepState, verb: "publish" | "save", count: number | null): [Status, string] {
+  const questions = (n: number | null) => n ? ` · ${n} question${n === 1 ? "" : "s"}` : "";
+  switch (state) {
+    case "done": return ["done", `${verb === "publish" ? "Published" : "Saved"}${questions(count)}`];
+    case "not_required": return ["done", "Not required · no mandatory rules"];
+    case "processing": return ["pending", "Generating questions…"];
+    case "review": return ["attention", `Draft ready · review and ${verb}`];
+    case "failed": return ["attention", "Generation failed · retry in its tab"];
+    case "loading": return ["pending", "Checking…"];
+    case "none": return ["pending", "Not generated yet"];
+    default: return ["pending", "Available after approval"];
+  }
+}
+
 /** Small ink-tile heading icon, matching the workspace's classic accent style. */
 function InkIcon({ icon: Icon }: { icon: LucideIcon }) {
   return <span aria-hidden className="grid size-7 place-items-center rounded-lg bg-[linear-gradient(155deg,#2e2640,#17121f)] text-violet-200 ring-1 ring-inset ring-white/10 dark:bg-[linear-gradient(155deg,#3a3150,#211b2c)]"><Icon className="size-3.5" /></span>;
@@ -419,7 +442,7 @@ function ReadinessItem({ icon: Icon, title, detail, state, last = false, live = 
       {state === "done" ? <Check strokeWidth={3} /> : <Icon />}
     </span>
     <div className="min-w-0 flex-1 pt-0.5">
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"><p className="text-sm font-medium text-slate-900">{title}</p><span className={cn("rounded-full px-2 py-px text-[10px] font-semibold uppercase tracking-wider ring-1 ring-inset", pill)}>{label}</span></div>
+      <div className="flex items-start justify-between gap-2"><p className="min-w-0 text-sm font-medium leading-5 text-slate-900">{title}</p><span className={cn("mt-0.5 shrink-0 whitespace-nowrap rounded-full px-2 py-px text-[10px] font-semibold uppercase tracking-wider ring-1 ring-inset", pill)}>{label}</span></div>
       <p aria-live={live ? "polite" : undefined} className="mt-0.5 text-xs leading-5 text-slate-500">{detail}</p>
       {children}
     </div>

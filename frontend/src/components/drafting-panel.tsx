@@ -73,7 +73,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
   const [jobs, setJobs] = useState<Job[]>([]), [selected, setSelected] = useState<number | null>(null);
   const [brief, setBrief] = useState(""), [instruction, setInstruction] = useState("");
   const [count, setCount] = useState(5), [application, setApplication] = useState("");
-  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [copied, setCopied] = useState(false);
   const [reviewed, setReviewed] = useState(false);
   const pending = useRef<{ body: string; key: string } | null>(null);
   const current = jobs.find(j => j.id === selected) ?? jobs[0];
@@ -92,7 +92,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
   useEffect(() => { if (!running) return; const timer = setInterval(() => void load(), 2500); return () => clearInterval(timer); }, [running, load]);
   async function generate(revise = false) {
     if (busy || locked) return;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError("");
     const payload = { revision: version.revision, short_brief: brief || (revise ? current?.inputs?.short_brief ?? "" : ""), question_count: count,
       application_id: application ? Number(application) : null,
       parent_job_id: revise ? current?.id : null, instruction: revise ? instruction : "", ...(kind === "vacancy" && formBrief ? { brief: formBrief } : {}) };
@@ -110,7 +110,9 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
       const result = await request<Vacancy | Job>(`${base}/${kind}/jobs/${current.id}/${action}`, "POST",
         { revision: version.revision, review_confirmed: true, ...(action === "apply" && formBrief ? { brief: formBrief } : {}) });
       if (action === "apply") onApplied?.(result as Vacancy);
-      await load(); setNotice(action === "apply" ? "Proposal applied to this draft. With automation enabled, scorecard preparation continues when required role details are complete; check the Scorecard tab." : "Interview question set saved.");
+      await load();
+      // Lets the vacancy page re-check readiness (e.g. the all-approved acknowledgement).
+      window.dispatchEvent(new Event("wehire:workflow-updated"));
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   const vp = current?.result?.kind === "vacancy" ? current.result.proposal as VacancyProposal : null;
@@ -120,12 +122,12 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
     try {
       const text = ip ? ip.questions.map((q, i) => `${i + 1}. ${q.question}\nPurpose: ${q.purpose}\nIllustrative indicators: ${q.expected_indicators.join("; ")}\nFollow-ups: ${q.follow_ups.join("; ")}`).join("\n\n")
         : vp ? `${vp.title}\n\nAbout the Role\n${vp.about_role}\n\nResponsibilities\n${vp.responsibilities.join("\n")}\n\nRequirements\n${vp.essential_requirements.join("\n")}` : "";
-      await navigator.clipboard.writeText(text); setNotice("Copied to clipboard.");
+      await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1800);
     } catch { setError("Clipboard access is unavailable. Select and copy the displayed text."); }
   }
   return <section className={cn(cardClass, "space-y-5 p-5 sm:p-7")} aria-label={kind === "vacancy" ? "AI vacancy drafting" : "Interview question drafting"}>
     <header><Badge tone="brand">{kind === "vacancy" ? "Draft with AI" : "Interview preparation"}</Badge><h2 className="mt-3 text-xl font-semibold">{kind === "vacancy" ? "Turn a short brief into a professional vacancy" : "Prepare questions for this approved role"}</h2><p className="mt-2 text-sm leading-6 text-slate-500">{kind === "vacancy" ? "Uses the optional project context above. Review the proposal before applying; nothing is approved automatically." : "Questions use the approved role, seniority and rating anchors. Expected indicators are examples; no interview scoring is performed."}</p></header>
-    {error && <Alert>{error}</Alert>}{notice && <Alert tone="success">{notice}</Alert>}
+    {error && <Alert>{error}</Alert>}
     {!contextReady && kind === "vacancy" && <Alert tone="info">Selected project documents must be Ready. Retry indexing or remove them to draft without documents.</Alert>}
     {dirty && kind === "vacancy" && <Alert tone="info">Your current role details will be used for drafting. Applying a reviewed proposal saves those details and replaces the title, job description and responsibilities with the proposal.</Alert>}
     {dirty && kind !== "vacancy" && <Alert tone="info">Save or discard your manual changes before drafting interview questions.</Alert>}
@@ -156,7 +158,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
     {current?.result && <div className="space-y-4 border-t border-slate-200/70 pt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-base font-semibold">Refine and apply</h3>
-        <button type="button" onClick={() => void copy()} className={buttonClass({ variant: "secondary", size: "sm" })}><Copy />Copy {kind === "vacancy" ? "proposal" : "questions"}</button>
+        <button type="button" onClick={() => void copy()} className={buttonClass({ variant: "secondary", size: "sm" })}>{copied ? <Check /> : <Copy />}{copied ? "Copied" : `Copy ${kind === "vacancy" ? "proposal" : "questions"}`}</button>
       </div>
 
       <section aria-labelledby="revision-heading" className="rounded-2xl border border-slate-200/70 bg-white/40 p-4 sm:p-5">

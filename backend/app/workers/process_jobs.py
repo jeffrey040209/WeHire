@@ -23,6 +23,7 @@ from app.services import jobs, audit
 from app.services.document_processing import ProcessingError
 from app.services.llm_calls import Recorder, CallLoggingError
 from app.tools.tavily_search import SearchError
+from app.workers.diagnostics import execution_diagnostic
 from app.workers.handlers import TASKS, LeaseLost, PermanentTaskError, TaskTimedOut, TransientTaskError, WorkerStopping
 
 log = logging.getLogger("wehire.worker")
@@ -148,7 +149,10 @@ class Worker:
             self.fail(lease, "task_timeout")
         except ValidationError:
             self.fail(lease, "invalid_payload", retry=False)
-        except Exception:
+        except Exception as error:
+            # Never use log.exception/traceback formatting: exception strings can contain
+            # credentials, SQL parameters, prompts, model output or uploaded content.
+            log.error("Task execution failed diagnostics=%s", json.dumps(execution_diagnostic(lease, error)))
             self.fail(lease, "execution_failed")
         finally:
             done.set()

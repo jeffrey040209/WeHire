@@ -80,7 +80,10 @@ def sources(data, retrieved_at):
         if not isinstance(row,dict): continue
         url=public_url(row.get("url")); excerpt=row.get("content"); title=row.get("title")
         if not url or not isinstance(excerpt,str) or not excerpt.strip(): continue
-        output.append({"url":url,"title":title[:300] if isinstance(title,str) else url,
-            "excerpt":excerpt[:4000],"retrieved_at":retrieved_at,
-            "published_date":row.get("published_date")[:100] if isinstance(row.get("published_date"),str) else None})
+        # Store exactly what the PublicSource schema yields (it strips whitespace), so later provenance
+        # checks compare like with like. Search titles can carry stray leading/trailing whitespace.
+        title=title.strip()[:300].rstrip() if isinstance(title,str) else ""
+        published=row.get("published_date")
+        output.append({"url":url,"title":title or url,"excerpt":excerpt.strip()[:4000].rstrip(),"retrieved_at":retrieved_at,
+            "published_date":(published.strip()[:100] or None) if isinstance(published,str) else None})
     return output

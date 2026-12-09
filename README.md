@@ -3531,3 +3531,15 @@ needed. File bytes and file URLs are not sent to the chat model. History, comple
 recheck assigned-staff permissions. Browser file actions use authenticated no-store APIs and short-lived
 blob URLs; originals have no public links. Existing assessment/resume APIs enforce access again.
 No changes to screening, DISC/IQ interpretation, recommendations or recruitment decisions.
+
+
+Unexpected worker failures now log a bounded JSON diagnostic with `job_id`, `task_type`, `attempt`,
+a safe `exception_type`, and application-relative `file` / `function` / `line` frames. Known static
+salary provenance errors also receive a safe `reason_code`; database errors include standard SQLSTATE
+when available. Inspect these using `docker compose logs --tail 200 worker` or follow with `-f`.
+No exception text, source lines, locals, SQL statements/parameters, credentials, uploaded content,
+model responses or lease tokens are logged. Unknown custom exception names are masked. Existing
+`execution_failed` API/database codes, retry limits and atomic result persistence are unchanged;
+no migration is needed. Diagnostics cover future failures after worker restart; previous exceptions
+cannot be reconstructed from the generic database code. Do not rerun paid jobs automatically to
+obtain diagnostics; reproduce using mocks first or retry deliberately through existing controls.

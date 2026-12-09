@@ -6,7 +6,7 @@ from app.core.datetime_display import display_datetime
 from app.core.security import aware
 from app.agents.model_client import configured
 from app.crud import salary as store, jobs as job_store, vacancies as vacancy_store
-from app.schemas.salary import ResearchSnapshot, ResearchResult
+from app.schemas.salary import PublicSource, ResearchSnapshot, ResearchResult
 from app.services import vacancies, jobs, audit
 from app.services import llm_calls
 from app.services.salary_scoring import calculate, validate_evidence
@@ -138,13 +138,15 @@ def finish(db,job,raw):
     if (result.configuration_id,result.source_revision,result.as_of)!=(snapshot.configuration_id,snapshot.source_revision,snapshot.as_of):
         raise ValueError('Research provenance mismatch')
     # Ensure every public source was actually observed by this job's tool calls.
-    observed=[row for call in store.calls(db,job.id) if call.status=='completed' and call.data for row in call.data['sources']]
+    # Compare through the same schema normalisation (e.g. whitespace stripping) the agent applied.
+    observed=[PublicSource(source_id='observed',**row).model_dump(exclude={'source_id'})
+        for call in store.calls(db,job.id) if call.status=='completed' and call.data for row in call.data['sources']]
     urls=set()
     for number,item in enumerate(result.sources,1):
         if item.source_id!=f'source-{number}' or item.url in urls:
             raise ValueError('Unknown or duplicate salary source')
         urls.add(item.url)
-        if not any(all(getattr(item,k)==v for k,v in row.items()) for row in observed):
+        if item.model_dump(exclude={'source_id'}) not in observed:
             raise ValueError('Salary source changed')
     validate_evidence(result.interpretation,result.sources,snapshot)
     result.calculation=calculate(result.interpretation,result.sources,snapshot)

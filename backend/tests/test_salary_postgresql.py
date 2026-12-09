@@ -97,6 +97,33 @@ def test_retry_reuses_committed_search_results_and_caps_local_budget(queue,monke
         assert db.scalar(select(func.count()).select_from(JobResult))==1
 
 
+def test_search_titles_with_surrounding_whitespace_complete(queue,monkeypatch):
+    # Regression: PublicSource strips whitespace; the provenance check must compare like with like.
+    q=queue;vid,cid,rev,calls=prepare(q,monkeypatch)
+    def search(self,query,context):
+        calls.append(query)
+        row=source_rows()[1 if 'survey' in query else 0]
+        return {'results':[{'url':row.url,'title':f'  {row.title} \n','content':f'\n{row.excerpt}  '}],'usage':{'credits':1}}
+    monkeypatch.setattr(TavilySearch,'search',search)
+    identifier=enqueue(q,vid,cid,rev);work(q)
+    with q.sessions() as db:
+        job=job_store.get(db,identifier)
+        assert job.status=='succeeded',job.failure_code
+        stored=[row for call in store.calls(db,identifier) for row in call.data['sources']]
+        assert all(row['title']==row['title'].strip() and row['excerpt']==row['excerpt'].strip() for row in stored)
+
+
+def test_finish_accepts_legacy_unstripped_search_rows(queue,monkeypatch):
+    # Rows stored before search fields were stripped must still match the agent's normalised sources.
+    q=queue;vid,cid,rev,calls=prepare(q,monkeypatch)
+    from app.tools import tavily_search
+    original=tavily_search.sources
+    monkeypatch.setattr(salary,'sources',lambda data,timestamp:[{**row,'title':f' {row["title"]}  '} for row in original(data,timestamp)])
+    identifier=enqueue(q,vid,cid,rev);work(q)
+    with q.sessions() as db:
+        assert job_store.get(db,identifier).status=='succeeded'
+
+
 def test_budget_exhaustion_makes_no_search_call(queue,monkeypatch):
     q=queue;vid,cid,rev,calls=prepare(q,monkeypatch);q.settings.tavily_monthly_search_limit=0
     identifier=enqueue(q,vid,cid,rev);work(q)

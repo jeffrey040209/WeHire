@@ -216,3 +216,35 @@ def test_unexpected_handler_exception_is_not_logged_or_saved(queue, monkeypatch,
         assert store.result(db, identifier) is None
         assert all(e.reason_code in [None,"execution_failed"] for e in store.events(db, identifier))
     assert "private-provider-secret" not in caplog.text
+
+
+def test_unexpected_failure_diagnostics_preserve_retry_and_atomic_results(queue, monkeypatch, caplog):
+    q = queue
+    q.settings.job_max_attempts = 2
+    identifier = enqueue(q)
+    original = TASKS['demo.double']
+    private_value = 'private-test-payload-not-for-logs'
+
+    def execute(context, payload):
+        raise RuntimeError(private_value)
+
+    monkeypatch.setitem(TASKS, 'demo.double', TaskDefinition(original.payload_schema, original.result_schema, execute))
+    worker = process_jobs.Worker(sessions=q.sessions)
+    worker.register()
+    with caplog.at_level('ERROR', logger='wehire.worker'):
+        for attempt in (1, 2):
+            assert worker.tick()
+            with q.sessions() as db:
+                job = store.get(db, identifier)
+                assert job.attempts == attempt and job.failure_code == 'execution_failed'
+                assert job.status == ('queued' if attempt == 1 else 'failed')
+                assert store.result(db, identifier) is None
+                if attempt == 1:
+                    job.available_at = store.clock(db) - timedelta(seconds=1)
+                    db.commit()
+    records = [json.loads(record.getMessage().split('diagnostics=', 1)[1])
+        for record in caplog.records if record.name == 'wehire.worker' and 'diagnostics=' in record.getMessage()]
+    assert [item['attempt'] for item in records] == [1, 2]
+    assert all(item['job_id'] == identifier and item['exception_type'] == 'RuntimeError' for item in records)
+    assert all(item['frames'][0]['file'] == 'app/workers/process_jobs.py' for item in records)
+    assert private_value not in caplog.text

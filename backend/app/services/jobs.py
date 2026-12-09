@@ -165,7 +165,7 @@ def owned(db, lease):
     return job if valid else None, current
 
 
-def retry_or_fail(db, job, code, current, *, retry=True):
+def retry_or_fail(db, job, code, current, *, retry=True, diagnostic=None):
     if code not in FAILURE_MESSAGES:
         code = "execution_failed"
     before = job.status
@@ -181,7 +181,7 @@ def retry_or_fail(db, job, code, current, *, retry=True):
     else:
         _persistence.assign_values(job, ('status', 'completed_at'), ('failed', current))
         action = "job.failed"
-    audit.job_event(db, job, action, from_state=before, reason_code=code)
+    audit.job_event(db, job, action, from_state=before, reason_code=code, diagnostic=diagnostic)
 
 
 def succeed_existing(db, job, current):
@@ -309,9 +309,9 @@ def complete(db, lease, data):
     return True
 
 
-def fail(db, lease, code, *, retry=True):
+def fail(db, lease, code, *, retry=True, diagnostic=None):
     job, current = owned(db, lease)
     if job is None:
         return False
-    retry_or_fail(db, job, code, current, retry=retry)
+    retry_or_fail(db, job, code, current, retry=retry, diagnostic=diagnostic)
     return True

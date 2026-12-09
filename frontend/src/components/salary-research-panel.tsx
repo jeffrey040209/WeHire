@@ -6,6 +6,7 @@ import { adminRequest as request } from "@/lib/admin-api";
 import { formatSalary, type Configuration, type Vacancy } from "@/lib/vacancies";
 import { Alert, Spinner } from "@/components/ui/feedback";
 import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
+import { failureReasonLabel } from "@/lib/failure-reasons";
 
 type Evidence = { source_id: string; minimum: string; maximum: string; currency: string; period: string; basis: string; comparable: boolean; reason: string; quote: string };
 type Result = { sources: { source_id: string; url: string; title: string; excerpt: string; published_date: string | null; retrieved_at: string }[];
@@ -17,7 +18,7 @@ type Job = { id: number; status: string; stale: boolean; failure_reason: string 
   reviews: { action: string; reason: string; created_at: string }[];
   tool_calls: { id: number; status: string; error_code: string | null; reported_credits: number | null }[];
   llm_usage?: { reported_totals: { total_tokens: number | null } };
-  llm_calls?: { id: number; validation_errors: { type: string }[] | null }[] };
+  llm_calls?: { id: number; validation_errors: { type: string }[] | null; failure_reason?: string | null }[] };
 
 function SalarySummary({ text }: { text: string }) {
   // Render only bold spans; React escapes all source text, including HTML.
@@ -104,7 +105,8 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
     {!!items.length && <label className="block text-sm font-medium">Research history<select className={cn(inputClass, "mt-2 h-11")} value={current?.id ?? ""} onChange={e => { setSelected(Number(e.target.value)); setReviewed(false); setAck(false); }}><option disabled value="">Select research</option>{items.map(j => <option key={j.id} value={j.id}>Request {j.id} · {j.status}{j.stale ? " · stale" : ""}</option>)}</select></label>}
     {current && <div className="space-y-2 text-sm"><p>Request {current.id} · {current.status} · Reported model tokens: {current.llm_usage?.reported_totals.total_tokens ?? "unknown"}</p>{current.failure_reason && <Alert>{current.failure_reason}</Alert>}
       {current.tool_calls.map(c => <p key={c.id} className="text-slate-500">Search call {c.id}: {c.status} · reported credits: {c.reported_credits ?? "unknown"}{c.error_code ? ` · ${c.error_code.replaceAll("_", " ")}` : ""}</p>)}
-      {current.llm_calls?.flatMap(call => call.validation_errors ?? []).map((e, i) => <p key={i} className="text-amber-700">Model validation: {e.type.replaceAll("_", " ")}</p>)}
+      {current.llm_calls?.flatMap(call => (call.validation_errors ?? []).map(e => ({ type: e.type, reason: failureReasonLabel(call.failure_reason) }))).map((e, i) => <p key={i} className="text-amber-700">Model validation: {e.type.replaceAll("_", " ")}{e.reason ? ` · ${e.reason}` : ""}</p>)}
+      {current.llm_calls?.filter(call => !call.validation_errors?.length && call.failure_reason).map(call => <p key={call.id} className="text-amber-700">Model call: {failureReasonLabel(call.failure_reason)}</p>)}
     </div>}
     {result && calculation && <div className="space-y-4 rounded-2xl border border-slate-200 p-5">
       <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">{calculation.method === "llm_evidence_based_proposal" ? "AI salary proposal" : "Historical median-based proposal"}</p>

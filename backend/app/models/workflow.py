@@ -74,6 +74,8 @@ class AuditEvent(SoftDeleteMixin, Base):
     to_state: Mapped[str | None] = mapped_column(String(16))
     attempt: Mapped[int | None] = mapped_column(Integer)
     reason_code: Mapped[str | None] = mapped_column(String(40))
+    # Value-free per-attempt failure diagnostic (app.workers.diagnostics); never exception text.
+    diagnostic: Mapped[dict | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
 
 
 @event.listens_for(Session, "before_flush")

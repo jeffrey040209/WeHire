@@ -1,4 +1,5 @@
 """Independent per-call transactions. No payloads, prompts, credentials or lease authority in outcomes."""
+import json
 from sqlalchemy.exc import SQLAlchemyError
 from app.crud import llm_calls as _persistence
 import re
@@ -51,6 +52,28 @@ def safe_validation_errors(errors):
                 (isinstance(part, str) and part in DIAGNOSTIC_FIELDS) else "unknown_field" for part in path[:12]]
         result.append(entry)
     return result
+
+
+def bounded_detail(detail):
+    """error_detail is built by app.workers.diagnostics.describe (value-free); bound its size."""
+    if not isinstance(detail, dict):
+        return None
+    if len(json.dumps(detail)) > 8000:
+        detail = {key: value for key, value in detail.items() if key not in {"frames", "caused_by"}}
+    return detail
+
+
+def failure_reason(detail):
+    """The most specific allowlisted reason code for staff-facing views (no code locations)."""
+    if not isinstance(detail, dict):
+        return None
+    for item in (detail, detail.get("caused_by") or {}):
+        if isinstance(item, dict) and isinstance(item.get("detail"), str):
+            return item["detail"]
+    for item in (detail.get("caused_by") or {}, detail):
+        if isinstance(item, dict) and isinstance(item.get("reason_code"), str):
+            return item["reason_code"]
+    return None
 
 
 class CallLoggingError(Exception):
@@ -117,11 +140,13 @@ class Recorder:
     def response(self, identifier, data, header_request_id=None):
         self._write(identifier,response_metadata(data,header_request_id),response=True)
 
-    def finish(self, identifier, status, validation, error_code, duration_ms, *, validation_errors=None):
+    def finish(self, identifier, status, validation, error_code, duration_ms, *, validation_errors=None, error_detail=None):
+        failed = bool(error_code) or validation == "failed"
         self._write(identifier,{"status":status,"validation_status":validation,
             "error_code":error_code if error_code in SAFE_ERRORS else "call_execution_failed" if error_code else None,
             "duration_ms":nonnegative_integer(duration_ms),
-            "validation_errors":safe_validation_errors(validation_errors) if validation == "failed" else None},response=False)
+            "validation_errors":safe_validation_errors(validation_errors) if validation == "failed" else None,
+            "error_detail":bounded_detail(error_detail) if failed else None},response=False)
 
     def _write(self, identifier, values, *, response):
         # Intentionally NO lease check: a billable response may arrive after lease expiry.
@@ -166,6 +191,7 @@ def summary(db, job_id):
         "source_revision","provider","requested_model","returned_model","provider_request_id",
         "status","validation_status","error_code","validation_errors","duration_ms",*TOKEN_FIELDS)
     return {"llm_calls":[{**{key:getattr(r,key) for key in fields},"usage_consistent":consistent(r),
+        "failure_reason":failure_reason(r.error_detail),
         **{key:display_datetime(getattr(r,key)) for key in ("started_at","response_received_at","completed_at","created_at","updated_at")}}
         for r in rows],"llm_usage":{"call_count":len(rows),"reported_totals":totals,
         "unknown_usage_calls":sum(any(getattr(r,k) is None for k in ("input_tokens","output_tokens","total_tokens")) for r in rows),

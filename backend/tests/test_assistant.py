@@ -38,9 +38,9 @@ from app.services.llm_calls import safe_validation_errors
 
 class Recorder(BaseRecorder):
     def finish(
-        self, identifier, status, validation, error, duration, *, validation_errors=None
+        self, identifier, status, validation, error, duration, *, validation_errors=None, **options
     ):
-        super().finish(identifier, status, validation, error, duration)
+        super().finish(identifier, status, validation, error, duration, **options)
         self.calls[identifier - 1]["validation_errors"] = validation_errors
 
     def start(self, snapshot, number, parent=None, **metadata):

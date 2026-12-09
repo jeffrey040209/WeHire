@@ -32,8 +32,9 @@ class Recorder:
     def response(self,identifier,data,request_id=None):
         parsed=response_metadata(data,request_id)
         self.calls[identifier-1]["usage"].update({key:value for key,value in parsed.items() if value is not None})
-    def finish(self,identifier,status,validation,error,duration):
-        self.calls[identifier-1].update(status=status,validation=validation,error=error)
+    def finish(self,identifier,status,validation,error,duration,**options):
+        self.calls[identifier-1].update(status=status,validation=validation,error=error,
+            error_detail=options.get("error_detail"))
 
 
 def run_task(task,provider,recorder):
@@ -264,3 +265,47 @@ def test_native_bind_tools_transport_and_tool_result_roundtrip():
     provider.generate(snapshot(),[*messages,reply,ToolMessage(content="[]",tool_call_id="call-1")],context)
     assert requests[1]["messages"][-1]["tool_call_id"]=="call-1"
     assert "tools" not in requests[1] and requests[1]["response_format"]=={"type":"json_object"}
+
+
+SECRET_OUTPUT="private-model-output-value"
+
+
+@pytest.mark.parametrize("response,expected",[
+    ({"choices":[{"finish_reason":"length","message":{"content":SECRET_OUTPUT}}]},"output_truncated"),
+    ({"choices":[{"finish_reason":"tool_calls","message":{"content":None,"tool_calls":[]}}]},"unexpected_tool_call"),
+    ({"choices":[{"finish_reason":"content_filter","message":{"content":""}}]},"content_filtered"),
+    ({"choices":[{"finish_reason":SECRET_OUTPUT,"message":{"content":""}}]},"unexpected_finish_reason"),
+    ({"choices":[{"finish_reason":"stop","message":{"content":None}}]},"content_not_text"),
+    ({"choices":[]},"response_unreadable"),
+    ("oversize","response_too_large"),
+    ("http_400","http_400"),
+    ("timeout","timeout"),
+])
+def test_provider_failures_name_the_failed_check_without_values(response,expected):
+    def respond(request):
+        if response=="timeout":raise httpx.ReadTimeout(SECRET_OUTPUT)
+        if response=="oversize":return httpx.Response(200,content=b"x"*500001)
+        if response=="http_400":return httpx.Response(400,json={"error":SECRET_OUTPUT})
+        return httpx.Response(200,json=response)
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    with pytest.raises(model_client.ProviderError) as caught:
+        provider.generate(evidence_snapshot(),[],SimpleNamespace(check=lambda:None,deadline=time.monotonic()+60))
+    assert caught.value.detail==expected and SECRET_OUTPUT not in str(caught.value)
+
+
+def test_unknown_details_are_dropped():
+    assert model_client.ProviderError("invalid_model_output",detail=SECRET_OUTPUT).detail is None
+
+
+def test_failed_call_records_which_check_failed_and_where():
+    def respond(request):
+        return httpx.Response(200,json={"choices":[{"finish_reason":"length","message":{"content":SECRET_OUTPUT}}]})
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    recorder=Recorder()
+    with pytest.raises(model_client.ProviderError):
+        run_task("scorecard",provider,recorder)
+    detail=recorder.calls[0]["error_detail"]
+    assert detail["exception_type"]=="ProviderError" and detail["code"]=="invalid_model_output"
+    assert detail["detail"]=="output_truncated"
+    assert detail["frames"][-1]["file"]=="app/agents/model_client.py"
+    assert SECRET_OUTPUT not in json.dumps(detail)

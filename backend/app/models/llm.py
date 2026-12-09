@@ -44,6 +44,8 @@ class LLMCall(SoftDeleteMixin, Base):
     input_tokens: Mapped[int | None] = mapped_column(BigInteger)
     output_tokens: Mapped[int | None] = mapped_column(BigInteger)
     total_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    # Value-free: exception class, allowlisted reason codes and code locations (app.workers.diagnostics).
+    error_detail: Mapped[dict | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), sort_order=900)
     response_received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=901)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=902)

@@ -25,8 +25,13 @@ REASONS = {
 }
 
 
-def execution_diagnostic(lease, error):
-    """Inspect traceback metadata only. Do not call str/repr(error), format_exc or exc_info."""
+CAUSE_FRAMES = 4
+# Codes/details on the app's own exception classes are code-controlled identifiers.
+CODE = re.compile(r"[a-z][a-z0-9_]{0,59}")
+NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,79}")
+
+
+def _frames(error):
     frames = []
     trace = error.__traceback__
     while trace is not None:
@@ -40,19 +45,28 @@ def execution_diagnostic(lease, error):
                 name = code.co_name
                 frames.append({
                     "file": "app/" + relative.as_posix(),
-                    "function": name if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,79}", name) else "anonymous",
+                    "function": name if NAME.fullmatch(name) else "anonymous",
                     "line": trace.tb_lineno,
                 })
         trace = trace.tb_next
+    return frames
+
+
+def _own(error):
+    module = type(error).__module__
+    return isinstance(module, str) and (module == "app" or module.startswith("app."))
+
+
+def describe(error, *, frame_limit=MAX_FRAMES, cause=True):
+    """Value-free description of one exception: class, allowlisted codes, app code locations and
+    (one level of) the exception it was raised from. Never calls str/repr or formats tracebacks."""
+    frames = _frames(error)
     name = type(error).__name__
+    known = name in EXCEPTION_TYPES or (_own(error) and NAME.fullmatch(name))
     result = {
-        "event": "job.execution_failed",
-        "job_id": lease.job_id,
-        "task_type": lease.task_type,
-        "attempt": lease.attempt,
-        "exception_type": name if name in EXCEPTION_TYPES else "UnexpectedError",
-        "frames": frames[-MAX_FRAMES:],
-        "frames_truncated": len(frames) > MAX_FRAMES,
+        "exception_type": name if known else "UnexpectedError",
+        "frames": frames[-frame_limit:],
+        "frames_truncated": len(frames) > frame_limit,
     }
     # SQLSTATE is a standard five-character classification; never log SQL/driver error text.
     if name in {"IntegrityError", "OperationalError", "ProgrammingError", "DataError", "DBAPIError", "DatabaseError", "StatementError"}:
@@ -63,4 +77,36 @@ def execution_diagnostic(lease, error):
         reason = REASONS.get(error.args[0])
         if reason:
             result["reason_code"] = reason
+    if _own(error):
+        # Instance attributes only (no properties/__getattr__): e.g. ProviderError.code/.detail.
+        attributes = vars(error)
+        for key in ("code", "detail"):
+            value = attributes.get(key)
+            if type(value) is str and CODE.fullmatch(value):
+                result[key] = value
+        if type(attributes.get("retry")) is bool:
+            result["retry"] = attributes["retry"]
+    # Agents re-raise a generic error "from None"; __context__ still holds the original failure.
+    origin = error.__cause__ or error.__context__
+    if cause and origin is not None and origin is not error:
+        result["caused_by"] = describe(origin, frame_limit=CAUSE_FRAMES, cause=False)
+    return result
+
+
+def execution_diagnostic(lease, error):
+    """Inspect traceback metadata only. Do not call str/repr(error), format_exc or exc_info."""
+    return {
+        "event": "job.execution_failed",
+        "job_id": lease.job_id,
+        "task_type": lease.task_type,
+        "attempt": lease.attempt,
+        **describe(error),
+    }
+
+
+def attempt_diagnostic(code, retry, error=None):
+    """Persisted with the job's failure/retry audit event, so it survives worker restarts."""
+    result = {"failure_code": code, "retry_requested": bool(retry)}
+    if error is not None:
+        result.update(describe(error))
     return result

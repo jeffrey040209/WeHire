@@ -10,17 +10,21 @@ REASONS = frozenset({"research_configuration", "research_budget", "research_temp
 
 
 def record(db, action, *, actor_id=None, vacancy_id=None, application_id=None, configuration_id=None,
-           job_id=None, worker_id=None, from_state=None, to_state=None, attempt=None, reason_code=None):
+           job_id=None, worker_id=None, from_state=None, to_state=None, attempt=None, reason_code=None,
+           diagnostic=None):
     if action not in ACTIONS or (reason_code is not None and reason_code not in REASONS):
         raise ValueError("Unsupported audit event")
     if any(s is not None and s not in STATES for s in [from_state, to_state]):
         raise ValueError("Unsupported audit state")
     _persistence.add_record(db, _persistence.build_auditevent(action=action, actor_user_id=actor_id, vacancy_id=vacancy_id,
         application_id=application_id, configuration_id=configuration_id, job_id=job_id,
-        worker_id=worker_id, from_state=from_state, to_state=to_state, attempt=attempt, reason_code=reason_code))
+        worker_id=worker_id, from_state=from_state, to_state=to_state, attempt=attempt, reason_code=reason_code,
+        # Built by app.workers.diagnostics (value-free); only on job failure/retry events.
+        diagnostic=diagnostic if isinstance(diagnostic, dict) else None))
 
 
-def job_event(db, job, action, *, from_state=None, reason_code=None):
+def job_event(db, job, action, *, from_state=None, reason_code=None, diagnostic=None):
     record(db, action, actor_id=job.requested_by_id, vacancy_id=job.vacancy_id,
         application_id=job.application_id, job_id=job.id, worker_id=job.worker_id,
-        from_state=from_state, to_state=job.status, attempt=job.attempts, reason_code=reason_code)
+        from_state=from_state, to_state=job.status, attempt=job.attempts, reason_code=reason_code,
+        diagnostic=diagnostic)

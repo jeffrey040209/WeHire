@@ -124,6 +124,36 @@ def test_finish_accepts_legacy_unstripped_search_rows(queue,monkeypatch):
         assert job_store.get(db,identifier).status=='succeeded'
 
 
+def test_failures_persist_value_free_diagnostics_for_calls_and_attempts(queue,monkeypatch):
+    # Every failed attempt keeps a diagnostic on its audit event; failed model calls say which check failed.
+    from app.models import AuditEvent
+    q=queue;vid,cid,rev,calls=prepare(q,monkeypatch)
+    def respond(*args):raise ProviderError('invalid_model_output',detail='unexpected_tool_call')
+    monkeypatch.setattr(AlibabaProvider,'generate',respond)
+    identifier=enqueue(q,vid,cid,rev);work(q)
+    with q.sessions() as db:
+        assert job_store.get(db,identifier).status=='failed'
+        call=db.scalars(select(LLMCall).where(LLMCall.job_id==identifier,LLMCall.call_purpose=='generation')).one()
+        assert call.error_detail['detail']=='unexpected_tool_call'
+        assert call.error_detail['frames'] and all(frame['file'].startswith('app/') for frame in call.error_detail['frames'])
+        event=db.scalars(select(AuditEvent).where(AuditEvent.job_id==identifier,AuditEvent.action=='job.failed')).one()
+        assert event.diagnostic['failure_code']=='invalid_model_output' and event.diagnostic['caused_by']['detail']=='unexpected_tool_call'
+        value=salary.view(db,auth(q,db),job_store.get(db,identifier),vacancy_store.configuration(db,vid,cid))
+        assert value['llm_calls'][-1]['failure_reason']=='unexpected_tool_call'
+
+
+def test_unexpected_completion_errors_are_kept_per_attempt(queue,monkeypatch):
+    from app.models import AuditEvent
+    q=queue;vid,cid,rev,calls=prepare(q,monkeypatch)
+    def finish(db,job,raw):raise ValueError('Salary source changed')
+    monkeypatch.setattr(salary,'finish',finish)
+    identifier=enqueue(q,vid,cid,rev);work(q)
+    with q.sessions() as db:
+        event=db.scalars(select(AuditEvent).where(AuditEvent.job_id==identifier,AuditEvent.action.in_(['job.retry_scheduled','job.failed']))).first()
+        assert event.diagnostic['failure_code']=='execution_failed' and event.diagnostic['reason_code']=='salary_source_changed'
+        assert event.diagnostic['exception_type']=='ValueError' and event.diagnostic['frames']
+
+
 def test_budget_exhaustion_makes_no_search_call(queue,monkeypatch):
     q=queue;vid,cid,rev,calls=prepare(q,monkeypatch);q.settings.tavily_monthly_search_limit=0
     identifier=enqueue(q,vid,cid,rev);work(q)

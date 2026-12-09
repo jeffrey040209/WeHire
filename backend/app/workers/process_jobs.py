@@ -23,7 +23,7 @@ from app.services import jobs, audit
 from app.services.document_processing import ProcessingError
 from app.services.llm_calls import Recorder, CallLoggingError
 from app.tools.tavily_search import SearchError
-from app.workers.diagnostics import execution_diagnostic
+from app.workers.diagnostics import attempt_diagnostic, execution_diagnostic
 from app.workers.handlers import TASKS, LeaseLost, PermanentTaskError, TaskTimedOut, TransientTaskError, WorkerStopping
 
 log = logging.getLogger("wehire.worker")
@@ -132,36 +132,42 @@ class Worker:
         except LeaseLost:
             log.info("Lease lost for job %s; stale execution discarded", lease.job_id)
         except CallLoggingError as error:
-            self.fail(lease, error.code, retry=False)
+            self.fail(lease, error.code, retry=False, error=error)
         except SearchError as error:
-            self.fail(lease, error.code, retry=error.retry)
+            self.fail(lease, error.code, retry=error.retry, error=error)
         except ProcessingError as error:
-            self.fail(lease, error.code, retry=False)
+            self.fail(lease, error.code, retry=False, error=error)
         except ProviderError as error:
-            self.fail(lease, error.code, retry=error.retry)
-        except TransientTaskError:
-            self.fail(lease, "demo_transient")
-        except PermanentTaskError:
-            self.fail(lease, "demo_failed", retry=False)
-        except WorkerStopping:
-            self.fail(lease, "worker_shutdown")
-        except TaskTimedOut:
-            self.fail(lease, "task_timeout")
-        except ValidationError:
-            self.fail(lease, "invalid_payload", retry=False)
+            self.fail(lease, error.code, retry=error.retry, error=error)
+        except TransientTaskError as error:
+            self.fail(lease, "demo_transient", error=error)
+        except PermanentTaskError as error:
+            self.fail(lease, "demo_failed", retry=False, error=error)
+        except WorkerStopping as error:
+            self.fail(lease, "worker_shutdown", error=error)
+        except TaskTimedOut as error:
+            self.fail(lease, "task_timeout", error=error)
+        except ValidationError as error:
+            self.fail(lease, "invalid_payload", retry=False, error=error)
         except Exception as error:
             # Never use log.exception/traceback formatting: exception strings can contain
             # credentials, SQL parameters, prompts, model output or uploaded content.
             log.error("Task execution failed diagnostics=%s", json.dumps(execution_diagnostic(lease, error)))
-            self.fail(lease, "execution_failed")
+            self.fail(lease, "execution_failed", error=error)
         finally:
             done.set()
             thread.join(timeout=6)
 
-    def fail(self, lease, code, *, retry=True):
+    def fail(self, lease, code, *, retry=True, error=None):
+        # Value-free diagnostic for EVERY failed attempt: logged, and persisted on the job's
+        # failure/retry audit event (audit_events.diagnostic) so it survives worker restarts.
+        diagnostic = attempt_diagnostic(code, retry, error)
+        if code != "execution_failed":  # Unexpected exceptions are already logged at ERROR above.
+            log.warning("Job attempt failed diagnostics=%s", json.dumps({"event": "job.attempt_failed",
+                "job_id": lease.job_id, "task_type": lease.task_type, "attempt": lease.attempt, **diagnostic}))
         try:
             with self.sessions() as db:
-                jobs.fail(db, lease, code, retry=retry)
+                jobs.fail(db, lease, code, retry=retry, diagnostic=diagnostic)
                 db.commit()
         except SQLAlchemyError:
             log.warning("Failure could not be saved for job %s; lease recovery will handle it", lease.job_id)

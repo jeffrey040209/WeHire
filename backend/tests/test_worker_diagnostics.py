@@ -81,7 +81,7 @@ def test_worker_logs_handler_and_completion_failures_without_changing_retries(mo
     assert result['exception_type']=='ValueError' and result['job_id']==152
     assert result['frames'][-1]['file']=='app/services/salary.py'
     assert record.exc_info is None and SECRET not in caplog.text
-    assert failures[0][0][1]=='execution_failed' and failures[0][1]=={}
+    assert failures[0][0][1]=='execution_failed' and set(failures[0][1])=={'error'}
 
 
 def test_unknown_exception_names_and_string_formatting_are_not_exposed():

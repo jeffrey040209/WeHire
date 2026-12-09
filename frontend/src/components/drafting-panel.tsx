@@ -7,6 +7,7 @@ import { formatSalary, type Brief, type Configuration, type Vacancy } from "@/li
 import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { autoTextareaClass, buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
+import { failureReasonLabel } from "@/lib/failure-reasons";
 
 type SalaryRange = { minimum: number; maximum: number; currency: string; period: string };
 
@@ -16,7 +17,7 @@ type VacancyProposal = { title: string; salary_range?: SalaryRange | null; about
 type Question = { question: string; topic: string; purpose: string; criterion_ids: number[]; expected_indicators: string[]; follow_ups: string[] };
 type InterviewProposal = { questions: Question[]; assumptions: string[] };
 type Job = { inputs?: { short_brief: string; facts?: { company_information: string; contract_type: string; work_mode: string; working_days: string; benefits: string[] } }; id: number; status: string; stale: boolean; saved: boolean; applied_revision: number | null; failure_reason: string | null;
-  llm_calls?: { id: number; attempt: number; call_number: number; call_purpose: string; validation_errors: { type: string; path?: (string | number)[] }[] | null }[];
+  llm_calls?: { id: number; attempt: number; call_number: number; call_purpose: string; failure_reason?: string | null; validation_errors: { type: string; path?: (string | number)[] }[] | null }[];
   llm_usage?: { reported_totals: { total_tokens: number | null } };
   result: null | { kind: string; proposal: VacancyProposal | InterviewProposal; source_references: { chunk_id: number; document_id: number; location: string }[] } };
 
@@ -138,7 +139,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
       <h4 className="text-sm font-semibold">Model output validation details</h4>
       <p className="mt-1 text-sm text-slate-600">Each entry shows why a model response was rejected. Invalid output is rejected without an automatic repair call.</p>
       {current.llm_calls.filter(call => call.validation_errors?.length).map(call => <div key={call.id} className="mt-3 text-sm">
-        <p className="font-medium">Attempt {call.attempt} · Call {call.call_number} · {call.call_purpose}</p>
+        <p className="font-medium">Attempt {call.attempt} · Call {call.call_number} · {call.call_purpose}{call.failure_reason ? ` · ${failureReasonLabel(call.failure_reason)}` : ""}</p>
         <ul className="mt-1 list-disc space-y-1 pl-5">{call.validation_errors!.map((error, index) => <li key={index}>
           {error.path?.length ? <code>{error.path.join(".")}: </code> : null}{error.type.replaceAll("_", " ")}
         </li>)}</ul>

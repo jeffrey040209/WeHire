@@ -1,10 +1,14 @@
 """Strict matching contracts; model output never supplies calculated points."""
 from app.schemas.stored_ai import RetiredRepairCompatibility
+import logging
 import re
+import unicodedata
 from decimal import Decimal
 from typing import Literal
 from pydantic import Field, model_validator
 from app.schemas.vacancy import Input, CriterionInput
+
+logger = logging.getLogger(__name__)
 
 class MatchCriterion(CriterionInput):
     criterion_id: int = Field(gt=0, strict=True)
@@ -122,6 +126,30 @@ def source_quotation(quote, text):
     return match.group(0)
 
 
+def _resolves(quote, text):
+    try:
+        source_quotation(quote, text)
+        return True
+    except ValueError:
+        return False
+
+
+def quotation_miss(quote, source, sources, fact):
+    """Why a quote failed, as counts and flags only: never the quote or any resume text."""
+    words = quote.split()
+    leading = next((n for n in range(len(words), 0, -1) if _resolves(" ".join(words[:n]), source.text)), 0)
+    squash = lambda v: " ".join(unicodedata.normalize("NFKC", v).casefold().split())
+    letters = lambda v: re.sub(r"[^0-9a-z]+", "", squash(v))
+    return {
+        "words": len(words),
+        "leading_words_found": leading,
+        "in_other_source": any(_resolves(quote, s.text) for s in sources.values() if s is not source),
+        "differs_only_by_case_or_unicode": squash(quote) in squash(source.text),
+        "differs_only_by_punctuation": bool(letters(quote)) and letters(quote) in letters(source.text),
+        "in_extracted_fields": squash(quote) in squash(str(getattr(fact, "fields", ""))),
+    }
+
+
 def validate_support(output,snapshot):
     ids=[r.criterion_id for r in output.criteria]
     if len(ids)!=len(set(ids)):raise ValueError("duplicate_criterion_id")
@@ -136,7 +164,13 @@ def validate_support(output,snapshot):
             if fact is None or source is None:raise ValueError("unauthorised_citation")
             if not any(c.get("source_id")==cite.source_id for c in fact.citations):
                 raise ValueError("evidence_source_mismatch")
-            literal = source_quotation(cite.quote, source.text)
+            try:
+                literal = source_quotation(cite.quote, source.text)
+            except ValueError:
+                logger.warning("Unsupported matching quotation: criterion_id=%s evidence_id=%s source_id=%s %s",
+                    rating.criterion_id, cite.evidence_id, cite.source_id,
+                    quotation_miss(cite.quote, source, sources, fact))
+                raise
             identity = (cite.evidence_id, cite.source_id, literal)
             if identity in seen: raise ValueError("duplicate_citation")
             seen.add(identity)

@@ -139,3 +139,12 @@ def test_matching_prompt_instructs_verbatim_short_excerpts_without_repairs():
 def test_blank_citation_is_rejected_before_source_matching():
     data = output(); data["criteria"][0]["citations"][0]["quote"] = " "
     with pytest.raises(ValidationError): MatchingOutput.model_validate(data)
+
+
+def test_rejected_quotation_logs_why_without_resume_text(caplog):
+    data = output(); data["criteria"][0]["citations"][0]["quote"] = "PYTHON developer"
+    with caplog.at_level("WARNING", logger="app.schemas.matching"), pytest.raises(ValueError, match="unsupported_quotation"):
+        validate_support(MatchingOutput.model_validate(data), snapshot())
+    logged = caplog.text
+    assert "'differs_only_by_case_or_unicode': True" in logged and "'words': 2" in logged
+    assert "PYTHON" not in logged and "developer" not in logged

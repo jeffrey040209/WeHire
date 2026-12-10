@@ -134,20 +134,52 @@ def _resolves(quote, text):
         return False
 
 
+def _squash(value):
+    return " ".join(unicodedata.normalize("NFKC", str(value)).casefold().split())
+
+
+def _fields_text(fact):
+    return " ".join(v for value in fact.fields.values()
+        for v in (value if isinstance(value, list) else [value]) if isinstance(v, str))
+
+
 def quotation_miss(quote, source, sources, fact):
     """Why a quote failed, as counts and flags only: never the quote or any resume text."""
     words = quote.split()
     leading = next((n for n in range(len(words), 0, -1) if _resolves(" ".join(words[:n]), source.text)), 0)
-    squash = lambda v: " ".join(unicodedata.normalize("NFKC", v).casefold().split())
-    letters = lambda v: re.sub(r"[^0-9a-z]+", "", squash(v))
+    letters = lambda v: re.sub(r"[^0-9a-z]+", "", _squash(v))
     return {
         "words": len(words),
         "leading_words_found": leading,
         "in_other_source": any(_resolves(quote, s.text) for s in sources.values() if s is not source),
-        "differs_only_by_case_or_unicode": squash(quote) in squash(source.text),
+        "differs_only_by_case_or_unicode": _squash(quote) in _squash(source.text),
         "differs_only_by_punctuation": bool(letters(quote)) and letters(quote) in letters(source.text),
-        "in_extracted_fields": squash(quote) in squash(str(getattr(fact, "fields", ""))),
+        "in_extracted_fields": _squash(quote) in _squash(_fields_text(fact)),
     }
+
+
+def verified_fact_quotation(quote, fact, source):
+    """Fallback for a quote copied from the cited fact's tidied fields instead of the source.
+
+    Accepted only when the quote appears in that same fact's fields; the result is then the
+    fact's own extraction-verified citation for this source (the one sharing the most words),
+    re-resolved as a literal source span. Nothing the model wrote is persisted.
+    """
+    if not _squash(quote) or _squash(quote) not in _squash(_fields_text(fact)):
+        return None
+    words = set(_squash(quote).split())
+    best = None
+    for candidate in fact.citations:
+        if candidate.get("source_id") != source.source_id or not isinstance(candidate.get("quote"), str):
+            continue
+        try:
+            literal = source_quotation(candidate["quote"], source.text)
+        except ValueError:
+            continue
+        shared = len(words & set(_squash(literal).split()))
+        if shared and (best is None or shared > best[0]):
+            best = (shared, literal)
+    return best[1] if best else None
 
 
 def validate_support(output,snapshot):
@@ -159,22 +191,34 @@ def validate_support(output,snapshot):
     resolved = []
     for rating in output.criteria:
         seen = set()
+        kept = []
         for cite in rating.citations:
             fact=facts.get(cite.evidence_id);source=sources.get(cite.source_id)
             if fact is None or source is None:raise ValueError("unauthorised_citation")
             if not any(c.get("source_id")==cite.source_id for c in fact.citations):
                 raise ValueError("evidence_source_mismatch")
+            fallback = False
             try:
                 literal = source_quotation(cite.quote, source.text)
             except ValueError:
-                logger.warning("Unsupported matching quotation: criterion_id=%s evidence_id=%s source_id=%s %s",
-                    rating.criterion_id, cite.evidence_id, cite.source_id,
-                    quotation_miss(cite.quote, source, sources, fact))
-                raise
+                literal = verified_fact_quotation(cite.quote, fact, source)
+                fallback = True
+                if literal is None:
+                    logger.warning("Unsupported matching quotation: criterion_id=%s evidence_id=%s source_id=%s %s",
+                        rating.criterion_id, cite.evidence_id, cite.source_id,
+                        quotation_miss(cite.quote, source, sources, fact))
+                    raise
+                logger.info("Matching quotation taken from the fact's verified citation: criterion_id=%s evidence_id=%s source_id=%s",
+                    rating.criterion_id, cite.evidence_id, cite.source_id)
             identity = (cite.evidence_id, cite.source_id, literal)
-            if identity in seen: raise ValueError("duplicate_citation")
+            if identity in seen:
+                # Two tidied quotes can fall back to the same verified citation: keep one.
+                if fallback: continue
+                raise ValueError("duplicate_citation")
             seen.add(identity)
+            kept.append(cite)
             resolved.append((cite, literal))
+        rating.citations = kept
     # Persist the actual source spelling/layout, not a model-normalized rendering.
     for cite, literal in resolved:
         cite.quote = literal

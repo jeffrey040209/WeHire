@@ -148,3 +148,55 @@ def test_rejected_quotation_logs_why_without_resume_text(caplog):
     logged = caplog.text
     assert "'differs_only_by_case_or_unicode': True" in logged and "'words': 2" in logged
     assert "PYTHON" not in logged and "developer" not in logged
+
+
+def tidied_snapshot():
+    """A PDF artifact ("sp") the extractor tidied out of its fields but the source still holds."""
+    return snapshot(
+        evidence=[dict(evidence_id=1, category='employment',
+            fields={'description': 'Built agents coordinating manager, worker, auditing roles.'},
+            citations=[{'source_id': 1, 'quote': 'Built agents coordinating manager, sp\nworker, auditing roles.'},
+                       {'source_id': 1, 'quote': 'Python developer'}])],
+        sources=[dict(source_id=1, segment_key='s000001', location='pdf/page/1',
+            text='Python developer.\nBuilt agents coordinating manager, sp\nworker, auditing roles.')])
+
+
+def test_quote_copied_from_tidied_fields_falls_back_to_the_facts_verified_citation():
+    data = output()
+    for rating in data['criteria']:
+        rating['citations'][0]['quote'] = 'coordinating manager, worker, auditing roles'
+    result = validate_support(MatchingOutput.model_validate(data), tidied_snapshot())
+    for rating in result.criteria:
+        assert rating.citations[0].quote == 'Built agents coordinating manager, sp\nworker, auditing roles.'
+
+
+def test_two_tidied_quotes_on_one_fact_collapse_to_one_verified_citation():
+    data = output()
+    data['criteria'][0]['citations'] = [dict(evidence_id=1, source_id=1, quote=q) for q in
+        ('coordinating manager, worker, auditing', 'manager, worker, auditing roles')]
+    result = validate_support(MatchingOutput.model_validate(data), tidied_snapshot())
+    assert len(result.criteria[0].citations) == 1
+
+
+@pytest.mark.parametrize('quote', [
+    'coordinating manager, worker, auditing, testing roles',  # not in the fields either
+    'Built agents coordinating manager worker',  # fields wording altered
+])
+def test_fallback_never_accepts_text_absent_from_the_cited_facts_fields(quote):
+    data = output(); data['criteria'][0]['citations'][0]['quote'] = quote
+    with pytest.raises(ValueError, match='unsupported_quotation'):
+        validate_support(MatchingOutput.model_validate(data), tidied_snapshot())
+
+
+def test_fallback_needs_a_verified_citation_for_the_cited_source():
+    s = tidied_snapshot()
+    s.evidence[0].citations = [{'source_id': 1}]  # no stored quotation to fall back to
+    data = output(); data['criteria'][0]['citations'][0]['quote'] = 'coordinating manager, worker, auditing roles'
+    with pytest.raises(ValueError, match='unsupported_quotation'):
+        validate_support(MatchingOutput.model_validate(data), s)
+
+
+def test_prompt_explains_fields_are_tidied_and_fact_citations_are_safe_to_reuse():
+    from app.prompts.matching import SYSTEM_PROMPT
+    assert 'Fact fields are tidied summaries' in SYSTEM_PROMPT
+    assert "Each fact's own citations already hold verified source quotations" in SYSTEM_PROMPT

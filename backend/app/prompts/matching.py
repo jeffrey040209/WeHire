@@ -39,7 +39,10 @@ Every rating of 1 or more needs citations identifying evidence_id, source_id and
 contiguous quotation from that source associated with the evidence fact. A rating of 0 may cite
 the evidence that shows the gap, or have no citations when nothing relevant exists.
 Do not invent IDs or quotations. Copy each quote directly from the supplied source text,
-not from your explanation, the fact fields, or your memory. Prefer a short continuous excerpt
+not from your explanation, the fact fields, or your memory. Fact fields are tidied summaries:
+they may drop stray characters or line breaks the source still contains, so their wording can
+differ from the source. Each fact's own citations already hold verified source quotations;
+reusing one of those exactly, or a continuous part of it, is always safe. Prefer a short continuous excerpt
 (roughly 5-25 words) that supports the particular rating. Keep its original words, case,
 punctuation and numbers. Do not paraphrase, translate, add ellipses, join separate excerpts,
 correct grammar or expand abbreviations inside quote. Use separate citations for separate

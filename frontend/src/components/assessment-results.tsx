@@ -7,7 +7,7 @@ import { Brain, Check, CircleAlert, FileText, Files, Fingerprint, ImageOff, Load
 import { Dialog } from "@/components/ui/dialog";
 import { FileCard } from "@/components/ui/file-card";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
-import { buttonClass, cn, inputClass } from "@/components/ui/styles";
+import { buttonClass, cn } from "@/components/ui/styles";
 
 const STATUS_TONE:Record<string,"success"|"danger"|"info"|"warning"|"neutral">={succeeded:"success",completed:"success",failed:"danger",queued:"info",running:"info",needs_review:"warning"};
 const words=(value?:string|null)=>value?value.replaceAll("_"," "):"";
@@ -31,7 +31,7 @@ type Artifact="resume"|"disc"|"iq";
 
 export function AssessmentResults({applicationId,mode="staff",kind,focus}:{applicationId:number;mode?:"staff"|"admin"|"candidate";kind?:"disc"|"iq";focus?:Artifact}){
  const [data,setData]=useState<Data|null>(null),[error,setError]=useState("");
- const [selected,setSelected]=useState<Record<string,number>>({}),[busy,setBusy]=useState(false);
+ const [busy,setBusy]=useState(false);
  const key=useRef<string|null>(null);
  const base=`${mode==="candidate"?"":`/${mode}`}/applications/${applicationId}`;
  const load=useCallback(async()=>{try{setData(await request<Data>(`${base}/assessments`));setError("");}catch(e){setError((e as Error).message);}},[base]);
@@ -58,11 +58,10 @@ export function AssessmentResults({applicationId,mode="staff",kind,focus}:{appli
      return response.blob();}}/></li>)}</ul>:<p className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-5 text-center text-sm text-slate-500">No resume uploaded.</p>}
   </section>}
   {(["disc","iq"] as const).filter(type=>!kind||type===kind).map(type=>{
-   const rows=data?.items.filter(item=>item.kind===type)||[];const item=rows.find(row=>row.id===selected[type])||rows[0];
+   const rows=data?.items.filter(item=>item.kind===type)||[];const item=rows[0];
    const Icon=type==="disc"?Fingerprint:Brain;const working=item&&["queued","running"].includes(item.status);
    return <section key={type} data-artifact={type} className="scroll-mt-2 rounded-2xl border border-slate-200/80 bg-white/60 p-4 sm:p-5"><div className="flex items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-500/10 text-brand-600"><Icon aria-hidden className="size-[18px]"/></span><h3 className="min-w-0 flex-1 font-semibold">{type==="disc"?"DISC report":"IQ challenge / test result"}</h3><button type="button" onClick={()=>void load()} aria-label={`Refresh ${type.toUpperCase()} results`} className={buttonClass({variant:"ghost",size:"sm",className:"size-8 px-0"})}><RefreshCw aria-hidden/></button></div>
     {!item?<div className="mt-4 flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-7 text-center">{data?<><ImageOff aria-hidden className="size-7 text-slate-300"/><p className="text-sm font-medium text-slate-600">No result uploaded yet</p><p className="text-xs text-slate-400">Required for this application.</p></>:<p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Spinner/>Loading results…</p>}</div>:<div className="mt-4 space-y-3">
-     {rows.length>1&&<label className="flex items-center gap-2 text-xs font-medium text-slate-500">Submission<select aria-label={`${type.toUpperCase()} submission history`} className={cn(inputClass,"h-9 w-auto min-w-48 py-0 pr-8 text-sm")} value={item.id} onChange={e=>setSelected({...selected,[type]:Number(e.target.value)})}>{rows.map(row=><option key={row.id} value={row.id}>Version {row.version} · {row.provider}</option>)}</select></label>}
      <div className="flex flex-wrap items-center gap-1.5"><Badge tone={STATUS_TONE[item.status]??"neutral"} dot={!working}>{working&&<Spinner className="size-3"/>}{words(item.status)}</Badge><Badge tone="brand">Version {item.version}</Badge><Badge>{item.provider}</Badge>{item.report_status&&<Badge>{words(item.report_status)}</Badge>}<span className="text-xs text-slate-400">Candidate-uploaded · unverified</span></div>
      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{item.images.map(image=><a key={image.id} href={`${API_URL}${base}/assessments/${item.id}/images/${image.id}`} target="_blank" rel="noreferrer" className="group block overflow-hidden rounded-xl border border-slate-200/80 bg-white/70 transition hover:-translate-y-px hover:shadow-lift"><Image unoptimized src={`${API_URL}${base}/assessments/${item.id}/images/${image.id}`} alt={`${type.toUpperCase()} result screenshot ${image.position}`} width={160} height={120} className="aspect-[4/3] h-auto w-full bg-slate-50 object-contain"/><span className="block truncate border-t border-slate-200/70 px-2.5 py-1.5 text-[0.7rem] text-slate-500 group-hover:text-brand-700">{image.original_filename}</span></a>)}</div>
      {item.explanation&&mode!=="candidate"&&<><BoldSummary value={item.explanation}/><details className="text-xs text-slate-500"><summary className="cursor-pointer">Reported fields and limitations</summary><dl className="mt-2 space-y-1">{item.extracted?.fields.map((field,i)=><div key={i}><dt className="font-medium">{field.label}: {field.value}</dt><dd>Image {field.image} · “{field.quote}”</dd></div>)}</dl><ul className="mt-2 list-disc pl-4">{item.explanation.limitations.map((text,i)=><li key={i}>{text}</li>)}</ul></details></>}

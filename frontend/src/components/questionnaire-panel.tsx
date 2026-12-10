@@ -5,7 +5,7 @@ import { Check, ClipboardList, RefreshCw, Send, ShieldCheck } from "lucide-react
 import { adminRequest as request } from "@/lib/admin-api";
 import { formatDateTime } from "@/lib/datetime";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
-import { autoTextareaClass, buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
+import { autoTextareaClass, buttonClass, cardClass, cn } from "@/components/ui/styles";
 
 type Item = { id: number; rule_id: number; kind: "question" | "review_flag"; question: string | null; review_reason: string | null; position: number; combination: "all" | "any" | null };
 type Questionnaire = { id: number; status: "draft" | "published"; stale: boolean; stale_at_completion: boolean; published_by: number | null; published_at: string | null; created_at: string; items: Item[] };
@@ -16,16 +16,15 @@ export function QuestionnairePanel({ vacancyId, configurationId }: { vacancyId: 
   const base = `/staff/vacancies/${vacancyId}/versions/${configurationId}`;
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
-  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [instruction, setInstruction] = useState("");
-  const [reviewed, setReviewed] = useState(false);
+  const [reviewedFor, setReviewedFor] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const mounted = useRef(false);
   const pending = useRef<{ fingerprint: string; key: string } | null>(null);
   const load = useCallback(async () => {
     try {
       const result = await request<Overview>(`${base}/questionnaires`);
-      if (mounted.current) { setData(result); setSelectedId(previous => result.questionnaires.some(item => item.id === previous) ? previous : result.questionnaires[0]?.id ?? null); setError(""); }
+      if (mounted.current) { setData(result); setError(""); }
     } catch (e) { if (mounted.current) { setData(null); setError(e instanceof Error ? e.message : "Unable to load questionnaires."); } }
   }, [base]);
   useEffect(() => {
@@ -36,7 +35,9 @@ export function QuestionnairePanel({ vacancyId, configurationId }: { vacancyId: 
   useEffect(() => { mounted.current = true; const timer = setTimeout(() => void load(), 0); return () => { mounted.current = false; clearTimeout(timer); }; }, [load]);
   const running = Boolean(data?.jobs.some(job => ["queued", "running"].includes(job.status)));
   useEffect(() => { if (!running) return; const timer = setInterval(() => void load(), 2500); return () => clearInterval(timer); }, [load, running]);
-  const selected = data?.questionnaires.find(item => item.id === selectedId) ?? data?.questionnaires[0];
+  const selected = data?.questionnaires.find(item => item.id === data.published_id) ?? data?.questionnaires[0];
+  const reviewed = Boolean(selected && reviewedFor === selected.id);
+  const setReviewed = (value: boolean) => setReviewedFor(value ? selected?.id ?? null : null);
   const available = Boolean(data?.source_active && data.generation_available && data.rules.length && !data.published_id);
   async function generate(revision = false) {
     const body = revision ? { parent_questionnaire_id: selected?.id, instruction: instruction.trim() } : {};
@@ -45,7 +46,7 @@ export function QuestionnairePanel({ vacancyId, configurationId }: { vacancyId: 
     setBusy(true); setError("");
     try {
       await request(`${base}/questionnaire-jobs`, "POST", body, { "Idempotency-Key": pending.current.key });
-      pending.current = null; setSelectedId(null); setReviewed(false); setInstruction(""); await load();
+      pending.current = null; setReviewed(false); setInstruction(""); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to queue generation."); }
     finally { if (mounted.current) setBusy(false); }
   }
@@ -68,7 +69,7 @@ export function QuestionnairePanel({ vacancyId, configurationId }: { vacancyId: 
       {data && <div className="mt-4 space-y-3">{!data.source_active && <Alert tone="info">This configuration is not the active approved version. Its questionnaire history is read-only.</Alert>}{!data.rules.length && <Alert tone="info">No mandatory rules. A questionnaire is not required.</Alert>}{!data.generation_available && <Alert>Configure the server-side model before generating questions.</Alert>}<p className="text-xs leading-5 text-slate-500">Candidates answer published questions through resume submission. Assigned HR or hiring managers review their reported confirmations separately; publication does not contact candidates or start follow-up conversations.</p></div>}
     </section>
     {data && data.questionnaires.length > 0 && <section className={cn(cardClass, "space-y-5 p-5 sm:p-7")}>
-      <div><h2 className="text-2xl font-semibold">Questionnaire review</h2><label className="mt-4 block text-sm font-medium">Saved draft / publication<select aria-label="Saved questionnaire" value={selected?.id ?? ""} onChange={e => { setSelectedId(Number(e.target.value)); setReviewed(false); setInstruction(""); }} className={cn(inputClass, "mt-2 h-12")} >{data.questionnaires.map(item => <option key={item.id} value={item.id}>Questionnaire {item.id} · {item.status} · {formatDateTime(item.created_at)}{item.stale ? " · stale" : ""}</option>)}</select></label></div>
+      <div><h2 className="text-2xl font-semibold">Questionnaire review</h2></div>
       {selected && <><div className="flex flex-wrap items-center gap-3"><Badge tone={selected.status === "published" ? "success" : "warning"}>{selected.status}</Badge><span className="text-sm text-slate-500">{new Set(selected.items.map(item => item.rule_id)).size} rules · {selected.items.filter(item => item.kind === "question").length} questions · {selected.items.filter(item => item.kind === "review_flag").length} review flags</span>{selected.stale && <Badge tone="warning">Stale source</Badge>}</div>
       <div className="space-y-4">{selected.items.map(item => { const rule = data.rules.find(rule => rule.rule_id === item.rule_id); return <article key={item.id} className={cn("rounded-2xl border p-5", item.kind === "review_flag" ? "border-amber-200 bg-amber-50/50" : "border-slate-200/70 bg-white/40")}><p className="text-xs font-semibold text-slate-500">Rule {item.rule_id} · {rule?.name ?? "Mandatory rule"}</p><p className="mt-2 text-sm leading-6 text-slate-500">{rule?.requirement}</p>{item.kind === "review_flag" ? <><Badge tone="warning">Manual review required</Badge><p className="mt-3 text-base leading-7">{item.review_reason}</p><p className="mt-2 text-xs text-slate-500">No candidate question. This rule remains unresolved for manual review.</p></> : <><div className="mt-3 flex flex-wrap items-center gap-2"><Badge tone="brand">{item.combination === "any" ? "Any condition may satisfy this rule" : "All conditions required for this rule"}</Badge><span className="text-xs text-slate-500">Condition {item.position} of {selected.items.filter(other => other.rule_id === item.rule_id && other.kind === "question").length} · Question {item.id}</span></div><h3 className="mt-4 text-lg font-semibold leading-7">{item.question}</h3><div className="mt-4 flex flex-wrap gap-2" aria-label="Candidate options, preview only">{["Yes", "No", "Need to discuss"].map(answer => <span key={answer} className="rounded-full border border-slate-200 px-4 py-2 text-sm text-slate-500">{answer}</span>)}</div><p className="mt-2 text-xs text-slate-400">Answer preview only</p></>}</article>; })}</div>
       {selected.status === "published" ? <p className="flex items-center gap-2 text-sm text-emerald-700"><Check aria-hidden className="size-4" />Published by user {selected.published_by} · {formatDateTime(selected.published_at)}</p> : <>

@@ -5,7 +5,7 @@ import { ArrowRight, Check, RefreshCw } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import type { Configuration, Criterion, Rule, Vacancy } from "@/lib/vacancies";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
-import { autoTextareaClass, buttonClass, inputClass } from "@/components/ui/styles";
+import { autoTextareaClass, buttonClass } from "@/components/ui/styles";
 
 type Proposal = { mandatory_rules: Rule[]; criteria: Criterion[]; assumptions: string[]; unsupported_requirements: string[] };
 type Job = { id: number; status: "queued" | "running" | "succeeded" | "failed"; attempts: number; max_attempts: number;
@@ -17,9 +17,8 @@ export function ScorecardGenerator({ vacancyId, version, dirty, locked, onApplie
 }) {
   const base = `/staff/vacancies/${vacancyId}/versions/${version.id}/scorecard-jobs`;
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [instruction, setInstruction] = useState("");
-  const [reviewed, setReviewed] = useState(false);
+  const [reviewedFor, setReviewedFor] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Retain the same key after a network failure; a changed request gets a new key.
@@ -36,7 +35,9 @@ export function ScorecardGenerator({ vacancyId, version, dirty, locked, onApplie
   useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load, version.revision]);
   const running = jobs.some(j => j.status === "queued" || j.status === "running");
   useEffect(() => { if (!running) return; const timer = setInterval(() => void load(), 2000); return () => clearInterval(timer); }, [load, running]);
-  const job = jobs.find(j => j.id === selectedId) ?? jobs[0];
+  const job = (locked ? jobs.find(item => item.id === version.generation_provenance?.job_id) : undefined) ?? jobs[0];
+  const reviewed = Boolean(job && reviewedFor === job.id);
+  const setReviewed = (value: boolean) => setReviewedFor(value ? job?.id ?? null : null);
   const proposal = job?.result?.proposal;
   const approvedSource = locked && Boolean(job && version.generation_provenance?.job_id === job.id);
   const appliedHere = job?.applied_revision === version.revision || approvedSource;
@@ -50,7 +51,7 @@ export function ScorecardGenerator({ vacancyId, version, dirty, locked, onApplie
     if (pending.current?.fingerprint !== fingerprint) pending.current = { fingerprint, key: crypto.randomUUID() };
     try {
       const created = await request<Job>(base, "POST", body, { "Idempotency-Key": pending.current.key });
-      pending.current = null; setSelectedId(created.id); if (revise) setInstruction(""); await load();
+      pending.current = null; setJobs(previous => [created, ...previous.filter(job => job.id !== created.id)]); if (revise) setInstruction(""); await load();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   async function apply() {
@@ -62,13 +63,13 @@ export function ScorecardGenerator({ vacancyId, version, dirty, locked, onApplie
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <section aria-label="AI scorecard generation" className="space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><Badge tone="brand">AI drafting</Badge><h2 className="mt-3 text-lg font-semibold">{locked ? "Scorecard proposal history" : "Let AI prepare the scorecard."}</h2><p className="mt-1 text-sm leading-6 text-slate-500">{locked ? "Historical proposals are read-only. View the saved scorecard and approval provenance in the Preview tab." : "Generate from the saved role brief, review the proposal, then apply it to your draft. HR approves separately."}</p></div>{!locked && <button type="button" disabled={unavailable} aria-busy={busy || running} onClick={() => void generate(false)} className={buttonClass({ size: "lg", className: "group gap-3 pl-6 pr-1.5" })}>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><Badge tone="brand">AI drafting</Badge><h2 className="mt-3 text-lg font-semibold">{locked ? "Scorecard proposal" : "Let AI prepare the scorecard."}</h2><p className="mt-1 text-sm leading-6 text-slate-500">{locked ? "Historical proposals are read-only. View the saved scorecard and approval provenance in the Preview tab." : "Generate from the saved role brief, review the proposal, then apply it to your draft. HR approves separately."}</p></div>{!locked && <button type="button" disabled={unavailable} aria-busy={busy || running} onClick={() => void generate(false)} className={buttonClass({ size: "lg", className: "group gap-3 pl-6 pr-1.5" })}>
       {busy || running ? "Generating…" : "Generate scorecard"}
       <span aria-hidden className="grid size-9 place-items-center rounded-full bg-white/20 ring-1 ring-inset ring-white/25 transition-colors group-hover:bg-white/30">{busy || running ? <Spinner /> : <ArrowRight className="transition-transform duration-300 group-hover:translate-x-0.5" />}</span>
     </button>}</div>
     {dirty && <Alert tone="warning">Save your role brief before generating or applying a proposal.</Alert>}
     {error && <Alert>{error}</Alert>}
-    <div className="flex flex-wrap items-center gap-3"><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden />Refresh proposals</button>{jobs.length > 0 && <select aria-label="Scorecard proposal" value={job?.id ?? ""} onChange={e => { setSelectedId(Number(e.target.value)); setReviewed(false); }} className={`${inputClass} h-11 min-w-0 max-w-full rounded-xl px-3`}>{jobs.map(j => <option key={j.id} value={j.id}>Proposal {j.id} · {j.status} · source r{j.source_revision}</option>)}</select>}</div>
+    <div className="flex flex-wrap items-center gap-3"><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden />Refresh proposal</button></div>
     {job && <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3 text-sm"><Badge tone={job.status === "failed" ? "warning" : job.status === "succeeded" ? "success" : "brand"}>{job.status}</Badge>{["queued", "running"].includes(job.status) && <Spinner />}<span className="text-slate-500">Attempt {job.attempts}/{job.max_attempts}</span>{job.status === "failed" && <span>{job.failure_reason || "Generation failed. Try a new generation request."}</span>}</div>}
     {job?.stale && !appliedHere && <Alert tone="warning">{locked ? "This historical proposal cannot be applied to the current snapshot. Create a new draft for changes." : "This proposal is stale because its source draft changed. Generate a fresh proposal."}</Alert>}
     {proposal && job?.result && <>

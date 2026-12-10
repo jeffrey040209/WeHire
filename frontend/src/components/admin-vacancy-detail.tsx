@@ -36,15 +36,14 @@ const back = "/admin?section=vacancies";
 /** Read-only administrator view of one vacancy: what candidates see, mandatory questions and interview questions. */
 export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacancyId: number }) {
   const [data, setData] = useState<Overview | null>(null);
-  const [versionId, setVersionId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("preview");
   const load = useCallback(async () => {
     try {
-      setData(await adminRequest<Overview>(`/admin/vacancies/${vacancyId}/overview${versionId ? `?version_id=${versionId}` : ""}`));
+      setData(await adminRequest<Overview>(`/admin/vacancies/${vacancyId}/overview`));
       setError("");
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load this vacancy."); }
-  }, [vacancyId, versionId]);
+  }, [vacancyId]);
   useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load]);
 
   const config = data?.configuration ?? null;
@@ -76,10 +75,6 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
             <p className="mt-2 text-sm text-slate-500">{config ? `${config.status === "approved" ? "Approved" : "Draft"} configuration · version ${config.version}` : "No configuration yet"}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {data.versions.length > 1 && <label className="flex items-center text-xs font-medium text-slate-500">Version
-              <select aria-label="Configuration version" value={config?.id ?? ""} onChange={e => setVersionId(Number(e.target.value))} className="ml-2 h-10 rounded-xl border border-slate-200 bg-surface px-3 text-sm text-slate-800">
-                {data.versions.map(v => <option key={v.id} value={v.id}>v{v.version} · {v.status}</option>)}
-              </select></label>}
             <Link href={`/staff/vacancies?id=${data.id}`} className={buttonClass({ variant: "secondary" })}><PencilLine aria-hidden />Open in vacancy studio</Link>
           </div>
         </Reveal>

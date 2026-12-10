@@ -100,7 +100,6 @@ export function StaffResumeWorkspace({ user, initialVacancy, initialRecommendati
 
 function ApplicationReview({ application, vacancyStatus }: { application: StaffApplication; vacancyStatus: string }) {
   const [documents, setDocuments] = useState<ResumeDocument[]>([]);
-  const [activeId, setActiveId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -108,19 +107,15 @@ function ApplicationReview({ application, vacancyStatus }: { application: StaffA
     let cancelled = false;
     request<{ items: ResumeDocument[] }>(`/staff/applications/${application.application_id}/resumes`).then(data => {
       if (cancelled) return;
-      setDocuments(data.items); setActiveId(data.items[0]?.id ?? null); setLoading(false); setError("");
+      setDocuments(data.items); setLoading(false); setError("");
     }).catch(error => { if (!cancelled) { setError(error.message); setLoading(false); } });
     return () => { cancelled = true; };
   }, [application.application_id, refresh]);
-  const active = documents.find(item => item.id === activeId);
+  const active = documents[0];
   return <section aria-label="Application resume review" className={cn(cardClass, "min-w-0 p-5 sm:p-7")}>
     <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-brand-600">Resume review</p><h2 className="mt-2 break-all text-lg font-semibold">{application.candidate_email}</h2></div><button onClick={() => { setLoading(true); setRefresh(value => value + 1); }} disabled={loading} className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden />Refresh files</button></div>
     {error && <div className="mt-4"><Alert>{error}</Alert></div>}
     {loading ? <p role="status" className="mt-6 flex items-center gap-2 text-sm"><Spinner />Loading resume files…</p> : !active ? <div className="mt-6 rounded-2xl bg-slate-50 p-8 text-center"><FileText aria-hidden className="mx-auto size-9 text-slate-400" /><p className="mt-3 text-sm text-slate-500">This candidate has not submitted a resume yet.</p></div> : <>
-      <label htmlFor="resume-version" className="mb-2 mt-6 block text-sm font-medium">Resume version</label>
-      <select id="resume-version" value={activeId ?? ""} onChange={event => setActiveId(Number(event.target.value))} className={cn(inputClass, "h-12")}>
-        {documents.map((item,index) => <option key={item.id} value={item.id}>{index === 0 ? "Latest · " : ""}Version {item.version} · {item.original_filename}</option>)}
-      </select>
       <DocumentReview key={active.id} document={active} latest={active.id === documents[0]?.id} canExtract={vacancyStatus === "approved"} />
     </>}
     <div className="my-6"><AssessmentResults applicationId={application.application_id}/></div>
@@ -132,7 +127,6 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
   const base = `/staff/applications/${document.application_id}/resumes/${document.id}`;
   const [jobs, setJobs] = useState<ExtractionJob[]>([]);
   const [evidence, setEvidence] = useState<EvidenceResponse | null>(null);
-  const [runId, setRunId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -163,7 +157,7 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
   }, [base, refresh]);
   const running = jobs.some(item => ["queued", "running"].includes(item.status));
   const job = jobs[0];
-  const run = evidence?.items.find(item => item.id === runId) ?? evidence?.items[0];
+  const run = evidence?.items[0];
   async function extract() {
     if (busy || running || !latest || !canExtract || loading || readFailed) return;
     setBusy(true); setError(""); setNotice("");
@@ -204,12 +198,9 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
     {run ? <>
       <section aria-labelledby="saved-evidence-heading" className="rounded-2xl border border-brand-200/70 bg-white/50 p-5 sm:p-6">
         <h3 id="saved-evidence-heading" className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
-          <label htmlFor="evidence-run">Saved evidence result</label>
+          Latest saved evidence
         </h3>
-        <p id="evidence-run-help" className="mb-4 mt-2 text-sm leading-6 text-slate-600">Choose a completed extraction to review its evidence.</p>
-        <select id="evidence-run" aria-describedby="evidence-run-help" value={run.id} onChange={event => setRunId(Number(event.target.value))} className={cn(inputClass, "h-14 rounded-2xl px-4 text-base font-medium")}>
-          {evidence?.items.map(item => <option key={item.id} value={item.id}>Request {item.job_id} · {formatDateTime(item.created_at)}</option>)}
-        </select>
+        <p id="evidence-run-help" className="mb-4 mt-2 text-sm leading-6 text-slate-600">Review the latest completed extraction and its source evidence.</p>
       </section>
       {run.superseded_at_completion && <Alert tone="warning">A newer resume was uploaded before this result finished. Treat this as historical evidence.</Alert>}
       <EvidenceCards key={run.id} run={run} />

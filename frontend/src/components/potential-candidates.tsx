@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { AlertCircle, ArrowDownWideNarrow, ChevronDown, CircleDashed, FileSearch, History, RefreshCw, ShieldAlert, UsersRound } from "lucide-react";
+import { AlertCircle, ArrowDownWideNarrow, ChevronDown, CircleDashed, FileSearch, RefreshCw, ShieldAlert, UsersRound } from "lucide-react";
 import { adminRequest } from "@/lib/admin-api";
-import { formatDateTime } from "@/lib/datetime";
 import { Alert, Badge, Skeleton } from "@/components/ui/feedback";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { EmptyPanel, PanelHeader } from "@/components/ui/panel";
@@ -24,24 +23,20 @@ const tones = { strong_potential: "success", potential_fit: "brand", limited_fit
 
 export function PotentialCandidates({ vacancyId, configurationId, approved }: { vacancyId: number; configurationId: number; approved: boolean }) {
   const [runs, setRuns] = useState<Run[]>([]);
-  const [selected, setSelected] = useState<number | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [category, setCategory] = useState<Category | "all">("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [cursor, setCursor] = useState<number | null>(null);
   const key = useRef<string | null>(null);
-  const paginated = useRef(false);
   const reduced = useReducedMotion();
   const base = `/staff/vacancies/${vacancyId}/discovery-runs`;
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
       const history = await adminRequest<{ items: Run[]; next_before: number | null }>(`${base}?configuration_id=${configurationId}`);
       if (signal?.aborted) return;
-      setRuns(previous => [...history.items, ...previous.filter(row => !history.items.some(current => current.id === row.id))]);
-      if (!paginated.current) setCursor(history.next_before);
-      const id = selected ?? history.items[0]?.id;
+      setRuns(history.items);
+      const id = history.items[0]?.id;
       if (id) {
         const saved = await adminRequest<Detail>(`${base}/${id}`);
         if (signal?.aborted) return;
@@ -52,7 +47,7 @@ export function PotentialCandidates({ vacancyId, configurationId, approved }: { 
       setError("");
     } catch (e) { if (!signal?.aborted) setError(e instanceof Error ? e.message : "Unable to load potential candidates."); }
     finally { if (!signal?.aborted) setLoading(false); }
-  }, [base, configurationId, selected]);
+  }, [base, configurationId]);
   useEffect(() => {
     if (!approved) return;
     const controller = new AbortController();
@@ -71,20 +66,12 @@ export function PotentialCandidates({ vacancyId, configurationId, approved }: { 
     key.current ??= crypto.randomUUID();
     try {
       const result = await adminRequest<{ id: number }>(base, "POST", { configuration_id: configurationId }, { "Idempotency-Key": key.current });
-      key.current = null; setSelected(result.id);
+      key.current = null;
       setDetail(await adminRequest<Detail>(`${base}/${result.id}`));
       const history = await adminRequest<{ items: Run[]; next_before: number | null }>(`${base}?configuration_id=${configurationId}`);
-      paginated.current = false; setRuns(history.items); setCursor(history.next_before);
+      setRuns(history.items);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to refresh recommendations."); }
     finally { setRefreshing(false); }
-  }
-  async function older() {
-    if (!cursor) return;
-    try {
-      const response = await adminRequest<{ items: Run[]; next_before: number | null }>(`${base}?configuration_id=${configurationId}&before_id=${cursor}`);
-      setRuns(previous => [...previous, ...response.items.filter(row => !previous.some(old => old.id === row.id))]);
-      paginated.current = true; setCursor(response.next_before);
-    } catch (e) { setError(e instanceof Error ? e.message : "Unable to load history."); }
   }
   const active = detail?.status === "running" || detail?.status === "queued" || runs.some(run => run.status === "running" || run.status === "queued");
   const items = detail?.items.filter(item => category === "all" || item.category === category) ?? [];
@@ -101,20 +88,12 @@ export function PotentialCandidates({ vacancyId, configurationId, approved }: { 
 
     <div className="mt-6 space-y-4">
       {error && <Alert action={<button onClick={() => void load()} className="underline">Retry loading</button>}>{error}</Alert>}
-      {loading && <div role="status" aria-label="Loading discovery history"><Skeleton className="h-24 w-full rounded-2xl" /></div>}
+      {loading && <div role="status" aria-label="Loading recommendations"><Skeleton className="h-24 w-full rounded-2xl" /></div>}
 
       {detail && <section aria-label="Discovery run" className="rounded-2xl border border-slate-200/70 bg-white/50 p-5 dark:bg-white/[0.02]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <Badge tone={status[0]} dot>{status[1]}</Badge>
-            {runs.length > 0 && <label className="relative inline-flex min-w-0 items-center">
-              <span className="sr-only">Discovery run history</span>
-              <History aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-slate-400" />
-              <select value={selected ?? runs[0]?.id ?? ""} onChange={event => setSelected(Number(event.target.value))} className="h-9 max-w-full rounded-full border border-slate-200 bg-surface pl-9 text-sm text-slate-800 transition hover:border-slate-300">
-                {runs.map(run => <option key={run.id} value={run.id}>Run {run.id} · {formatDateTime(run.created_at)} · {run.status}</option>)}
-              </select>
-            </label>}
-            {cursor && <button onClick={() => void older()} className={buttonClass({ variant: "ghost", size: "sm" })}>Older runs</button>}
           </div>
           <p className="text-sm tabular-nums text-slate-500"><span className="font-semibold text-slate-800">{progress?.completed ?? 0}</span> / {progress?.total ?? 0} evaluated</p>
         </div>

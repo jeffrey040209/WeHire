@@ -129,19 +129,19 @@ function Kpis({ data, link }: { data: Metrics; link: Linker }) {
         <Item key={t.label} lift className={cn(cardClass, "relative overflow-hidden")}><div style={tint(t.hex)} className="group relative h-full p-4">
           <span aria-hidden className="pointer-events-none absolute -right-8 -top-10 size-28 rounded-full bg-[color-mix(in_oklab,var(--c)_14%,transparent)] blur-2xl transition-opacity duration-500 group-hover:opacity-100 sm:opacity-60" />
           <div className="relative flex items-center justify-between">
-            {/* Enamel medallion: hairline gradient rim, soft tinted face, top light and a fine inner keyline. */}
-            <span aria-hidden className="rounded-[0.9rem] bg-[linear-gradient(150deg,color-mix(in_oklab,var(--c)_55%,white),color-mix(in_oklab,var(--c)_12%,transparent)_70%)] p-px shadow-[0_10px_20px_-12px_var(--c)] transition-transform duration-500 group-hover:-translate-y-0.5 dark:bg-[linear-gradient(150deg,color-mix(in_oklab,var(--c)_70%,white),color-mix(in_oklab,var(--c)_15%,transparent)_70%)]">
-              <span className="relative grid size-10 place-items-center overflow-hidden rounded-[calc(0.9rem-1px)] bg-[linear-gradient(160deg,color-mix(in_oklab,var(--c)_6%,white),color-mix(in_oklab,var(--c)_16%,white))] text-[color-mix(in_oklab,var(--c)_88%,black)] dark:bg-[linear-gradient(160deg,color-mix(in_oklab,var(--c)_26%,#1e1b28),color-mix(in_oklab,var(--c)_12%,#1e1b28))] dark:text-[color-mix(in_oklab,var(--c)_45%,white)]">
-                <span className="absolute inset-x-1 top-0 h-1/2 rounded-b-[50%] bg-gradient-to-b from-white/70 to-transparent dark:from-white/10" />
-                <span className="absolute inset-[3px] rounded-[calc(0.9rem-4px)] ring-1 ring-inset ring-[color-mix(in_oklab,var(--c)_14%,transparent)]" />
-                <t.icon className="relative size-[18px]" strokeWidth={1.6} />
+            {/* Jewel medallion: saturated tone gradient, white glyph, glossy top light and a tinted glow. */}
+            <span aria-hidden className="rounded-[0.9rem] bg-[linear-gradient(150deg,color-mix(in_oklab,var(--c)_45%,white),color-mix(in_oklab,var(--c)_80%,black))] p-px shadow-[0_12px_22px_-10px_var(--c),0_2px_5px_-2px_color-mix(in_oklab,var(--c)_45%,transparent)] transition-transform duration-500 group-hover:-translate-y-0.5">
+              <span className="relative grid size-10 place-items-center overflow-hidden rounded-[calc(0.9rem-1px)] bg-[linear-gradient(155deg,color-mix(in_oklab,var(--c)_72%,white)_0%,var(--c)_48%,color-mix(in_oklab,var(--c)_72%,black)_100%)] text-white">
+                <span className="absolute inset-x-1 top-0 h-1/2 rounded-b-[50%] bg-gradient-to-b from-white/25 to-transparent" />
+                <span className="absolute inset-0 rounded-[calc(0.9rem-1px)] ring-1 ring-inset ring-white/20" />
+                <t.icon className="relative size-[18px] drop-shadow-[0_1px_1px_rgb(0_0_0/0.25)]" strokeWidth={2} />
               </span>
             </span>
-            <ArrowUpRight aria-hidden className="size-4 text-slate-300 transition duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-slate-600" />
+            <ArrowUpRight aria-hidden className="size-4 text-slate-400 transition duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-slate-600" />
           </div>
-          <p className="relative mt-4 text-xs font-medium text-slate-500">{t.label}</p>
+          <p className="relative mt-4 text-xs font-medium text-slate-600">{t.label}</p>
           <p className="relative mt-1 text-3xl font-semibold tracking-tight tabular-nums"><RollingNumber value={t.value} /></p>
-          <p className="relative mt-1.5 truncate text-[11px] text-slate-400">{t.note}</p>
+          <p className="relative mt-1.5 truncate text-[11px] text-slate-500">{t.note}</p>
           <Link href={t.href} className="absolute inset-0 rounded-3xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500"><span className="sr-only">Open {t.label}</span></Link>
         </div></Item>
       ))}

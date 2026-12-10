@@ -32,10 +32,11 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
   vacancyId: number; version: Configuration; dirty: boolean; onApplied: (record: Vacancy) => void;
 }) {
   const base = `/staff/vacancies/${vacancyId}/versions/${version.id}/salary-research`;
-  const [items, setItems] = useState<Job[]>([]), [selected, setSelected] = useState<number | null>(null);
+  const [items, setItems] = useState<Job[]>([]);
   const [minimum, setMinimum] = useState("0"), [maximum, setMaximum] = useState("2");
   const [currency, setCurrency] = useState(version.salary_currency || "MYR"), [period, setPeriod] = useState("month");
-  const [confirmed, setConfirmed] = useState(false), [reviewed, setReviewed] = useState(false), [ack, setAck] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [reviewedFor, setReviewedFor] = useState<number | null>(null), [ackFor, setAckFor] = useState<number | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [configured, setConfigured] = useState(true);
   const submission = useRef<{ payload: string; key: string } | null>(null);
@@ -51,7 +52,10 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
   useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load]);
   const running = items.some(j => ["queued", "running"].includes(j.status));
   useEffect(() => { if (!running) return; const timer = setInterval(() => void load(), 2500); return () => clearInterval(timer); }, [running, load]);
-  const current = items.find(j => j.id === selected) ?? items[0];
+  const current = items[0];
+  const reviewed = Boolean(current && reviewedFor === current.id), ack = Boolean(current && ackFor === current.id);
+  const setReviewed = (value: boolean) => setReviewedFor(value ? current?.id ?? null : null);
+  const setAck = (value: boolean) => setAckFor(value ? current?.id ?? null : null);
   const result = current?.result, calculation = result?.calculation;
   const dismissed = current?.reviews.some(r => r.action === "dismiss"), applied = current?.reviews.some(r => r.action === "apply");
   const roleMissing = !version.title || !version.seniority || !version.location || !version.employment_type;
@@ -64,7 +68,7 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
     if (!submission.current || submission.current.payload !== serialized) submission.current = { payload: serialized, key: crypto.randomUUID() };
     try {
       const job = await request<Job>(`${base}/jobs`, "POST", payload, { "Idempotency-Key": submission.current.key });
-      submission.current = null; setSelected(job.id); setReviewed(false); setAck(false); await load();
+      submission.current = null; setItems(previous => [job, ...previous.filter(item => item.id !== job.id)]); setReviewed(false); setAck(false); await load();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   async function act(action: "dismiss" | "apply") {
@@ -101,7 +105,6 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
       : "No saved role salary range. Research can proceed without a salary comparison."}</p>
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />I confirm the saved role title, seniority, location, employment arrangement and experience range may be used in public web searches. Private project documents and applicant data are excluded.</label>
     <div className="flex flex-wrap gap-3"><button type="button" disabled={busy || running || dirty || !confirmed || invalid || roleMissing || !configured} onClick={() => void generate()} className={buttonClass()}>{busy || running ? <Spinner /> : <Search />}Research salary</button><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost" })}><RefreshCw />Refresh research</button></div>
-    {!!items.length && <label className="block text-sm font-medium">Research history<select className={cn(inputClass, "mt-2 h-11")} value={current?.id ?? ""} onChange={e => { setSelected(Number(e.target.value)); setReviewed(false); setAck(false); }}><option disabled value="">Select research</option>{items.map(j => <option key={j.id} value={j.id}>Request {j.id} · {j.status}{j.stale ? " · stale" : ""}</option>)}</select></label>}
     {current && <div className="space-y-2 text-sm"><p>Request {current.id} · {current.status} · Reported model tokens: {current.llm_usage?.reported_totals.total_tokens ?? "unknown"}</p>{current.failure_reason && <Alert>{current.failure_reason}</Alert>}
       {current.tool_calls.map(c => <p key={c.id} className="text-slate-500">Search call {c.id}: {c.status} · reported credits: {c.reported_credits ?? "unknown"}{c.error_code ? ` · ${c.error_code.replaceAll("_", " ")}` : ""}</p>)}
       {current.llm_calls?.flatMap(call => (call.validation_errors ?? []).map(e => {

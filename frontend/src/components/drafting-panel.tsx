@@ -25,16 +25,35 @@ function Notes({ title, items }: { title: string; items: string[] }) {
   return items.length ? <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-4"><h4 className="text-sm font-semibold">{title}</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6">{items.map((item, i) => <li key={i}>{item}</li>)}</ul></section> : null;
 }
 
-/** Project technologies (named in selected documents) kept apart from typical role technologies. */
-function TechStack({ project, common, legacy = [] }: { project: string[]; common: string[]; legacy?: string[] }) {
-  // Historical tags join the common list; preserve the document-sourced group as supplied.
+/** Use the same technology grouping in the preview and clipboard output. */
+function commonTechnologies(project: string[], common: string[], legacy: string[]) {
   const seen = new Set(project.map(item => item.toLocaleLowerCase()));
-  common = [...common, ...legacy].filter(item => {
+  return [...common, ...legacy].filter(item => {
     const key = item.toLocaleLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
+}
+
+function vacancyProposalText(proposal: VacancyProposal) {
+  const project = proposal.project_tech_stack ?? [];
+  const common = commonTechnologies(project, proposal.common_tech_stack ?? [], proposal.skill_tags ?? []);
+  const section = (title: string, items: string[]) => items.length
+    ? `${title}\n${items.map(item => `- ${item}`).join("\n")}` : "";
+  const technologies = [section("From project documents", project), section("Common for this role", common)]
+    .filter(Boolean).join("\n\n");
+  return [proposal.title, `About the Role\n${proposal.about_role}`,
+    section("Key Responsibilities", proposal.responsibilities),
+    section("Requirements", proposal.essential_requirements),
+    section("Nice to Have", proposal.desirable_requirements),
+    technologies ? `Tech Stack\n\n${technologies}` : "",
+  ].filter(Boolean).join("\n\n");
+}
+
+/** Project technologies (named in selected documents) kept apart from typical role technologies. */
+function TechStack({ project, common, legacy = [] }: { project: string[]; common: string[]; legacy?: string[] }) {
+  common = commonTechnologies(project, common, legacy);
   if (!project.length && !common.length) return null;
   const group = (label: string, note: string, items: string[], sourced: boolean) => items.length ? <div>
     <div className="flex items-center gap-3">
@@ -43,8 +62,18 @@ function TechStack({ project, common, legacy = [] }: { project: string[]; common
       <span className="shrink-0 text-xs tabular-nums text-slate-400">{items.length}</span>
     </div>
     <p className="mt-1 text-xs text-slate-400">{note}</p>
-    <ul aria-label={label} className="mt-3 flex flex-wrap gap-2">{items.map(item => <li key={item}
-      className={cn("stack-chip px-3.5 py-1.5 text-[13px] leading-5 tracking-tight", sourced ? "stack-chip-sourced font-medium" : "stack-chip-common")}>{item}</li>)}</ul>
+    <ul aria-label={label} className="mt-3 flex flex-wrap gap-1.5">{items.map(item => {
+      // "Tool (e.g. A or B)": the term leads, the examples sit quieter beside it.
+      const [, term, examples] = item.match(/^(.*?)\s*(\(e\.g\..*\))$/) ?? [, item, ""];
+      return <li key={item} className={cn("inline-flex items-center gap-2 rounded-lg px-2.5 py-1 text-[13px] leading-5 ring-1 ring-inset shadow-[0_1px_2px_rgb(60_40_140/0.06),0_6px_12px_-10px_rgb(60_40_140/0.35)] transition-colors", sourced
+        ? "bg-[linear-gradient(135deg,#ede6ff,#f8f5ff)] font-medium text-[#3b1d7a] ring-[#cdbafc] hover:ring-[#a78bfa] dark:bg-[linear-gradient(135deg,rgb(139_92_246/0.24),rgb(139_92_246/0.1))] dark:text-[#ece6ff] dark:ring-[rgb(167_139_250/0.4)]"
+        : "bg-[linear-gradient(135deg,#eef4ff,#f4f1ff)] text-[#26305c] ring-[#c9d5fb] hover:ring-[#9fb2f5] dark:bg-[linear-gradient(135deg,rgb(99_132_245/0.13),rgb(139_92_246/0.08))] dark:text-[#dde5ff] dark:ring-[rgb(147_170_255/0.24)]")}>
+        {sourced
+          ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[#8b5cf6] shadow-[0_0_0_3px_rgb(139_92_246/0.18),0_0_6px_rgb(139_92_246/0.6)]" />
+          : <span aria-hidden className="size-1.5 shrink-0 rounded-full ring-[1.5px] ring-[#7b93ee] dark:ring-[#9fb2f5]" />}
+        <span>{term}{examples && <span className={cn("ml-1 font-normal", sourced ? "text-[#8a72c4] dark:text-[#b9a8ec]" : "text-[#7282b4] dark:text-[#9aa8d8]")}>{examples}</span>}</span>
+      </li>;
+    })}</ul>
   </div> : null;
   return <section className="rounded-2xl border border-slate-200/70 bg-white/60 p-5">
     <h4 className="font-semibold tracking-tight">Tech Stack</h4>
@@ -70,13 +99,15 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
   vacancyId: number; version: Configuration; kind: "vacancy" | "interview"; dirty?: boolean; formBrief?: Brief | null; contextReady?: boolean; onApplied?: (record: Vacancy) => void;
 }) {
   const base = `/staff/vacancies/${vacancyId}/versions/${version.id}/drafting`;
-  const [jobs, setJobs] = useState<Job[]>([]), [selected, setSelected] = useState<number | null>(null);
+  const [jobs, setJobs] = useState<Job[]>([]);
   const [brief, setBrief] = useState(""), [instruction, setInstruction] = useState("");
   const [count, setCount] = useState(5), [application, setApplication] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [copied, setCopied] = useState(false);
-  const [reviewed, setReviewed] = useState(false);
+  const [reviewedFor, setReviewedFor] = useState<number | null>(null);
   const pending = useRef<{ body: string; key: string } | null>(null);
-  const current = jobs.find(j => j.id === selected) ?? jobs[0];
+  const current = jobs[0];
+  const reviewed = Boolean(current && reviewedFor === current.id);
+  const setReviewed = (value: boolean) => setReviewedFor(value ? current?.id ?? null : null);
   const running = jobs.some(j => ["queued", "running"].includes(j.status));
   const locked = (kind !== "vacancy" && dirty) || !contextReady || (kind === "vacancy" ? version.status !== "draft" : version.status !== "approved");
   const load = useCallback(async () => {
@@ -100,7 +131,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
     if (pending.current?.body !== body) pending.current = { body, key: crypto.randomUUID() };
     try {
       const row = await request<Job>(`${base}/${kind}/jobs`, "POST", payload, { "Idempotency-Key": pending.current.key });
-      pending.current = null; setSelected(row.id); setReviewed(false); setInstruction("");
+      pending.current = null; setJobs(previous => [row, ...previous.filter(job => job.id !== row.id)]); setReviewed(false); setInstruction("");
       await load();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
@@ -121,7 +152,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
   async function copy() {
     try {
       const text = ip ? ip.questions.map((q, i) => `${i + 1}. ${q.question}\nPurpose: ${q.purpose}\nIllustrative indicators: ${q.expected_indicators.join("; ")}\nFollow-ups: ${q.follow_ups.join("; ")}`).join("\n\n")
-        : vp ? `${vp.title}\n\nAbout the Role\n${vp.about_role}\n\nResponsibilities\n${vp.responsibilities.join("\n")}\n\nRequirements\n${vp.essential_requirements.join("\n")}` : "";
+        : vp ? vacancyProposalText(vp) : "";
       await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1800);
     } catch { setError("Clipboard access is unavailable. Select and copy the displayed text."); }
   }
@@ -134,8 +165,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
     {kind === "vacancy" ? <>
       <label className="block text-sm font-medium">Short role brief<textarea value={brief} maxLength={4000} onChange={e => setBrief(e.target.value)} className={cn(inputClass, "mt-2 min-h-28 py-3")} placeholder="e.g. Hire a junior AI engineer to help build our internal support chatbot." /></label>
     </> : <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Number of questions<input type="number" min={1} max={15} value={count} onChange={e => setCount(Number(e.target.value))} className={cn(inputClass, "mt-2 h-11")} /></label><label className="text-sm font-medium">Application ID (optional)<input type="number" min={1} value={application} onChange={e => setApplication(e.target.value)} className={cn(inputClass, "mt-2 h-11")} placeholder="Leave blank for a role-level set" /><span className="mt-1 block text-xs font-normal text-slate-500">Must be pinned to this exact approved configuration. No applicant answers or personal data are used.</span></label></div>}
-    <div className="flex flex-wrap items-center gap-3"><button type="button" disabled={busy || running || locked || (kind === "vacancy" && !brief.trim()) || count < 1 || count > 15} onClick={() => void generate()} className={buttonClass()}>{busy || running ? <Spinner /> : kind === "vacancy" ? <FilePenLine /> : <ClipboardList />}{running ? "Processing…" : kind === "vacancy" ? "Generate vacancy proposal" : "Generate interview questions"}</button><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost" })}><RefreshCw />Refresh history</button></div>
-    {!!jobs.length && <label className="block text-sm font-medium">Proposal history<select aria-label="Proposal history" className={cn(inputClass, "mt-2 h-11")} value={current?.id ?? ""} onChange={e => { setSelected(Number(e.target.value)); setReviewed(false); }} >{jobs.map(j => <option key={j.id} value={j.id}>Request {j.id} · {j.status}{j.saved ? " · saved" : ""}{j.applied_revision ? " · applied" : ""}</option>)}</select></label>}
+    <div className="flex flex-wrap items-center gap-3"><button type="button" disabled={busy || running || locked || (kind === "vacancy" && !brief.trim()) || count < 1 || count > 15} onClick={() => void generate()} className={buttonClass()}>{busy || running ? <Spinner /> : kind === "vacancy" ? <FilePenLine /> : <ClipboardList />}{running ? "Processing…" : kind === "vacancy" ? "Generate vacancy proposal" : "Generate interview questions"}</button><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost" })}><RefreshCw />Refresh proposal</button></div>
     {current && <p role="status" className="text-sm text-slate-500">{current.status} · Reported tokens: {current.llm_usage?.reported_totals.total_tokens ?? "not reported"}{current.failure_reason ? ` · ${current.failure_reason}` : ""}</p>}
     {current?.llm_calls?.some(call => call.validation_errors?.length) && <section aria-label="Validation details" className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
       <h4 className="text-sm font-semibold">Model output validation details</h4>

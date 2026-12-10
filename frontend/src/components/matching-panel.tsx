@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Calculator, ChevronRight, RefreshCw } from "lucide-react";
 import { CitedEvidence, Citation } from "@/components/ui/evidence";
 import { adminRequest as request } from "@/lib/admin-api";
-import { formatDateTime } from "@/lib/datetime";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
-import { buttonClass, cardClass, inputClass } from "@/components/ui/styles";
+import { buttonClass, cardClass } from "@/components/ui/styles";
 
 type Criterion = { criterion_id: number; name: string; description: string; weight: string; anchors: { rating: number; description: string }[]; state: "assessed" | "unknown"; rating: number | null; explanation: string; points: string | null; citations: { evidence_id: number; source_id: number; quote: string }[] };
 type Result = { id: number; job_id: number; configuration_id: number; document_version: number; extraction_id: number; created_at: string; status: "complete" | "partial"; earned_points: string; assessed_weight: string; unresolved_weight: string; final_total: string | null; superseded: boolean; superseded_at_completion: boolean; criteria: Criterion[]; sources: { source_id: number; location: string; text: string }[] };
@@ -16,7 +15,6 @@ type History = { jobs: Job[]; items: Result[] };
 export function MatchingPanel({ applicationId, documentId, extractionId, enabled }: { applicationId: number; documentId: number; extractionId: number; enabled: boolean }) {
   const base = `/staff/applications/${applicationId}/resumes/${documentId}`;
   const [history, setHistory] = useState<History | null>(null);
-  const [selected, setSelected] = useState<number | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -38,7 +36,7 @@ export function MatchingPanel({ applicationId, documentId, extractionId, enabled
     return () => { cancelled = true; clearTimeout(timer); };
   }, [base, refresh]);
   const running = history?.jobs.some(j => ["queued", "running"].includes(j.status));
-  const result = history?.items.find(r => r.id === selected) ?? history?.items[0];
+  const result = history?.items[0];
   async function match() {
     if (busy || running || !history || !enabled) return;
     pending.current ??= crypto.randomUUID();
@@ -57,7 +55,7 @@ export function MatchingPanel({ applicationId, documentId, extractionId, enabled
     {!enabled && <Alert tone="info">This resume is read-only. Existing matching history remains available.</Alert>}
     {history?.jobs[0] && <div role="status" aria-live="polite" className="rounded-xl bg-slate-50 p-4 text-sm"><strong>Request {history.jobs[0].id} · {history.jobs[0].status}</strong><p className="mt-1 text-slate-500">Attempt {history.jobs[0].attempts}/{history.jobs[0].max_attempts} · Reported tokens: {history.jobs[0].llm_usage.reported_totals.total_tokens ?? "Not reported"}</p>{history.jobs[0].failure_reason && <p className="mt-2 text-red-700">{history.jobs[0].failure_reason}. Any saved result below belongs to an earlier successful request.</p>}</div>}
     {history && !result && <p className="text-sm text-slate-500">No saved matching result yet.</p>}
-    {result && <><label className="block font-medium">Matching result history<select className={`${inputClass} mt-2 h-12`} value={result.id} onChange={e => setSelected(Number(e.target.value))}>{history?.items.map(r => <option key={r.id} value={r.id}>Request {r.job_id} · extraction {r.extraction_id} · {formatDateTime(r.created_at)}</option>)}</select></label>
+    {result && <>
       {(result.superseded || result.superseded_at_completion) && <Alert tone="warning">Newer resume or extraction inputs exist. This saved result is historical.</Alert>}
       <div className={`grid gap-3 ${result.status === "partial" ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}><Metric label={result.status === "complete" ? "Final rubric points / 100" : "Partial earned points"} value={result.final_total ?? result.earned_points} /><Metric label="Rated weight" value={`${result.assessed_weight}%`} />{result.status === "partial" && <Metric label="Unrated weight" value={`${result.unresolved_weight}%`} />}</div>
       {result.status === "partial" && <Alert tone="info">This older result has unrated criteria, so no final score is shown. Refresh matching to rate every criterion (missing evidence now rates 0 / 4).</Alert>}

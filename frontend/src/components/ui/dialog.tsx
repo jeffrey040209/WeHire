@@ -5,6 +5,15 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { buttonClass, cn } from "@/components/ui/styles";
 
+/** Jewel-cut accent tile for the header icon: gradient body, top light, inner edges and a soft accent glow. */
+const iconTile = cn(
+  "grid size-11 shrink-0 place-items-center rounded-[0.95rem] text-white [&_svg]:size-[1.15rem] [&_svg]:stroke-[1.75]",
+  "bg-[radial-gradient(110%_70%_at_28%_0%,rgb(255_255_255/0.34),transparent_58%),linear-gradient(155deg,var(--color-accent)_0%,var(--color-accent-deep)_62%,color-mix(in_oklab,var(--color-accent-deep)_68%,black)_100%)]",
+  "shadow-[inset_0_1px_0_rgb(255_255_255/0.35),inset_0_-1px_0_rgb(0_0_0/0.18),0_0_0_1px_color-mix(in_oklab,var(--color-accent-deep)_40%,transparent),0_12px_24px_-12px_var(--color-accent-glow)]",
+  "dark:bg-[radial-gradient(110%_70%_at_28%_0%,rgb(255_255_255/0.2),transparent_60%),linear-gradient(155deg,rgb(183_160_252/0.55),rgb(124_92_220/0.32))]",
+  "dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_0_0_1px_rgb(196_181_253/0.28),0_12px_26px_-12px_var(--color-accent-glow)]",
+);
+
 type DialogProps = {
   open: boolean;
   onClose: () => void;
@@ -63,7 +72,7 @@ function DialogSurface({ onClose, title, description, icon, dismissible = true, 
         className={cn("glass-solid pointer-events-auto relative w-full rounded-[1.75rem]", size === "sm" ? "max-w-md" : size === "lg" ? "flex max-h-[calc(100dvh-1.5rem)] max-w-3xl flex-col sm:max-h-[min(88dvh,60rem)]" : "max-w-lg")}
       >
         <div className={cn("flex items-start gap-4 px-6 pb-2 pt-6 sm:px-7 sm:pt-7", size === "lg" && "shrink-0 border-b border-slate-200/70 pb-4")}>
-          {icon && <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-100 [&_svg]:size-5">{icon}</span>}
+          {icon && <span aria-hidden className={iconTile}>{icon}</span>}
           <div className="min-w-0 flex-1 pt-0.5">
             <h2 id={titleId} className="text-lg font-semibold tracking-tight text-slate-900">{title}</h2>
             {description && <div id={descriptionId} className="mt-1 break-words text-sm leading-6 text-slate-500">{description}</div>}

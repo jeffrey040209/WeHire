@@ -7,11 +7,12 @@ import { PipelineStatus } from "@/components/pipeline-status";
 import { EligibilityReview } from "@/components/eligibility-review";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, ChevronDown, ChevronsDownUp, ChevronsUpDown, Download, FileSearch, FileText, LayoutDashboard, RefreshCw, ShieldCheck, UsersRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, ChevronDown, ChevronsDownUp, ChevronsUpDown, FileSearch, FileText, LayoutDashboard, RefreshCw, ShieldCheck, UsersRound } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
 import { UserMenu } from "@/components/user-menu";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { Reveal } from "@/components/ui/motion";
+import { FileCard } from "@/components/ui/file-card";
 import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 import { API_URL, type Identity } from "@/lib/api";
 import { evidenceRequest as request, type ApplicationList, type StaffApplication, type ResumeDocument, type ExtractionJob, type EvidenceResponse, type EvidenceRun, type EvidenceFact } from "@/lib/resume-evidence";
@@ -134,7 +135,6 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
   const [runId, setRunId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -178,21 +178,14 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
     } catch (error) { if (mounted.current) setError((error as Error).message); }
     finally { if (mounted.current) setBusy(false); }
   }
-  async function download() {
-    setDownloading(true); setError("");
-    try {
-      const response = await fetch(`${API_URL}${base}/download`, { credentials: "include", cache: "no-store" });
-      if (response.status === 401) { window.location.replace("/sign-in"); return; }
-      if (!response.ok) throw new Error("Unable to download this resume. Your access may have changed.");
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob); const link = window.document.createElement("a");
-      link.href = url; link.download = document.original_filename; link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (error) { if (mounted.current) setError((error as Error).message); }
-    finally { if (mounted.current) setDownloading(false); }
+  async function loadResume(signal: AbortSignal) {
+    const response = await fetch(`${API_URL}${base}/download`, { credentials: "include", cache: "no-store", signal });
+    if (response.status === 401) { window.location.replace("/sign-in"); throw new Error("Please sign in again."); }
+    if (!response.ok) throw new Error("Unable to open this resume. Your access may have changed.");
+    return response.blob();
   }
   return <div className="mt-5 space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-slate-50 p-4"><div className="min-w-0"><p className="break-all text-sm font-medium">{document.original_filename}</p><p className="mt-1 text-xs leading-6 text-slate-500">{(document.size_bytes / 1024).toFixed(1)} KB · {document.file_type.toUpperCase()} · {formatDateTime(document.created_at)}</p></div><button disabled={downloading} onClick={() => void download()} className={buttonClass({ variant: "secondary", size: "sm" })}>{downloading ? <Spinner /> : <Download aria-hidden />}Download original</button></div>
+    <FileCard key={document.id} eyebrow={`${latest ? "Latest · " : ""}Resume · v${document.version}`} filename={document.original_filename} fileType={document.file_type} sizeBytes={document.size_bytes} detail={formatDateTime(document.created_at)} load={loadResume} />
     {(!latest || evidence?.superseded) && <Alert tone="warning">This is an earlier resume version. Its evidence is available for reference; select the latest file to request extraction.</Alert>}
     {!canExtract && <Alert tone="warning">This vacancy is not active and approved. Existing files and evidence remain available for review.</Alert>}
     <div className="rounded-2xl border border-brand-100 bg-brand-50/60 p-5"><div className="flex flex-wrap items-start justify-between gap-4"><div className="max-w-sm"><h3 className="flex items-center gap-2 font-semibold"><FileSearch aria-hidden className="size-4 text-brand-600" />AI evidence extraction</h3><p className="mt-2 text-sm leading-6 text-slate-500">Organise professional experience with source quotations. This uses the configured AI model; it does not score or reject candidates.</p></div><button type="button" disabled={busy || running || loading || readFailed || !latest || !canExtract || !!evidence?.superseded} aria-busy={busy || running} onClick={() => void extract()} className={buttonClass()}>{busy || running ? <Spinner /> : <ArrowRight aria-hidden />}{busy ? "Submitting…" : running ? "Processing…" : job?.status === "failed" ? "Retry extraction" : run ? "Extract again" : "Reassess evidence"}</button></div>

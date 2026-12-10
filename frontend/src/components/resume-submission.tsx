@@ -2,7 +2,7 @@
 
 import { useCallback,useEffect,useRef,useState } from "react";
 import Link from "next/link";
-import { ArrowLeft,Download,FileText,LockKeyhole } from "lucide-react";
+import { ArrowLeft,FileText,LockKeyhole } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
 import { ApplicationCompletion } from "@/components/application-completion";
 import { MandatoryAnswers } from "@/components/mandatory-answers";
@@ -10,6 +10,7 @@ import { UserMenu } from "@/components/user-menu";
 import { Alert,Badge,Spinner } from "@/components/ui/feedback";
 import { Reveal } from "@/components/ui/motion";
 import { UploadPill } from "@/components/ui/upload-pill";
+import { FileCard } from "@/components/ui/file-card";
 import { buttonClass,cardClass,cn,inputClass } from "@/components/ui/styles";
 import { API_URL,type Identity } from "@/lib/api";
 import { adminRequest as request } from "@/lib/admin-api";
@@ -42,7 +43,7 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
   const [maxBytes,setMaxBytes]=useState(10485760);const [versions,setVersions]=useState<Resume[]>([]);
   const [file,setFile]=useState<File|null>(null);const [progress,setProgress]=useState(0);
   const [busy,setBusy]=useState(false);const [uploaded,setUploaded]=useState(false);const [loading,setLoading]=useState(true);const [historyLoading,setHistoryLoading]=useState(false);
-  const [error,setError]=useState("");const [notice,setNotice]=useState("");const [downloading,setDownloading]=useState<number|null>(null);
+  const [error,setError]=useState("");const [notice,setNotice]=useState("");
   const [preview,setPreview]=useState<TextPreview|null>(null);const [reading,setReading]=useState<number|null>(null);
   const pendingKey=useRef<string|null>(null);const [answersPending,setAnswersPending]=useState(false);
   const selected=bindings.find(b=>String(b.application_id)===application);
@@ -74,7 +75,7 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
       const csrf=await request<{csrf_token:string}>("/auth/csrf");
       const result=await transfer(`/applications/${application}/resumes`,file,pendingKey.current,csrf.csrf_token,setProgress);
       const history=await request<{items:Resume[]}>(`/applications/${application}/resumes`);setVersions(history.items);
-      setNotice(result.duplicate?"This resume is already saved. No duplicate version was created.":`Resume received successfully · version ${result.document.version}.`);
+      setNotice(result.duplicate?"This resume is already saved. No duplicate version was created.":"");
       pendingKey.current=null;setFile(null);setUploaded(true);
     }catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
@@ -84,13 +85,10 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
     try{setPreview(await request<TextPreview>(`/applications/${application}/resumes/${item.id}/text`));}
     catch(e){setError((e as Error).message);}finally{setReading(null);}
   }
-  async function download(item:Resume){
-    setDownloading(item.id);setError("");
-    try{
-      const response=await fetch(`${API_URL}/applications/${application}/resumes/${item.id}/download`,{credentials:"include",cache:"no-store"});
-      if(!response.ok)throw new Error(response.status===401?"Please sign in again.":"This resume is unavailable.");
-      const url=URL.createObjectURL(await response.blob());const link=document.createElement("a");link.href=url;link.download=item.original_filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    }catch(e){setError((e as Error).message);}finally{setDownloading(null);}
+  async function loadResume(item:Resume,signal:AbortSignal){
+    const response=await fetch(`${API_URL}/applications/${application}/resumes/${item.id}/download`,{credentials:"include",cache:"no-store",signal});
+    if(!response.ok)throw new Error(response.status===401?"Please sign in again.":"This resume is unavailable.");
+    return response.blob();
   }
   return <div data-theme="candidate" className="min-h-dvh text-slate-900">
     <AppHeader caption="Resume submission" account={<UserMenu user={user}/>}/>
@@ -98,7 +96,7 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
       <div className="flex flex-wrap items-center gap-2"><Link href="/candidate" className={buttonClass({variant:"ghost",size:"sm"})}><ArrowLeft aria-hidden/>Your input pages</Link><Link href="/candidate/vacancies" className={buttonClass({variant:"secondary",size:"sm"})}>Explore vacancies</Link></div>
       <Reveal className="feature-panel relative mt-5 overflow-hidden rounded-[2rem] p-7 text-white shadow-lift sm:p-9"><div aria-hidden className="grid-fade absolute inset-0"/><div className="relative"><Badge tone="neutral" className="bg-white/15 text-white">Candidate · Resume</Badge><h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Your experience starts here.</h1><p className="mt-3 max-w-xl text-sm leading-7 text-white/80">Submit your resume securely for the vacancy you selected. You can replace it later while retaining your earlier submissions.</p></div></Reveal>
       {error&&<Alert className="mt-5">{error}</Alert>}
-      {notice&&<Alert tone="success" className="mt-5">{notice} Next, complete the required DISC and IQ result uploads below.</Alert>}
+      {notice&&<Alert tone="info" className="mt-5">{notice}</Alert>}
       {application&&versions.length>0&&<div className="mt-5"><ApplicationCompletion key={application} applicationId={Number(application)} refresh={versions[0]?.id} roleTitle={selected?.role_title}/></div>}
       {loading?<div role="status" className="flex items-center gap-3 py-14"><Spinner/>Loading your submission options…</div>:!bindings.length?<section className={cn(cardClass,"mt-6 p-8 text-center")}><LockKeyhole aria-hidden className="mx-auto size-10 text-brand-500"/><h2 className="mt-4 text-lg font-semibold">Choose a vacancy to get started</h2><p className="mx-auto mt-2 max-w-lg text-sm leading-7 text-slate-500">Explore approved vacancies, choose a role and continue directly to resume upload.</p><Link href="/candidate/vacancies" className={buttonClass({className:"mt-5"})}>Explore vacancies</Link></section>:<div className="mt-6 grid gap-5 lg:grid-cols-[1.2fr_1fr]">
         <section className={cn(cardClass,"p-5 sm:p-7")}>
@@ -111,7 +109,8 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
           <p className="mt-4 flex items-start gap-2 text-xs leading-6 text-slate-500"><LockKeyhole aria-hidden className="mt-1 size-3 shrink-0"/>Only your account and authorised recruitment staff can access these files.</p>
         </section>
         <section className={cn(cardClass,"p-5 sm:p-7")} aria-label="Submitted resumes"><h2 className="text-lg font-semibold">Your submitted files</h2><p className="mt-1 text-sm leading-6 text-slate-500">Earlier versions remain available when you replace your resume.</p>
-          {historyLoading?<div role="status" className="mt-6 flex items-center gap-2 text-sm text-slate-500"><Spinner/>Loading files…</div>:!versions.length?<div className="mt-6 rounded-2xl bg-slate-50 p-7 text-center"><FileText aria-hidden className="mx-auto size-9 text-slate-400"/><p className="mt-3 text-sm text-slate-500">No resume submitted for this role yet.</p></div>:<ul className="mt-5 space-y-3">{versions.map((item,index)=><li key={item.id} className="rounded-2xl border border-slate-200/70 bg-white/40 p-4"><div className="flex items-center justify-between gap-2"><Badge tone={index===0?"brand":"neutral"}>{index===0?"Latest · ":""}Version {item.version}</Badge><span className="text-xs uppercase text-slate-400">{item.file_type}</span></div><p className="mt-3 break-all text-sm font-semibold">{item.original_filename}</p><p className="mt-2 text-xs leading-6 text-slate-500">{(item.size_bytes/1024).toFixed(1)} KB · {formatDateTime(item.created_at)}</p><button type="button" disabled={downloading!==null} onClick={()=>void download(item)} className={buttonClass({variant:"ghost",size:"sm",className:"mt-3 -ml-2"})}>{downloading===item.id?<Spinner/>:<Download aria-hidden/>}Download version {item.version}</button><button type="button" disabled={reading!==null} onClick={()=>void readText(item)} className={buttonClass({variant:"ghost",size:"sm",className:"mt-3"})}>{reading===item.id?<Spinner/>:<FileText aria-hidden/>}{preview?.document_id===item.id?"Hide text":"View extracted text"}</button>
+          {historyLoading?<div role="status" className="mt-6 flex items-center gap-2 text-sm text-slate-500"><Spinner/>Loading files…</div>:!versions.length?<div className="mt-6 rounded-2xl bg-slate-50 p-7 text-center"><FileText aria-hidden className="mx-auto size-9 text-slate-400"/><p className="mt-3 text-sm text-slate-500">No resume submitted for this role yet.</p></div>:<ul className="mt-5 space-y-3">{versions.map((item,index)=><li key={item.id}><FileCard eyebrow={`${index===0?"Latest · ":""}Resume · v${item.version}`} filename={item.original_filename} fileType={item.file_type} sizeBytes={item.size_bytes} detail={formatDateTime(item.created_at)} load={signal=>loadResume(item,signal)}
+              footer={<button type="button" disabled={reading!==null} onClick={()=>void readText(item)} className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50">{reading===item.id&&<Spinner className="size-3.5"/>}{preview?.document_id===item.id?"Hide extracted text":"View extracted text"}</button>}/>
             {preview?.document_id===item.id&&<section aria-label={`Resume text version ${item.version}`} className="mt-4 rounded-xl border border-brand-100 bg-white/60 p-4"><h3 className="text-sm font-semibold">Extracted resume text</h3><p className="mt-2 text-xs leading-6 text-slate-500">Text read from your file. Formatting and reading order may differ from the original.</p>
               {preview.text_status==="partial_text"&&<Alert tone="warning" className="mt-3">Some PDF pages have no readable text and may need OCR.</Alert>}
               {preview.text_truncated&&<Alert tone="info" className="mt-3">This preview reached the text limit. The original file is unchanged.</Alert>}

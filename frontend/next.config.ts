@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
   },
   // Three assessment screenshots may total 15 MB plus multipart overhead.
   experimental: { proxyClientMaxBodySize: "16mb" },
+  // Hide the floating Next.js "N" dev-tools badge; build and runtime errors still show their overlay.
+  devIndicators: false,
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

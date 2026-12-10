@@ -97,7 +97,8 @@ function RecordPicker({ name, label, resource, kind }: { name: string; label: st
   </fieldset>;
 }
 
-function ManagementForm({ open, state, onClose, onSave }: { open: boolean; state: FormState; onClose: () => void; onSave: () => void }) {
+function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolean; state: FormState; onClose: () => void; onSave: () => void; studio: boolean }) {
+  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [role, setRole] = useState("hr");
@@ -112,6 +113,7 @@ function ManagementForm({ open, state, onClose, onSave }: { open: boolean; state
     if (["user", "password"].includes(state.mode) && value("password") !== value("confirm")) { setError("The passwords do not match."); return; }
     if (values.get("is_admin") && !(await confirm({ title: "Grant administrator access?", message: "Grant administrator access to this new account?", confirmLabel: "Grant access", icon: <ShieldCheck /> }))) return;
     setPending(true);
+    let leaving = false;
     try {
       switch (state.mode) {
         case "user": await adminRequest("/admin/users", "POST", { email: value("email"), password: value("password"), role: value("role"), is_admin: values.get("is_admin") === "on" }); break;
@@ -120,7 +122,12 @@ function ManagementForm({ open, state, onClose, onSave }: { open: boolean; state
           if (value("operation") === "grant") await adminRequest(`/admin/users/${state.row!.id}/roles`, "POST", { role: value("role") });
           else await adminRequest(`/admin/users/${state.row!.id}/roles/${value("role")}`, "DELETE");
           break;
-        case "vacancy": await adminRequest("/admin/vacancies", "POST", { title: value("title") }); break;
+        case "vacancy": {
+          const created = await adminRequest<{ id: number }>("/admin/vacancies", "POST", { title: value("title") });
+          // A new vacancy is only a title; continue straight into the studio to set up its brief, scorecard and approval.
+          if (studio) { leaving = true; router.push(`/staff/vacancies?id=${created.id}`); return; }
+          break;
+        }
         case "edit-vacancy": await adminRequest(`/admin/vacancies/${state.row!.id}`, "PATCH", { title: value("title") }); break;
         case "assignment": await adminRequest("/admin/assignments", "POST", { user_id: Number(value("user_id")), vacancy_id: Number(value("vacancy_id")) }); break;
         case "test": await adminRequest("/admin/tests", "POST", { kind: value("kind"), name: value("name"), url: value("url") }); break;
@@ -129,7 +136,7 @@ function ManagementForm({ open, state, onClose, onSave }: { open: boolean; state
       onSave();
       onClose();
     } catch (error) { setError(error instanceof Error ? error.message : "Unable to save changes."); }
-    finally { setPending(false); }
+    finally { if (!leaving) setPending(false); }
   }
 
   return <>
@@ -161,7 +168,7 @@ function ManagementForm({ open, state, onClose, onSave }: { open: boolean; state
             <label className="block"><span className={fieldLabel}>Role</span><select name="role" className={selectClass}><option value="hr">HR</option><option value="hiring_manager">Hiring manager</option><option value="candidate">Candidate</option></select></label>
           </div>
         </>}
-        {["vacancy", "edit-vacancy"].includes(state.mode) && <TextField name="title" label="Vacancy title" icon={<BriefcaseBusiness />} required maxLength={200} defaultValue={state.row?.title ?? ""} hint="An access record only. Full job descriptions will be added later." />}
+        {["vacancy", "edit-vacancy"].includes(state.mode) && <TextField name="title" label="Vacancy title" icon={<BriefcaseBusiness />} required maxLength={200} defaultValue={state.row?.title ?? ""} hint={state.mode === "vacancy" ? studio ? "Next, you will set up the job description, scorecard and approval in the vacancy studio." : "Staff assigned to this vacancy set up the job description, scorecard and approval in the vacancy studio." : "Changes the vacancy title only."} />}
         {["test", "edit-test"].includes(state.mode) && <>
           <label className="block"><span className={fieldLabel}>Test type</span><select name="kind" defaultValue={state.row?.kind ?? "disc"} className={selectClass}><option value="disc">DISC personality test</option><option value="iq">IQ test</option></select></label>
           <TextField name="name" label="Display name" icon={<Tag />} required maxLength={32} defaultValue={state.row?.name ?? ""} hint="Shown to candidates, e.g. Mensa Norway. Up to 32 characters." />
@@ -172,7 +179,7 @@ function ManagementForm({ open, state, onClose, onSave }: { open: boolean; state
         <FormMessage message={error} />
         <div className="flex flex-col-reverse gap-3 border-t border-slate-200/70 pt-5 sm:flex-row sm:justify-end">
           <button disabled={pending} type="button" onClick={onClose} className={buttonClass({ variant: "secondary" })}>Cancel</button>
-          <button disabled={pending} aria-busy={pending} className={buttonClass()}>{pending ? <><Spinner />Saving…</> : <><CheckCircle2 aria-hidden />Save changes</>}</button>
+          <button disabled={pending} aria-busy={pending} className={buttonClass()}>{pending ? <><Spinner />{state.mode === "vacancy" && studio ? "Opening studio…" : "Saving…"}</> : <><CheckCircle2 aria-hidden />{state.mode === "vacancy" ? studio ? "Create and set up" : "Create vacancy" : "Save changes"}</>}</button>
         </div>
       </form>
     </Dialog>
@@ -455,7 +462,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
       </motion.div>}</AnimatePresence>
     </div>
 
-    {dialog.state && <ManagementForm key={dialog.id} open={dialog.open} state={dialog.state} onClose={() => setDialog(current => ({ ...current, open: false }))} onSave={() => { setNotice("Changes saved."); void load(); }} />}
+    {dialog.state && <ManagementForm key={dialog.id} open={dialog.open} state={dialog.state} onClose={() => setDialog(current => ({ ...current, open: false }))} onSave={() => { setNotice("Changes saved."); void load(); }} studio={user.roles.some(role => role === "hr" || role === "hiring_manager")} />}
     {confirmDialog}
   </div>;
 }

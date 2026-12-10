@@ -3,6 +3,7 @@
 import { Archive, ArrowLeft, ArrowRight, ArrowUp, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Pencil, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppHeader } from "@/components/app-frame";
 import { WorkflowWatcher } from "@/components/pipeline-status";
@@ -37,6 +38,11 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("approved");
   const [active, setActive] = useState<number | null>(initialId);
+  // cacheComponents keeps a visited studio alive between navigations, so useState(initialId) alone goes stale:
+  // follow the URL's ?id= whenever it changes (e.g. arriving from Administration's Create vacancy).
+  const urlId = useSearchParams().get("id");
+  const [seenUrlId, setSeenUrlId] = useState(urlId);
+  if (urlId !== seenUrlId) { setSeenUrlId(urlId); setActive(urlId && /^\d+$/.test(urlId) ? Number(urlId) : null); }
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [loading, setLoading] = useState(true);

@@ -7,8 +7,9 @@ export function cn(...classes: (string | false | null | undefined)[]) {
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "soft";
 type Size = "sm" | "md" | "lg";
 
+// Labelled buttons show text only: icons are hidden, except loading spinners, back arrows and icon-only buttons (aria-label).
 const base =
-  "relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0";
+  "relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&:not([aria-label])_svg:not([data-spinner]):not(.lucide-arrow-left):not(.lucide-chevron-left)]:hidden";
 
 const variants: Record<Variant, string> = {
   primary: "btn-accent text-white shadow-brand ring-1 ring-inset ring-white/15 hover:-translate-y-px hover:shadow-[0_14px_30px_-10px_var(--color-accent-glow)]",

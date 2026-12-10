@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from app.core.permissions import require_candidate,require_staff,require_admin
+from app.core.datetime_display import display_datetime
 from app.core.security import AuthContext,require_csrf
 from app.db.session import get_db_session
 from app.services import assessments as service,documents,jobs
@@ -57,7 +58,8 @@ def retry(application_id:Id,submission_id:Id,idempotency_key:Key,auth:AuthContex
 @router.get('/admin/applications/{application_id}/assessments')
 def admin_list(application_id:Id,auth:AuthContext=Depends(require_admin),db:Session=Depends(get_db_session)):
     data=call(service.listing,db,application_id,auth.user.id,admin=True)
-    data['resumes']=[{'id':row.id,'original_filename':row.original_filename,'version':row.version} for row in service.document_store.versions(db,application_id)]
+    data['resumes']=[{'id':row.id,'original_filename':row.original_filename,'version':row.version,'file_type':row.file_type,
+        'size_bytes':row.size_bytes,'created_at':display_datetime(row.created_at)} for row in service.document_store.versions(db,application_id)]
     return data
 
 @router.get('/admin/applications/{application_id}/resumes/{document_id}/download')

@@ -3,8 +3,9 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { API_URL } from "@/lib/api";
-import { Brain, Check, CircleAlert, Download, FileText, Files, Fingerprint, ImageOff, LoaderCircle, RefreshCw } from "lucide-react";
+import { Brain, Check, CircleAlert, FileText, Files, Fingerprint, ImageOff, LoaderCircle, RefreshCw } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
+import { FileCard } from "@/components/ui/file-card";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { buttonClass, cn, inputClass } from "@/components/ui/styles";
 
@@ -13,7 +14,7 @@ const words=(value?:string|null)=>value?value.replaceAll("_"," "):"";
 
 type Explanation={summary_sentences:string[];highlights:string[];limitations:string[]};
 type Submission={interpretation_history?:{job_id:number;status:string;explanation:Explanation|null}[];report_status?:string;id:number;kind:"disc"|"iq";version:number;provider:string;status:string;failure_reason:string|null;images:{id:number;position:number;original_filename:string}[];extracted?:{status:string;fields:{label:string;value:string;image:number;quote:string}[]};explanation?:Explanation};
-type Data={completion?:{complete:boolean;missing:string[];received?:Record<string,boolean>;processing?:Record<string,string>};items:Submission[];resumes?:{id:number;original_filename:string;version:number}[]};
+type Data={completion?:{complete:boolean;missing:string[];received?:Record<string,boolean>;processing?:Record<string,string>};items:Submission[];resumes?:{id:number;original_filename:string;version:number;file_type?:string;size_bytes?:number;created_at?:string}[]};
 
 function BoldSummary({value}:{value:Explanation}){
  const highlights=[...new Set(value.highlights)].sort((a,b)=>b.length-a.length);
@@ -51,7 +52,10 @@ export function AssessmentResults({applicationId,mode="staff",kind,focus}:{appli
   {error&&<Alert>{error}</Alert>}
   {data?.completion&&mode!=="candidate"&&<Alert tone={data.completion.complete&&!Object.values(data.completion.processing||{}).some(state=>state!=="succeeded")?"success":"info"}>{data.completion.complete?"All required files uploaded. See each assessment’s interpretation status below; upload receipt does not confirm successful processing.":`Application uploads incomplete: ${data.completion.missing.map(value=>value.toUpperCase()).join(", ")} required.`}</Alert>}
   {mode==="admin"&&<section data-artifact="resume" className="scroll-mt-2 rounded-2xl border border-slate-200/80 bg-white/60 p-4 sm:p-5"><div className="flex items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-500/10 text-brand-600"><FileText aria-hidden className="size-[18px]"/></span><h3 className="font-semibold">Resume</h3></div>
-   {!data?<p role="status" className="mt-4 flex items-center gap-2 text-sm text-slate-500"><Spinner/>Loading…</p>:data.resumes?.length?<ul className="mt-4 space-y-2">{data.resumes.map((file,i)=><li key={file.id}><a href={`${API_URL}${base}/resumes/${file.id}/download`} target="_blank" rel="noreferrer" className="group flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white/70 px-3.5 py-2.5 transition hover:-translate-y-px hover:border-brand-300 hover:shadow-lift"><span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700 group-hover:text-brand-700">{file.original_filename}</span><Badge tone={i===0?"brand":"neutral"}>{i===0?"Latest · ":""}v{file.version}</Badge><Download aria-hidden className="size-4 shrink-0 text-slate-400 group-hover:text-brand-600"/></a></li>)}</ul>:<p className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-5 text-center text-sm text-slate-500">No resume uploaded.</p>}
+   {!data?<p role="status" className="mt-4 flex items-center gap-2 text-sm text-slate-500"><Spinner/>Loading…</p>:data.resumes?.length?<ul className="mt-4 space-y-2.5">{data.resumes.map((file,i)=><li key={file.id}><FileCard eyebrow={`${i===0?"Latest · ":""}Resume · v${file.version}`} filename={file.original_filename} fileType={file.file_type??file.original_filename.split(".").pop()??"file"} sizeBytes={file.size_bytes??0} detail={file.created_at} load={async signal=>{
+     const response=await fetch(`${API_URL}${base}/resumes/${file.id}/download`,{credentials:"include",cache:"no-store",signal});
+     if(!response.ok)throw new Error(response.status===401?"Please sign in again.":"This resume is no longer available to your account.");
+     return response.blob();}}/></li>)}</ul>:<p className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-5 text-center text-sm text-slate-500">No resume uploaded.</p>}
   </section>}
   {(["disc","iq"] as const).filter(type=>!kind||type===kind).map(type=>{
    const rows=data?.items.filter(item=>item.kind===type)||[];const item=rows.find(row=>row.id===selected[type])||rows[0];

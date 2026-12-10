@@ -21,7 +21,6 @@ export function MandatoryAnswers({ applicationId, onPendingChange }: { applicati
   const [data, setData] = useState<View | null>(null);
   const [draft, setDraft] = useState<Record<number, Answer>>({});
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<HistoryRow[] | null>(null);
   const [attempted, setAttempted] = useState(false);
@@ -37,7 +36,7 @@ export function MandatoryAnswers({ applicationId, onPendingChange }: { applicati
   async function confirm() {
     if (!data?.configuration_id) return;
     setBusy(true); setError("");
-    try { const value = await request<View>(`${base}/mandatory-context`, "POST", { configuration_id: data.configuration_id, confirmed: true }); if (mounted.current) { accept(value); setNotice("Application requirements confirmed."); } }
+    try { const value = await request<View>(`${base}/mandatory-context`, "POST", { configuration_id: data.configuration_id, confirmed: true }); if (mounted.current) { accept(value); } }
     catch (e) { if (mounted.current) setError((e as Error).message); }
     finally { if (mounted.current) setBusy(false); }
   }
@@ -63,15 +62,15 @@ export function MandatoryAnswers({ applicationId, onPendingChange }: { applicati
   async function save() {
     if (!data?.can_answer) return;
     if (unanswered.length) {
-      setAttempted(true); setNotice("");
+      setAttempted(true);
       setError(`Please answer all ${questions.length} questions. ${unanswered.length} still ${unanswered.length === 1 ? "needs" : "need"} an answer.`);
       focusFirstOpen(); return;
     }
     const body = { configuration_id: data.configuration_id, questionnaire_id: data.questionnaire_id, previous_submission_id: data.previous_submission_id, answers: data.questions.filter(item => draft[item.question_id]).map(item => ({ question_id: item.question_id, answer: draft[item.question_id] })) };
     const serialized = JSON.stringify(body);
     if (pending.current?.body !== serialized) pending.current = { body: serialized, key: crypto.randomUUID() };
-    setBusy(true); setError(""); setNotice("");
-    try { const value = await request<View>(`${base}/mandatory-answers`, "POST", body, { "Idempotency-Key": pending.current.key }); if (mounted.current) { accept(value); pending.current = null; setHistory(null); setAttempted(false); setNotice("Your answers are saved. Earlier responses remain in your history."); } }
+    setBusy(true); setError("");
+    try { const value = await request<View>(`${base}/mandatory-answers`, "POST", body, { "Idempotency-Key": pending.current.key }); if (mounted.current) { accept(value); pending.current = null; setHistory(null); setAttempted(false); } }
     catch (e) { if (mounted.current) setError((e as Error).message); }
     finally { if (mounted.current) setBusy(false); }
   }
@@ -83,7 +82,7 @@ export function MandatoryAnswers({ applicationId, onPendingChange }: { applicati
   }
   return <section id="mandatory-questions" aria-label="Mandatory-rule answers" className={cn(cardClass, "mt-6 min-w-0 p-5 sm:p-7")}>
     <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-brand-600">Your application · Requirements</p><h2 className="mt-2 text-2xl font-semibold">A few confirmations</h2><p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">Answer every question honestly for this role, then save. Your application cannot be processed until all questions are answered. You can update your answers later.</p></div><button type="button" disabled={busy} onClick={() => void load()} className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden />Reload saved answers</button></div>
-    {error && <Alert className="mt-4">{error}</Alert>}{notice && <Alert tone="success" className="mt-4"><Check aria-hidden className="mr-2 inline size-4" />{notice}</Alert>}
+    {error && <Alert className="mt-4">{error}</Alert>}
     {!data && !error && <p role="status" className="mt-5 flex items-center gap-2"><Spinner />Loading questions…</p>}
     {data && <div className="mt-5 space-y-5">
       <p className="text-sm text-slate-500">{data.role_title} · Requirements {data.configuration_id ?? "unavailable"}</p>

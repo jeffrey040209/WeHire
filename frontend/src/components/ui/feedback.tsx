@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/components/ui/styles";
 
 export function Spinner({ className }: { className?: string }) {
-  return <LoaderCircle aria-hidden className={cn("size-4 motion-safe:animate-spin", className)} />;
+  return <LoaderCircle aria-hidden data-spinner="" className={cn("size-4 motion-safe:animate-spin", className)} />;
 }
 
 type Tone = "neutral" | "brand" | "success" | "warning" | "danger" | "info";

@@ -81,6 +81,11 @@ def test_agent_repairs_prompt_and_feedback():
     ("Python\t developer building APIs.", "Python developer", "Python\t developer"),
     ("Python\u00a0developer building APIs.", "Python developer", "Python\u00a0developer"),
     ("Python developer building APIs.", "  Python developer  ", "Python developer"),
+    ("Python developer 2019 – 2023.", "Python developer 2019 - 2023", "Python developer 2019 – 2023"),
+    ("Python developer — APIs.", "Python developer - APIs", "Python developer — APIs"),
+    ("Python developer’s APIs.", "Python developer's APIs", "Python developer’s APIs"),
+    ("Python developer\n• Docker builds.", "Python developer Docker", "Python developer\n• Docker"),
+    ("Python developer • Docker builds.", "Python developer • Docker", "Python developer • Docker"),
 ])
 def test_layout_only_citations_persist_literal_source_span(source, quote, literal):
     s = snapshot(sources=[dict(source_id=1, segment_key="s000001", location="pdf/page/1", text=source)])
@@ -98,6 +103,7 @@ def test_layout_only_citations_persist_literal_source_span(source, quote, litera
 @pytest.mark.parametrize("quote", [
     "Python engineer", "python developer", "Python-developer", "Pythondeveloper",
     "Python ... developer", "Python developer building APIs!", "Python developer with testing experience",
+    "Python\u2013developer", "Python developer \u2022 building", "\u201cPython developer\u201d",
 ])
 def test_citation_layout_handling_never_accepts_changed_claims(quote):
     data = output(); data["criteria"][0]["citations"][0]["quote"] = quote

@@ -12,7 +12,6 @@ export function PipelineStatus({vacancyId,configurationId,applicationId,revision
  const [researchSalary,setResearchSalary]=useState(false);const [consent,setConsent]=useState(false);
  const [minExperience,setMinExperience]=useState(0);const [maxExperience,setMaxExperience]=useState(2);
  const [currency,setCurrency]=useState("MYR");const [interviews,setInterviews]=useState(true);const [questionCount,setQuestionCount]=useState(5);
- const [notice,setNotice]=useState("");
  const [error,setError]=useState("");const [refresh,setRefresh]=useState(0);const [busy,setBusy]=useState(false);
  useEffect(()=>{let stopped=false;let timer:ReturnType<typeof setTimeout>;
  async function load(){try{const result=await request<{enabled:boolean;items:Run[]}>(`/staff/vacancies/${vacancyId}/pipeline-runs`);if(stopped)return;setData(result);setError("");const next=JSON.stringify(result.items.map(r=>[r.id,r.status,r.job_id]));if(next!==signature.current){signature.current=next;window.dispatchEvent(new Event("wehire:workflow-updated"));}timer=setTimeout(load,4000);}catch(e){if(!stopped)setError((e as Error).message);}}
@@ -20,12 +19,12 @@ export function PipelineStatus({vacancyId,configurationId,applicationId,revision
  async function resume(id:number){setBusy(true);try{await request(`/staff/vacancies/${vacancyId}/pipeline-runs/${id}/resume`,"POST");setRefresh(n=>n+1);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
  async function start(){
   if(!configurationId||revision===undefined)return;
-  setBusy(true);setError("");setNotice("");
+  setBusy(true);setError("");
   try{
    await request(`/staff/vacancies/${vacancyId}/pipeline-runs/configurations/${configurationId}/start`,"POST",{
     revision,short_brief:shortBrief.trim(),draft_vacancy:draftVacancy,draft_interviews:interviews,question_count:questionCount,
     salary:researchSalary?{revision,public_search_confirmed:consent,experience_min:minExperience,experience_max:maxExperience,currency,period:"month"}:null});
-   setNotice("Preparation started. Review and apply each proposal before the next stage continues.");setRefresh(n=>n+1);
+   setRefresh(n=>n+1);
   }catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
  const runs=data?.items.filter(r=>applicationId?r.application_id===applicationId:(r.kind==="vacancy"||r.kind==="auxiliary")&&(!configurationId||r.configuration_id===configurationId));
@@ -40,7 +39,7 @@ export function PipelineStatus({vacancyId,configurationId,applicationId,revision
  const statusTone = needsAttention ? "danger" : awaitingReview ? "warning"
   : data?.enabled && currentRuns.length > 0 && currentRuns.every(run => run.status === "ready") ? "success" : "neutral";
  const reviewTab=(status:string)=>status==="awaiting_scorecard_review"?"scorecard":status==="awaiting_question_review"?"questions":status==="awaiting_interview_review"?"interview":"brief";
- return <section aria-label="Recruitment workflow" className="my-5 space-y-3 rounded-2xl border border-brand-100 bg-brand-50/50 p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Recruitment processing</h2><Badge tone={statusTone}>{error ? "Status unavailable" : statusLabel}</Badge></div>{error&&<Alert>{error}</Alert>}{notice&&<Alert tone="success">{notice}</Alert>}
+ return <section aria-label="Recruitment workflow" className="my-5 space-y-3 rounded-2xl border border-brand-100 bg-brand-50/50 p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Recruitment processing</h2><Badge tone={statusTone}>{error ? "Status unavailable" : statusLabel}</Badge></div>{error&&<Alert>{error}</Alert>}
  {canStart&&data?.enabled&&<details className="rounded-xl border border-brand-100 bg-white/60 p-4">
   <summary className="cursor-pointer font-medium">Prepare this vacancy automatically</summary>
   <div className="mt-4 space-y-4 text-sm">

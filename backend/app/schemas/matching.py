@@ -91,18 +91,30 @@ class MatchingResult(Input):
 
 
 
+# Typographic variants a model routinely normalises when copying: dash glyphs, curly quotes,
+# and list bullets sitting in whitespace. Each maps to a class matching only its own variants.
+_DASHES = "-‐‑‒–—−"
+_SINGLE_QUOTES = "'‘’ʼ"
+_DOUBLE_QUOTES = '"“”'
+_BULLETS = "•·▪◦‣●"
+_GLYPHS = {c: f"[{re.escape(group)}]" for group in (_DASHES, _SINGLE_QUOTES, _DOUBLE_QUOTES) for c in group}
+_GAP = rf"(?:(?:\s|[{_BULLETS}])*\s(?:\s|[{_BULLETS}])*|[{_BULLETS}])"
+
+
 def source_quotation(quote, text):
     """Resolve layout-only differences back to a literal source span. No fuzzy/text rewriting.
 
     Spaces, tabs, line breaks and nonbreaking spaces are interchangeable ONLY where both
-    strings have whitespace. Words, case, punctuation, hyphenation and ordering stay exact.
+    strings have whitespace; a list bullet in the source may sit inside that whitespace.
+    Dash glyphs (- – —) and straight/curly quotes are interchangeable with each other.
+    Words, case, hyphen-versus-space, other punctuation and ordering stay exact.
     """
     quote = quote.strip()
     if not quote:
         raise ValueError("unsupported_quotation")
     if quote in text:
         return quote
-    pattern = "".join(r"\s+" if part.isspace() else re.escape(part)
+    pattern = "".join(_GAP if part.isspace() else "".join(_GLYPHS.get(c) or re.escape(c) for c in part)
         for part in re.split(r"(\s+)", quote) if part)
     match = re.search(pattern, text)
     if match is None or len(match.group(0)) > 4000:

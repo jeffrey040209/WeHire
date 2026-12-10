@@ -95,7 +95,6 @@ export default function SetupPage() {
     <AnimatePresence mode="wait" initial={false}>
       <motion.div key={view} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease }} className="mt-7">
         {view === "complete" && <>
-          <Alert tone="success">Your administrator account has been created. Sign in to add your team and manage access.</Alert>
           <Link href="/sign-in" className={buttonClass({ size: "lg", className: "mt-6 w-full" })}>Continue to sign in<ArrowRight aria-hidden /></Link>
         </>}
 

@@ -68,18 +68,23 @@ def test_candidate_answers_staff_review_updates_history_and_replay(harness,monke
     assert saved.json()["previous_submission_id"]==saved.json()["submission_id"]
     replay=send(h,app,head,initial);assert replay.status_code==200 and replay.json()["replayed"]
     changed={**initial,"answers":[]};assert send(h,app,head,changed).status_code==409
-    # A new snapshot can clear previously saved answers; omission means unanswered.
-    next_body=body(h,app,[]);updated=send(h,app,head,next_body,"answer-request-002");assert updated.status_code==200,updated.text
+    # Every published question must be answered; empty or partial snapshots are rejected.
+    assert send(h,app,head,body(h,app,[]),"answer-empty-001").status_code==422
+    partial=body(h,app);partial["answers"]=partial["answers"][:3]
+    rejected=send(h,app,head,partial,"answer-partial-001");assert rejected.status_code==422
+    assert rejected.json()["detail"]=="Answer every mandatory question before saving"
+    next_body=body(h,app);next_body["answers"]=[{**item,"answer":"need_to_discuss"} for item in next_body["answers"]]
+    updated=send(h,app,head,next_body,"answer-request-002");assert updated.status_code==200,updated.text
     assert send(h,app,head,initial,"answer-stale-001").status_code==409
     history=h.client.get(f"/applications/{app}/mandatory-answers/history").json()["items"]
-    assert len(history)==2 and history[0]["answers"]==[] and len(history[1]["answers"])==4
+    assert len(history)==2 and {item["answer"] for item in history[0]["answers"]}=={"need_to_discuss"} and len(history[1]["answers"])==4
     assert "evaluation_at_submission" not in str(history)
     headers(h)
     review=h.client.get(f"/staff/applications/{app}/eligibility");assert review.status_code==200,review.text
     assert review.json()["current"]["counts"]=={"met":0,"not_met":0,"unknown":3}
     assert review.json()["history"]["items"][1]["evaluation_at_submission"]["counts"]=={"met":2,"not_met":0,"unknown":1}
     assert h.db.scalar(select(func.count()).select_from(EligibilitySubmission))==2
-    assert h.db.scalar(select(func.count()).select_from(CandidateMandatoryAnswer))==4
+    assert h.db.scalar(select(func.count()).select_from(CandidateMandatoryAnswer))==8
     record=h.db.scalar(select(CandidateMandatoryAnswer));record.answer="no"
     with pytest.raises(ValueError,match="immutable"):h.db.flush()
     h.db.rollback()

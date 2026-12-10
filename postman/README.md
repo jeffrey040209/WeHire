@@ -353,7 +353,7 @@ This folder does not run a historical backfill or mutate recruitment records.
 
 Candidate Discovery Part 2: `Saved discovery history` and `Saved potential candidates` only read saved
 runs/results. `Refresh potential candidates` is opt-in with `allow_candidate_discovery=true` and can
-incur up to 10 model evaluations. Requires the latest approved `configuration_id` and assigned source
+incur up to 5 candidate model evaluations. Requires the latest approved `configuration_id` and assigned source
 records. CSRF and Idempotency-Key are injected automatically; `discovery_run_id` is captured. Keep the
 same key for retries; set `new_idempotency_key=true` for an intentional new run. Automatic generation
 runs once per newly approved configuration, never on page reload. Runs are owner-private, and failed/

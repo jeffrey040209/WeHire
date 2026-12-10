@@ -4,6 +4,8 @@ from pydantic import Field, model_validator
 from app.schemas.evidence import Contract
 from app.schemas.matching import MatchingSnapshot, MatchingResult
 
+MAX_EVALUATION_CANDIDATES = 5
+
 
 class DiscoveryRequest(Contract):
     configuration_id: int = Field(gt=0, strict=True)
@@ -26,7 +28,7 @@ class FrozenCandidate(Contract):
 
 class DiscoveryRetrievalResult(Contract):
     run_id: int = Field(gt=0, strict=True)
-    candidates: list[FrozenCandidate] = Field(default_factory=list, max_length=10)
+    candidates: list[FrozenCandidate] = Field(default_factory=list, max_length=MAX_EVALUATION_CANDIDATES)
 
     @model_validator(mode="after")
     def unique_people(self):

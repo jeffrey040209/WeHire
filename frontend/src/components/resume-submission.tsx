@@ -44,7 +44,7 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
   const [busy,setBusy]=useState(false);const [uploaded,setUploaded]=useState(false);const [loading,setLoading]=useState(true);const [historyLoading,setHistoryLoading]=useState(false);
   const [error,setError]=useState("");const [notice,setNotice]=useState("");const [downloading,setDownloading]=useState<number|null>(null);
   const [preview,setPreview]=useState<TextPreview|null>(null);const [reading,setReading]=useState<number|null>(null);
-  const pendingKey=useRef<string|null>(null);
+  const pendingKey=useRef<string|null>(null);const [answersPending,setAnswersPending]=useState(false);
   const selected=bindings.find(b=>String(b.application_id)===application);
   const loadContexts=useCallback(async()=>{
     setLoading(true);try{const data=await request<{items:Binding[];max_bytes:number}>("/candidate/resume-contexts");setBindings(data.items);setMaxBytes(data.max_bytes);setApplication(current=>initialApplicationId?(data.items.some(b=>String(b.application_id)===initialApplicationId)?initialApplicationId:""):data.items.some(b=>String(b.application_id)===current)?current:data.items[0]?String(data.items[0].application_id):"");setError(initialApplicationId&&!data.items.some(b=>String(b.application_id)===initialApplicationId)?"This application is unavailable. Select a vacancy to continue.":"");}
@@ -103,7 +103,7 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
       {loading?<div role="status" className="flex items-center gap-3 py-14"><Spinner/>Loading your submission options…</div>:!bindings.length?<section className={cn(cardClass,"mt-6 p-8 text-center")}><LockKeyhole aria-hidden className="mx-auto size-10 text-brand-500"/><h2 className="mt-4 text-lg font-semibold">Choose a vacancy to get started</h2><p className="mx-auto mt-2 max-w-lg text-sm leading-7 text-slate-500">Explore approved vacancies, choose a role and continue directly to resume upload.</p><Link href="/candidate/vacancies" className={buttonClass({className:"mt-5"})}>Explore vacancies</Link></section>:<div className="mt-6 grid gap-5 lg:grid-cols-[1.2fr_1fr]">
         <section className={cn(cardClass,"p-5 sm:p-7")}>
           <h2 className="text-lg font-semibold">Upload your resume</h2><p className="mt-1 text-sm leading-6 text-slate-500">PDF or DOCX · maximum {(maxBytes/1048576).toFixed(0)} MB · no password protection</p>
-          <label className="mt-6 block text-sm font-medium" htmlFor="resume-application">Role for this submission</label><select id="resume-application" disabled={busy} value={application} onChange={e=>{setApplication(e.target.value);setVersions([]);setPreview(null);choose(null);}} className={cn(inputClass,"mt-2 h-12")}><option value="" disabled>Choose your application</option>{bindings.map(b=><option key={b.application_id} value={b.application_id}>{b.role_title}</option>)}</select>
+          <label className="mt-6 block text-sm font-medium" htmlFor="resume-application">Role for this submission</label><select id="resume-application" disabled={busy||answersPending} value={application} onChange={e=>{setApplication(e.target.value);setVersions([]);setPreview(null);choose(null);}} className={cn(inputClass,"mt-2 h-12")}><option value="" disabled>Choose your application</option>{bindings.map(b=><option key={b.application_id} value={b.application_id}>{b.role_title}</option>)}</select>{answersPending&&bindings.length>1&&<p className="mt-2 text-xs text-slate-500">Finish the mandatory questions below before switching roles.</p>}
           {!selected?.can_submit&&<Alert tone="info" className="mt-4">New uploads are closed for this application. Your saved resumes remain available below.</Alert>}
           <UploadPill className="mt-3" label="Resume file" accept={[".pdf",".docx"]} hint="Drop your resume" file={file} progress={progress}
             status={busy?"uploading":uploaded?"done":file?"ready":"idle"} disabled={busy||!selected?.can_submit} actionLabel={versions.length?"Submit replacement":"Submit resume"} doneLabel="Resume received"
@@ -119,7 +119,7 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
             </section>}</li>)}</ul>}
         </section>
       </div>}
-      {selected && <MandatoryAnswers key={selected.application_id} applicationId={selected.application_id} />}
+      {selected && <MandatoryAnswers key={selected.application_id} applicationId={selected.application_id} onPendingChange={setAnswersPending} />}
     </main>
   </div>;
 }

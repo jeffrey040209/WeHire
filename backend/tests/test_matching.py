@@ -73,3 +73,63 @@ def test_agent_repairs_prompt_and_feedback():
     assert len(provider.messages)==1
     assert 'Observable level 4' in provider.messages[0][1]['content']
     assert 'Python developer' not in json.dumps(matching.safe_feedback(ValueError('Python developer')))
+
+
+@pytest.mark.parametrize("source,quote,literal", [
+    ("Python\ndeveloper building APIs.", "Python developer", "Python\ndeveloper"),
+    ("Python developer building APIs.", "Python\ndeveloper", "Python developer"),
+    ("Python\t developer building APIs.", "Python developer", "Python\t developer"),
+    ("Python\u00a0developer building APIs.", "Python developer", "Python\u00a0developer"),
+    ("Python developer building APIs.", "  Python developer  ", "Python developer"),
+])
+def test_layout_only_citations_persist_literal_source_span(source, quote, literal):
+    s = snapshot(sources=[dict(source_id=1, segment_key="s000001", location="pdf/page/1", text=source)])
+    data = output()
+    for rating in data["criteria"]: rating["citations"][0]["quote"] = quote
+    result = MatchingOutput.model_validate(data)
+    calculation = calculate(s, result)
+    assert calculation["final_total"] == "25.00"
+    for rating in result.criteria:
+        assert rating.citations[0].quote == literal
+        assert rating.citations[0].quote in source
+    assert validate_support(result, s) is result  # canonicalization is idempotent
+
+
+@pytest.mark.parametrize("quote", [
+    "Python engineer", "python developer", "Python-developer", "Pythondeveloper",
+    "Python ... developer", "Python developer building APIs!", "Python developer with testing experience",
+])
+def test_citation_layout_handling_never_accepts_changed_claims(quote):
+    data = output(); data["criteria"][0]["citations"][0]["quote"] = quote
+    with pytest.raises(ValueError, match="unsupported_quotation"):
+        validate_support(MatchingOutput.model_validate(data), snapshot())
+
+
+def test_layout_equivalent_duplicate_citations_are_rejected():
+    data = output()
+    data["criteria"][0]["citations"].append(dict(evidence_id=1, source_id=1, quote="Python\ndeveloper"))
+    with pytest.raises(ValueError, match="duplicate_citation"):
+        validate_support(MatchingOutput.model_validate(data), snapshot())
+
+
+def test_layout_resolver_cannot_expand_a_quote_beyond_its_bound():
+    from app.schemas.matching import source_quotation
+    with pytest.raises(ValueError, match="unsupported_quotation"):
+        source_quotation("Python developer", "Python" + " "*4000 + "developer")
+
+
+def test_matching_prompt_instructs_verbatim_short_excerpts_without_repairs():
+    seen = []
+    class Provider:
+        def generate(self, s, messages, context):
+            seen.append(messages)
+            return json.dumps(output())
+    matching.run(SimpleNamespace(check=lambda:None), snapshot(), provider=Provider())
+    assert len(seen) == 1
+    assert "Copy each quote directly" in seen[0][0]["content"]
+    assert "Do not paraphrase" in seen[0][0]["content"]
+
+
+def test_blank_citation_is_rejected_before_source_matching():
+    data = output(); data["criteria"][0]["citations"][0]["quote"] = " "
+    with pytest.raises(ValidationError): MatchingOutput.model_validate(data)

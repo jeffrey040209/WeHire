@@ -27,6 +27,7 @@ SAFE_ERRORS = {
     "unauthorised_citation",
     "evidence_source_mismatch",
     "unsupported_quotation",
+    "duplicate_citation",
 }
 
 

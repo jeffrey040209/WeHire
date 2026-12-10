@@ -13,7 +13,7 @@ import { AttachmentCards } from "@/components/assistant/attachment-cards";
 import type { Attachment } from "@/components/assistant/contracts";
 
 type Category = "strong_potential" | "potential_fit" | "limited_fit";
-type Run = { id: number; configuration_id: number; trigger: string; status: string; phase: string; stale: boolean; created_at: string; failure_reason: string | null };
+type Run = { candidate_limit: number; id: number; configuration_id: number; trigger: string; status: string; phase: string; stale: boolean; created_at: string; failure_reason: string | null };
 type Citation = { evidence_id: number; source_id: number; quote: string };
 type Criterion = { criterion_id: number; name: string; weight: string; rating: number; points: string | null; explanation: string; citations: Citation[] };
 type Result = { id: number; candidate_id: number; application_id: number; document_id: number; document_version: number | null; extraction_id: number; status: string; stale: boolean; category: Category | null; category_label: string | null; failure_reason: string | null; attachments: Attachment[];
@@ -120,7 +120,7 @@ export function PotentialCandidates({ vacancyId, configurationId, approved }: { 
         </div>
         <div role="progressbar" aria-label="Candidate evaluation progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10"><motion.div animate={{ width: `${percent}%` }} transition={{ duration: reduced ? 0 : 0.4 }} className="h-full rounded-full bg-emerald-500" /></div>
         <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
-          <div className="flex gap-1"><dt>Limit</dt><dd className="font-medium text-slate-700">10 candidates</dd></div>
+          <div className="flex gap-1"><dt>Limit</dt><dd className="font-medium text-slate-700">{detail.candidate_limit} candidates</dd></div>
           <div className="flex gap-1"><dt>Failed</dt><dd className="font-medium tabular-nums text-slate-700">{progress?.failed ?? 0}</dd></div>
           <div className="flex gap-1"><dt>Unavailable</dt><dd className="font-medium tabular-nums text-slate-700">{progress?.unavailable ?? 0}</dd></div>
         </dl>

@@ -68,7 +68,7 @@ def candidate_view(info):
         "no_mandatory_rules":bool(info["binding"] and config and not info["rules"]),
         "blocked_rule_count":len({item.rule_id for item in info["items"] if item.kind=="review_flag"}),
         "questions":questions,"answers":[{"question_id":key,"answer":value} for key,value in sorted(info["answers"].items())],
-        "notice":"Your answers are candidate-reported confirmations. Resume upload is independent. Unanswered or Need to discuss responses remain unresolved for manual HR review.",
+        "notice":"Your answers are candidate-reported confirmations. Every question needs an answer before you can save. Need to discuss responses remain unresolved for manual HR review.",
         "timezone":"Asia/Kuala_Lumpur"}
 
 
@@ -117,7 +117,9 @@ def submit(db,application_id,user_id,payload,key):
     if not allowed:raise EligibilityError(409,"There are no answerable published questions")
     if any(item.question_id not in allowed for item in payload.answers):
         raise EligibilityError(422,"Only published questions for this application may be answered")
-    # Full replacement snapshot: omitted questions intentionally become unanswered.
+    # Every published question needs an answer; a partial snapshot would leave rules unresolved downstream.
+    if {item.question_id for item in payload.answers}!=allowed:
+        raise EligibilityError(422,"Answer every mandatory question before saving")
     info["answers"]={item.question_id:item.answer for item in payload.answers}
     result=evaluation(info)
     record=_persistence.make_submission(application_id=app.id,configuration_id=config.id,questionnaire_id=publication.id,

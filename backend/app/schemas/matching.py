@@ -1,5 +1,6 @@
 """Strict matching contracts; model output never supplies calculated points."""
 from app.schemas.stored_ai import RetiredRepairCompatibility
+import re
 from decimal import Decimal
 from typing import Literal
 from pydantic import Field, model_validator
@@ -89,17 +90,46 @@ class MatchingResult(Input):
     model_calls: int = Field(ge=1, le=3, strict=True)
 
 
+
+def source_quotation(quote, text):
+    """Resolve layout-only differences back to a literal source span. No fuzzy/text rewriting.
+
+    Spaces, tabs, line breaks and nonbreaking spaces are interchangeable ONLY where both
+    strings have whitespace. Words, case, punctuation, hyphenation and ordering stay exact.
+    """
+    quote = quote.strip()
+    if not quote:
+        raise ValueError("unsupported_quotation")
+    if quote in text:
+        return quote
+    pattern = "".join(r"\s+" if part.isspace() else re.escape(part)
+        for part in re.split(r"(\s+)", quote) if part)
+    match = re.search(pattern, text)
+    if match is None or len(match.group(0)) > 4000:
+        raise ValueError("unsupported_quotation")
+    return match.group(0)
+
+
 def validate_support(output,snapshot):
     ids=[r.criterion_id for r in output.criteria]
     if len(ids)!=len(set(ids)):raise ValueError("duplicate_criterion_id")
     if set(ids)!={c.criterion_id for c in snapshot.criteria}:raise ValueError("criterion_coverage")
     facts={f.evidence_id:f for f in snapshot.evidence}
     sources={s.source_id:s for s in snapshot.sources}
+    resolved = []
     for rating in output.criteria:
+        seen = set()
         for cite in rating.citations:
             fact=facts.get(cite.evidence_id);source=sources.get(cite.source_id)
             if fact is None or source is None:raise ValueError("unauthorised_citation")
             if not any(c.get("source_id")==cite.source_id for c in fact.citations):
                 raise ValueError("evidence_source_mismatch")
-            if cite.quote not in source.text:raise ValueError("unsupported_quotation")
+            literal = source_quotation(cite.quote, source.text)
+            identity = (cite.evidence_id, cite.source_id, literal)
+            if identity in seen: raise ValueError("duplicate_citation")
+            seen.add(identity)
+            resolved.append((cite, literal))
+    # Persist the actual source spelling/layout, not a model-normalized rendering.
+    for cite, literal in resolved:
+        cite.quote = literal
     return output

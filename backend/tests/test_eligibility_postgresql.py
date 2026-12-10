@@ -27,8 +27,8 @@ def ready(q,monkeypatch):
         db.add(UserRole(user_id=candidate.id,role_id=db.scalar(select(Role.id).where(Role.name=="candidate"))));db.commit()
         auth=SimpleNamespace(user=candidate,roles=frozenset({"candidate"}))
         app=candidate_vacancies.apply(db,auth,vid).application_id
-        question=questionnaire_store.items(db,qid)[0].id
-        return app,candidate.id,SubmitAnswers(configuration_id=cid,questionnaire_id=qid,answers=[{"question_id":question,"answer":"yes"}])
+        questions=[item.id for item in questionnaire_store.items(db,qid) if item.kind=="question"]
+        return app,candidate.id,SubmitAnswers(configuration_id=cid,questionnaire_id=qid,answers=[{"question_id":question,"answer":"yes"} for question in questions])
 
 
 def test_concurrent_answer_replay_and_conflicting_update(queue,monkeypatch):
@@ -39,7 +39,7 @@ def test_concurrent_answer_replay_and_conflicting_update(queue,monkeypatch):
     assert len(set(ids))==1
     with q.sessions() as db:
         assert db.scalar(select(func.count()).select_from(EligibilitySubmission))==1
-        assert db.scalar(select(func.count()).select_from(CandidateMandatoryAnswer))==1
+        assert db.scalar(select(func.count()).select_from(CandidateMandatoryAnswer))==len(payload.answers)
         assert db.scalar(select(func.count()).select_from(AuditEvent).where(AuditEvent.action=="eligibility.evaluated"))==1
     changed=SubmitAnswers.model_validate({**payload.model_dump(),"previous_submission_id":ids[0]})
     def conflict(number):

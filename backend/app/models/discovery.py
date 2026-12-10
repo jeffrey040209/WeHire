@@ -34,6 +34,7 @@ class CandidateDiscoveryResult(SoftDeleteMixin, Base):
     __tablename__ = "candidate_discovery_results"
     __table_args__ = (UniqueConstraint("run_id", "candidate_id"),
         UniqueConstraint("run_id", "position", name="uq_discovery_run_position"),
+        # Retain the original SQL bound for historical ten-person runs; current dispatch is capped at five.
         CheckConstraint("position >= 0 AND position < 10", name="discovery_position"),
         CheckConstraint("status IN ('pending','succeeded','failed','unavailable')", name="discovery_result_status"),
         CheckConstraint("category IS NULL OR category IN ('strong_potential','potential_fit','limited_fit')", name="discovery_category"),

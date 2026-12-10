@@ -3588,7 +3588,7 @@ Exact pgvector cosine search retrieves up to `CANDIDATE_RETRIEVAL_TOP_K` chunks 
 reranker, then at most **10 distinct people** are returned. No Alibaba/chat-model evaluation occurs here.
 The adapter returns an order only; `CANDIDATE_MIN_SIMILARITY` (default 0.35) gates vector relevance.
 This threshold is configurable and uncalibrated: it is **not suitability, confidence or a hiring score**.
-Fewer results, including zero, are valid. Part 2 must never evaluate more than these 10 retrieved people.
+Fewer results, including zero, are valid. Part 2 evaluates at most the 5 highest-ranked people from this shortlist.
 
 Embedding provider/model/dimensions and professional-window profile must match exactly. Changes require
 explicit reindexing/backfill; old vectors are retained and never searched under a different profile.
@@ -3661,10 +3661,10 @@ Existing LLM/provider keys and Part 1 retrieval limits are reused; no additional
 The independent LangGraph has inspect → retrieve / evaluate / finish / wait transitions. Graph nodes
 perform short database transitions only. `candidate_discovery_runs` persists the frozen approved role,
 scorecard, model settings, thresholds, phase and retrieval job; `candidate_discovery_results` persists
-one frozen professional snapshot and one evaluation job per distinct person. The database and Pydantic
-contracts enforce **at most 10 distinct candidates per run**, including before evaluation dispatch.
-A retrieval job calls Part 1, including its source assignments, filters, grouped Qwen reranking and
-10-person output cap. For each person it freezes the newest document/extraction among that person's
+one frozen professional snapshot and one evaluation job per distinct person. The backend and Pydantic
+contracts enforce **at most 5 distinct candidates per run**, including before evaluation dispatch.
+A retrieval job calls Part 1, including its source assignments, filters and grouped Qwen reranking, requesting
+the 5 highest-ranked people. For each person it freezes the newest document/extraction among that person's
 returned evidence references, together with the approved target scorecard. No application is created.
 Sources use allowlisted professional facts and their sanitised, source-validated quotations only,
 without assessment tables, original file bytes, mandatory answers or previous hiring outcomes.
@@ -3737,7 +3737,7 @@ after reviewing the approved configuration. Reloading or GETs never make model r
 
 Verification uses `tests/test_discovery.py` with synthetic Qwen and chat responses in new isolated
 PostgreSQL/pgvector databases, including migrations/schema drift, approval/refresh triggers, concurrency,
-10-person bounds, Decimal categories, no application/screening writes, permissions, CSRF, stale inputs,
+5-person bounds, Decimal categories, no application/screening writes, permissions, CSRF, stale inputs,
 crash rollback/retries, actual call accounting, and citation/provenance validation. For focused tests:
 
 ```sh
@@ -3753,3 +3753,9 @@ automatic discovery to keep older fixtures isolated from extra jobs. The verific
 current and legacy LLM keys. Do not reuse/reset existing test or application databases. Local Qwen
 retrieval quality, the Part 1 similarity threshold and category thresholds still need review on your
 representative corpus; mocked checks do not establish live provider behaviour or recommendation quality.
+
+New discovery runs freeze `candidate_limit=5`; the UI displays that saved budget. Older ten-person
+run history is retained and continues to show its original limit. The database's original ten-slot
+constraint is retained for historical rows; backend dispatch, evaluation and retrieval-output validation
+now enforce five. No migration, reindexing or environment change is needed for this budget reduction.
+Part 1 may still retrieve/rerank a broader local-Qwen pool; only its top five enter paid evaluation.

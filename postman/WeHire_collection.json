@@ -7689,7 +7689,7 @@
             "method": "POST",
             "header": [],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/discovery-runs",
-            "description": "Explicit refresh runs local retrieval and up to 10 paid candidate evaluations. Requires target/source assignments, CSRF and allow_candidate_discovery=true. Retain key for safe retries; new_idempotency_key=true is an intentional new run.",
+            "description": "Explicit refresh runs local retrieval and up to 5 paid candidate evaluations. Requires target/source assignments, CSRF and allow_candidate_discovery=true. Retain key for safe retries; new_idempotency_key=true is an intentional new run.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"configuration_id\": {{configuration_id}}\n}",

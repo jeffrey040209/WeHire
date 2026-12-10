@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import discovery as store, jobs as job_store, vacancies as vacancy_store
 from app.schemas.candidate_discovery import CandidatePreviewRequest
-from app.schemas.discovery import DiscoveryEvaluationResult, DiscoveryRetrievalResult, FrozenCandidate
+from app.schemas.discovery import DiscoveryEvaluationResult, DiscoveryRetrievalResult, FrozenCandidate, MAX_EVALUATION_CANDIDATES
 from app.schemas.matching import MatchingSnapshot, MatchingResult
 from app.services import assistant_attachments, audit, candidate_discovery as retrieval, jobs, scoring
 from app.workflows import discovery_graph
@@ -79,7 +79,7 @@ def enqueue(db, actor_id, vacancy_id, configuration_id, key, *, trigger="refresh
     frozen = {"scorecard": scorecard(db, config), "provider": "alibaba", "model": settings.llm_model,
         "base_url": settings.llm_base_url, "temperature": settings.llm_temperature,
         "max_tokens": settings.llm_max_tokens, "timeout_seconds": settings.scorecard_timeout_seconds,
-        "strong_min": "75.00", "potential_min": "50.00"}
+        "strong_min": "75.00", "potential_min": "50.00", "candidate_limit": MAX_EVALUATION_CANDIDATES}
     row = store.create_run(db, vacancy_id=vacancy_id, configuration_id=config.id, requested_by_id=actor_id,
         trigger=trigger, request_key=hashed, snapshot=frozen, status="queued", phase="retrieval")
     advance(db, row)
@@ -122,7 +122,7 @@ def advance(db, run):
         run.status = "running"
         return state
     def evaluate_node(state):
-        if len(rows) > 10 or len({r.candidate_id for r in rows}) != len(rows): raise ValueError("Discovery candidate cap")
+        if len(rows) > MAX_EVALUATION_CANDIDATES or len({r.candidate_id for r in rows}) != len(rows): raise ValueError("Discovery candidate cap")
         for row in rows:
             if row.status == "pending" and row.job_id is None:
                 row.job_id = dispatch(db, run, "discovery.evaluate", row)
@@ -189,9 +189,9 @@ def retrieve_process(context, task):
         row = owned(db, job.requested_by_id, job.vacancy_id, task.run_id)
         if config_stale(db, row): raise ProcessingError("draft_inputs_changed")
         result = retrieval.retrieve(db, row.requested_by_id, row.vacancy_id,
-            CandidatePreviewRequest(configuration_id=row.configuration_id, limit=10), context=context)
+            CandidatePreviewRequest(configuration_id=row.configuration_id, limit=MAX_EVALUATION_CANDIDATES), context=context)
         people = result["items"]
-        if len(people) > 10 or len({p["candidate_id"] for p in people}) != len(people):
+        if len(people) > MAX_EVALUATION_CANDIDATES or len({p["candidate_id"] for p in people}) != len(people):
             raise ValueError("Discovery candidate cap")
         # Retrieval closes transactions around model calls. Recheck after it commits.
         row = owned(db, job.requested_by_id, job.vacancy_id, task.run_id)
@@ -207,7 +207,7 @@ def evaluate_process(context, task):
         result = store.result(db, task.result_id)
         if result is None or result.run_id != row.id or result.job_id != job.id: raise ValueError("Invalid discovery result")
         frozen = result.snapshot
-        if len(store.results(db, row.id)) > 10: raise ValueError("Discovery candidate cap")
+        if len(store.results(db, row.id)) > MAX_EVALUATION_CANDIDATES: raise ValueError("Discovery candidate cap")
         available = (not config_stale(db, row) and store.authorized_source(db, row.requested_by_id, frozen)
             and not source_stale(db, row.requested_by_id, frozen))
         snapshot = MatchingSnapshot.model_validate(frozen["matching"]) if available and frozen.get("matching") else None
@@ -301,6 +301,7 @@ def on_job(db, job):
 def run_view(db, row):
     return {"id": row.id, "configuration_id": row.configuration_id, "trigger": row.trigger,
         "status": row.status, "phase": row.phase, "failure_code": row.failure_code,
+        "candidate_limit": row.snapshot.get("candidate_limit", 10),
         "failure_reason": jobs.FAILURE_MESSAGES.get(row.failure_code), "stale": config_stale(db, row),
         "created_at": display_datetime(row.created_at)}
 

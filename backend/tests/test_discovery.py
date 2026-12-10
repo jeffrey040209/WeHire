@@ -61,6 +61,7 @@ def test_approval_graph_evaluation_scores_history_and_no_screening_writes(queue,
     rate(q, case, monkeypatch)
     with q.sessions() as db:
         result = discovery.detail(db, q.user_id, case.vid, case.rid)
+        assert result["candidate_limit"] == 5
         assert result["status"] == "ready" and result["progress"] == {"total": 1, "completed": 1, "succeeded": 1, "failed": 0, "unavailable": 0}
         row = result["items"][0]
         assert row["category"] == "strong_potential" and row["data"]["calculation"]["final_total"] == "75.00"
@@ -88,15 +89,17 @@ def test_transparent_decimal_categories(queue, monkeypatch, rating, category):
         assert bool(result["data"]["gaps"]) == (rating <= 1)
 
 
-def test_hard_cap_ten_unique_candidates_before_ai_evaluation(queue, monkeypatch):
+def test_hard_cap_five_unique_candidates_before_ai_evaluation(queue, monkeypatch):
     q = queue; case = prepare(q, monkeypatch)
     seed_historical(q, case.case, 12)
     assert case.worker.tick()
     with q.sessions() as db:
         rows = discovery.store.results(db, case.rid)
-        assert len(rows) == 10 and len({r.candidate_id for r in rows}) == 10
-        assert db.scalar(select(func.count()).select_from(ProcessingJob).where(ProcessingJob.task_type == "discovery.evaluate")) == 10
-    with pytest.raises(ValueError): DiscoveryRetrievalResult(run_id=1, candidates=[{}]*11)
+        assert len(rows) == 5 and len({r.candidate_id for r in rows}) == 5
+        assert db.scalar(select(func.count()).select_from(ProcessingJob).where(ProcessingJob.task_type == "discovery.evaluate")) == 5
+    with pytest.raises(ValueError): DiscoveryRetrievalResult(run_id=1, candidates=[{
+        "candidate_id": i+1, "application_id": 1, "document_id": 1, "extraction_id": 1,
+        "failure_code": "source_unavailable"} for i in range(6)])
 
 
 def test_refresh_idempotency_concurrency_and_active_run_guard(queue, monkeypatch):
@@ -355,3 +358,14 @@ def test_database_position_bounds_cannot_be_bypassed(queue, monkeypatch):
             discovery.store.create_result(db, run_id=row.run_id, candidate_id=q.user_id,
                 position=row.position, snapshot=row.snapshot, status="pending")
         db.rollback()
+
+
+def test_discovery_requests_five_from_reranked_shortlist(queue, monkeypatch):
+    q = queue; case = prepare(q, monkeypatch)
+    captured = []
+    def retrieve(db, actor, vacancy, request, **kwargs):
+        captured.append(request.limit)
+        return {"items": []}
+    monkeypatch.setattr(discovery.retrieval, "retrieve", retrieve)
+    assert case.worker.tick()
+    assert captured == [5]

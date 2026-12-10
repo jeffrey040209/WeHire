@@ -38,7 +38,12 @@ Never guess, invent facts or raise a rating just to avoid a zero.
 Every rating of 1 or more needs citations identifying evidence_id, source_id and an exact
 contiguous quotation from that source associated with the evidence fact. A rating of 0 may cite
 the evidence that shows the gap, or have no citations when nothing relevant exists.
-Do not invent IDs or quotations.
+Do not invent IDs or quotations. Copy each quote directly from the supplied source text,
+not from your explanation, the fact fields, or your memory. Prefer a short continuous excerpt
+(roughly 5-25 words) that supports the particular rating. Keep its original words, case,
+punctuation and numbers. Do not paraphrase, translate, add ellipses, join separate excerpts,
+correct grammar or expand abbreviations inside quote. Use separate citations for separate
+excerpts. If you cannot find a supporting quotation, do not fabricate one to justify a rating.
 Return only JSON matching the supplied schema; cover each criterion exactly once.
 Do not calculate points, rank, infer personality, use DISC or mandatory answers, or reject candidates.
 """

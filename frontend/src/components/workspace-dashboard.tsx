@@ -105,11 +105,6 @@ export function WorkspaceDashboard({ vacancies }: { vacancies: { id: number; tit
             <Outcomes data={data} link={linker(data, vacancy)} />
           </div>
           <ByVacancy data={data} />
-          <p className="text-xs leading-5 text-slate-500">
-            Only active (approved) vacancies are counted; drafts and archived vacancies are left out. Application counts use the
-            submission-date filter and latest recommendation/decision; job counts use job creation dates. Links open the filtered review
-            queue of the vacancy with the most matches and do not carry the date filter. Eligibility, weighted points and DISC/IQ remain separate.
-          </p>
         </div>
       )}
     </section>

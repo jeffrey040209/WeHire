@@ -15,9 +15,9 @@ export function LogoGlyph({ className }: { className?: string }) {
   </svg>;
 }
 
-/** App-icon style mark: accent gradient tile with a soft top highlight. */
+/** App-icon style mark: accent gradient tile with a soft top highlight; on dark panels (inverted) a deeper violet tile with a glow. */
 export function LogoMark({ className, inverted = false }: { className?: string; inverted?: boolean }) {
-  return <span aria-hidden className={cn("relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-[0.75rem]", inverted ? "bg-white/10 ring-1 ring-inset ring-white/20 backdrop-blur" : "btn-accent shadow-brand ring-1 ring-inset ring-white/20", className)}>
+  return <span aria-hidden className={cn("relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-[0.75rem]", inverted ? "bg-[linear-gradient(150deg,#8B5CF6_0%,#6D28D9_50%,#2A1458_100%)] shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_0_0_1px_rgb(196_181_253/0.3),0_10px_26px_-8px_rgb(124_58_237/0.75)]" : "btn-accent shadow-brand ring-1 ring-inset ring-white/20", className)}>
     <span className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/25 to-transparent to-50%" />
     <LogoGlyph className="relative size-full" />
   </span>;
@@ -27,7 +27,7 @@ export function Brand({ inverted = false, caption, className }: { inverted?: boo
   return <span className={cn("flex items-center gap-3", className)}>
     <LogoMark inverted={inverted} />
     <span className="leading-none">
-      <span className={cn("block text-[1.15rem] font-semibold tracking-[-0.03em]", inverted ? "text-white" : "text-slate-900")}>We<span className={inverted ? "text-white/60" : "text-brand-600"}>Hire</span></span>
+      <span className={cn("block text-[1.15rem] font-semibold tracking-[-0.03em]", inverted ? "text-white" : "text-slate-900")}>We<span className={inverted ? "text-[#C4B5FD]" : "text-brand-600"}>Hire</span></span>
       {caption && <span className={cn("mt-1 block text-[0.62rem] font-medium uppercase tracking-[0.18em]", inverted ? "text-white/55" : "text-slate-500")}>{caption}</span>}
     </span>
   </span>;

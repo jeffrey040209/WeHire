@@ -218,7 +218,12 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
   </div>;
 }
 
+const EVIDENCE_OPEN_KEY = "wehire.evidence-open";
+
 function EvidenceCards({ run }: { run: EvidenceRun }) {
+  // The list can run to dozens of cards, so it starts collapsed; the reviewer's last choice is remembered.
+  const [shown, setShown] = useState(() => { try { return localStorage.getItem(EVIDENCE_OPEN_KEY) === "1"; } catch { return false; } });
+  function reveal(open: boolean) { setShown(open); try { localStorage.setItem(EVIDENCE_OPEN_KEY, open ? "1" : "0"); } catch { /* storage unavailable */ } }
   const [category, setCategory] = useState<keyof typeof labels>("skills");
   // Skills lists are long, so their cards start collapsed; other categories start open.
   const [expanded, setExpanded] = useState(() => new Set(run.evidence.filter(item => item.category !== "skills").map(item => item.id)));
@@ -230,10 +235,22 @@ function EvidenceCards({ run }: { run: EvidenceRun }) {
   function setAll(open: boolean) {
     setExpanded(current => { const next = new Set(current); for (const fact of facts) { if (open) next.add(fact.id); else next.delete(fact.id); } return next; });
   }
-  return <section aria-label="Extracted professional evidence"><div className="flex flex-wrap items-center gap-2"><div className="flex flex-wrap gap-2" aria-label="Evidence categories">{(Object.keys(labels) as (keyof typeof labels)[]).map(key => <button key={key} type="button" aria-pressed={category === key} onClick={() => setCategory(key)} className={buttonClass({ variant: category === key ? "primary" : "secondary", size: "sm" })}>{labels[key]} <span className="opacity-70">{run.evidence.filter(item => item.category === key).length}</span></button>)}</div>
+  const counts = (Object.keys(labels) as (keyof typeof labels)[]).map(key => [key, run.evidence.filter(item => item.category === key).length] as const);
+  return <section aria-label="Extracted professional evidence" className="rounded-2xl border border-slate-200/70 bg-white/50 dark:bg-white/[0.02]">
+    <h3><button type="button" aria-expanded={shown} aria-controls="evidence-list" onClick={() => reveal(!shown)} className="flex w-full items-center gap-4 rounded-2xl px-5 py-4 text-left transition hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:hover:bg-white/[0.03]">
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-slate-900">Extracted evidence <span className="font-normal tabular-nums text-slate-400">· {run.evidence.length} items</span></span>
+        <span className="mt-0.5 block truncate text-xs text-slate-500">{counts.map(([key, count]) => `${labels[key]} ${count}`).join(" · ")}</span>
+      </span>
+      <span className="shrink-0 text-xs font-medium text-slate-500">{shown ? "Hide" : "Show"}</span>
+      <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-slate-400 transition-transform duration-200", shown && "rotate-180 text-brand-500")} />
+    </button></h3>
+    {shown && <div id="evidence-list" className="border-t border-slate-200/70 p-4 sm:p-5"><div className="flex flex-wrap items-center gap-2"><div className="flex flex-wrap gap-2" aria-label="Evidence categories">{(Object.keys(labels) as (keyof typeof labels)[]).map(key => <button key={key} type="button" aria-pressed={category === key} onClick={() => setCategory(key)} className={buttonClass({ variant: category === key ? "primary" : "secondary", size: "sm" })}>{labels[key]} <span className="opacity-70">{run.evidence.filter(item => item.category === key).length}</span></button>)}</div>
       {facts.length > 1 && <button type="button" onClick={() => setAll(!allOpen)} className={buttonClass({ variant: "ghost", size: "sm", className: "ml-auto" })}>{allOpen ? <ChevronsDownUp aria-hidden /> : <ChevronsUpDown aria-hidden />}{allOpen ? "Collapse all" : "Expand all"}</button>}</div>
     {!facts.length ? <p className="mt-4 rounded-2xl bg-slate-50 p-5 text-sm text-slate-500">No {labels[category].toLowerCase()} evidence was extracted. Missing information remains unknown.</p> : <div className="mt-4 space-y-2.5">{facts.map(fact => <FactCard key={fact.id} fact={fact} run={run} open={expanded.has(fact.id)} onToggle={() => toggle(fact.id)} />)}</div>}
     <p className="mt-5 text-xs leading-6 text-slate-500">Quotations show where information came from. They do not independently verify a candidate’s claims or guarantee an AI summary is accurate. Screening scores and DISC results are separate.</p>
+    {facts.length > 6 && <button type="button" onClick={() => { reveal(false); document.getElementById("evidence-list")?.closest("section")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className="mt-3 text-xs font-medium text-slate-500 underline-offset-2 hover:text-slate-900 hover:underline">Hide evidence</button>}
+    </div>}
   </section>;
 }
 

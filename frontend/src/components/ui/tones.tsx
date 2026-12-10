@@ -8,11 +8,11 @@ type Tone = { label: string; color: string; mix: string; shine?: boolean };
 
 export const recommendationTones: Record<string, Tone> = {
   // Priority is the one category staff must not miss: a distinct green with a moving sheen (.tone-shine).
-  priority_review: { label: "Priority review", color: "#16a34a", mix: "17%", shine: true },
-  standard_review: { label: "Standard review", color: "#0ea5e9", mix: "14%" },
-  lower_match: { label: "Lower match", color: "#64748b", mix: "11%" },
-  requirement_check: { label: "Requirement check", color: "#f59e0b", mix: "16%" },
-  processing_issue: { label: "Processing issue", color: "#ef4444", mix: "16%" },
+  priority_review: { label: "Priority review", color: "#16a34a", mix: "28%", shine: true },
+  standard_review: { label: "Standard review", color: "#0ea5e9", mix: "26%" },
+  lower_match: { label: "Lower match", color: "#64748b", mix: "22%" },
+  requirement_check: { label: "Requirement check", color: "#f59e0b", mix: "27%" },
+  processing_issue: { label: "Processing issue", color: "#ef4444", mix: "27%" },
 };
 
 export const decisionTones: Record<string, Tone> = {

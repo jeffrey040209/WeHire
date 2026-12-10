@@ -1,10 +1,10 @@
 "use client";
 
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Brand } from "@/components/ui/brand";
-import { HeroTrail } from "@/components/ui/hero-trail";
+import { EvidenceField, SCAN } from "@/components/ui/evidence-field";
 import { Item, Stagger, ease } from "@/components/ui/motion";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
@@ -23,15 +23,26 @@ type Props = {
 
 /** Split-screen layout for sign-in, sign-up and setup: glowing story panel + glass form card. */
 export function AuthShell({ theme = "workspace", caption, eyebrow, headline, lead, highlights, footnote, children }: Props) {
+  const still = useReducedMotion() ?? false;
+  // Each feature card catches a band of light just after the field's scan, one after another.
+  const echo = (index: number) => ({ delay: SCAN.delay + SCAN.duration * 0.7 + index * 0.28, duration: 1.4, ease: [0.45, 0, 0.25, 1] as const, repeat: Infinity, repeatDelay: SCAN.every - 1.4 });
   return <main data-theme={theme === "candidate" ? "candidate" : undefined} className="grid min-h-dvh text-slate-900 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
     {/* Story panel (desktop) */}
     <div className="hidden p-3 lg:block">
       <section aria-label="About WeHire" className="feature-panel relative flex h-full flex-col justify-between overflow-hidden rounded-[2rem] p-12 text-white ring-1 ring-white/10 xl:p-16">
         <div aria-hidden className="grid-fade absolute inset-0" />
-        <div aria-hidden className="absolute -right-24 top-1/4 size-[28rem] rounded-full bg-[var(--color-accent)] opacity-25 blur-3xl animate-drift" />
-        <HeroTrail />
+        {/* Aurora: two slow glows drifting on long, offset loops. */}
+        <motion.div aria-hidden className="absolute -right-24 top-1/4 size-[28rem] rounded-full bg-[var(--color-accent)] opacity-25 blur-3xl"
+          animate={still ? undefined : { x: [0, -60, 20, 0], y: [0, 50, -30, 0], scale: [1, 1.12, 0.95, 1] }} transition={{ duration: 26, repeat: Infinity, ease: "easeInOut" }} />
+        <motion.div aria-hidden className="absolute -left-32 bottom-10 size-[24rem] rounded-full bg-[#F6D9C8] opacity-[0.07] blur-3xl"
+          animate={still ? undefined : { x: [0, 80, 30, 0], y: [0, -40, 20, 0] }} transition={{ duration: 21, repeat: Infinity, ease: "easeInOut" }} />
+        <EvidenceField still={still} className="h-[46%]" />
 
-        <Link href="/sign-in" className="relative w-fit rounded-xl"><Brand inverted caption={caption} /></Link>
+        <Link href="/" aria-label="WeHire home" className="relative w-fit rounded-xl">
+          <motion.span aria-hidden className="absolute -left-3 -top-3 size-[3.75rem] rounded-full bg-[radial-gradient(circle,rgb(139_92_246/0.65),transparent_68%)] blur-md"
+            animate={still ? undefined : { opacity: [0.45, 0.9, 0.45], scale: [0.92, 1.08, 0.92] }} transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }} />
+          <Brand inverted caption={caption} className="relative" />
+        </Link>
 
         <Stagger className="relative max-w-xl py-12" delay={0.1}>
           <Item><p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-white/80 backdrop-blur"><span className="size-1.5 rounded-full bg-white shadow-[0_0_10px_white]" />{eyebrow}</p></Item>
@@ -44,8 +55,10 @@ export function AuthShell({ theme = "workspace", caption, eyebrow, headline, lea
               animate={{ opacity: 1, x: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
               whileHover={{ x: 6, transition: { type: "spring", stiffness: 380, damping: 26 } }}
               transition={{ duration: 0.6, ease, delay: 0.45 + index * 0.12 }}
-              className="flex items-start gap-4 rounded-2xl border border-white/10 bg-white/[0.07] p-4 backdrop-blur-md transition-colors hover:bg-white/[0.11]"
+              className="relative flex items-start gap-4 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.07] p-4 backdrop-blur-md transition-colors hover:bg-white/[0.11]"
             >
+              {!still && <motion.span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-[linear-gradient(90deg,transparent,rgb(196_181_253/0.16),rgb(255_255_255/0.1),transparent)]"
+                initial={{ x: "-120%" }} animate={{ x: ["-120%", "260%"] }} transition={echo(index)} />}
               <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/10 text-white ring-1 ring-white/15 [&_svg]:size-5">{highlight.icon}</span>
               <span><span className="block font-medium text-white">{highlight.title}</span><span className="mt-0.5 block text-sm leading-6 text-white/65">{highlight.text}</span></span>
             </motion.div>)}
@@ -76,6 +89,11 @@ export function AuthShell({ theme = "workspace", caption, eyebrow, headline, lea
             className="glass relative rounded-[2rem] p-6 shadow-lift sm:p-9"
           >
             <span aria-hidden className="pointer-events-none absolute inset-x-10 -top-px h-px bg-gradient-to-r from-transparent via-brand-400 to-transparent opacity-70" />
+            {/* A point of light travelling along the card's top edge. */}
+            {!still && <span aria-hidden className="pointer-events-none absolute inset-x-8 -top-px h-px overflow-hidden">
+              <motion.span className="absolute inset-y-0 w-24 bg-[linear-gradient(90deg,transparent,white,transparent)] shadow-[0_0_12px_2px_rgb(167_139_250/0.8)]"
+                initial={{ left: "-25%" }} animate={{ left: ["-25%", "110%"] }} transition={{ duration: 2.6, ease: [0.45, 0, 0.25, 1], repeat: Infinity, repeatDelay: 3.4, delay: 1 }} />
+            </span>}
             {children}
           </motion.div>
         </div>

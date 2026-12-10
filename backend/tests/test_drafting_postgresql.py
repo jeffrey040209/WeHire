@@ -28,7 +28,7 @@ from app.schemas.drafting import DraftSnapshot
 
 
 def setup(q, monkeypatch, approved=False):
-    q.settings.dashscope_api_key=SecretStr('synthetic-key')
+    q.settings.llm_api_key=SecretStr('synthetic-key')
     monkeypatch.setattr(drafting,'get_settings',lambda:q.settings)
     monkeypatch.setattr(vacancy_context,'get_settings',lambda:q.settings)
     monkeypatch.setattr(recruitment_pipeline,'enabled',lambda:False)
@@ -136,7 +136,7 @@ def test_migration_installs_history_guards(postgres_engine):
 
 def test_rag_sources_citations_privacy_and_replacement(queue,monkeypatch):
     q=queue;_,vid,cid=context_setup(q,monkeypatch)
-    q.settings.dashscope_api_key=SecretStr('synthetic-key')
+    q.settings.llm_api_key=SecretStr('synthetic-key')
     monkeypatch.setattr(drafting,'get_settings',lambda:q.settings)
     selected=upload(q)
     drain(q)

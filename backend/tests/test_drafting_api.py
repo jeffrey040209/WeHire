@@ -6,7 +6,7 @@ from app.services import drafting, vacancies
 
 def test_enqueue_status_permissions_and_csrf(harness,monkeypatch):
     h=harness;vacancy,version,head=created(h)
-    h.settings.dashscope_api_key=SecretStr('synthetic-key')
+    h.settings.llm_api_key=SecretStr('synthetic-key')
     monkeypatch.setattr(drafting,'get_settings',lambda:h.settings)
     base=f"/staff/vacancies/{vacancy['id']}/versions/{version['id']}/drafting"
     data={'revision':version['revision'],'short_brief':'Hire a junior AI engineer.'}

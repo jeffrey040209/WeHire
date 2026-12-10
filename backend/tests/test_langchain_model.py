@@ -62,7 +62,7 @@ def test_real_langchain_invalid_output_is_accounted_without_repair(task,monkeypa
         return httpx.Response(200,json={"id":f"request-{len(requests)}","model":"deepseek-v4.1-flash",
             "usage":{"prompt_tokens":100,"completion_tokens":25,"total_tokens":125},
             "choices":[{"finish_reason":"stop","message":{"content":json.dumps({} if len(requests)==1 else task_output(task))}}]})
-    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
     with pytest.raises(model_client.ProviderError):run_task(task,provider,recorder)
     assert len(requests)==len(invocations)==len(recorder.calls)==1
     assert [call["validation"] for call in recorder.calls]==["failed"]
@@ -87,7 +87,7 @@ def test_tracing_is_suppressed_even_when_host_enables_it(monkeypatch):
     def respond(request):
         calls.append(True)
         return httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":json.dumps(evidence_output())}}]})
-    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
     run_task("evidence",provider,Recorder())
     assert len(calls)==1
 
@@ -98,7 +98,7 @@ def test_untrusted_content_is_literal_and_does_not_enter_system_instructions():
     def respond(request):
         requests.append(json.loads(request.content))
         return httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]})
-    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
     context=SimpleNamespace(check=lambda:None,deadline=time.monotonic()+60)
     assert provider.generate(evidence_snapshot(),[{"role":"system","content":"Code-owned policy {literal}"},
         {"role":"user","content":text}],context)=="{}"
@@ -114,7 +114,7 @@ def test_transport_failures_do_not_trigger_hidden_retries(failure):
         if failure=="oversize":return httpx.Response(200,content=b"x"*500001)
         if failure=="invalid_json":return httpx.Response(200,content=b"not json")
         return httpx.Response(200,json={"choices":[{"finish_reason":"length","message":{"content":"{}"}}]})
-    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
     def check():
         if failure=="expired":raise RuntimeError("deadline")
     context=SimpleNamespace(check=check,deadline=time.monotonic()+60)
@@ -148,7 +148,7 @@ def test_snapshot_parameters_drive_actual_request_and_timeout(task):
         requests.append(request)
         return httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]})
     # Runtime sampling settings deliberately differ: the saved snapshot wins.
-    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key",
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key",
         llm_temperature=0.9,llm_max_tokens=512),transport=httpx.MockTransport(respond))
     context=SimpleNamespace(check=lambda:None,deadline=time.monotonic()+60)
     provider.generate(snapshot,[],context)
@@ -164,7 +164,7 @@ def test_timeout_is_capped_by_remaining_worker_deadline(remaining):
     def respond(request):
         requests.append(request)
         return httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]})
-    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
     provider.generate(evidence_snapshot(),[],SimpleNamespace(check=lambda:None,deadline=time.monotonic()+remaining))
     assert 0<requests[0].extensions["timeout"]["read"]<=remaining
 
@@ -176,7 +176,7 @@ def test_old_snapshots_keep_previous_sampling_and_output_behaviour():
     def respond(request):
         requests.append(json.loads(request.content))
         return httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]})
-    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
     provider.generate(snapshot,[],SimpleNamespace(check=lambda:None,deadline=time.monotonic()+60))
     assert "temperature" not in requests[0] and requests[0]["max_tokens"]==8000
 
@@ -205,7 +205,7 @@ def test_ocr_inherits_saved_sampling_and_output_parameters():
     def respond(request):
         requests.append(json.loads(request.content))
         return httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":'{"readable":false,"text":null}'}}]})
-    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
     resume_ocr.transcribe(SimpleNamespace(check=lambda:None,deadline=time.monotonic()+60),snapshot,
         "data:image/png;base64,c3ludGhldGlj",1,1,provider=provider)
     assert requests[0]["temperature"]==0.2 and requests[0]["max_tokens"]==2048
@@ -222,7 +222,7 @@ def test_old_job_labels_execute_current_instructions_and_record_current_labels(t
     def respond(request):
         requests.append(json.loads(request.content))
         return httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":json.dumps(content)}}]})
-    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
     if task=="scorecard":
         result=scorecard_drafting.draft(context,source,provider=provider)
         assert "prompt_version" not in result and "schema_version" not in result
@@ -253,7 +253,7 @@ def test_native_bind_tools_transport_and_tool_result_roundtrip():
                     "name":"tavily_basic_search","arguments":json.dumps({"query":"public salary"})}}]}}],
                 "usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}})
         return httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]})
-    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic"),transport=httpx.MockTransport(respond))
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic"),transport=httpx.MockTransport(respond))
     recorded=[]
     context=SimpleNamespace(check=lambda:None,deadline=time.monotonic()+30,record_response=lambda data,request_id:recorded.append(data))
     tool=StructuredTool.from_function(lambda query:[],name="tavily_basic_search",description="Search",args_schema=SearchArguments)
@@ -287,7 +287,7 @@ def test_provider_failures_name_the_failed_check_without_values(response,expecte
         if response=="oversize":return httpx.Response(200,content=b"x"*500001)
         if response=="http_400":return httpx.Response(400,json={"error":SECRET_OUTPUT})
         return httpx.Response(200,json=response)
-    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
     with pytest.raises(model_client.ProviderError) as caught:
         provider.generate(evidence_snapshot(),[],SimpleNamespace(check=lambda:None,deadline=time.monotonic()+60))
     assert caught.value.detail==expected and SECRET_OUTPUT not in str(caught.value)
@@ -300,7 +300,7 @@ def test_unknown_details_are_dropped():
 def test_failed_call_records_which_check_failed_and_where():
     def respond(request):
         return httpx.Response(200,json={"choices":[{"finish_reason":"length","message":{"content":SECRET_OUTPUT}}]})
-    provider=model_client.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    provider=model_client.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
     recorder=Recorder()
     with pytest.raises(model_client.ProviderError):
         run_task("scorecard",provider,recorder)

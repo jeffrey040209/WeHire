@@ -21,7 +21,7 @@ from app.workers.process_jobs import Worker
 
 def prepare(q,monkeypatch):
     vid,cid,rev=draft_setup(q,monkeypatch)
-    q.settings.tavily_api_key=SecretStr('synthetic');q.settings.dashscope_api_key=SecretStr('synthetic')
+    q.settings.tavily_api_key=SecretStr('synthetic');q.settings.llm_api_key=SecretStr('synthetic')
     monkeypatch.setattr(salary,'get_settings',lambda:q.settings)
     calls=[]
     def search(self,query,context):

@@ -22,7 +22,7 @@ from app.models import AuditEvent
 
 
 def prepare(q, monkeypatch):
-    q.settings.dashscope_api_key=SecretStr("synthetic-worker-key")
+    q.settings.llm_api_key=SecretStr("synthetic-worker-key")
     q.settings.demo_jobs_enabled=False
     for module in [agent,scorecards]: monkeypatch.setattr(module,"get_settings",lambda:q.settings)
     with q.sessions() as db:

@@ -33,7 +33,7 @@ def setup(h,monkeypatch,*,publish=True,rules=True):
     version=saved["versions"][0];assert approve(h,vacancy,version,head).status_code==200
     qid=None
     if rules:
-        h.settings.dashscope_api_key=SecretStr("synthetic-only");monkeypatch.setattr(questionnaires,"get_settings",lambda:h.settings)
+        h.settings.llm_api_key=SecretStr("synthetic-only");monkeypatch.setattr(questionnaires,"get_settings",lambda:h.settings)
         auth=SimpleNamespace(user=h.users["hr"],roles=frozenset({"hr"}))
         jid=questionnaires.enqueue(h.db,auth,vacancy["id"],version["id"],GenerationRequest(),"eligibility-fixture")["id"]
         job=job_store.get(h.db,jid);snap=QuestionnaireSnapshot.model_validate(job.payload)

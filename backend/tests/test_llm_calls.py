@@ -51,14 +51,14 @@ def test_response_observed_before_lease_cancellation():
     def respond(request):
         checks.append(True)
         return httpx.Response(200,json=response(usage=usage()))
-    provider=agent.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    provider=agent.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
     with pytest.raises(RuntimeError,match="cancelled"):provider.generate(snapshot(),[],ctx)
     assert observations[0]["total_tokens"]==125
 
 
 def test_error_response_can_still_report_usage():
     observations=[];ctx=context();ctx.record_response=lambda data,request_id:observations.append(response_metadata(data,request_id))
-    provider=agent.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),
+    provider=agent.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),
         transport=httpx.MockTransport(lambda request:httpx.Response(429,json={"request_id":"req-rate-001","usage":usage()})))
     with pytest.raises(agent.ProviderError,match="provider_temporary"):provider.generate(snapshot(),[],ctx)
     assert observations[0]["total_tokens"]==125
@@ -71,7 +71,7 @@ def test_response_header_id_survives_interrupted_body():
             yield b""
     observations=[];ctx=context()
     ctx.record_response=lambda data,request_id:observations.append(response_metadata(data,request_id))
-    provider=agent.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),
+    provider=agent.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),
         transport=httpx.MockTransport(lambda request:httpx.Response(200,headers={"x-request-id":"req-partial-001"},stream=BrokenStream())))
     with pytest.raises(agent.ProviderError,match="provider_temporary"):provider.generate(snapshot(),[],ctx)
     assert observations[0]["provider_request_id"]=="req-partial-001"

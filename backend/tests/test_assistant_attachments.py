@@ -133,7 +133,7 @@ def test_native_tool_returns_every_attachment_without_sending_file_urls():
 
 def test_private_history_persists_all_files_and_hides_revoked_access(harness,monkeypatch):
     h=harness;app=attachment_fixture(h,monkeypatch)
-    monkeypatch.setattr(assistant,'get_settings',lambda:Settings(_env_file=None,dashscope_api_key='synthetic',llm_model='mock'))
+    monkeypatch.setattr(assistant,'get_settings',lambda:Settings(_env_file=None,llm_api_key='synthetic',llm_model='mock'))
     user=h.users['hr'].id
     cid=assistant.create(h.db,user)['id']
     jid=assistant.enqueue(h.db,user,cid,MessageInput(content='Show all my files'),'chat-attachments-001')['id']

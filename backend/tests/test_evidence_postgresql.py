@@ -25,7 +25,7 @@ from app.workers.handlers import LeaseLost
 from app.schemas.evidence import ParsedDocument
 
 def prepare(q,monkeypatch,data=None):
-    q.settings.dashscope_api_key=SecretStr('synthetic-key')
+    q.settings.llm_api_key=SecretStr('synthetic-key')
     q.settings.demo_jobs_enabled=False
     q.settings.resume_vision_enabled=True
     for module in [evidence,documents,model_client]:monkeypatch.setattr(module,'get_settings',lambda:q.settings)

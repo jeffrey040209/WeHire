@@ -167,7 +167,7 @@ def test_native_tools_and_final_answer_accounting():
         )
 
     provider = AlibabaProvider(
-        Settings(_env_file=None, dashscope_api_key="synthetic"),
+        Settings(_env_file=None, llm_api_key="synthetic"),
         transport=httpx.MockTransport(respond),
     )
 
@@ -275,7 +275,7 @@ def test_private_api_idempotency_csrf_and_atomic_completion(harness, monkeypatch
         assistant,
         "get_settings",
         lambda: Settings(
-            _env_file=None, dashscope_api_key="synthetic", llm_model="mock"
+            _env_file=None, llm_api_key="synthetic", llm_model="mock"
         ),
     )
     head = headers(h, "hr")
@@ -447,7 +447,7 @@ def test_provider_failure_is_single_accounted_request():
         )
 
     provider = AlibabaProvider(
-        Settings(_env_file=None, dashscope_api_key="synthetic"),
+        Settings(_env_file=None, llm_api_key="synthetic"),
         transport=httpx.MockTransport(respond),
     )
     with pytest.raises(ProviderError) as error:

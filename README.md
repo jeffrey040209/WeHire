@@ -361,18 +361,27 @@ Model Studio API key, model and matching region/endpoint. Never prefix credentia
 `NEXT_PUBLIC_`, place them in Postman, or commit `.env`.
 
 ```dotenv
-DASHSCOPE_API_KEY=
-DASHSCOPE_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
+LLM_API_KEY=
+LLM_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
 LLM_MODEL=deepseek-v4.1-flash
+LLM_EXTRA_BODY=
 SCORECARD_TIMEOUT_SECONDS=45
 ```
+
+The provider is any OpenAI-compatible chat-completions API (Alibaba Model Studio, OpenAI, a
+self-hosted vLLM/SGLang server, ...): change `LLM_API_KEY`, `LLM_BASE_URL` and `LLM_MODEL`, then
+recreate `backend` and `worker`. `LLM_BASE_URL` must be HTTPS without credentials, query or
+fragment; `/chat/completions` is appended. `LLM_EXTRA_BODY` is an optional JSON object of
+provider-specific request options (blank = Alibaba `{"enable_thinking": false}`; vLLM/SGLang Qwen
+uses `{"chat_template_kwargs":{"enable_thinking":false}}`; OpenAI uses `{}`). It cannot override
+model, messages, token, temperature, tool or response-format fields. Legacy `DASHSCOPE_API_KEY` /
+`DASHSCOPE_BASE_URL` are still read when the `LLM_*` names are unset.
 
 The selected model is `deepseek-v4.1-flash` in **Singapore**. The adapter explicitly disables
 thinking for scorecard drafting and validates JSON output server-side. Live account access remains
 unverified. See [Alibaba DeepSeek API](https://docs.modelstudio.console.alibabacloud.com/en/model-studio/deepseek-api).
 Keys are region-specific; Alibaba also supports workspace-specific
-HTTPS `*.maas.aliyuncs.com/compatible-mode/v1` endpoints. Standard DashScope domains are allowlisted;
-arbitrary endpoints and redirects are rejected. See [Alibaba endpoint configuration](https://www.alibabacloud.com/help/en/model-studio/base-url)
+HTTPS `*.maas.aliyuncs.com/compatible-mode/v1` endpoints. Redirects are never followed. See [Alibaba endpoint configuration](https://www.alibabacloud.com/help/en/model-studio/base-url)
 and [structured output](https://www.alibabacloud.com/help/en/model-studio/qwen-structured-output).
 The adapter uses JSON Object mode plus independent Pydantic/domain validation; provider JSON mode
 alone does not guarantee scorecard correctness. Credentials are forwarded only to backend/worker,
@@ -2255,7 +2264,7 @@ inheritance, and response accounting before lease cancellation. There are no imp
 retries or model-result caching. Worker retries remain explicit and separately recorded
 in `llm_calls`; provider-reported usage stays authoritative and absent usage remains NULL.
 
-Root `.env` settings are unchanged: `DASHSCOPE_API_KEY`, `DASHSCOPE_BASE_URL` and `LLM_MODEL`
+Root `.env` settings `LLM_API_KEY`, `LLM_BASE_URL` and `LLM_MODEL`
 remain server-side. The Singapore compatible-mode endpoint and configured model are passed through
 unchanged, including OCR image content and `response_format=json_object`. JSON object mode is not
 a substitute for validating the Pydantic schema and screening rules. Mocked request-contract tests
@@ -2327,8 +2336,9 @@ Shared LangChain parameters for newly enqueued scorecard/evidence jobs (includin
 | Parameter | Root environment setting | Behaviour |
 | --- | --- | --- |
 | Model | `LLM_MODEL` | Copied into the immutable job snapshot |
-| API key | `DASHSCOPE_API_KEY` | Server-only `SecretStr`; excluded from LangChain model serialization, snapshots and logs |
-| Endpoint | `DASHSCOPE_BASE_URL` | Snapshot-backed, validated Alibaba HTTPS compatible endpoint |
+| API key | `LLM_API_KEY` | Server-only `SecretStr`; excluded from LangChain model serialization, snapshots and logs |
+| Endpoint | `LLM_BASE_URL` | Snapshot-backed, validated HTTPS OpenAI-compatible endpoint |
+| Provider options | `LLM_EXTRA_BODY` | Optional JSON object merged into requests; cannot override core fields |
 | Temperature | `LLM_TEMPERATURE=0.1` | Finite value from 0 inclusive to 2 exclusive; passed in the provider request |
 | Output limit | `LLM_MAX_TOKENS=8000` | Positive integer, application cap 32768; also respect the selected model's actual limit |
 | Request timeout | `SCORECARD_TIMEOUT_SECONDS=45` | Existing shared setting, capped by the worker's remaining deadline |

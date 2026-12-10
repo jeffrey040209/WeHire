@@ -67,7 +67,7 @@ def enqueue(db,auth,vid,cid,request,key,*,commit=True):
         recruitment_pipeline.guard_manual(db,cid,stage="salary")
     settings=get_settings()
     if not settings.tavily_api_key or not settings.tavily_api_key.get_secret_value() or not configured(settings):
-        raise jobs.JobError(503,"Configure TAVILY_API_KEY and the existing Alibaba chat provider")
+        raise jobs.JobError(503,"Configure TAVILY_API_KEY and the LLM provider (LLM_API_KEY, LLM_BASE_URL, LLM_MODEL)")
     role={key:getattr(config,key) for key in ('title','seniority','location','employment_type','work_mode')}
     if not all(role[key] for key in ('title','seniority','location','employment_type')):
         raise jobs.JobError(422,"Staff must save title, seniority, location and employment type first")
@@ -78,7 +78,7 @@ def enqueue(db,auth,vid,cid,request,key,*,commit=True):
     queries=[f"{base} base salary job vacancy {today[:4]}", f"{base} salary survey guide {today[:4]}"]
     snapshot=ResearchSnapshot(**request.model_dump(),**salary_reference(config,request),configuration_id=cid,source_revision=config.revision,
         role=role,as_of=today,queries=[q[:1000] for q in queries],min_sources=settings.salary_min_sources,
-        model=settings.llm_model,base_url=settings.dashscope_base_url,temperature=settings.llm_temperature,
+        model=settings.llm_model,base_url=settings.llm_base_url,temperature=settings.llm_temperature,
         timeout_seconds=settings.scorecard_timeout_seconds,max_tokens=settings.llm_max_tokens,
         )
     job,created=job_store.insert_once(db,dict(requested_by_id=auth.user.id,vacancy_id=vid,application_id=None,

@@ -46,7 +46,7 @@ def snapshot(**changes):
 
 
 def setup(h, monkeypatch):
-    h.settings.dashscope_api_key = SecretStr("synthetic-key-not-real")
+    h.settings.llm_api_key = SecretStr("synthetic-key-not-real")
     h.settings.demo_jobs_enabled = False
     for module in [scorecards, jobs, agent, process_jobs]:
         monkeypatch.setattr(module, "get_settings", lambda: h.settings)
@@ -113,7 +113,7 @@ def test_prompt_passes_seniority_and_untrusted_revision_context(level):
 
 @pytest.mark.parametrize("code,expected,retry", [(401,"provider_configuration",False),(403,"provider_configuration",False),(400,"provider_request",False),(429,"provider_temporary",True),(503,"provider_temporary",True)])
 def test_provider_errors_are_safe_and_classified(code,expected,retry):
-    provider=agent.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),
+    provider=agent.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),
         transport=httpx.MockTransport(lambda request: httpx.Response(code,text="private-response-must-not-escape")))
     with pytest.raises(agent.ProviderError) as error: provider.generate(snapshot(),[],context())
     assert error.value.code==expected and error.value.retry is retry
@@ -128,13 +128,46 @@ def test_provider_request_and_response_contract():
         assert data["response_format"]=={"type":"json_object"} and data["enable_thinking"] is False
         assert request.headers["authorization"]=="Bearer synthetic-key"
         return httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":json.dumps(output())}}]})
-    provider=agent.AlibabaProvider(Settings(_env_file=None,dashscope_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
+    provider=agent.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
     assert Proposal.model_validate_json(provider.generate(snapshot(),[],context()))
 
 
-@pytest.mark.parametrize("url",["http://dashscope-intl.aliyuncs.com/compatible-mode/v1","https://attacker.invalid/compatible-mode/v1","https://dashscope-intl.aliyuncs.com.attacker.invalid/compatible-mode/v1","https://key@dashscope-intl.aliyuncs.com/compatible-mode/v1"])
+@pytest.mark.parametrize("url",["http://dashscope-intl.aliyuncs.com/compatible-mode/v1","https://key@dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    "https://llm.example.test:8443?x=1","https://llm.example.test:8443#x","https:///v1","https://llm.example.test:99999","not a url"])
 def test_provider_endpoint_restrictions(url):
     assert not agent.valid_endpoint(url)
+
+
+@pytest.mark.parametrize("url",["https://dashscope-intl.aliyuncs.com/compatible-mode/v1","https://api.openai.com/v1","https://llm.example.test:8443","https://llm.example.test:8443/"])
+def test_any_https_provider_endpoint_is_accepted(url):
+    assert agent.valid_endpoint(url)
+    assert agent.configured(Settings(_env_file=None,llm_api_key="synthetic-key",llm_base_url=url))
+
+
+def test_provider_request_uses_configured_extra_body_without_overriding_core_fields():
+    seen={}
+    def respond(request):
+        seen.update(json.loads(request.content)); seen["url"]=str(request.url)
+        return httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":json.dumps(output())}}]})
+    settings=Settings(_env_file=None,llm_api_key="synthetic-key",llm_base_url="https://llm.example.test:8443/v1",
+        llm_extra_body='{"chat_template_kwargs":{"enable_thinking":false}}')
+    provider=agent.AlibabaProvider(settings,transport=httpx.MockTransport(respond))
+    assert Proposal.model_validate_json(provider.generate(snapshot().model_copy(update={"base_url":settings.llm_base_url}),[],context()))
+    assert seen["url"]=="https://llm.example.test:8443/v1/chat/completions"
+    assert seen["chat_template_kwargs"]=={"enable_thinking":False} and "enable_thinking" not in seen
+    assert Settings(_env_file=None,llm_extra_body="{}").llm_request_extras=={}
+
+
+@pytest.mark.parametrize("value",["[]","not json",'{"model":"other"}','{"messages":[]}'])
+def test_extra_body_rejects_non_objects_and_core_fields(value):
+    with pytest.raises(ValidationError): Settings(_env_file=None,llm_extra_body=value)
+
+
+def test_legacy_dashscope_names_are_used_only_as_fallback():
+    legacy=Settings(_env_file=None,dashscope_api_key="old-key",dashscope_base_url="https://old.example.test/v1")
+    assert legacy.llm_api_key.get_secret_value()=="old-key" and legacy.llm_base_url=="https://old.example.test/v1"
+    current=Settings(_env_file=None,llm_api_key="new-key",llm_base_url="https://new.example.test/v1",dashscope_api_key="old-key",dashscope_base_url="https://old.example.test/v1")
+    assert current.llm_api_key.get_secret_value()=="new-key" and current.llm_base_url=="https://new.example.test/v1"
 
 
 def test_proposal_completion_application_and_hr_approval(harness,monkeypatch):
@@ -266,9 +299,9 @@ def test_stale_worker_and_revoked_assignment_cannot_save(harness,monkeypatch):
 
 def test_missing_provider_or_incomplete_brief(harness,monkeypatch):
     h=harness; vacancy,version,head,base=setup(h,monkeypatch)
-    h.settings.dashscope_api_key=None
+    h.settings.llm_api_key=None
     assert h.client.post(base+"/scorecard-jobs",headers=head,json={"revision":1}).status_code==503
-    h.settings.dashscope_api_key=SecretStr("synthetic-key")
+    h.settings.llm_api_key=SecretStr("synthetic-key")
     assert h.client.put(base,headers=head,json={"title":"Developer","revision":1}).status_code==200
     assert h.client.post(base+"/scorecard-jobs",headers=head,json={"revision":2}).status_code==422
 

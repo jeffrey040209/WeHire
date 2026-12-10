@@ -167,7 +167,7 @@ def enqueue(db, user_id, identifier, payload, key):
         conversation_id=identifier,
         message_id=message.id,
         model=settings.llm_model,
-        base_url=settings.dashscope_base_url,
+        base_url=settings.llm_base_url,
         temperature=settings.llm_temperature,
         max_tokens=min(settings.llm_max_tokens, 2000),
         timeout_seconds=settings.scorecard_timeout_seconds,

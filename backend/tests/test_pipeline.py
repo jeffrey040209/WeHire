@@ -29,7 +29,7 @@ def test_vacancy_graph_checkpoint_and_replay(harness,monkeypatch):
     assert h.db.scalar(select(func.count()).select_from(RecruitmentRun))==0
     h.settings.recruitment_automation_enabled=True
     monkeypatch.setattr(pipeline,'get_settings',lambda:h.settings)
-    h.settings.dashscope_api_key=SecretStr('synthetic-key')
+    h.settings.llm_api_key=SecretStr('synthetic-key')
     monkeypatch.setattr(scorecards,'get_settings',lambda:h.settings)
     record=vacancies.get_version(h.db,vacancies.scoped(h.db,vacancy['id'],h.users['hr'].id),version['id'])
     pipeline.on_brief(h.db,vacancies.scoped(h.db,vacancy['id'],h.users['hr'].id),record,h.users['hr'].id);h.db.commit()
@@ -108,7 +108,7 @@ from test_scorecards import output as scorecard_output
 @pytest.mark.parametrize('with_rules',[False,True])
 def test_vacancy_human_gates_then_question_publication(queue,monkeypatch,with_rules):
     q=queue;q.settings.recruitment_automation_enabled=True
-    q.settings.dashscope_api_key=SecretStr('synthetic-key')
+    q.settings.llm_api_key=SecretStr('synthetic-key')
     for module in [pipeline,scorecards,questionnaires,drafting]:monkeypatch.setattr(module,'get_settings',lambda:q.settings)
     with q.sessions() as db:
         created=vacancies.create(db,RoleBriefInput(**brief()),q.user_id)
@@ -258,7 +258,7 @@ def test_preparation_api_permissions_csrf_validation_and_replay(harness,monkeypa
     h=harness;vacancy,version,_=created(h)
     monkeypatch.setattr(pipeline,'enabled',lambda:True)
     monkeypatch.setattr(drafting,'get_settings',lambda:h.settings)
-    h.settings.dashscope_api_key=SecretStr('synthetic')
+    h.settings.llm_api_key=SecretStr('synthetic')
     url=f"/staff/vacancies/{vacancy['id']}/pipeline-runs/configurations/{version['id']}/start"
     payload={'revision':version['revision'],'short_brief':'Build backend services.'}
     assert h.client.post(url,json=payload).status_code==403
@@ -352,7 +352,7 @@ def test_approved_questions_run_on_two_workers_before_either_review(queue, monke
     from threading import Barrier
     q = queue
     q.settings.recruitment_automation_enabled = True
-    q.settings.dashscope_api_key = SecretStr('synthetic-key')
+    q.settings.llm_api_key = SecretStr('synthetic-key')
     for module in [pipeline, scorecards, questionnaires, drafting]:
         monkeypatch.setattr(module, 'get_settings', lambda: q.settings)
     with q.sessions() as db:

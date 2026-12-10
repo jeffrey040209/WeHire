@@ -8,7 +8,7 @@ from app.crud import vacancies as vacancy_store, jobs as job_store
 
 def test_salary_api_idempotency_scope_csrf_and_configuration(harness,monkeypatch):
     h=harness;vacancy,version,head=created(h)
-    h.settings.dashscope_api_key=SecretStr('synthetic');h.settings.tavily_api_key=SecretStr('synthetic')
+    h.settings.llm_api_key=SecretStr('synthetic');h.settings.tavily_api_key=SecretStr('synthetic')
     monkeypatch.setattr(salary,'get_settings',lambda:h.settings)
     base=f"/staff/vacancies/{vacancy['id']}/versions/{version['id']}/salary-research/jobs"
     payload={'revision':version['revision'],'experience_min':0,'experience_max':2,'public_search_confirmed':True}

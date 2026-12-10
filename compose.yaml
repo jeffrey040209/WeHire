@@ -4,8 +4,10 @@ x-workflow-environment: &workflow-environment
   DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in the root .env file}
   DATABASE_HOST: postgres
   DATABASE_PORT: "5432"
-  DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
-  DASHSCOPE_BASE_URL: ${DASHSCOPE_BASE_URL:-https://dashscope-intl.aliyuncs.com/compatible-mode/v1}
+  # LLM_* win; legacy DASHSCOPE_* names are still honoured as fallbacks.
+  LLM_API_KEY: ${LLM_API_KEY:-${DASHSCOPE_API_KEY:-}}
+  LLM_BASE_URL: ${LLM_BASE_URL:-${DASHSCOPE_BASE_URL:-https://dashscope-intl.aliyuncs.com/compatible-mode/v1}}
+  LLM_EXTRA_BODY: ${LLM_EXTRA_BODY:-}
   TAVILY_API_KEY: ${TAVILY_API_KEY:-}
   TAVILY_MONTHLY_SEARCH_LIMIT: ${TAVILY_MONTHLY_SEARCH_LIMIT:-1000}
   TAVILY_TIMEOUT_SECONDS: ${TAVILY_TIMEOUT_SECONDS:-20}

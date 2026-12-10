@@ -1,4 +1,4 @@
-"""LangChain chat-model adapter with bounded Alibaba transport and call accounting."""
+"""LangChain chat-model adapter with bounded OpenAI-compatible transport and call accounting."""
 import json
 import re
 import sys
@@ -37,22 +37,20 @@ def finish_detail(reason):
 
 
 def valid_endpoint(value):
+    """Any OpenAI-compatible https base URL. The API key is sent as a bearer token, so plain http,
+    embedded credentials, query strings and fragments are rejected."""
     try:
         url = urlsplit(value)
-        port = url.port
-    except ValueError:
+        url.port
+    except (ValueError, TypeError, AttributeError):
         return False
-    host = url.hostname or ""
-    return (url.scheme == "https" and not url.username and not url.password and
-        not url.query and not url.fragment and port in (None, 443) and
-        (host in {"dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com", "dashscope-us.aliyuncs.com"}
-         or host.endswith(".maas.aliyuncs.com")) and
-        url.path.rstrip("/") == "/compatible-mode/v1")
+    return (url.scheme == "https" and bool(url.hostname) and not url.username and not url.password
+            and not url.query and not url.fragment)
 
 
 def configured(settings):
-    return bool(settings.dashscope_api_key and settings.dashscope_api_key.get_secret_value() and
-                settings.llm_model and valid_endpoint(settings.dashscope_base_url))
+    return bool(settings.llm_api_key and settings.llm_api_key.get_secret_value() and
+                settings.llm_model and valid_endpoint(settings.llm_base_url))
 
 
 class AlibabaChatModel(BaseChatModel):
@@ -114,7 +112,7 @@ class AlibabaProvider:
             prompt = ChatPromptTemplate.from_messages(convert_to_messages(messages))
             model = AlibabaChatModel(snapshot.model,
                 lambda rendered: self._request(rendered, context, model),
-                api_key=self.settings.dashscope_api_key, base_url=snapshot.base_url,
+                api_key=self.settings.llm_api_key, base_url=snapshot.base_url,
                 temperature=snapshot.temperature, max_tokens=snapshot.max_tokens,
                 timeout=snapshot.timeout_seconds, max_retries=0)
             rendered = prompt.invoke({}, config={"callbacks": []})
@@ -126,7 +124,7 @@ class AlibabaProvider:
         with tracing_context(enabled=False, parent=False):
             model = AlibabaChatModel(snapshot.model,
                 lambda rendered, **options: self._request(rendered, context, model, **options),
-                api_key=self.settings.dashscope_api_key, base_url=snapshot.base_url,
+                api_key=self.settings.llm_api_key, base_url=snapshot.base_url,
                 temperature=snapshot.temperature, max_tokens=snapshot.max_tokens,
                 timeout=snapshot.timeout_seconds, max_retries=0)
             return model.bind_tools(tools, tool_choice=tool_choice).invoke(
@@ -143,9 +141,9 @@ class AlibabaProvider:
             context.check()
             raise ProviderError("provider_temporary", retry=True, detail="deadline_exceeded")
         timeout = min(model.timeout, remaining)
-        body = {"model": model.model_name, "messages": messages,
-                "response_format": {"type": "json_object"}, "enable_thinking": False,
-                "max_tokens": model.max_tokens}
+        # Provider-specific options (LLM_EXTRA_BODY) first; application-owned fields always win.
+        body = {**self.settings.llm_request_extras, "model": model.model_name, "messages": messages,
+                "response_format": {"type": "json_object"}, "max_tokens": model.max_tokens}
         if tools is not None:
             body.pop("response_format", None)
             body.update(tools=tools, tool_choice=tool_choice)

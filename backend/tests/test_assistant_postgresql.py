@@ -43,7 +43,7 @@ def configure(q, monkeypatch):
         assistant,
         "get_settings",
         lambda: Settings(
-            _env_file=None, dashscope_api_key="synthetic", llm_model="mock"
+            _env_file=None, llm_api_key="synthetic", llm_model="mock"
         ),
     )
     with q.sessions() as db:

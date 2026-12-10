@@ -21,7 +21,7 @@ from test_vacancies import scorecard
 
 
 def prepare(q,monkeypatch,payload=None):
-    q.settings.dashscope_api_key=SecretStr("synthetic-key")
+    q.settings.llm_api_key=SecretStr("synthetic-key")
     monkeypatch.setattr(service,"get_settings",lambda:q.settings)
     with q.sessions() as db:
         auth=SimpleNamespace(user=store.user(db,q.user_id),roles=frozenset({"hr"}))

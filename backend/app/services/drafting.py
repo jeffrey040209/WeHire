@@ -103,7 +103,7 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
         frozen = None
     settings = get_settings()
     if not configured(settings):
-        raise jobs.JobError(503, "Configure the existing Alibaba chat provider")
+        raise jobs.JobError(503, "Configure the LLM provider (LLM_API_KEY, LLM_BASE_URL, LLM_MODEL)")
     previous = None
     if request.parent_job_id:
         _, _, parent = record(db, auth, vacancy_id, config_id, kind, request.parent_job_id)
@@ -120,7 +120,7 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
     snapshot = DraftSnapshot(kind=kind, configuration_id=config.id, source_revision=config.revision,
         brief=request.brief if request.brief is not None else {k: getattr(config, k) for k in vacancies.BRIEF_FIELDS}, short_brief=request.short_brief,
         facts=request.facts, criteria=criteria, question_count=request.question_count, context=frozen,
-        model=settings.llm_model, base_url=settings.dashscope_base_url,
+        model=settings.llm_model, base_url=settings.llm_base_url,
          timeout_seconds=settings.scorecard_timeout_seconds,
         temperature=settings.llm_temperature, max_tokens=settings.llm_max_tokens,
         parent_job_id=request.parent_job_id, instruction=request.instruction, previous_proposal=previous)

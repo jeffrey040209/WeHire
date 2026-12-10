@@ -18,7 +18,7 @@ from test_vacancies import scorecard, seed_scorecard
 def setup(h,monkeypatch):
     vacancy,version,head=created(h,with_scorecard=True)
     assert approve(h,vacancy,version,head).status_code==200
-    h.settings.dashscope_api_key=SecretStr("synthetic-key")
+    h.settings.llm_api_key=SecretStr("synthetic-key")
     monkeypatch.setattr(service,"get_settings",lambda:h.settings)
     base=f"/staff/vacancies/{vacancy['id']}/versions/{version['id']}"
     return vacancy,version,head,base
@@ -158,7 +158,7 @@ def test_configuration_without_rules_does_not_enqueue(harness,monkeypatch):
     saved=seed_scorecard(h.db,vacancy["id"],version["id"],h.users["hr"].id,payload)
     version=saved["versions"][0]
     assert approve(h,vacancy,version,head).status_code==200
-    h.settings.dashscope_api_key=SecretStr("synthetic-key")
+    h.settings.llm_api_key=SecretStr("synthetic-key")
     monkeypatch.setattr(service,"get_settings",lambda:h.settings)
     base=f"/staff/vacancies/{vacancy['id']}/versions/{version['id']}"
     assert enqueue(h,base,head).status_code==422
@@ -170,7 +170,7 @@ def test_split_rule_items_have_distinct_ids_and_publish_together(harness,monkeyp
     payload=scorecard();payload["mandatory_rules"]=[{"name":"Work arrangement","requirement":"Accept full-time work AND onsite work in Maluri, Cheras."}]
     saved=seed_scorecard(h.db,vacancy["id"],version["id"],h.users["hr"].id,payload)
     version=saved["versions"][0];assert approve(h,vacancy,version,head).status_code==200
-    h.settings.dashscope_api_key=SecretStr("synthetic-key");monkeypatch.setattr(service,"get_settings",lambda:h.settings)
+    h.settings.llm_api_key=SecretStr("synthetic-key");monkeypatch.setattr(service,"get_settings",lambda:h.settings)
     base=f"/staff/vacancies/{vacancy['id']}/versions/{version['id']}"
     jobid=enqueue(h,base,head).json()["id"];job=job_store.get(h.db,jobid);snap=QuestionnaireSnapshot.model_validate(job.payload)
     rule=snap.rules[0].rule_id

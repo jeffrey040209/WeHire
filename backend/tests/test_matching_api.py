@@ -18,7 +18,7 @@ from app.services import evidence,matching,jobs,vacancies
 def setup(h,monkeypatch):
     application,path,head=document_setup(h,monkeypatch)
     uploaded=upload(h,path,head,text_pdf()).json()['document']
-    h.settings.dashscope_api_key=SecretStr('synthetic-key')
+    h.settings.llm_api_key=SecretStr('synthetic-key')
     for module in [evidence,matching,jobs]:monkeypatch.setattr(module,'get_settings',lambda:h.settings)
     staff=headers(h)
     auth=SimpleNamespace(user=h.users['hr'],roles=frozenset({'hr'}))

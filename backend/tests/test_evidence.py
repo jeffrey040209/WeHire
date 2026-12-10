@@ -108,7 +108,7 @@ def test_evidence_apis_permissions_idempotency_and_csrf(harness,monkeypatch):
     h=harness;application,path,head=setup(h,monkeypatch)
     document=upload(h,path,head,text_pdf()).json()['document']
     monkeypatch.setattr(service,'get_settings',lambda:h.settings)
-    h.settings.dashscope_api_key=SecretStr('synthetic-test-key')
+    h.settings.llm_api_key=SecretStr('synthetic-test-key')
     base=f"/staff/applications/{application.id}/resumes/{document['id']}"
     assert h.client.get(base+'/evidence').status_code==403
     assert h.client.post(base+'/extraction-jobs',headers=head).status_code==403

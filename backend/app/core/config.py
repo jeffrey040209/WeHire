@@ -1,11 +1,16 @@
 from functools import lru_cache
 import ipaddress
+import json
 import re
 from typing import Literal
 from pathlib import Path
 
 from pydantic import Field, SecretStr, model_validator, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Request fields the application owns; LLM_EXTRA_BODY may add provider options but never replace these.
+LLM_CORE_BODY_FIELDS = frozenset({"model", "messages", "max_tokens", "temperature", "tools", "tool_choice",
+    "response_format", "stream", "stream_options", "n"})
 
 
 class Settings(BaseSettings):
@@ -41,8 +46,16 @@ class Settings(BaseSettings):
     resume_vision_enabled: bool = False
     resume_ocr_max_pages: int = Field(default=5, ge=1, le=20)
 
+    # Any OpenAI-compatible chat-completions provider (Alibaba Model Studio, OpenAI, vLLM, ...).
+    # LLM_BASE_URL is the https base that /chat/completions is appended to.
+    llm_api_key: SecretStr | None = None
+    llm_base_url: str = Field(default="https://dashscope-intl.aliyuncs.com/compatible-mode/v1", min_length=1, max_length=500)
+    # Provider-specific JSON object merged into every request body (blank = Alibaba's
+    # {"enable_thinking": false}; "{}" sends nothing extra). Core request fields cannot be overridden.
+    llm_extra_body: str = Field(default="", max_length=2000)
+    # Legacy names, used only when LLM_API_KEY / LLM_BASE_URL are not set.
     dashscope_api_key: SecretStr | None = None
-    dashscope_base_url: str = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+    dashscope_base_url: str | None = None
     llm_model: str = Field(default="deepseek-v4.1-flash", min_length=1, max_length=100)
     llm_temperature: float = Field(default=0.1, ge=0, lt=2, allow_inf_nan=False)
     llm_max_tokens: int = Field(default=8000, ge=1, le=32768)
@@ -77,6 +90,32 @@ class Settings(BaseSettings):
     @classmethod
     def empty_embedding_dimensions(cls, value):
         return None if value == "" else value
+
+    @field_validator("llm_extra_body")
+    @classmethod
+    def valid_llm_extra_body(cls, value):
+        if value.strip():
+            try:
+                data = json.loads(value)
+            except ValueError:
+                raise ValueError("LLM_EXTRA_BODY must be a JSON object") from None
+            if type(data) is not dict:
+                raise ValueError("LLM_EXTRA_BODY must be a JSON object")
+            if data.keys() & LLM_CORE_BODY_FIELDS:
+                raise ValueError("LLM_EXTRA_BODY cannot override core request fields")
+        return value
+
+    @property
+    def llm_request_extras(self) -> dict:
+        return json.loads(self.llm_extra_body) if self.llm_extra_body.strip() else {"enable_thinking": False}
+
+    @model_validator(mode="after")
+    def legacy_llm_settings(self):
+        if not (self.llm_api_key and self.llm_api_key.get_secret_value()) and self.dashscope_api_key:
+            self.llm_api_key = self.dashscope_api_key
+        if "llm_base_url" not in self.model_fields_set and self.dashscope_base_url:
+            self.llm_base_url = self.dashscope_base_url
+        return self
 
     @model_validator(mode="after")
     def valid_rag_settings(self):

@@ -568,6 +568,12 @@
       "value": "false",
       "type": "string",
       "description": "Opt in to local-model retrieval and queueing after reviewing targets"
+    },
+    {
+      "key": "discovery_run_id",
+      "value": "",
+      "type": "string",
+      "description": "Captured automatically from Refresh potential candidates, or choose from saved history"
     }
   ],
   "item": [
@@ -7653,6 +7659,83 @@
             "url": "{{base_url}}/staff/jobs/{{candidate_discovery_job_id}}",
             "description": "Assignment-scoped background job status; no evidence text or vectors in job results."
           }
+        }
+      ]
+    },
+    {
+      "name": "Candidate Discovery Part 2",
+      "item": [
+        {
+          "name": "Saved discovery history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/discovery-runs?configuration_id={{configuration_id}}",
+            "description": "Owner-private saved history; no generation. Use returned next_before as before_id for older runs."
+          }
+        },
+        {
+          "name": "Saved potential candidates",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/discovery-runs/{{discovery_run_id}}",
+            "description": "Saved results/progress, fresh scores descending. Optional category=strong_potential|potential_fit|limited_fit. No generation on GET."
+          }
+        },
+        {
+          "name": "Refresh potential candidates",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/discovery-runs",
+            "description": "Explicit refresh runs local retrieval and up to 10 paid candidate evaluations. Requires target/source assignments, CSRF and allow_candidate_discovery=true. Retain key for safe retries; new_idempotency_key=true is an intentional new run.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"configuration_id\": {{configuration_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(message){pm.execution.skipRequest();throw new Error(message);}",
+                  "if(String(pm.variables.get(\"allow_candidate_discovery\"))!==\"true\")fail(\"Set allow_candidate_discovery=true after reviewing the candidate discovery request.\");",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^https?:\\/\\//.test(base)||!/^https?:\\/\\/[^/]+$/.test(origin))fail(\"Set base_url and the allowed frontend origin.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(error,response){",
+                  " if(error||!response||response.code!==200)fail(\"Sign in as staff on the same base_url first.\");",
+                  " const token=response.json().csrf_token;if(!/^[a-f0-9]{64}$/.test(token))fail(\"Invalid CSRF response.\");",
+                  " pm.request.headers.upsert({key:\"X-CSRF-Token\",value:token});pm.request.headers.upsert({key:\"Origin\",value:origin});",
+                  "});",
+                  "const target=pm.variables.replaceIn(pm.request.url.toString());",
+                  "const name=\"candidate_discovery_key_\"+pm.info.requestName.replace(/[^A-Za-z0-9]/g,\"_\");",
+                  "let key=String(pm.variables.get(name)||\"\");",
+                  "if(String(pm.variables.get(\"new_idempotency_key\"))===\"true\"||!/^[A-Za-z0-9._:-]{8,128}$/.test(key)||pm.variables.get(name+\"_target\")!==target)key=pm.variables.replaceIn(\"{{$guid}}\");",
+                  "function save(k,v){pm.collectionVariables.set(k,v);if(pm.environment.has(k))pm.environment.set(k,v);pm.variables.set(k,v);}",
+                  "save(name,key);save(name+\"_target\",target);save(\"new_idempotency_key\",\"false\");",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:key});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===202){const id=pm.response.json().id;pm.collectionVariables.set(\"discovery_run_id\",id);if(pm.environment.has(\"discovery_run_id\"))pm.environment.set(\"discovery_run_id\",id);}"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

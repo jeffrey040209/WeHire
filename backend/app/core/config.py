@@ -76,6 +76,7 @@ class Settings(BaseSettings):
     embedding_dimensions: int | None = Field(default=None, ge=1, le=16000)
     rerank_provider: str = ""
     rerank_model: str = ""
+    candidate_discovery_enabled: bool = True
     candidate_retrieval_top_k: int = Field(default=100, ge=1, le=500)
     candidate_chunks_per_person: int = Field(default=3, ge=1, le=5)
     candidate_rerank_pool: int = Field(default=30, ge=1, le=50)

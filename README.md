@@ -3557,8 +3557,8 @@ obtain diagnostics; reproduce using mocks first or retry deliberately through ex
 
 ## Candidate Discovery Part 1: historical evidence retrieval
 
-This is a backend retrieval foundation, **not candidate scoring or recommendations**. No candidate
-UI, vacancy-approval discovery trigger, fit categories, outreach, or historical backfill runs automatically.
+Part 1 is the retrieval foundation. Part 2 below adds a separate provisional evaluation workflow and
+staff UI; it does not change Part 1 indexing or execute historical backfill automatically.
 Successful résumé evidence extraction atomically queues a separate `candidate.index` job. This job uses
 the existing worker leases, retry limits and result fencing, without advancing the screening graph.
 Index failures do not block the matching/recommendation path. Existing documents and project RAG remain separate.
@@ -3641,3 +3641,115 @@ checking extraction queueing, current versions/extractions, profiles/dimensions,
 matches, reranker validation, source revocation, candidate isolation, CSRF, rollback/retries and accounting.
 Provide `TEST_DATABASE_URL` pointing to a **new empty disposable PostgreSQL database**; the shared fixture
 migrates it and checks schema drift. Never reuse/reset an existing database. No live paid/model calls are needed.
+
+
+## Candidate Discovery Part 2: provisional historical talent recommendations
+
+Administration → Vacancies → vacancy detail now has **Potential candidates**, beside Preview,
+Mandatory questions and Interview questions. It reads saved discovery history; mounting/reloading the page
+never starts generation. New approvals queue one independent discovery run for that newly approved
+configuration and the approving staff member, in the approval transaction. Old approvals are never scanned
+or automatically backfilled. **Refresh recommendations** explicitly queues retrieval and fresh evaluation.
+The new workflow is independent of mandatory/interview questions, existing application screening and DISC/IQ.
+It shares worker capacity and the configured local Qwen/model services, so it adds workload.
+
+`CANDIDATE_DISCOVERY_ENABLED=true` (default) enables new-approval scheduling and explicit refresh.
+Set it to `false` in the existing root `.env` and recreate backend/workers to disable Part 2 generation
+for a demonstration; queued discovery jobs stop without model calls, and saved history can still be read. This does not disable Part 1 evidence indexing.
+Existing LLM/provider keys and Part 1 retrieval limits are reused; no additional credentials.
+
+The independent LangGraph has inspect → retrieve / evaluate / finish / wait transitions. Graph nodes
+perform short database transitions only. `candidate_discovery_runs` persists the frozen approved role,
+scorecard, model settings, thresholds, phase and retrieval job; `candidate_discovery_results` persists
+one frozen professional snapshot and one evaluation job per distinct person. The database and Pydantic
+contracts enforce **at most 10 distinct candidates per run**, including before evaluation dispatch.
+A retrieval job calls Part 1, including its source assignments, filters, grouped Qwen reranking and
+10-person output cap. For each person it freezes the newest document/extraction among that person's
+returned evidence references, together with the approved target scorecard. No application is created.
+Sources use allowlisted professional facts and their sanitised, source-validated quotations only,
+without assessment tables, original file bytes, mandatory answers or previous hiring outcomes.
+
+Each candidate job invokes the shared matching agent once with discovery-specific prompt guidance,
+validates all criterion IDs and citations against the frozen snapshot, and reuses `scoring.calculate`
+with Decimal arithmetic. It never writes `screening_results`, existing recommendations or human decisions.
+The backend maps provisional earned points to transparent discovery categories:
+
+| Provisional points | Discovery category |
+| --- | --- |
+| 75.00–100.00 | Strong potential |
+| 50.00–74.99 | Potential fit |
+| Below 50.00 | Limited fit |
+
+Partial/legacy calculations, when present, keep their assessed/unresolved weights and are not promoted
+to Strong potential without a complete total. New matching output assesses each criterion 0–4; a zero
+for absent supporting evidence describes a résumé gap, not proven inability. All labels/scores remain
+**provisional**: interest, availability and eligibility for the new role are **unconfirmed**. DISC/IQ
+cannot influence these scores/categories. Concise explanations and evidence gaps reuse the model's
+validated criterion explanations, with safe bold emphasis; category/score arithmetic is backend-owned.
+Failed or unavailable evaluations retain no category or score and are shown separately from Limited fit.
+
+Runs are private to their requesting staff member. Both target assignment and the source vacancy
+assignments are required, including for administrators viewing the broader vacancy overview. Other
+assigned staff can request their own scoped run. One active run per configuration is enforced under the
+vacancy lock and by a partial unique index; conflicting refreshes return 409. Approval runs additionally
+have a unique configuration constraint. Refresh keys replay the same run without model work.
+History is paginated (20 runs/page, `before_id` cursor). Source access is rechecked before generation,
+at completion and on each read; file previews/downloads recheck normal source permissions again.
+Removed source access hides those results. New approved target versions, changed scorecards, and newer
+résumés/extractions flag saved results as stale; they are excluded from fresh ranking. Evaluation of
+changed/unavailable inputs is withheld. Old snapshots/results remain retained for history.
+
+The page shows progress, run history, category filters, Decimal scores descending among fresh successful
+results, coverage/unresolved weight, gaps, criterion ratings/citations and authenticated résumé cards.
+Failures/unavailable/stale results are distinct. Motion honours reduced-motion preference; model text
+is escaped and supports bold only, never raw HTML/model-supplied URLs. No outreach, contact workflow,
+automatic applications, eligibility decisions or hiring decisions are added.
+
+APIs (staff session; no administrator bypass):
+
+- `POST /staff/vacancies/{vacancy_id}/discovery-runs`, body `{"configuration_id": 123}`,
+  with CSRF, Origin and `Idempotency-Key`: queue explicit refresh; returns 202 and run ID.
+- `GET /staff/vacancies/{vacancy_id}/discovery-runs?configuration_id=123&before_id=456`:
+  saved owner-private run history; `before_id` optional.
+- `GET /staff/vacancies/{vacancy_id}/discovery-runs/{run_id}?category=potential_fit`:
+  saved progress/results; category optional (`strong_potential`, `potential_fit`, `limited_fit`).
+- Existing `/staff/jobs/{job_id}` exposes scoped job/accounting status; discovery job status is owner-private.
+
+Migration/startup, from repository root (no backfill command is needed for Part 2):
+
+```sh
+docker compose run --rm --no-deps backend uv run --locked alembic upgrade head
+docker compose up -d --build backend worker frontend
+```
+
+Forward migration `0033_candidate_discovery_runs` creates new tables/guards only; no historical jobs or
+applications are inserted. Workers use existing leases, recovery and bounded retry settings. Successful
+candidate results are retained across another candidate's retry; failed candidates are not retried by
+page reload. Every actual model request has its own `llm_calls` row (`candidate_discovery` agent) and
+provider-reported usage; Part 1 query embeddings use existing reference-only model accounting. No hidden
+provider retries, repair calls, prompt/schema tracking or external tracing. Completion, result storage
+and graph advancement are one fenced transaction. Terminal job failures/recovery advance discovery
+so active-run slots do not remain stuck.
+
+The **Candidate Discovery Part 2** Postman folder has saved history/detail and opt-in refresh requests,
+automatic CSRF/request keys, and `discovery_run_id` capture. Set `allow_candidate_discovery=true`
+after reviewing the approved configuration. Reloading or GETs never make model requests.
+
+Verification uses `tests/test_discovery.py` with synthetic Qwen and chat responses in new isolated
+PostgreSQL/pgvector databases, including migrations/schema drift, approval/refresh triggers, concurrency,
+10-person bounds, Decimal categories, no application/screening writes, permissions, CSRF, stale inputs,
+crash rollback/retries, actual call accounting, and citation/provenance validation. For focused tests:
+
+```sh
+# backend/, TEST_DATABASE_URL must point to a NEW empty disposable database
+CANDIDATE_DISCOVERY_ENABLED=false uv run --locked python -m pytest tests/test_discovery.py -q
+# frontend/
+npm run lint
+npm run build
+```
+
+The discovery tests explicitly enable the feature where needed; general workflow verification disables
+automatic discovery to keep older fixtures isolated from extra jobs. The verification runner clears both
+current and legacy LLM keys. Do not reuse/reset existing test or application databases. Local Qwen
+retrieval quality, the Part 1 similarity threshold and category thresholds still need review on your
+representative corpus; mocked checks do not establish live provider behaviour or recommendation quality.

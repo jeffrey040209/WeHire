@@ -233,6 +233,8 @@ def approve(db, vacancy, record, revision, actor_id):
     store.mark_approved(vacancy, record, actor_id, now())
     audit.record(db, "vacancy.approved", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
     recruitment_pipeline.on_approval(db,vacancy,record,actor_id)
+    from app.services import discovery
+    discovery.on_approval(db, vacancy, record, actor_id)
     commit(db)
     return vacancy_view(db, vacancy)
 

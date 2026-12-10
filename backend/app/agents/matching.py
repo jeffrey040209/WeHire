@@ -49,7 +49,7 @@ def safe_feedback(error):
     ]
 
 
-def run(context, snapshot, *, provider=None):
+def run(context, snapshot, *, provider=None, system_prompt=SYSTEM_PROMPT, agent_name="matching"):
     provider = provider or AlibabaProvider()
     content = render_prompt(
         PROMPT,
@@ -68,13 +68,13 @@ def run(context, snapshot, *, provider=None):
         quality_feedback=snapshot.quality_feedback or "none",
     )
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": system_prompt},
         {"role": "user", "content": content},
     ]
     recorder = getattr(context, "llm_recorder", None)
     context.check()
     identifier = (
-        recorder.start(snapshot, 1, None, agent_name="matching", purpose="matching")
+        recorder.start(snapshot, 1, None, agent_name=agent_name, purpose="matching")
         if recorder
         else None
     )

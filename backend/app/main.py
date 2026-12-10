@@ -1,3 +1,4 @@
+from app.api.routes.discovery import router as discovery_router
 from app.api.routes.candidate_discovery import router as candidate_discovery_router
 from contextlib import asynccontextmanager
 from collections.abc import AsyncGenerator
@@ -76,6 +77,7 @@ app.include_router(review_router)
 app.include_router(library_router)
 app.include_router(assistant_router)
 app.include_router(candidate_discovery_router)
+app.include_router(discovery_router)
 
 
 @app.exception_handler(RequestValidationError)

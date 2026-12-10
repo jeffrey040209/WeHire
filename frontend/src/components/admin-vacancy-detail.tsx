@@ -1,14 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { ArrowLeft, BriefcaseBusiness, Check, ChevronDown, ClipboardList, Eye, LayoutDashboard, MessagesSquare, PencilLine, ShieldAlert, ShieldCheck, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BriefcaseBusiness, Check, ChevronDown, ClipboardList, Eye, LayoutDashboard, MessagesSquare, PencilLine, UsersRound, ShieldAlert, ShieldCheck, type LucideIcon } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
 import { UserMenu } from "@/components/user-menu";
+import { PotentialCandidates } from "@/components/potential-candidates";
 import { VacancyPreview } from "@/components/vacancy-workspace";
 import { Alert, Badge, Skeleton } from "@/components/ui/feedback";
 import { Reveal, popHidden, popShown, popTransition } from "@/components/ui/motion";
+import { EmptyPanel as Empty, PanelHeader } from "@/components/ui/panel";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 import { adminRequest } from "@/lib/admin-api";
 import type { Identity } from "@/lib/api";
@@ -26,10 +28,9 @@ type Overview = {
   configuration: Configuration | null; rules: Rule[]; questionnaire: Questionnaire | null;
   interview_sets: InterviewSet[]; criterion_names: Record<string, string>;
 };
-type Tab = "preview" | "questions" | "interview";
+type Tab = "preview" | "questions" | "interview" | "potential";
 
 const statusTone = { draft: "warning", approved: "success", archived: "neutral" } as const;
-const serif = { fontFamily: 'Georgia, "Times New Roman", ui-serif, serif' } as const;
 const back = "/admin?section=vacancies";
 
 /** Read-only administrator view of one vacancy: what candidates see, mandatory questions and interview questions. */
@@ -53,6 +54,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
     ["preview", "Preview", Eye, config ? `v${config.version}` : null],
     ["questions", "Mandatory questions", ClipboardList, data?.questionnaire ? String(questions) : null],
     ["interview", "Interview questions", MessagesSquare, data?.interview_sets.length ? String(data.interview_sets[0]?.questions.length ?? 0) : null],
+    ["potential", "Potential candidates", UsersRound, null],
   ];
 
   return <div className="min-h-dvh text-slate-900">
@@ -70,7 +72,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
         <Reveal className="mt-5 flex flex-wrap items-end justify-between gap-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2"><p className="font-mono text-xs text-slate-400">VAC-{String(data.id).padStart(3, "0")}</p><Badge tone={statusTone[data.status]} dot>{data.status}</Badge><Badge tone="neutral">Read-only</Badge></div>
-            <h1 className="mt-3 break-words text-3xl font-semibold tracking-tight sm:text-4xl" style={serif}>{config?.title || data.title}</h1>
+            <h1 className="mt-3 break-words text-3xl font-semibold tracking-tight sm:text-4xl">{config?.title || data.title}</h1>
             <p className="mt-2 text-sm text-slate-500">{config ? `${config.status === "approved" ? "Approved" : "Draft"} configuration · version ${config.version}` : "No configuration yet"}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -100,6 +102,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
           <motion.div key={`${tab}-${config?.id}`} initial={popHidden} animate={popShown} transition={popTransition()}>
             {!config ? <Empty icon={BriefcaseBusiness} title="No configuration yet" body="This vacancy has no role brief. Staff assigned to it can start one in the vacancy studio." />
               : tab === "preview" ? <VacancyPreview brief={editableBrief(config)} version={config} />
+              : tab === "potential" ? <PotentialCandidates key={config.id} vacancyId={vacancyId} configurationId={config.id} approved={config.status === "approved"} />
               : tab === "questions" ? <MandatoryQuestions rules={data.rules} questionnaire={data.questionnaire} approved={config.status === "approved"} />
               : <InterviewQuestions sets={data.interview_sets} names={data.criterion_names} approved={config.status === "approved"} savedCount={savedSets} />}
           </motion.div>
@@ -109,21 +112,6 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
   </div>;
 }
 
-function Empty({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body: string }) {
-  return <div className={cn(cardClass, "px-6 py-14 text-center")}>
-    <span aria-hidden className="mx-auto grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-white/5"><Icon className="size-5" /></span>
-    <p className="mt-4 font-semibold">{title}</p>
-    <p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-slate-500">{body}</p>
-  </div>;
-}
-
-function PanelHeader({ eyebrow, title, body, badge }: { eyebrow: string; title: string; body: string; badge?: ReactNode }) {
-  return <header className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200/70 pb-5">
-    <div className="min-w-0 max-w-2xl"><p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-600">{eyebrow}</p><h2 className="mt-2 text-2xl tracking-tight" style={serif}>{title}</h2><p className="mt-2 text-sm leading-6 text-slate-500">{body}</p></div>
-    {badge}
-  </header>;
-}
-
 function MandatoryQuestions({ rules, questionnaire, approved }: { rules: Rule[]; questionnaire: Questionnaire | null; approved: boolean }) {
   if (!rules.length) return <Empty icon={ShieldCheck} title="No mandatory rules" body="This version has no mandatory requirements, so candidates are not asked any mandatory questions." />;
   if (!questionnaire) return <Empty icon={ClipboardList} title="Mandatory questions not generated yet" body={approved ? "Assigned staff can generate and publish them from the Mandatory questions tab in the vacancy studio." : "Questions are generated after this version is approved."} />;
@@ -131,7 +119,7 @@ function MandatoryQuestions({ rules, questionnaire, approved }: { rules: Rule[];
   return <div className={cn(cardClass, "p-5 sm:p-7")}>
     <PanelHeader eyebrow="Asked during resume submission" title="Mandatory questions"
       body="Each mandatory rule is split into simple Yes / No / Need to discuss questions. Review flags are rules that staff check by hand instead."
-      badge={<div className="text-right"><Badge tone={published ? "success" : "warning"} dot>{published ? "Published" : "Draft · not yet published"}</Badge>{published && questionnaire.published_at && <p className="mt-1.5 text-xs text-slate-500">{formatDateTime(questionnaire.published_at)}</p>}</div>} />
+      aside={<div className="text-right"><Badge tone={published ? "success" : "warning"} dot>{published ? "Published" : "Draft · not yet published"}</Badge>{published && questionnaire.published_at && <p className="mt-1.5 text-xs text-slate-500">{formatDateTime(questionnaire.published_at)}</p>}</div>} />
     <ol className="mt-6 space-y-5">
       {rules.map((rule, index) => {
         const items = questionnaire.items.filter(item => item.rule_id === rule.rule_id);
@@ -167,7 +155,7 @@ function InterviewQuestions({ sets, names, approved, savedCount }: { sets: Inter
   return <div className={cn(cardClass, "p-5 sm:p-7")}>
     <PanelHeader eyebrow="For interviewers" title="Interview questions"
       body="Questions follow the approved role, seniority and scorecard. Answer indicators are examples to guide the interviewer, not a score."
-      badge={<Badge tone={current.saved ? "success" : "warning"} dot>{current.saved ? "Saved by staff" : "Proposal · not yet saved"}</Badge>} />
+      aside={<Badge tone={current.saved ? "success" : "warning"} dot>{current.saved ? "Saved by staff" : "Proposal · not yet saved"}</Badge>} />
     {sets.length > 1 && <div className="mt-5 flex flex-wrap items-center gap-2" role="group" aria-label="Question sets">
       <span className="mr-1 text-xs font-medium text-slate-500">{sets.length} sets · {savedCount} saved</span>
       {sets.map(set => <button key={set.id} type="button" aria-pressed={set.id === current.id} onClick={() => setSelected(set.id)}
@@ -178,7 +166,7 @@ function InterviewQuestions({ sets, names, approved, savedCount }: { sets: Inter
     <ol className="mt-6 space-y-3">
       {current.questions.map((q, i) => <li key={i} className="group rounded-2xl border border-slate-200/70 bg-white/50 dark:bg-white/[0.02]">
         <div className="flex gap-4 p-5">
-          <span aria-hidden className="w-7 shrink-0 text-2xl leading-none text-brand-300 tabular-nums dark:text-brand-400/60" style={serif}>{String(i + 1).padStart(2, "0")}</span>
+          <span aria-hidden className="w-7 shrink-0 text-xl font-semibold leading-7 tracking-tight text-brand-300 tabular-nums dark:text-brand-400/60">{String(i + 1).padStart(2, "0")}</span>
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">{q.topic}</p>
             <h3 className="mt-1.5 break-words text-[17px] font-semibold leading-7">{q.question}</h3>

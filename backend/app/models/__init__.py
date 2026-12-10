@@ -32,6 +32,8 @@ from app.models.candidate_discovery import CandidateEvidenceIndex, CandidateEvid
 from app.models.assessment_link import AssessmentLink  # noqa: E402,F401
 
 __all__ = [
+    "CandidateDiscoveryRun",
+    "CandidateDiscoveryResult",
     "CandidateEvidenceIndex",
     "CandidateEvidenceChunk",
     "AssistantConversation",
@@ -83,3 +85,5 @@ __all__ = [
 ]
 
 
+
+from app.models.discovery import CandidateDiscoveryRun, CandidateDiscoveryResult

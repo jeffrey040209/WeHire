@@ -1,8 +1,8 @@
 "use client";
 
 import {
-  Archive, ArrowLeft, BriefcaseBusiness, CheckCircle2, ChevronLeft, ChevronRight, FileStack, KeyRound, LayoutDashboard,
-  Link2, Mail, Pencil, Plus, RefreshCw, Search, ShieldCheck, ShieldOff, UserCog, UserMinus, UserPlus, UserRoundCheck,
+  Archive, ArrowLeft, ArrowUpRight, BriefcaseBusiness, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, FileStack, Globe, KeyRound, LayoutDashboard,
+  Link2, Tag, Mail, Pencil, Plus, RefreshCw, Search, ShieldCheck, ShieldOff, UserCog, UserMinus, UserPlus, UserRoundCheck,
   UserRoundX, UsersRound, X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -27,10 +27,10 @@ import { roleLabel } from "@/lib/roles";
 import { formatDate, formatDateTime, formatTime } from "@/lib/datetime";
 import { RecordId } from "@/components/ui/record-id";
 
-export type Section = "users" | "vacancies" | "assignments" | "applications";
+export type Section = "users" | "vacancies" | "assignments" | "applications" | "tests";
 type ScreeningScore = { final_total: string | null; earned_points: string; assessed_weight: string; status: string };
 type ScoreScope = { configuration_id: number; vacancy_id: number; title: string; version: number };
-type Row = { screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
+type Row = { kind?: "disc" | "iq"; name?: string; url?: string; screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
 type Page = { items: Row[]; total: number; score_scopes?: ScoreScope[] };
 
 function ApplicationScore({ row }: { row: Row }) {
@@ -47,18 +47,19 @@ function ApplicationTones({ row, className }: { row: Row; className?: string }) 
     <TonePill tone={decisionTones[decided]} fallback={humanise(decided)} title="Latest human decision" />
   </div>;
 }
-type Mode = "user" | "password" | "roles" | "vacancy" | "edit-vacancy" | "assignment";
+type Mode = "user" | "password" | "roles" | "vacancy" | "edit-vacancy" | "assignment" | "test" | "edit-test";
 type FormState = { mode: Mode; row?: Row };
-const sections: Section[] = ["users", "vacancies", "assignments", "applications"];
-const labels: Record<Section, string> = { users: "Team & accounts", vacancies: "Vacancies", assignments: "Staff assignments", applications: "Applications" };
+const sections: Section[] = ["users", "vacancies", "assignments", "applications", "tests"];
+const labels: Record<Section, string> = { users: "Team & accounts", vacancies: "Vacancies", assignments: "Staff assignments", applications: "Applications", tests: "DISC & IQ tests" };
 const descriptions: Record<Section, string> = {
   users: "Create accounts and control roles, administrator access and account status.",
   vacancies: "Create access records here. Use the vacancy studio for full job descriptions, scorecards and approval by assigned staff.",
   assignments: "Choose which vacancies each staff member can access.",
   applications: "Review candidate-submitted applications and retain or archive their records.",
+  tests: "Choose which free DISC and IQ tests candidates see. Each test needs a display name and an https:// link.",
 };
-const icons: Record<Section, ReactNode> = { users: <UsersRound />, vacancies: <BriefcaseBusiness />, assignments: <Link2 />, applications: <FileStack /> };
-const tones: Record<Section, string> = { users: "from-violet-400 to-purple-700", vacancies: "from-amber-400 to-orange-600", assignments: "from-sky-400 to-indigo-600", applications: "from-emerald-400 to-teal-600" };
+const icons: Record<Section, ReactNode> = { users: <UsersRound />, vacancies: <BriefcaseBusiness />, assignments: <Link2 />, applications: <FileStack />, tests: <ClipboardList /> };
+const tones: Record<Section, string> = { users: "from-violet-400 to-purple-700", vacancies: "from-amber-400 to-orange-600", assignments: "from-sky-400 to-indigo-600", applications: "from-emerald-400 to-teal-600", tests: "from-rose-400 to-pink-600" };
 const selectClass = cn(inputClass, "h-11");
 const fieldLabel = "mb-1.5 block text-sm font-medium text-slate-700";
 
@@ -101,8 +102,8 @@ function ManagementForm({ open, state, onClose, onSave }: { open: boolean; state
   const [error, setError] = useState("");
   const [role, setRole] = useState("hr");
   const [confirm, confirmDialog] = useConfirm();
-  const titles: Record<Mode, string> = { user: "Create account", password: "Set password", roles: "Manage roles", vacancy: "Create vacancy", "edit-vacancy": "Edit vacancy", assignment: "Assign staff to vacancy" };
-  const dialogIcons: Record<Mode, ReactNode> = { user: <UserPlus />, password: <KeyRound />, roles: <UserCog />, vacancy: <BriefcaseBusiness />, "edit-vacancy": <Pencil />, assignment: <Link2 /> };
+  const titles: Record<Mode, string> = { user: "Create account", password: "Set password", roles: "Manage roles", vacancy: "Create vacancy", "edit-vacancy": "Edit vacancy", assignment: "Assign staff to vacancy", test: "Add test", "edit-test": "Edit test" };
+  const dialogIcons: Record<Mode, ReactNode> = { user: <UserPlus />, password: <KeyRound />, roles: <UserCog />, vacancy: <BriefcaseBusiness />, "edit-vacancy": <Pencil />, assignment: <Link2 />, test: <ClipboardList />, "edit-test": <Pencil /> };
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
@@ -122,6 +123,8 @@ function ManagementForm({ open, state, onClose, onSave }: { open: boolean; state
         case "vacancy": await adminRequest("/admin/vacancies", "POST", { title: value("title") }); break;
         case "edit-vacancy": await adminRequest(`/admin/vacancies/${state.row!.id}`, "PATCH", { title: value("title") }); break;
         case "assignment": await adminRequest("/admin/assignments", "POST", { user_id: Number(value("user_id")), vacancy_id: Number(value("vacancy_id")) }); break;
+        case "test": await adminRequest("/admin/tests", "POST", { kind: value("kind"), name: value("name"), url: value("url") }); break;
+        case "edit-test": await adminRequest(`/admin/tests/${state.row!.id}`, "PATCH", { kind: value("kind"), name: value("name"), url: value("url") }); break;
       }
       onSave();
       onClose();
@@ -159,6 +162,11 @@ function ManagementForm({ open, state, onClose, onSave }: { open: boolean; state
           </div>
         </>}
         {["vacancy", "edit-vacancy"].includes(state.mode) && <TextField name="title" label="Vacancy title" icon={<BriefcaseBusiness />} required maxLength={200} defaultValue={state.row?.title ?? ""} hint="An access record only. Full job descriptions will be added later." />}
+        {["test", "edit-test"].includes(state.mode) && <>
+          <label className="block"><span className={fieldLabel}>Test type</span><select name="kind" defaultValue={state.row?.kind ?? "disc"} className={selectClass}><option value="disc">DISC personality test</option><option value="iq">IQ test</option></select></label>
+          <TextField name="name" label="Display name" icon={<Tag />} required maxLength={32} defaultValue={state.row?.name ?? ""} hint="Shown to candidates, e.g. Mensa Norway. Up to 32 characters." />
+          <TextField name="url" type="url" label="Test link" icon={<Globe />} required maxLength={500} pattern="https://.*" defaultValue={state.row?.url ?? ""} placeholder="https://" hint="Must start with https://. Choose tests that show the result for free." />
+        </>}
         {state.mode === "assignment" && <RecordPicker name="user_id" label="Staff member" resource="users" kind="staff" />}
         {state.mode === "assignment" && <RecordPicker name="vacancy_id" label="Vacancy" resource="vacancies" />}
         <FormMessage message={error} />
@@ -178,11 +186,14 @@ function StatusBadge({ row }: { row: Row }) {
 
 function RecordSummary({ row, section }: { row: Row; section: Section }) {
   return <div className="flex min-w-0 flex-1 items-start gap-3">
-    {section === "users" && row.email ? <Avatar email={row.email} size="sm" className="mt-0.5 ring-0" /> : <span aria-hidden className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 [&_svg]:size-4">{section === "vacancies" ? <BriefcaseBusiness /> : section === "assignments" ? <UserRoundCheck /> : <FileStack />}</span>}
+    {section === "users" && row.email ? <Avatar email={row.email} size="sm" className="mt-0.5 ring-0" /> : <span aria-hidden className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 [&_svg]:size-4">{section === "vacancies" ? <BriefcaseBusiness /> : section === "assignments" ? <UserRoundCheck /> : section === "tests" ? <ClipboardList /> : <FileStack />}</span>}
     <div className="min-w-0">
       {section === "vacancies" && !row.deleted_at ? <>
         <Link href={`/admin/vacancies/${row.id}`} className="rounded font-medium text-slate-900 underline-offset-4 [overflow-wrap:anywhere] hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{row.title}</Link>
         <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">Preview, mandatory &amp; interview questions<ChevronRight aria-hidden className="size-3.5 transition-transform group-hover/row:translate-x-0.5" /></p>
+      </> : section === "tests" ? <>
+        <p className="flex flex-wrap items-center gap-2 font-medium text-slate-900">{row.name}<Badge tone={row.kind === "iq" ? "brand" : "neutral"} className="text-[0.68rem] uppercase tracking-wide">{row.kind}</Badge></p>
+        {row.url && <a href={row.url} target="_blank" rel="noopener noreferrer" className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs text-slate-500 underline decoration-slate-300 underline-offset-2 hover:text-slate-800"><span className="truncate">{row.url.replace(/^https:\/\//, "")}</span><ArrowUpRight aria-hidden className="size-3 shrink-0" /><span className="sr-only"> (opens in a new tab)</span></a>}
       </> : <p className="font-medium text-slate-900 [overflow-wrap:anywhere]">{row.email ?? row.title}</p>}
       {row.vacancy_title && <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500"><BriefcaseBusiness aria-hidden className="size-3.5 shrink-0" /><span className="break-words">{row.vacancy_title}</span>{row.vacancy_id != null && <RecordId value={row.vacancy_id} className="text-[0.68rem]" />}</p>}
       {row.roles && <div className="mt-1.5 flex flex-wrap gap-1">{row.roles.map(role => <Badge key={role} tone="neutral" className="text-[0.7rem]">{roleLabel(role)}</Badge>)}{row.is_admin && <Badge tone="brand" className="text-[0.7rem]"><ShieldCheck aria-hidden className="size-3" />administrator</Badge>}</div>}
@@ -222,7 +233,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({ limit: "25", offset: String(page * 25), include_archived: String(archived), ...(["users", "vacancies"].includes(section) ? { q: query } : {}), ...(section==="applications"?{recommendation,decision,score_order:scoreOrder,...(scoreScope?{configuration_id:scoreScope}:{})}:{}) });
+      const params = new URLSearchParams({ limit: "25", offset: String(page * 25), include_archived: String(archived), ...(["users", "vacancies", "tests"].includes(section) ? { q: query } : {}), ...(section==="applications"?{recommendation,decision,score_order:scoreOrder,...(scoreScope?{configuration_id:scoreScope}:{})}:{}) });
       const [data, counts] = await Promise.all([adminRequest<Page>(`/admin/${section}?${params}`), adminRequest<Partial<Record<Section, number>>>("/admin/summary")]);
       if (version !== loadVersion.current) return;
       setRows(data.items); setTotal(data.total); setSummary(counts);
@@ -255,10 +266,10 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
     catch (error) { setError(error instanceof Error ? error.message : "Unable to save changes."); }
     finally { setBusy(false); }
   }
-  const createMode: Partial<Record<Section, Mode>> = { users: "user", vacancies: "vacancy", assignments: "assignment" };
-  const createLabel: Partial<Record<Section, string>> = { users: "Create account", vacancies: "Create vacancy", assignments: "Assign staff" };
+  const createMode: Partial<Record<Section, Mode>> = { users: "user", vacancies: "vacancy", assignments: "assignment", tests: "test" };
+  const createLabel: Partial<Record<Section, string>> = { users: "Create account", vacancies: "Create vacancy", assignments: "Assign staff", tests: "Add test" };
 
-  const archiveMessage = (row: Row) => section === "users" ? `Archive ${row.email}? Its sessions and related access will be revoked; stored rows are retained.` : section === "vacancies" ? `Archive ${row.title}? Linked assignments and applications will also be archived.` : section === "assignments" ? "Remove this staff member's vacancy access? The assignment record will be retained." : "Archive this application? Its stored record will be retained.";
+  const archiveMessage = (row: Row) => section === "users" ? `Archive ${row.email}? Its sessions and related access will be revoked; stored rows are retained.` : section === "vacancies" ? `Archive ${row.title}? Linked assignments and applications will also be archived.` : section === "assignments" ? "Remove this staff member's vacancy access? The assignment record will be retained." : section === "tests" ? `Archive ${row.name}? Candidates will no longer see this test; uploads that already name it are kept.` : "Archive this application? Its stored record will be retained.";
   const archive = (row: Row) => void change(archiveMessage(row), `/admin/${section}/${row.id}`, "DELETE", undefined, { title: section === "assignments" ? "Remove access?" : "Archive record?", confirmLabel: section === "assignments" ? "Remove access" : "Archive", tone: "danger", icon: section === "assignments" ? <UserMinus /> : <Archive /> });
 
   function rowActions(row: Row): MenuAction[] {
@@ -267,6 +278,10 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
       { label: "Password", icon: <KeyRound />, onSelect: () => setForm({ mode: "password", row }) },
       { label: row.is_active ? "Disable" : "Enable", icon: row.is_active ? <UserRoundX /> : <UserRoundCheck />, onSelect: () => void change(`${row.is_active ? "Disable" : "Enable"} ${row.email}? Disabling revokes existing sessions.`, `/admin/users/${row.id}/status`, "PATCH", { enabled: !row.is_active }, { title: row.is_active ? "Disable account?" : "Enable account?", confirmLabel: row.is_active ? "Disable" : "Enable", tone: row.is_active ? "danger" : undefined, icon: row.is_active ? <UserRoundX /> : <UserRoundCheck /> }) },
       ...(!row.roles?.includes("candidate") ? [{ label: row.is_admin ? "Remove admin" : "Make admin", icon: row.is_admin ? <ShieldOff /> : <ShieldCheck />, onSelect: () => void change(`${row.is_admin ? "Remove" : "Grant"} administrator access for ${row.email}?`, `/admin/users/${row.id}/administrator`, "PUT", { enabled: !row.is_admin }, { title: row.is_admin ? "Remove administrator access?" : "Grant administrator access?", confirmLabel: row.is_admin ? "Remove admin" : "Make admin", tone: row.is_admin ? "danger" : undefined, icon: row.is_admin ? <ShieldOff /> : <ShieldCheck /> }) }] : []),
+      { label: "Archive", icon: <Archive />, tone: "danger", separatorBefore: true, onSelect: () => archive(row) },
+    ];
+    if (section === "tests") return [
+      { label: "Edit", icon: <Pencil />, onSelect: () => setForm({ mode: "edit-test", row }) },
       { label: "Archive", icon: <Archive />, tone: "danger", separatorBefore: true, onSelect: () => archive(row) },
     ];
     if (section === "vacancies") return [
@@ -280,10 +295,10 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
     if (row.deleted_at) return <span className="text-xs text-slate-400">—</span>;
     const disabled = busy || loading;
     if (section === "assignments" || section === "applications") return <button className={buttonClass({ variant: "secondary", size: "sm", className: "text-red-700 hover:border-red-200 hover:bg-red-50 hover:text-red-700" })} disabled={disabled} onClick={() => archive(row)}>{section === "assignments" ? <><UserMinus aria-hidden />Remove access</> : <><Archive aria-hidden />Archive</>}</button>;
-    return <ActionMenu label={`Actions for ${row.email ?? row.title}`} actions={rowActions(row)} disabled={disabled} />;
+    return <ActionMenu label={`Actions for ${row.email ?? row.title ?? row.name}`} actions={rowActions(row)} disabled={disabled} />;
   }
 
-  const searchable = ["users", "vacancies"].includes(section);
+  const searchable = ["users", "vacancies", "tests"].includes(section);
   const pageCount = Math.max(1, Math.ceil(total / 25));
   const filtered = Boolean(query) || archived;
 
@@ -339,7 +354,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
           <div className="flex flex-wrap gap-2">{section === "vacancies" && <Link href="/staff/vacancies" className={buttonClass({ variant: "secondary", size: "lg" })}><BriefcaseBusiness aria-hidden />Vacancy studio</Link>}{createMode[section] && <button disabled={busy} onClick={() => setForm({ mode: createMode[section]! })} className={buttonClass({ size: "lg", className: "w-full sm:w-auto" })}><Plus aria-hidden />{createLabel[section]}</button>}</div>
         </div>
 
-        <ul aria-label="Record counts" className="mt-8 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <ul aria-label="Record counts" className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           {sections.map((item, index) => <motion.li key={item} initial={popHidden} animate={{ ...popShown, y: section === item ? -6 : 0, scale: section === item ? 1.03 : 1 }} whileHover={{ y: -8 }} transition={popTransition(0.08 * index)}>
             <button disabled={busy} onClick={() => selectSection(item)} aria-pressed={section === item} className={cn(cardClass, "spotlight group relative h-full w-full overflow-hidden p-4 text-left transition-shadow hover:shadow-lift active:scale-[0.99] disabled:opacity-60 sm:p-5", section === item && "border-brand-200 ring-2 ring-brand-100 dark:border-brand-200")}>
               <div className="flex items-start justify-between gap-2"><span className="text-xs font-medium uppercase tracking-wide text-slate-500">{labels[item]}</span><span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-md transition group-hover:scale-110 group-hover:rotate-3 [&_svg]:size-4", tones[item])}>{icons[item]}</span></div>
@@ -359,7 +374,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
           <div className="flex flex-col gap-3 border-b border-slate-200/70 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             {searchable ? <div className="relative w-full sm:max-w-xs">
               <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-              <input type="search" disabled={busy} aria-label="Search records" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={section === "users" ? "Search email…" : "Search vacancy title…"} className={cn(inputClass, "h-10 rounded-full pl-10 pr-9 text-sm [&::-webkit-search-cancel-button]:hidden")} />
+              <input type="search" disabled={busy} aria-label="Search records" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={section === "users" ? "Search email…" : section === "tests" ? "Search test name or link…" : "Search vacancy title…"} className={cn(inputClass, "h-10 rounded-full pl-10 pr-9 text-sm [&::-webkit-search-cancel-button]:hidden")} />
               {query && <button type="button" onClick={() => { setQuery(""); setPage(0); }} aria-label="Clear search" className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X aria-hidden className="size-3.5" /></button>}
             </div> : <p className="text-sm font-medium text-slate-700">{labels[section]}</p>}
             <div className="flex items-center justify-between gap-4 sm:justify-end">
@@ -394,7 +409,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[720px] text-left text-sm">
                 <caption className="sr-only">{labels[section]}</caption>
-                <thead className="bg-slate-50 text-[0.7rem] uppercase tracking-wider text-slate-500"><tr><th scope="col" className="px-5 py-3 font-semibold">ID</th><th scope="col" className="px-5 py-3 font-semibold">{section === "users" ? "Account" : section === "vacancies" ? "Vacancy" : "Person & vacancy"}</th><th scope="col" className="px-5 py-3 font-semibold">Status</th>{section==="applications"&&<><th scope="col" aria-sort={scoreOrder==="default"?"none":scoreOrder==="desc"?"descending":"ascending"} className="px-5 py-3 font-semibold"><button type="button" disabled={!scoreScope} title={scoreScope?"Toggle screening score order":"Select a vacancy scorecard to sort"} onClick={()=>{setScoreOrder(scoreOrder==="desc"?"asc":"desc");setPage(0);}} className="whitespace-nowrap disabled:cursor-default">Screening score {scoreOrder==="desc"?"↓":scoreOrder==="asc"?"↑":""}</button></th><th scope="col" className="px-5 py-3 font-semibold">Resume · DISC · IQ</th></>}<th scope="col" className="px-5 py-3 font-semibold">Created</th><th scope="col" className="px-5 py-3 text-right font-semibold"><span className="sr-only">Actions</span><span aria-hidden>Actions</span></th></tr></thead>
+                <thead className="bg-slate-50 text-[0.7rem] uppercase tracking-wider text-slate-500"><tr><th scope="col" className="px-5 py-3 font-semibold">ID</th><th scope="col" className="px-5 py-3 font-semibold">{section === "users" ? "Account" : section === "vacancies" ? "Vacancy" : section === "tests" ? "Test" : "Person & vacancy"}</th><th scope="col" className="px-5 py-3 font-semibold">Status</th>{section==="applications"&&<><th scope="col" aria-sort={scoreOrder==="default"?"none":scoreOrder==="desc"?"descending":"ascending"} className="px-5 py-3 font-semibold"><button type="button" disabled={!scoreScope} title={scoreScope?"Toggle screening score order":"Select a vacancy scorecard to sort"} onClick={()=>{setScoreOrder(scoreOrder==="desc"?"asc":"desc");setPage(0);}} className="whitespace-nowrap disabled:cursor-default">Screening score {scoreOrder==="desc"?"↓":scoreOrder==="asc"?"↑":""}</button></th><th scope="col" className="px-5 py-3 font-semibold">Resume · DISC · IQ</th></>}<th scope="col" className="px-5 py-3 font-semibold">Created</th><th scope="col" className="px-5 py-3 text-right font-semibold"><span className="sr-only">Actions</span><span aria-hidden>Actions</span></th></tr></thead>
                 <tbody className="divide-y divide-slate-200/60">
                   {rows.map((row, index) => {
                     const created = splitDate(row.created_at);

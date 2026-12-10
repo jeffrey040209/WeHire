@@ -3553,3 +3553,91 @@ model responses or lease tokens are logged. Unknown custom exception names are m
 no migration is needed. Diagnostics cover future failures after worker restart; previous exceptions
 cannot be reconstructed from the generic database code. Do not rerun paid jobs automatically to
 obtain diagnostics; reproduce using mocks first or retry deliberately through existing controls.
+
+
+## Candidate Discovery Part 1: historical evidence retrieval
+
+This is a backend retrieval foundation, **not candidate scoring or recommendations**. No candidate
+UI, vacancy-approval discovery trigger, fit categories, outreach, or historical backfill runs automatically.
+Successful résumé evidence extraction atomically queues a separate `candidate.index` job. This job uses
+the existing worker leases, retry limits and result fencing, without advancing the screening graph.
+Index failures do not block the matching/recommendation path. Existing documents and project RAG remain separate.
+
+`candidate_evidence_indexes` and `candidate_evidence_chunks` retain immutable profile-bound professional
+fact windows and vectors. Provenance resolves through extraction → document/version → application → candidate,
+with fact and source IDs on every chunk. Only allowlisted skills, job titles/work descriptions,
+project names/descriptions/technologies and education qualifications/fields are indexed. Raw résumé
+paragraphs, citation quotations, filenames, contact fields, employer/institution identity, dates and
+DISC/IQ records are not embedding inputs. Email/URL/telephone and labelled sensitive clauses are redacted
+from free text defensively; this is not a general-purpose PII classifier. Existing extraction quality still
+matters, so use reviewed synthetic fixtures when assessing privacy and retrieval quality.
+
+Staff need **both the target vacancy assignment and source vacancy assignments**; administrator status
+alone does not expand access. Inactive candidates, archived/deleted vacancies/applications/assignments,
+old résumé versions and old extractions are excluded in the scoped SQL query before similarity filtering
+and limiting. People already applying to the target vacancy are excluded. Results are grouped by candidate,
+with duplicate text removed across applications/versions. Access/current source inputs are checked again
+around model calls; changes fail closed. No original files are read during retrieval.
+
+The approved configuration's role title, seniority, JD, responsibilities and criteria form a bounded query
+(maximum 512 `cl100k_base` tokens; response reports `query_truncated`). Professional facts use Unicode-safe
+256-token windows with 32-token overlap, at most 800 windows per extraction. Embeddings are batched at 32.
+Exact pgvector cosine search retrieves up to `CANDIDATE_RETRIEVAL_TOP_K` chunks (default 100), with
+`CANDIDATE_CHUNKS_PER_PERSON` (default 3, maximum 5) applied **before the global limit**. Up to
+`CANDIDATE_RERANK_POOL` (default 30, maximum 50) distinct evidence bundles are ranked by the existing Qwen
+reranker, then at most **10 distinct people** are returned. No Alibaba/chat-model evaluation occurs here.
+The adapter returns an order only; `CANDIDATE_MIN_SIMILARITY` (default 0.35) gates vector relevance.
+This threshold is configurable and uncalibrated: it is **not suitability, confidence or a hiring score**.
+Fewer results, including zero, are valid. Part 2 must never evaluate more than these 10 retrieved people.
+
+Embedding provider/model/dimensions and professional-window profile must match exactly. Changes require
+explicit reindexing/backfill; old vectors are retained and never searched under a different profile.
+Mixed dimensions are guarded before cosine evaluation. There is no fixed-dimension ANN index yet;
+exact search preserves scoped recall but should be load-tested on the intended corpus before scaling.
+The root `.env` supplies existing `EMBEDDING_*`, `RERANK_*` and `LOCAL_MODEL_*` settings; the reranker is
+required for candidate preview even if project RAG's `RAG_RERANK_ENABLED` is false. No new secrets/env file.
+Missing embedding configuration produces an `awaiting_configuration` job result and publishes no vectors.
+
+APIs (authenticated assigned HR/hiring manager):
+
+- `POST /staff/vacancies/{vacancy_id}/candidate-discovery/retrieval-preview`:
+  `{"configuration_id": 123, "limit": 10}`; approved configuration required, limit 1–10.
+- `POST /staff/candidate-evidence/{extraction_id}/index-jobs`: explicit reindex, `Idempotency-Key` required;
+  returns `202` with job ID/status/replay flag. Use a fresh key for an intentional retry/new profile.
+- `GET /staff/jobs/{job_id}`: existing scoped polling; result contains extraction ID/status only, not vectors/text.
+
+Both POSTs require `Origin` and `X-CSRF-Token`. Requests cannot supply staff identity, candidate pools,
+embedding models, SQL or free-form retrieval queries. Preview returns candidate IDs and evidence references
+(application, document/version, extraction, fact, source, chunk); no scores/categories. Model-call accounting
+reuses `library_model_calls` with `candidate_index` / `candidate_query` purpose and real reported embedding
+usage (NULL when absent), without prompts/text. Qwen reranking returns no token usage. Audit events retain IDs only.
+Use the **Candidate Discovery Part 1** Postman folder; `allow_candidate_discovery=true` opts in, CSRF and
+index request keys are generated automatically, and `candidate_discovery_job_id` is retained for polling.
+
+Apply the forward migration, then start/recreate the backend and worker from the repository root:
+
+```sh
+docker compose run --rm --no-deps backend uv run --locked alembic upgrade head
+docker compose up -d --build backend worker
+```
+
+Historical backfill is **explicit, queue-only and page-bounded**. It never extracts old files or calls a
+model in the CLI. It scans only current successful professional evidence accessible to the selected active
+staff identity. From `backend/`, after reviewing the real staff ID:
+
+```sh
+uv run --locked python -m scripts.backfill_candidate_evidence --staff-id 123 --limit 100 --run-key initial
+# Resume using the returned next_after (example cursor only):
+uv run --locked python -m scripts.backfill_candidate_evidence --staff-id 123 --after 456 --limit 100 --run-key initial
+```
+
+Repeat the same page/run key safely after interruption. Advance the cursor only after a committed response;
+`more_possible=false` ends the scan. Inspect queued jobs separately. Configure embeddings first; a changed
+profile automatically changes the backfill idempotency signature. Use an intentional new `--run-key` to
+retry completed/failed work under the same profile. Backfill does not broaden source permissions or run on startup.
+
+Tests: `tests/test_candidate_discovery.py` uses mocked embeddings/reranking with actual PostgreSQL/pgvector,
+checking extraction queueing, current versions/extractions, profiles/dimensions, grouping/caps, fewer/zero
+matches, reranker validation, source revocation, candidate isolation, CSRF, rollback/retries and accounting.
+Provide `TEST_DATABASE_URL` pointing to a **new empty disposable PostgreSQL database**; the shared fixture
+migrates it and checks schema drift. Never reuse/reset an existing database. No live paid/model calls are needed.

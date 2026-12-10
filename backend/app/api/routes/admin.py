@@ -1,13 +1,14 @@
 """Explicit administrator-only metadata and account management."""
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from app.models import Application, User, Vacancy, VacancyAssignment
-from app.crud import administration as _persistence, application_overview
+from urllib.parse import urlsplit
+from app.models import Application, AssessmentLink, User, Vacancy, VacancyAssignment
+from app.crud import administration as _persistence, application_overview, assessment_links as link_store
 from typing import Annotated, Literal
 
 from email_validator import EmailNotValidError
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from app.core.datetime_display import display_datetime
 from app.core.permissions import require_admin, require_admin_mutation
@@ -50,6 +51,35 @@ class VacancyInput(BaseModel):
 class AssignmentInput(BaseModel):
     user_id: int = Field(gt=0)
     vacancy_id: int = Field(gt=0)
+
+
+class TestLinkInput(BaseModel):
+    """An external DISC/IQ test candidates may take; the name doubles as the reported provider."""
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["disc", "iq"]
+    name: str = Field(max_length=32)
+    url: str = Field(max_length=500)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value):
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("Enter a display name")
+        return value
+
+    @field_validator("url")
+    @classmethod
+    def clean_url(cls, value):
+        value = value.strip()
+        try:
+            url = urlsplit(value)
+            url.port
+        except ValueError:
+            raise ValueError("Enter a valid https:// link") from None
+        if url.scheme != "https" or not url.hostname or "." not in url.hostname or url.username or url.password or any(c.isspace() for c in value):
+            raise ValueError("Enter a valid https:// link")
+        return value
 
 
 def commit(db):
@@ -111,6 +141,7 @@ def protect_last_admin(db, user):
 def summary(db: Session = Depends(get_db_session)) -> dict:
     return {name: _persistence.record_count(db, model) for name, model in [
         ("users", User), ("vacancies", Vacancy), ("applications", Application), ("assignments", VacancyAssignment),
+        ("tests", AssessmentLink),
     ]}
 
 
@@ -320,4 +351,46 @@ def applications(include_archived: bool = False, recommendation: Literal["all","
 @router.delete("/applications/{application_id}", status_code=204)
 def delete_application(application_id: RecordId, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> None:
     _persistence.archive_record(db, get_record(db, Application, application_id))
+    commit(db)
+
+
+def link_view(record):
+    return {"id": record.id, "kind": record.kind, "name": record.name, "url": record.url, **dates(record)}
+
+
+def unique_link(db, payload, exclude_id=None):
+    if link_store.conflict(db, payload.kind, payload.name, payload.url, exclude_id):
+        raise HTTPException(409, "An active test of this type already uses that name or link")
+
+
+@router.get("/tests")
+def test_links(q: str = Query(default="", max_length=200), include_archived: bool = False,
+               limit: int = Query(default=25, ge=1, le=100), offset: int = Query(default=0, ge=0),
+               db: Session = Depends(get_db_session)) -> dict:
+    records, total = page(db, link_store.statement(q.strip()), AssessmentLink, include_archived, limit, offset)
+    return envelope([link_view(record) for record in records], total)
+
+
+@router.post("/tests", status_code=201)
+def create_test_link(payload: TestLinkInput, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> dict:
+    unique_link(db, payload)
+    record = AssessmentLink(kind=payload.kind, name=payload.name, url=payload.url)
+    _persistence.add_record(db, record)
+    commit(db)
+    return link_view(record)
+
+
+@router.patch("/tests/{link_id}")
+def update_test_link(link_id: RecordId, payload: TestLinkInput, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> dict:
+    record = get_record(db, AssessmentLink, link_id)
+    unique_link(db, payload, exclude_id=record.id)
+    for field, value in (("kind", payload.kind), ("name", payload.name), ("url", payload.url)):
+        _persistence.assign_value(record, (field,), value)
+    commit(db)
+    return link_view(record)
+
+
+@router.delete("/tests/{link_id}", status_code=204)
+def delete_test_link(link_id: RecordId, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> None:
+    _persistence.archive_record(db, get_record(db, AssessmentLink, link_id))
     commit(db)

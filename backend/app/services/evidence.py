@@ -149,7 +149,10 @@ def finish(db,job,data):
         elif segment.page is not None or segment.method!="parser" or not segment.location.startswith("word/"):
             raise ValueError("Invalid DOCX source")
     result.superseded_at_completion=superseded(db,document)
-    store.add(db,job,result)
+    extraction = store.add(db,job,result)
+    if not result.superseded_at_completion:
+        from app.services import candidate_discovery
+        candidate_discovery.enqueue(db, job.requested_by_id, extraction.id, f"candidate-index:extraction:{extraction.id}")
     audit.record(db,"resume.evidence_saved",actor_id=job.requested_by_id,vacancy_id=job.vacancy_id,
         application_id=job.application_id,configuration_id=snapshot.configuration_id,job_id=job.id,
         worker_id=job.worker_id,attempt=job.attempts)

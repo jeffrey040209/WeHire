@@ -16,7 +16,7 @@ def validate_vectors(vectors, count, dimensions):
     return vectors
 
 
-def call_embedding(provider, texts, profile, context, actor_id, *, input_type="document"):
+def call_embedding(provider, texts, profile, context, actor_id, *, input_type="document", purpose=None):
     recorder = getattr(context, "llm_recorder", None)
     lease = recorder.lease if recorder else None
     with context.data_sessions() as db:
@@ -25,7 +25,7 @@ def call_embedding(provider, texts, profile, context, actor_id, *, input_type="d
             if owned is None:
                 raise handlers.LeaseLost()
         row = store.create_call(db, actor_id=actor_id, job_id=lease.job_id if lease else None,
-            attempt=lease.attempt if lease else None, purpose="index" if lease else "query",
+            attempt=lease.attempt if lease else None, purpose=purpose or ("index" if lease else "query"),
             provider=profile["provider"], model=profile["model"], status="started")
         identifier = row.id
         db.commit()

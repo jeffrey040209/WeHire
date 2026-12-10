@@ -6,12 +6,9 @@ from app.schemas.vacancy import Input
 import re
 
 Kind = Literal["disc", "iq"]
+# Legacy provider slugs from before test links became administrator-managed (assessment_links);
+# still accepted so older clients and stored submissions keep working.
 PROVIDERS = {"disc": {"123test", "crystal", "truity"}, "iq": {"mensa"}}
-LINKS = {"disc": [
-    {"name":"123test", "url":"https://www.123test.com/disc-personality-test/"},
-    {"name":"Crystal", "url":"https://www.crystalknows.com/free-disc-assessment"},
-    {"name":"Truity", "url":"https://www.truity.com/test/disc-personality-test"}],
-    "iq":[{"name":"Mensa IQ Challenge", "url":"https://www.mensa.org/mensa-iq-challenge/#test"}]}
 
 class AssessmentSnapshot(Input, RetiredRepairCompatibility):
     submission_id: int = Field(gt=0)

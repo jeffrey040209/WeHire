@@ -4,7 +4,8 @@ from app.core.datetime_display import display_datetime
 from app.core.security import role_names
 from app.crud import assessments as store, documents as document_store, jobs as job_store, administration
 from app.models import Application
-from app.schemas.assessment import AssessmentSnapshot, AssessmentResult, PROVIDERS, LINKS
+from app.schemas.assessment import AssessmentSnapshot, AssessmentResult, PROVIDERS
+from app.crud import assessment_links as link_store
 from app.services import documents, jobs, audit, application_context, application_completion
 from app.services.assessment_images import preview
 from app.agents.assessment_common import validate_report
@@ -37,7 +38,7 @@ def listing(db,app_id,user_id,*,staff=False,admin=False):
                 interpretation_history=[{'job_id':old.id,'status':old.status,
                     'explanation':previous.data if (previous:=store.explanation(db,old.id)) else None} for old in history])
         items.append(item)
-    return {'items':items,'links':LINKS,'max_images':3,'max_image_bytes':5*1024*1024,'required':True,'completion':application_completion.status(db,app_id)}
+    return {'items':items,'links':links(db),'max_images':3,'max_image_bytes':5*1024*1024,'required':True,'completion':application_completion.status(db,app_id)}
 
 
 def enqueue(db,application,submission,user_id,key):
@@ -61,12 +62,19 @@ def enqueue(db,application,submission,user_id,key):
     return job
 
 
+def links(db):
+    """Active administrator-managed test links grouped by kind, in creation order."""
+    grouped={"disc":[],"iq":[]}
+    for link in link_store.active(db):grouped[link.kind].append({"name":link.name,"url":link.url})
+    return grouped
+
+
 def upload(db,app_id,user_id,kind,provider,images,key):
     application=scope(db,app_id,user_id)
     document_store.lock_application_vacancy(db,application)
     application=document_store.application(db,app_id,lock=True)
     scope(db,app_id,user_id)
-    if provider not in PROVIDERS[kind] or not 1<=len(images)<=3:raise documents.DocumentError(422,'Choose an assessment provider and one to three images')
+    if not (provider in PROVIDERS[kind] or link_store.named(db,kind,provider)) or not 1<=len(images)<=3:raise documents.DocumentError(422,'Choose an assessment provider and one to three images')
     old=store.receipt(db,app_id,key)
     if old:
         old_images=store.images(db,old.id)

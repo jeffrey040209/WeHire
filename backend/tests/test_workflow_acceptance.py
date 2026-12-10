@@ -33,6 +33,7 @@ from app.services import (
     scorecards,
     documents,
     evidence,
+    candidate_discovery,
     matching,
     review,
     quality,
@@ -63,6 +64,7 @@ def test_candidate_api_to_checkpointed_screening_and_independent_assessments(
         scorecards,
         documents,
         evidence,
+        candidate_discovery,
         matching,
         review,
         quality,
@@ -211,6 +213,14 @@ def test_candidate_api_to_checkpointed_screening_and_independent_assessments(
                 )
             mock(monkeypatch, [extracted_evidence()])
             tick()
+            # Candidate indexing is independent of graph progression and calls no chat model.
+            # This fixture deliberately has no embedding configuration; explicitly drain its job
+            # before installing the next stage's synthetic model response.
+            tick()
+            with q.sessions() as db:
+                index_job = db.scalar(select(ProcessingJob).where(ProcessingJob.task_type == "candidate.index"))
+                assert index_job.status == "succeeded"
+                assert job_store.result(db, index_job.id).data["status"] == "awaiting_configuration"
             with q.sessions() as db:
                 job = job_store.get(db, db.get(RecruitmentRun, rid).stage_job_id)
                 assert job.task_type == "resume.match"

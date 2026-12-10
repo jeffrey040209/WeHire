@@ -9,12 +9,11 @@ import { Reveal } from "@/components/ui/motion";
 import { buttonClass,inputClass,cardClass,cn } from "@/components/ui/styles";
 import { ApplicationCompletion } from "@/components/application-completion";
 import { AssessmentResults } from "@/components/assessment-results";
-import { assessmentLinks } from "@/lib/assessment-links";
 import { adminRequest as request } from "@/lib/admin-api";
 import { API_URL,type Identity } from "@/lib/api";
 
 const MAX_FILES=3,MAX_BYTES=5*1024*1024,TYPES=["image/png","image/jpeg","image/webp"];
-const PROVIDERS={disc:[["123test","123test"],["crystal","Crystal"],["truity","Truity"]],iq:[["mensa","Mensa IQ Challenge"]]} as const;
+type TestLink={name:string;url:string};
 const COPY={
  disc:{step:"02",badge:"DISC",title:"Show us how you work.",lead:"Take a free DISC personality assessment, then upload screenshots of your result. It helps staff understand your working style."},
  iq:{step:"03",badge:"IQ",title:"Share your IQ result.",lead:"Complete the online IQ challenge, then upload screenshots of your score page."},
@@ -35,11 +34,14 @@ function Thumb({file,onRemove,disabled}:{file:File;onRemove:()=>void;disabled:bo
 
 export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity;kind:"disc"|"iq";initialApplicationId?:string}){
  const [contexts,setContexts]=useState<{application_id:number;role_title:string;can_submit:boolean}[]>([]),[application,setApplication]=useState("");
- const [files,setFiles]=useState<File[]>([]),[provider,setProvider]=useState<string>(kind==="disc"?"123test":"mensa");
+ const [files,setFiles]=useState<File[]>([]),[provider,setProvider]=useState("");
+ const [links,setLinks]=useState<TestLink[]|null>(null);
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState("");const [refresh,setRefresh]=useState(0);
  const [drag,setDrag]=useState(false);const depth=useRef(0),input=useRef<HTMLInputElement>(null);
  const pending=useRef<{fingerprint:string;key:string}|null>(null);
  useEffect(()=>{let active=true;request<{items:typeof contexts}>("/candidate/resume-contexts").then(result=>{if(active){setContexts(result.items);setApplication(initialApplicationId?(result.items.some(row=>String(row.application_id)===initialApplicationId)?initialApplicationId:""):String(result.items[0]?.application_id||""));}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[initialApplicationId]);
+ // Administrator-managed test catalogue; the chosen test's display name is the reported provider.
+ useEffect(()=>{let active=true;request<Record<"disc"|"iq",TestLink[]>>("/candidate/assessment-links").then(result=>{if(!active)return;const list=result[kind]??[];setLinks(list);setProvider(current=>list.some(link=>link.name===current)?current:list[0]?.name??"");}).catch(()=>{if(active)setLinks([]);});return()=>{active=false;};},[kind]);
  const active=contexts.find(row=>String(row.application_id)===application);
  const canPick=!busy&&!!active?.can_submit&&files.length<MAX_FILES;
  const copy=COPY[kind];
@@ -60,7 +62,7 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
  };
 
  async function submit(){
-  if(!application||!files.length)return;
+  if(!application||!files.length||!provider)return;
   setBusy(true);setError("");
   const fingerprint=JSON.stringify([application,provider,files.map(file=>[file.name,file.size,file.lastModified])]);
   if(pending.current?.fingerprint!==fingerprint)pending.current={fingerprint,key:crypto.randomUUID()};
@@ -94,15 +96,15 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
 
       <ol className="mt-6 space-y-6">
        <li><p className="text-xs font-semibold uppercase tracking-wider text-slate-400">1 · Take the assessment</p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">{assessmentLinks[kind].map(link=><a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className="group flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/60 px-3.5 py-3 text-sm font-semibold text-slate-700 transition hover:-translate-y-px hover:border-brand-300 hover:text-brand-700 hover:shadow-lift">{link.name}<ArrowUpRight aria-hidden className="size-4 text-slate-400 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-500"/></a>)}</div>
+        {links===null?<p className="mt-3 flex items-center gap-2 text-sm text-slate-500"><Spinner className="size-3.5"/>Loading tests…</p>:!links.length?<p className="mt-3 rounded-xl bg-slate-50/80 px-3.5 py-3 text-sm text-slate-600 ring-1 ring-inset ring-slate-200/70">No tests are listed yet. Please check back later.</p>:<div className="mt-3 grid gap-2 sm:grid-cols-3">{links.map(link=><a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className="group flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/60 px-3.5 py-3 text-sm font-semibold text-slate-700 transition hover:-translate-y-px hover:border-brand-300 hover:text-brand-700 hover:shadow-lift">{link.name}<ArrowUpRight aria-hidden className="size-4 text-slate-400 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-500"/></a>)}</div>}
         <p className="mt-2 text-xs leading-5 text-slate-500">{kind==="iq"?"Opens an external site. The online challenge is practice, not an official or verified IQ assessment.":"Opens an external site with its own account and privacy terms. Paid reports are optional."}</p>
        </li>
 
        <li><p className="text-xs font-semibold uppercase tracking-wider text-slate-400">2 · Choose application &amp; provider</p>
         {contexts.length>1&&<select aria-label="Application" disabled={busy} className={cn(inputClass,"mt-3 h-12")} value={application} onChange={e=>{setApplication(e.target.value);setFiles([]);}}>{contexts.map(row=><option key={row.application_id} value={row.application_id}>{row.role_title} · Application {row.application_id}</option>)}</select>}
         {contexts.length===1&&active&&<p className="mt-3 rounded-xl bg-slate-50/80 px-3.5 py-3 text-sm text-slate-700 ring-1 ring-inset ring-slate-200/70"><span className="font-semibold">{active.role_title}</span> <span className="text-slate-400">· Application {active.application_id}</span></p>}
-        <div role="radiogroup" aria-label="Result provider" className="mt-3 flex flex-wrap gap-2">{PROVIDERS[kind].map(([id,label])=><button key={id} type="button" role="radio" aria-checked={provider===id} disabled={busy} onClick={()=>setProvider(id)}
-         className={cn("h-9 rounded-full px-4 text-sm font-medium ring-1 ring-inset transition",provider===id?"bg-brand-600 text-white ring-brand-600 shadow-brand":"bg-white/60 text-slate-600 ring-slate-200 hover:text-slate-900 hover:ring-slate-300")}>{label}</button>)}</div>
+        <div role="radiogroup" aria-label="Result provider" className="mt-3 flex flex-wrap gap-2">{(links??[]).map(({name})=><button key={name} type="button" role="radio" aria-checked={provider===name} disabled={busy} onClick={()=>setProvider(name)}
+         className={cn("h-9 rounded-full px-4 text-sm font-medium ring-1 ring-inset transition",provider===name?"bg-brand-600 text-white ring-brand-600 shadow-brand":"bg-white/60 text-slate-600 ring-slate-200 hover:text-slate-900 hover:ring-slate-300")}>{name}</button>)}</div>
        </li>
 
        <li><p className="text-xs font-semibold uppercase tracking-wider text-slate-400">3 · Add result screenshots</p>
@@ -119,7 +121,7 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
        </li>
       </ol>
 
-      <button disabled={busy||!active?.can_submit||!files.length} onClick={()=>void submit()} className={buttonClass({size:"lg",className:"mt-7 w-full"})}>{busy?<Spinner/>:<Upload aria-hidden/>}{busy?"Uploading…":files.length?`Submit ${files.length} screenshot${files.length>1?"s":""}`:"Submit result"}</button>
+      <button disabled={busy||!active?.can_submit||!files.length||!provider} onClick={()=>void submit()} className={buttonClass({size:"lg",className:"mt-7 w-full"})}>{busy?<Spinner/>:<Upload aria-hidden/>}{busy?"Uploading…":files.length?`Submit ${files.length} screenshot${files.length>1?"s":""}`:"Submit result"}</button>
       <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-500"><ShieldCheck aria-hidden className="mt-0.5 size-3.5 shrink-0"/>Upload only the result page and crop out unrelated personal details. AI reads the report and only authorised recruitment staff can view it.</p>
      </section>
 

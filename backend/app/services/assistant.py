@@ -258,7 +258,7 @@ def process(context, snapshot, *, provider=None):
         message = store.message(db, snapshot.message_id)
         if message is None or message.conversation_id != snapshot.conversation_id:
             raise jobs.JobError(404, "Message unavailable")
-        rows = store.messages(db, snapshot.conversation_id, 8, before_id=message.id + 1)
+        rows = store.messages(db, snapshot.conversation_id, 5, before_id=message.id + 1)
         history = [
             {"role": m.role, "content": m.content[:3000]}
             for m in rows

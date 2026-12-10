@@ -22,6 +22,11 @@ def call(operation,*args,**kwargs):
 def candidate_mutation(auth:AuthContext=Depends(require_csrf)):return require_candidate(auth)
 def staff_mutation(auth:AuthContext=Depends(require_csrf)):return require_staff(auth)
 
+@router.get('/candidate/assessment-links')
+def candidate_links(auth:AuthContext=Depends(require_candidate),db:Session=Depends(get_db_session)):
+    """Administrator-managed external DISC/IQ tests a candidate can choose from."""
+    return service.links(db)
+
 @router.get('/applications/{application_id}/assessments')
 def candidate_list(application_id:Id,auth:AuthContext=Depends(require_candidate),db:Session=Depends(get_db_session)):
     return call(service.listing,db,application_id,auth.user.id)

@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     embedding_dimensions: int | None = Field(default=None, ge=1, le=16000)
     rerank_provider: str = ""
     rerank_model: str = ""
+    candidate_retrieval_top_k: int = Field(default=100, ge=1, le=500)
+    candidate_chunks_per_person: int = Field(default=3, ge=1, le=5)
+    candidate_rerank_pool: int = Field(default=30, ge=1, le=50)
+    candidate_min_similarity: float = Field(default=0.35, ge=-1, le=1, allow_inf_nan=False)
     rag_rerank_enabled: bool = False
     rag_chunk_size: int = Field(default=512, ge=32, le=4096)
     rag_chunk_overlap: int = Field(default=64, ge=0, le=2048)

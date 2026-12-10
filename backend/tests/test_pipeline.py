@@ -47,7 +47,7 @@ from test_evidence import output
 from test_matching_postgresql import response
 from app.models import Application,VacancyConfiguration,Document,ScreeningResult,ScreeningValidation
 from app.schemas.matching import MatchingSnapshot
-from app.services import application_context,matching,review,quality
+from app.services import application_context,matching,review,quality,candidate_discovery
 from app.workers.process_jobs import Worker
 
 
@@ -57,6 +57,7 @@ def test_upload_graph_extract_match_and_atomic_checkpoint(queue,monkeypatch):
     monkeypatch.setattr(matching,'get_settings',lambda:q.settings)
     monkeypatch.setattr(review,'get_settings',lambda:q.settings)
     monkeypatch.setattr(quality,'get_settings',lambda:q.settings)
+    monkeypatch.setattr(candidate_discovery,'get_settings',lambda:q.settings)
     with q.sessions() as db:
         app=db.get(Application,case.app);config=db.get(VacancyConfiguration,case.config)
         application_context.pin(db,app,config,case.candidate,'first_resume')
@@ -65,6 +66,8 @@ def test_upload_graph_extract_match_and_atomic_checkpoint(queue,monkeypatch):
         assert job_store.get(db,jid).task_type=='resume.extract'
         pipeline.on_upload(db,app,db.get(Document,case.document));db.commit();assert run.stage_job_id==jid
     mock(monkeypatch,[output()]);worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
+    # Drain the independent evidence-index job before supplying the matching model response.
+    assert worker.tick()
     with q.sessions() as db:
         run=db.get(RecruitmentRun,rid);nextjob=job_store.get(db,run.stage_job_id)
         assert nextjob.task_type=='resume.match' and nextjob.id!=jid

@@ -556,6 +556,18 @@
       "key": "reuse_assistant_request_key",
       "value": "false",
       "type": "string"
+    },
+    {
+      "key": "candidate_extraction_id",
+      "value": "",
+      "type": "string",
+      "description": "Authorized current evidence extraction ID"
+    },
+    {
+      "key": "allow_candidate_discovery",
+      "value": "false",
+      "type": "string",
+      "description": "Opt in to local-model retrieval and queueing after reviewing targets"
     }
   ],
   "item": [
@@ -7536,6 +7548,110 @@
             "method": "GET",
             "header": [],
             "url": "{{base_url}}/staff/dashboard/metrics"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Candidate Discovery Part 1",
+      "item": [
+        {
+          "name": "Preview historical candidate retrieval",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/candidate-discovery/retrieval-preview",
+            "description": "Candidate Discovery Part 1. Requires assigned staff and CSRF. No scoring/categories. Preview returns at most 10 distinct historical candidates visible through source assignments. Indexing queues a background job; poll /staff/jobs/{id}. Local Qwen configuration is required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"configuration_id\": {{configuration_id}},\n  \"limit\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(message){pm.execution.skipRequest();throw new Error(message);}",
+                  "if(String(pm.variables.get(\"allow_candidate_discovery\"))!==\"true\")fail(\"Set allow_candidate_discovery=true after reviewing the candidate discovery request.\");",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^https?:\\/\\//.test(base)||!/^https?:\\/\\/[^/]+$/.test(origin))fail(\"Set base_url and the allowed frontend origin.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(error,response){",
+                  " if(error||!response||response.code!==200)fail(\"Sign in as staff on the same base_url first.\");",
+                  " const token=response.json().csrf_token;if(!/^[a-f0-9]{64}$/.test(token))fail(\"Invalid CSRF response.\");",
+                  " pm.request.headers.upsert({key:\"X-CSRF-Token\",value:token});pm.request.headers.upsert({key:\"Origin\",value:origin});",
+                  "});",
+                  "const target=pm.variables.replaceIn(pm.request.url.toString());",
+                  "const name=\"candidate_discovery_key_\"+pm.info.requestName.replace(/[^A-Za-z0-9]/g,\"_\");",
+                  "let key=String(pm.variables.get(name)||\"\");",
+                  "if(String(pm.variables.get(\"new_idempotency_key\"))===\"true\"||!/^[A-Za-z0-9._:-]{8,128}$/.test(key)||pm.variables.get(name+\"_target\")!==target)key=pm.variables.replaceIn(\"{{$guid}}\");",
+                  "function save(k,v){pm.collectionVariables.set(k,v);if(pm.environment.has(k))pm.environment.set(k,v);pm.variables.set(k,v);}",
+                  "save(name,key);save(name+\"_target\",target);save(\"new_idempotency_key\",\"false\");",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:key});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Queue candidate evidence index",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/staff/candidate-evidence/{{candidate_extraction_id}}/index-jobs",
+            "description": "Candidate Discovery Part 1. Requires assigned staff and CSRF. No scoring/categories. Preview returns at most 10 distinct historical candidates visible through source assignments. Indexing queues a background job; poll /staff/jobs/{id}. Local Qwen configuration is required."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function fail(message){pm.execution.skipRequest();throw new Error(message);}",
+                  "if(String(pm.variables.get(\"allow_candidate_discovery\"))!==\"true\")fail(\"Set allow_candidate_discovery=true after reviewing the candidate discovery request.\");",
+                  "const base=String(pm.variables.get(\"base_url\")||\"\").replace(/\\/$/,\"\");",
+                  "const origin=String(pm.variables.get(\"origin\")||\"\");",
+                  "if(!/^https?:\\/\\//.test(base)||!/^https?:\\/\\/[^/]+$/.test(origin))fail(\"Set base_url and the allowed frontend origin.\");",
+                  "pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},function(error,response){",
+                  " if(error||!response||response.code!==200)fail(\"Sign in as staff on the same base_url first.\");",
+                  " const token=response.json().csrf_token;if(!/^[a-f0-9]{64}$/.test(token))fail(\"Invalid CSRF response.\");",
+                  " pm.request.headers.upsert({key:\"X-CSRF-Token\",value:token});pm.request.headers.upsert({key:\"Origin\",value:origin});",
+                  "});",
+                  "const target=pm.variables.replaceIn(pm.request.url.toString());",
+                  "const name=\"candidate_discovery_key_\"+pm.info.requestName.replace(/[^A-Za-z0-9]/g,\"_\");",
+                  "let key=String(pm.variables.get(name)||\"\");",
+                  "if(String(pm.variables.get(\"new_idempotency_key\"))===\"true\"||!/^[A-Za-z0-9._:-]{8,128}$/.test(key)||pm.variables.get(name+\"_target\")!==target)key=pm.variables.replaceIn(\"{{$guid}}\");",
+                  "function save(k,v){pm.collectionVariables.set(k,v);if(pm.environment.has(k))pm.environment.set(k,v);pm.variables.set(k,v);}",
+                  "save(name,key);save(name+\"_target\",target);save(\"new_idempotency_key\",\"false\");",
+                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:key});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===202){const id=pm.response.json().id;pm.collectionVariables.set(\"candidate_discovery_job_id\",id);if(pm.environment.has(\"candidate_discovery_job_id\"))pm.environment.set(\"candidate_discovery_job_id\",id);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Candidate index job status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/jobs/{{candidate_discovery_job_id}}",
+            "description": "Assignment-scoped background job status; no evidence text or vectors in job results."
           }
         }
       ]

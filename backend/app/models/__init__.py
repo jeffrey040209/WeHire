@@ -27,7 +27,13 @@ from app.models.assessment import AssessmentSubmission, AssessmentImage, Assessm
 
 from app.models.assistant import AssistantConversation, AssistantMessage, AssistantToolCall
 
+from app.models.candidate_discovery import CandidateEvidenceIndex, CandidateEvidenceChunk
+
+from app.models.assessment_link import AssessmentLink  # noqa: E402,F401
+
 __all__ = [
+    "CandidateEvidenceIndex",
+    "CandidateEvidenceChunk",
     "AssistantConversation",
     "AssistantMessage",
     "AssistantToolCall",
@@ -75,3 +81,5 @@ __all__ = [
     "AssessmentExtraction",
     "AssessmentInterpretation",
 ]
+
+

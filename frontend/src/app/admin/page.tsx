@@ -4,7 +4,7 @@ import { AdminConsole, type Section } from "@/components/admin-console";
 import { adminGate } from "@/lib/admin-gate";
 
 type Search = Promise<{ section?: string }>;
-const SECTIONS: Section[] = ["users", "vacancies", "assignments", "applications"];
+const SECTIONS: Section[] = ["users", "vacancies", "assignments", "applications", "tests"];
 
 async function ProtectedAdmin({ searchParams }: { searchParams: Search }) {
   const gate = await adminGate("/admin");

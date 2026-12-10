@@ -340,3 +340,12 @@ Salary research: omit `internal_min`/`internal_max` from new requests. Save your
 once in Define the role. The backend automatically freezes it for comparison when both limits
 and currency/pay period match; otherwise research proceeds without comparison. Stored historical
 research retains its original comparison. No separate internal salary-band form remains.
+
+
+Candidate Discovery Part 1: sign in as assigned staff, set `vacancy_id`, approved `configuration_id`
+and (for indexing) `candidate_extraction_id`. Set `allow_candidate_discovery=true` only after reviewing
+the target; scripts fetch CSRF and generate/preserve index request keys. Preview uses local Qwen and returns
+at most 10 distinct authorized historical people with evidence references, without scores/categories.
+Source vacancy assignments are still required. Queue index requests return `candidate_discovery_job_id`;
+use the status request to poll. Set `new_idempotency_key=true` only for intentional new indexing work.
+This folder does not run a historical backfill or mutate recruitment records.

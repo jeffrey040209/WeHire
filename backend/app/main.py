@@ -1,3 +1,4 @@
+from app.api.routes.candidate_discovery import router as candidate_discovery_router
 from contextlib import asynccontextmanager
 from collections.abc import AsyncGenerator
 
@@ -74,11 +75,12 @@ app.include_router(pipeline_router)
 app.include_router(review_router)
 app.include_router(library_router)
 app.include_router(assistant_router)
+app.include_router(candidate_discovery_router)
 
 
 @app.exception_handler(RequestValidationError)
 async def safe_validation_error(request: Request, exc: RequestValidationError):
-    if request.url.path.startswith(("/auth/", "/admin/", "/setup/", "/staff/vacancies", "/staff/jobs", "/applications/", "/candidate/", "/staff/applications/", "/staff/documents", "/staff/assistant", "/staff/dashboard")):
+    if request.url.path.startswith(("/auth/", "/admin/", "/setup/", "/staff/vacancies", "/staff/jobs", "/applications/", "/candidate/", "/staff/applications/", "/staff/documents", "/staff/candidate-evidence", "/staff/assistant", "/staff/dashboard")):
         return JSONResponse({"detail": "Invalid request data"}, status_code=422)
     return await request_validation_exception_handler(request, exc)
 

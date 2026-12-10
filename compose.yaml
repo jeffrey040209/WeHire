@@ -32,6 +32,10 @@ x-workflow-environment: &workflow-environment
   EMBEDDING_DIMENSIONS: "${EMBEDDING_DIMENSIONS:-}"
   RERANK_PROVIDER: "${RERANK_PROVIDER:-}"
   RERANK_MODEL: "${RERANK_MODEL:-}"
+  CANDIDATE_RETRIEVAL_TOP_K: "${CANDIDATE_RETRIEVAL_TOP_K:-100}"
+  CANDIDATE_CHUNKS_PER_PERSON: "${CANDIDATE_CHUNKS_PER_PERSON:-3}"
+  CANDIDATE_RERANK_POOL: "${CANDIDATE_RERANK_POOL:-30}"
+  CANDIDATE_MIN_SIMILARITY: "${CANDIDATE_MIN_SIMILARITY:-0.35}"
   RAG_RERANK_ENABLED: "${RAG_RERANK_ENABLED:-false}"
   RAG_CHUNK_SIZE: "${RAG_CHUNK_SIZE:-512}"
   RAG_CHUNK_OVERLAP: "${RAG_CHUNK_OVERLAP:-64}"
@@ -100,6 +104,7 @@ services:
       - ./backend/app:/workspace/backend/app:ro
       - ./backend/alembic:/workspace/backend/alembic:ro
       - ./backend/tests:/workspace/backend/tests:ro
+      - ./backend/scripts:/workspace/backend/scripts:ro
     depends_on:
       postgres:
         condition: service_healthy

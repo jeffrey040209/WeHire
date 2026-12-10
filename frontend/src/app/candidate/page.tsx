@@ -4,7 +4,6 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppHeader, PageSkeleton, StatePanel } from "@/components/app-frame";
-import { assessmentLinks } from "@/lib/assessment-links";
 import { HeroTrail } from "@/components/ui/hero-trail";
 import { Item, Stagger } from "@/components/ui/motion";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
@@ -20,13 +19,15 @@ const notes = [
   { icon: LockKeyhole, title: "Private to you", text: "Only you can see your application." },
 ];
 
-const steps = [
+type TestLinks = Record<"disc" | "iq", { name: string; url: string }[]>;
+
+const steps: { label: string; tag: string; text: string; actions: { href: string; label: string }[]; kind?: keyof TestLinks }[] = [
   { label: "Resume submission", tag: "Start here", text: "Explore approved vacancies, choose a role and upload your PDF or DOCX resume.",
     actions: [{ href: "/candidate/vacancies", label: "Explore vacancies" }, { href: "/candidate/resume", label: "Your uploads" }] },
   { label: "DISC result", tag: "After your resume", text: "Take a DISC test, then upload screenshots of your completed result for the same application.",
-    actions: [{ href: "/candidate/assessments/disc", label: "Upload DISC result" }], tests: assessmentLinks.disc },
+    actions: [{ href: "/candidate/assessments/disc", label: "Upload DISC result" }], kind: "disc" },
   { label: "IQ test result", tag: "After your resume", text: "Complete an IQ test, then upload screenshots of your result for the same application.",
-    actions: [{ href: "/candidate/assessments/iq", label: "Upload IQ result" }], tests: assessmentLinks.iq },
+    actions: [{ href: "/candidate/assessments/iq", label: "Upload IQ result" }], kind: "iq" },
 ];
 
 async function CandidateAccount() {
@@ -40,6 +41,13 @@ async function CandidateAccount() {
   if (!response.ok) return <StatePanel theme="candidate" icon={<CloudOff />} title="Account unavailable" message="Unable to verify your account. Please try again." retryHref="/candidate" />;
   const user: Identity = await response.json();
   if (user.roles.length !== 1 || user.roles[0] !== "candidate") redirect("/access-denied");
+  // Administrator-managed test links; the page still works (without links) if they cannot be loaded.
+  let links: TestLinks = { disc: [], iq: [] };
+  try {
+    const result = await fetch(`${SERVER_API_URL}/candidate/assessment-links`, { headers: { Cookie: `wehire_session=${token}` }, cache: "no-store" });
+    if (result.ok) links = await result.json();
+  } catch { /* keep empty links */ }
+  const rows = steps.map(step => ({ ...step, tests: step.kind && links[step.kind]?.length ? links[step.kind] : undefined }));
 
   return <div data-theme="candidate" className="min-h-dvh text-slate-900">
     <AppHeader caption="Candidate account" account={<UserMenu user={user} />} />
@@ -68,14 +76,18 @@ async function CandidateAccount() {
             <p className="mt-2 text-[0.95rem] leading-7 text-slate-500">Three steps complete an application. Start with your resume for an approved vacancy, then add your DISC and IQ results to the same application.</p>
           </div>
         </Item>
-        <Item as="ul" className="mt-6 grid divide-y divide-slate-200/80 rounded-2xl border border-slate-200/80 bg-white/55 sm:grid-cols-3 sm:divide-x sm:divide-y-0 dark:divide-white/10 dark:border-white/10 dark:bg-white/[0.03]" aria-label="Before you start">
-          {notes.map(({ icon: Icon, title, text }) => <li key={title} className="flex items-start gap-3 px-4 py-3.5">
-            <Icon aria-hidden className="mt-0.5 size-[18px] shrink-0 text-brand-600 dark:text-[#cfc6ff]" strokeWidth={1.5} />
-            <div><p className="text-sm font-semibold text-slate-800">{title}</p><p className="mt-0.5 text-xs leading-5 text-slate-500">{text}</p></div>
+        <Item as="ul" className="mt-6 grid gap-3 sm:grid-cols-3" aria-label="Before you start">
+          {notes.map(({ icon: Icon, title, text }) => <li key={title} className="group relative overflow-hidden rounded-2xl border border-slate-200/70 bg-white/70 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur-sm transition duration-300 hover:-translate-y-0.5 hover:border-slate-300/80 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_12px_28px_-14px_rgba(15,23,42,0.22)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 dark:bg-white/[0.04] dark:shadow-none">
+            <span aria-hidden className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-slate-300 to-transparent opacity-70" />
+            <div className="flex items-center gap-3">
+              <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#14121c] text-white shadow-[0_6px_14px_-6px_rgba(15,23,42,0.45)] ring-1 ring-inset ring-white/10 transition dark:bg-white dark:text-[#14121c] dark:shadow-none duration-300 group-hover:scale-105 motion-reduce:transition-none"><Icon className="size-4" strokeWidth={1.75} /></span>
+              <p className="text-[0.9rem] font-semibold tracking-tight text-slate-900">{title}</p>
+            </div>
+            <p className="mt-3 text-[0.8rem] leading-5 text-slate-500">{text}</p>
           </li>)}
         </Item>
         <Stagger as="ol" className="mt-8 border-b border-slate-200/80 dark:border-white/10" delay={0.4} gap={0.08}>
-          {steps.map((step, index) => <Item as="li" key={step.label} className="grid gap-x-6 gap-y-4 border-t border-slate-200/80 py-7 sm:grid-cols-[3.25rem_1fr_auto] sm:items-start dark:border-white/10">
+          {rows.map((step, index) => <Item as="li" key={step.label} className="grid gap-x-6 gap-y-4 border-t border-slate-200/80 py-7 sm:grid-cols-[3.25rem_1fr_auto] sm:items-start dark:border-white/10">
             <span aria-hidden style={serif} className="text-[2rem] leading-none text-brand-700 dark:text-[#cfc6ff]">{String(index + 1).padStart(2, "0")}</span>
             <div className="min-w-0">
               <h3 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base font-semibold text-slate-900">{step.label}<span className="text-xs font-normal text-slate-400">{step.tag}</span></h3>

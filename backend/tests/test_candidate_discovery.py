@@ -1,0 +1,402 @@
+"""Part 1 semantic retrieval with synthetic local models; never calls paid/live providers."""
+from datetime import UTC, datetime
+from types import SimpleNamespace
+import pytest
+from pydantic import ValidationError
+from sqlalchemy import select, func
+from test_jobs_postgresql import queue  # noqa: F401
+from test_admin_concurrency import isolated_admin_engine  # noqa: F401
+from test_evidence_postgresql import prepare, submit, mock, claim, context
+from test_evidence import output
+from test_vacancies import brief, seed_scorecard
+from app.crud import jobs as job_store, documents as document_store
+from app.models import (User, Role, UserRole, Vacancy, VacancyAssignment, Application, Document,
+    VacancyConfiguration, EvidenceExtraction, EvidenceSource, CandidateEvidence, ProcessingJob)
+from app.models.candidate_discovery import CandidateEvidenceChunk, CandidateEvidenceIndex
+from app.schemas.candidate_discovery import CandidatePreviewRequest, CandidateIndexSnapshot
+from app.schemas.vacancy import RoleBriefInput
+from app.services import candidate_discovery as discovery, rag_providers, jobs, vacancies
+from app.services.rag_providers import EmbeddingResponse
+from app.services.document_processing import ProcessingError
+from app.workers.process_jobs import Worker
+from scripts.backfill_candidate_evidence import page
+
+
+class Embedding:
+    def __init__(self): self.seen = []
+    def embed(self, texts, *, context):
+        self.seen.extend(texts)
+        return EmbeddingResponse(vectors=[[1., 0., 0.] for _ in texts], input_tokens=7, total_tokens=7)
+    embed_query = embed
+
+
+class Reranker:
+    def __init__(self): self.seen = []
+    def rank(self, query, passages, *, context):
+        self.seen = passages
+        return list(reversed(range(len(passages))))
+
+
+def setup(q, monkeypatch):
+    monkeypatch.setattr(discovery, "get_settings", lambda: q.settings)
+    q.settings.embedding_provider = "synthetic"
+    q.settings.embedding_model = "synthetic-three-dimensional"
+    q.settings.embedding_dimensions = 3
+    embedding, reranker = Embedding(), Reranker()
+    monkeypatch.setattr(rag_providers, "embedding_provider", lambda _: embedding)
+    monkeypatch.setattr(rag_providers, "reranking_provider", lambda _: reranker)
+    return embedding, reranker
+
+
+def target(q):
+    with q.sessions() as db:
+        item = vacancies.create(db, RoleBriefInput(**brief()), q.user_id)
+        vid, cid = item["id"], item["versions"][0]["id"]
+        seed_scorecard(db, vid, cid, q.user_id)
+        config = db.get(VacancyConfiguration, cid)
+        vacancies.approve(db, vacancies.scoped(db, vid, q.user_id), config, config.revision, q.user_id)
+        return vid, CandidatePreviewRequest(configuration_id=cid)
+
+
+def extract(q, monkeypatch):
+    case = prepare(q, monkeypatch)
+    identifier = submit(q, case)
+    mock(monkeypatch, [output()])
+    worker = Worker(sessions=q.sessions); worker.register()
+    assert worker.tick()
+    with q.sessions() as db:
+        assert job_store.get(db, identifier).status == "succeeded"
+        queued = db.scalar(select(ProcessingJob).where(ProcessingJob.task_type == "candidate.index"))
+        assert queued is not None and queued.status == "queued"
+        case.index_job = queued.id
+        case.extraction = queued.payload["extraction_id"]
+    return case, worker
+
+
+def preview(q, vid, request):
+    with q.sessions() as db:
+        return discovery.retrieve(db, q.user_id, vid, request,
+            context=SimpleNamespace(check=lambda: None, data_sessions=q.sessions))
+
+
+def test_extraction_indexes_and_retrieval_is_separate_and_source_referenced(queue, monkeypatch):
+    q = queue; embedding, reranker = setup(q, monkeypatch)
+    case, worker = extract(q, monkeypatch)
+    assert worker.tick()
+    vid, request = target(q)
+    result = preview(q, vid, request)
+    assert len(result["items"]) == 1
+    candidate = result["items"][0]
+    assert candidate["candidate_id"] == case.candidate
+    evidence = candidate["evidence"][0]
+    assert evidence["document_id"] == case.document and evidence["document_version"] == 1
+    assert evidence["source_ids"] and evidence["fact_id"] and evidence["extraction_id"] == case.extraction
+    assert "score" not in candidate and "category" not in candidate
+    assert reranker.seen and "Python" in reranker.seen[0]
+    with q.sessions() as db:
+        assert db.scalar(select(func.count()).select_from(CandidateEvidenceIndex)) == 1
+        # Stable backfill replay and cursor, no extraction/model calls performed by the command.
+        calls = len(embedding.seen)
+        first = page(db, q.user_id, 0, 1, "test")
+        second = page(db, q.user_id, 0, 1, "test")
+        assert first["queued"] == 1 and second["queued"] == 0
+        assert first["next_after"] == case.extraction
+        assert page(db, q.user_id, first["next_after"], 10, "test")["examined"] == 0
+        assert len(embedding.seen) == calls
+
+
+def test_source_scope_revocation_and_archive_excluded_before_search(queue, monkeypatch):
+    q = queue; setup(q, monkeypatch); case, worker = extract(q, monkeypatch); assert worker.tick()
+    vid, request = target(q)
+    with q.sessions() as db:
+        assignment = db.scalar(select(VacancyAssignment).where(VacancyAssignment.user_id == q.user_id,
+            VacancyAssignment.vacancy_id == case.vacancy))
+        assignment.deleted_at = datetime.now(UTC); db.commit()
+    assert preview(q, vid, request)["items"] == []
+    with q.sessions() as db:
+        with pytest.raises(jobs.JobError): discovery.binding(db, q.user_id, case.extraction)
+        assignment = db.scalar(select(VacancyAssignment).where(VacancyAssignment.vacancy_id == case.vacancy)
+            .execution_options(include_deleted=True))
+        assignment.deleted_at = None
+        db.get(Vacancy, case.vacancy).status = "archived"; db.commit()
+    assert preview(q, vid, request)["items"] == []
+
+
+def test_new_resume_and_embedding_profile_exclude_obsolete_vectors(queue, monkeypatch):
+    q = queue; setup(q, monkeypatch); case, worker = extract(q, monkeypatch); assert worker.tick()
+    vid, request = target(q)
+    q.settings.embedding_model = "changed-model"
+    assert preview(q, vid, request)["items"] == []
+    q.settings.embedding_model = "synthetic-three-dimensional"
+    assert preview(q, vid, request)["items"]
+    with q.sessions() as db:
+        old = db.get(Document, case.document)
+        document_store.add(db, case.app, case.config, case.candidate, "new.pdf", "pdf", "application/pdf",
+            b"synthetic", {"text": "New version", "status": "extracted", "truncated": False})
+        db.commit()
+    assert preview(q, vid, request)["items"] == []
+
+
+def test_stale_index_completion_and_invalid_vectors_do_not_publish(queue, monkeypatch):
+    q = queue; setup(q, monkeypatch); case, _ = extract(q, monkeypatch)
+    lease = claim(q, case.index_job)
+    snapshot = CandidateIndexSnapshot.model_validate(lease.payload)
+    data = discovery.process(context(q, lease), snapshot)
+    data["vectors"] = [[1., 0.]]
+    with q.sessions() as db:
+        with pytest.raises(ProcessingError): jobs.complete(db, lease, data)
+        db.rollback()
+        assert db.scalar(select(func.count()).select_from(CandidateEvidenceIndex)) == 0
+    data = discovery.process(context(q, lease), snapshot)
+    with q.sessions() as db:
+        document_store.add(db, case.app, case.config, case.candidate, "new.pdf", "pdf", "application/pdf",
+            b"synthetic", {"text": "New version", "status": "extracted", "truncated": False})
+        db.commit()
+        assert jobs.complete(db, lease, data); db.commit()
+        assert db.scalar(select(func.count()).select_from(CandidateEvidenceIndex)) == 0
+        assert job_store.result(db, lease.job_id).data["status"] == "superseded"
+
+
+def test_professional_allowlist_omits_contact_and_assessments(queue, monkeypatch):
+    q = queue; setup(q, monkeypatch); case, _ = extract(q, monkeypatch)
+    with q.sessions() as db:
+        fact = CandidateEvidence(extraction_id=case.extraction, category="projects", ordinal=1,
+            fields={"name": "Search", "description": "Built SQL tools; email: hidden@example.test; phone: +60 12 345 6789.",
+                "disc": "dominant", "address": "secret", "technologies": ["Python"]},
+            citations=[{"source_id": db.scalar(select(EvidenceSource.id)), "quote": "Python", "segment_key": "s000001"}])
+        db.add(fact); db.commit()
+        text = " ".join(p.text for p in discovery.fact_chunks(db, case.extraction))
+        assert "Python" in text and "SQL" in text
+        assert all(word not in text for word in ["hidden@", "345", "dominant", "secret", "disc"])
+
+
+def test_group_deduplicates_versions_caps_chunks_and_candidate_pool():
+    rows = []
+    for candidate in range(40):
+        for chunk in range(8):
+            rows.append((SimpleNamespace(id=candidate*10+chunk, fact_id=1, source_ids=[1], text=f"skill {chunk//2}"),
+                candidate, 100+candidate, 1, 1, 1, 0.1))
+    grouped = discovery.group(rows, 3, 30)
+    assert len(grouped) == 30 and all(len(c["evidence"]) == 3 for c in grouped)
+    assert len({c["candidate_id"] for c in grouped}) == 30
+    with pytest.raises(ValidationError): CandidatePreviewRequest(configuration_id=1, limit=11)
+
+
+def test_candidate_and_unassigned_staff_cannot_resolve_target(queue, monkeypatch):
+    q = queue; setup(q, monkeypatch); case, worker = extract(q, monkeypatch); assert worker.tick()
+    vid, request = target(q)
+    with q.sessions() as db:
+        with pytest.raises(jobs.JobError) as error: discovery.target(db, case.candidate, vid, request.configuration_id)
+        assert error.value.status == 403
+        db.add(UserRole(user_id=case.candidate, role_id=db.scalar(select(Role.id).where(Role.name == "hr")))); db.commit()
+        with pytest.raises(jobs.JobError) as error: discovery.target(db, case.candidate, vid, request.configuration_id)
+        assert error.value.status == 404
+
+
+def seed_historical(q, case, count):
+    from app.schemas.candidate_discovery import IndexedFact
+    identifiers = []
+    with q.sessions() as db:
+        for number in range(count):
+            candidate = User(email=f"historical-{number}@example.test", password_hash="unused")
+            db.add(candidate); db.flush()
+            application = Application(candidate_user_id=candidate.id, vacancy_id=case.vacancy)
+            db.add(application); db.flush()
+            doc = document_store.add(db, application.id, case.config, candidate.id, "resume.pdf", "pdf",
+                "application/pdf", b"synthetic", {"text": "Python", "status": "extracted", "truncated": False})
+            def job(task):
+                row, _ = job_store.insert_once(db, {"requested_by_id": q.user_id, "vacancy_id": case.vacancy,
+                    "application_id": application.id, "task_type": task, "payload": {}, "payload_hash": "f"*64,
+                    "idempotency_hash": jobs.digest(f"synthetic-{number}-{task}"), "max_attempts": 2,
+                    "status": "succeeded", "attempts": 0, "available_at": job_store.clock(db)})
+                return row
+            extraction = EvidenceExtraction(job_id=job("resume.extract").id, document_id=doc.id,
+                document_version=doc.version, parser_version="source-parser-v1", provider="synthetic",
+                model="synthetic", superseded_at_completion=False)
+            db.add(extraction); db.flush()
+            source = EvidenceSource(extraction_id=extraction.id, segment_key="s000001", location="pdf/page/1",
+                page=1, method="parser", text="Python developer")
+            db.add(source); db.flush()
+            fact = CandidateEvidence(extraction_id=extraction.id, category="skills", ordinal=1,
+                fields={"name": "Python"}, citations=[{"source_id": source.id, "segment_key": "s000001", "quote": "Python"}])
+            db.add(fact); db.flush()
+            discovery.store.create_index(db, extraction.id, job("candidate.index").id, discovery.profile(q.settings),
+                [IndexedFact(fact_id=fact.id, source_ids=[source.id], text="skills: name: Python")],
+                [[0., 1., 0.]] if number == count-1 else [[1., 0., 0.]])
+            identifiers.append(candidate.id)
+        db.commit()
+    return identifiers
+
+
+def test_real_pg_retrieval_reranks_people_and_returns_at_most_ten(queue, monkeypatch):
+    q = queue; _, reranker = setup(q, monkeypatch)
+    case, worker = extract(q, monkeypatch); assert worker.tick()
+    people = seed_historical(q, case, 12)
+    vid, request = target(q)
+    result = preview(q, vid, request)
+    assert result["reranked_candidates"] == 12  # original plus 11 relevant historical people
+    assert len(result["items"]) == 10 and len(reranker.seen) == 12
+    assert len({item["candidate_id"] for item in result["items"]}) == 10
+    assert people[-1] not in {item["candidate_id"] for item in result["items"]}  # low similarity excluded
+    assert len(preview(q, vid, CandidatePreviewRequest(configuration_id=request.configuration_id, limit=2))["items"]) == 2
+
+
+def test_retrieval_refuses_invalid_reranker_order_and_revocation_during_call(queue, monkeypatch):
+    q = queue; _, reranker = setup(q, monkeypatch)
+    case, worker = extract(q, monkeypatch); assert worker.tick()
+    vid, request = target(q)
+    monkeypatch.setattr(reranker, "rank", lambda *args, **kw: [True])
+    with pytest.raises(ProcessingError): preview(q, vid, request)
+    def revoke(*args, **kwargs):
+        with q.sessions() as db:
+            row = db.scalar(select(VacancyAssignment).where(VacancyAssignment.vacancy_id == case.vacancy,
+                VacancyAssignment.user_id == q.user_id))
+            row.deleted_at = datetime.now(UTC); db.commit()
+        return [0]
+    monkeypatch.setattr(reranker, "rank", revoke)
+    with pytest.raises(jobs.JobError): preview(q, vid, request)
+
+
+def test_index_crash_rollback_retry_and_accounting(queue, monkeypatch):
+    from app.models.library import LibraryModelCall
+    from datetime import timedelta
+    q = queue; setup(q, monkeypatch); case, _ = extract(q, monkeypatch)
+    q.settings.worker_lease_seconds = 30
+    lease = claim(q, case.index_job)
+    data = discovery.process(context(q, lease), CandidateIndexSnapshot.model_validate(lease.payload))
+    with q.sessions() as db:
+        assert jobs.complete(db, lease, data); db.rollback()
+        assert db.scalar(select(func.count()).select_from(CandidateEvidenceIndex)) == 0
+        job = job_store.get(db, lease.job_id)
+        job.lease_expires_at = job_store.clock(db) - timedelta(seconds=1); db.commit()
+        assert not jobs.complete(db, lease, data)
+        jobs.recover(db); job.available_at = job_store.clock(db) - timedelta(seconds=1); db.commit()
+    retry = claim(q, case.index_job)
+    data = discovery.process(context(q, retry), CandidateIndexSnapshot.model_validate(retry.payload))
+    with q.sessions() as db:
+        assert jobs.complete(db, retry, data); db.commit()
+        assert not jobs.complete(db, retry, data)
+        assert db.scalar(select(func.count()).select_from(CandidateEvidenceIndex)) == 1
+        calls = list(db.scalars(select(LibraryModelCall).where(LibraryModelCall.job_id == case.index_job)))
+        assert len(calls) == 2 and all(call.purpose == "candidate_index" and call.total_tokens == 7 for call in calls)
+
+
+def test_preview_api_csrf_candidate_isolation_and_safe_validation(queue, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.core import security
+    q = queue; setup(q, monkeypatch)
+    # isolated_admin_engine already installs authentication and DB overrides using the same schema.
+    with q.sessions() as db:
+        user = db.get(User, q.user_id)
+        user.password_hash = security.password_hasher.hash("synthetic-test-password")
+        db.commit()
+    with TestClient(app) as client:
+        origin = {"Origin": "http://localhost:3012"}
+        assert client.post("/auth/login", headers=origin,
+            json={"email": "queue@example.com", "password": "synthetic-test-password"}).status_code == 200
+        url = f"/staff/vacancies/{q.vacancy_id}/candidate-discovery/retrieval-preview"
+        assert client.post(url, headers=origin, json={"configuration_id": 1}).status_code == 403
+        token = client.get("/auth/csrf").json()["csrf_token"]
+        response = client.post(url, headers={**origin, "X-CSRF-Token": token},
+            json={"configuration_id": 1, "limit": 11})
+        assert response.status_code == 422 and response.json() == {"detail": "Invalid request data"}
+        response = client.post("/staff/candidate-evidence/999999/index-jobs",
+            headers={**origin, "X-CSRF-Token": token, "Idempotency-Key": "synthetic-index-request"})
+        assert response.status_code == 404
+
+
+def test_dimension_change_is_safe_and_index_history_is_immutable(queue, monkeypatch):
+    q = queue; embedding, _ = setup(q, monkeypatch)
+    case, worker = extract(q, monkeypatch); assert worker.tick()
+    vid, request = target(q)
+    q.settings.embedding_dimensions = 4
+    monkeypatch.setattr(embedding, "embed_query", lambda texts, **kw: EmbeddingResponse(vectors=[[1., 0., 0., 0.]]))
+    assert preview(q, vid, request)["items"] == []
+    with q.sessions() as db:
+        index = db.scalar(select(CandidateEvidenceIndex))
+        index.profile = {"model": "changed"}
+        with pytest.raises(ValueError): db.flush()
+        db.rollback()
+
+
+def test_latest_extraction_replaces_previous_retrieval_only_when_index_ready(queue, monkeypatch):
+    q = queue; setup(q, monkeypatch); case, worker = extract(q, monkeypatch); assert worker.tick()
+    vid, request = target(q)
+    assert preview(q, vid, request)["items"]
+    identifier = submit(q, case, "second-successful-extraction")
+    mock(monkeypatch, [output()]); assert worker.tick()
+    with q.sessions() as db:
+        assert job_store.get(db, identifier).status == "succeeded"
+    assert preview(q, vid, request)["items"] == []  # old extraction cannot fill the current-index gap
+    assert worker.tick()
+    found = preview(q, vid, request)["items"][0]["evidence"][0]
+    assert found["extraction_id"] != case.extraction
+
+
+@pytest.mark.parametrize("kind", ["application", "user", "assignment"])
+def test_archived_source_records_and_disabled_candidates_are_never_searched(queue, monkeypatch, kind):
+    q = queue; setup(q, monkeypatch); case, worker = extract(q, monkeypatch); assert worker.tick()
+    vid, request = target(q)
+    with q.sessions() as db:
+        if kind == "application": db.get(Application, case.app).deleted_at = datetime.now(UTC)
+        elif kind == "user": db.get(User, case.candidate).is_active = False
+        else:
+            db.scalar(select(VacancyAssignment).where(VacancyAssignment.user_id == q.user_id,
+                VacancyAssignment.vacancy_id == case.vacancy)).deleted_at = datetime.now(UTC)
+        db.commit()
+    assert preview(q, vid, request)["items"] == []
+
+
+def test_per_person_cap_precedes_global_chunk_limit(queue, monkeypatch):
+    from app.schemas.candidate_discovery import IndexedFact
+    q = queue; setup(q, monkeypatch); case, worker = extract(q, monkeypatch); assert worker.tick()
+    people = seed_historical(q, case, 4)
+    # Publish another immutable index of the same current extraction containing many distinct pieces.
+    # It wins over the earlier index for this extraction/profile, but cannot crowd out other people.
+    with q.sessions() as db:
+        queued = discovery.enqueue(db, q.user_id, case.extraction, "synthetic-long-evidence-index", commit=True)
+        facts = []
+        source_id = db.scalar(select(EvidenceSource.id).where(EvidenceSource.extraction_id == case.extraction))
+        for ordinal in range(1, 21):
+            fact = CandidateEvidence(extraction_id=case.extraction, category="projects", ordinal=ordinal,
+                fields={"name": f"Project {ordinal}"}, citations=[{"source_id": source_id}])
+            db.add(fact); db.flush()
+            facts.append(IndexedFact(fact_id=fact.id, source_ids=[source_id], text=f"Project {ordinal}"))
+        discovery.store.create_index(db, case.extraction, queued["id"], discovery.profile(q.settings),
+            facts, [[1., 0., 0.] for _ in facts]); db.commit()
+    q.settings.candidate_retrieval_top_k = 5
+    q.settings.candidate_chunks_per_person = 2
+    vid, request = target(q)
+    result = preview(q, vid, request)
+    assert len(result["items"]) == 4 and all(len(person["evidence"]) <= 2 for person in result["items"])
+
+
+def test_candidate_session_cannot_call_discovery_api(queue, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.core import security
+    q = queue; setup(q, monkeypatch)
+    with q.sessions() as db:
+        user = User(email="discovery-candidate@example.com", password_hash=security.password_hasher.hash("synthetic-test-password"))
+        db.add(user); db.flush()
+        db.add(UserRole(user_id=user.id, role_id=db.scalar(select(Role.id).where(Role.name == "candidate")))); db.commit()
+    with TestClient(app) as client:
+        origin = {"Origin": "http://localhost:3012"}
+        assert client.post("/auth/login", headers=origin,
+            json={"email": "discovery-candidate@example.com", "password": "synthetic-test-password"}).status_code == 200
+        token = client.get("/auth/csrf").json()["csrf_token"]
+        assert client.post(f"/staff/vacancies/{q.vacancy_id}/candidate-discovery/retrieval-preview",
+            headers={**origin, "X-CSRF-Token": token}, json={"configuration_id": 1}).status_code == 403
+
+
+def test_model_deadline_has_a_safe_api_error():
+    from fastapi import HTTPException
+    from app.api.routes.candidate_discovery import call
+    from app.workers.handlers import TaskTimedOut
+    def timed_out():
+        raise TaskTimedOut()
+    with pytest.raises(HTTPException) as error:
+        call(timed_out)
+    assert error.value.status_code == 502
+    assert error.value.detail == "Candidate retrieval/indexing model processing failed"

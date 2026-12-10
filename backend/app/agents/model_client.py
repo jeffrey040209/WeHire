@@ -17,7 +17,7 @@ from app.core.config import get_settings
 from app.workers import diagnostics
 
 # Which check failed (value-free); persisted in llm_calls.error_detail and job attempt diagnostics.
-DETAILS = frozenset({"missing_api_key", "invalid_endpoint", "invalid_request_options", "deadline_exceeded",
+DETAILS = frozenset({"missing_api_key", "invalid_endpoint", "endpoint_changed", "invalid_request_options", "deadline_exceeded",
     "timeout", "transport_error", "response_too_large", "response_unreadable", "output_truncated",
     "content_filtered", "unexpected_tool_call", "missing_tool_call", "unexpected_finish_reason",
     "content_not_text", "text_with_tool_calls", "invalid_tool_calls", "tool_arguments_invalid"})
@@ -135,6 +135,10 @@ class AlibabaProvider:
             raise ProviderError("provider_configuration", detail="missing_api_key")
         if not valid_endpoint(model.base_url):
             raise ProviderError("provider_configuration", detail="invalid_endpoint")
+        # The key belongs to the currently configured provider: never send it to an endpoint pinned
+        # by an older job snapshot after LLM_BASE_URL has changed.
+        if model.base_url.rstrip("/") != self.settings.llm_base_url.rstrip("/"):
+            raise ProviderError("provider_configuration", detail="endpoint_changed")
         context.check()
         remaining = context.deadline - time.monotonic()
         if remaining <= 0:

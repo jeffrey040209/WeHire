@@ -16,6 +16,7 @@ const LABELS: Record<string, string> = {
   deadline_exceeded: "the job ran out of time before the request",
   missing_api_key: "no model API key is configured",
   invalid_endpoint: "the model endpoint is not allowed",
+  endpoint_changed: "the model provider changed after this request was queued; start a new request",
   invalid_request_options: "the request used unsupported options",
 };
 

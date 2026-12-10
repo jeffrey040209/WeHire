@@ -158,6 +158,15 @@ def test_provider_request_uses_configured_extra_body_without_overriding_core_fie
     assert Settings(_env_file=None,llm_extra_body="{}").llm_request_extras=={}
 
 
+def test_key_is_never_sent_to_endpoint_pinned_by_older_snapshot():
+    sent=[]
+    settings=Settings(_env_file=None,llm_api_key="new-provider-key",llm_base_url="https://new.example.test/v1")
+    provider=agent.AlibabaProvider(settings,transport=httpx.MockTransport(lambda request: sent.append(request) or httpx.Response(200)))
+    with pytest.raises(agent.ProviderError) as error:
+        provider.generate(snapshot().model_copy(update={"base_url":"https://old.example.test:8443"}),[],context())
+    assert error.value.code=="provider_configuration" and error.value.detail=="endpoint_changed" and sent==[]
+
+
 @pytest.mark.parametrize("value",["[]","not json",'{"model":"other"}','{"messages":[]}'])
 def test_extra_body_rejects_non_objects_and_core_fields(value):
     with pytest.raises(ValidationError): Settings(_env_file=None,llm_extra_body=value)

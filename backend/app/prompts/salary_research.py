@@ -7,8 +7,15 @@ role, seniority, experience, location, employment arrangement, dates and evidenc
 Do not mechanically average or take median endpoints. Explain your judgement in proposal.rationale.
 Return proposal.status=proposal, positive ordered minimum/maximum, the requested currency/period,
 and source_ids identifying at least required_sources distinct publishers with supported comparable
-base salary figures. Cite only evidence rows that can pass the checks below. The backend validates
-sources/units and calculates a median benchmark for comparison only; it never replaces your proposal.
+base salary figures. Finish every evidence row before choosing proposal.source_ids. A source_id may
+appear in proposal.source_ids only if its own evidence row has comparable=true, basis=base, period
+month or year, the requested currency and a positive amount, and no other cited row shares its
+publisher (website domain). Never cite a row you marked comparable=false, total or unspecified; it
+may stay in evidence to explain its exclusion, but it must not shape the proposed range. Base the
+minimum and maximum only on the cited rows. If fewer than required_sources rows qualify, return
+insufficient_evidence instead of citing weaker rows. The backend rejects the whole proposal if any
+cited row fails these rules. It validates sources/units and calculates a median benchmark for
+comparison only; it never replaces your proposal.
 Monthly/yearly conversion is allowed for your proposal (12 months per year), but source evidence
 must retain its original units. No FX conversion, arbitrary experience multipliers or memory-based
 market figures. If support is insufficient, set proposal.status=insufficient_evidence, both limits

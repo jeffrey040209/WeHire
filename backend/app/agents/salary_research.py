@@ -16,7 +16,7 @@ from app.schemas.salary import (
     PublicSource,
     SalaryProposal,
 )
-from app.services.salary_scoring import validate_evidence, calculate
+from app.services.salary_scoring import CITATION_REASONS, validate_evidence, calculate
 
 FIELDS = {
     "evidence",
@@ -53,9 +53,15 @@ def feedback(error):
                 include_input=False, include_context=False, include_url=False
             )[:20]
         ]
-    return [
-        {"type": str(error) if str(error) in SAFE_ERRORS else "invalid_model_output"}
-    ]
+    code = str(error) if str(error) in SAFE_ERRORS else "invalid_model_output"
+    rejected = getattr(error, "rejected", None)
+    if rejected:
+        return [{"type": code}] + [
+            {"type": reason if reason in CITATION_REASONS else "invalid_model_output",
+             "path": ["proposal", "source_ids", index]}
+            for index, reason in rejected
+        ]
+    return [{"type": code}]
 
 
 SAFE_ERRORS = {

@@ -198,6 +198,22 @@ def test_ai_proposal_must_reference_accepted_samples_in_requested_units(change,c
     assert result['minimum'] is None and result['proposal_issue']==code
 
 
+def test_rejected_citations_are_named_with_value_free_reasons():
+    from app.agents.salary_research import feedback
+    from app.services.llm_calls import safe_validation_errors
+    from app.services.salary_scoring import ProposalSourceError
+    value=interpretation()
+    value.evidence[1]=value.evidence[1].model_copy(update={'comparable':False})
+    value.proposal=SalaryProposal.model_validate({**value.proposal.model_dump(),'source_ids':['source-1','source-2','invented']})
+    with pytest.raises(ProposalSourceError,match='unsupported_proposal_source') as error:
+        validate_evidence(value,source_rows(),snapshot())
+    assert error.value.rejected==[(1,'not_comparable'),(2,'cited_without_evidence')]
+    stored=safe_validation_errors(feedback(error.value))
+    assert stored==[{'type':'unsupported_proposal_source'},
+        {'type':'not_comparable','path':['proposal','source_ids',1]},
+        {'type':'cited_without_evidence','path':['proposal','source_ids',2]}]
+
+
 def test_ai_can_decline_despite_available_benchmark_and_legacy_does_not_become_ai_proposal():
     value=interpretation()
     value.proposal=value.proposal.model_copy(update={'status':'insufficient_evidence','minimum':None,'maximum':None})

@@ -18,7 +18,7 @@ type Job = { id: number; status: string; stale: boolean; failure_reason: string 
   reviews: { action: string; reason: string; created_at: string }[];
   tool_calls: { id: number; status: string; error_code: string | null; reported_credits: number | null }[];
   llm_usage?: { reported_totals: { total_tokens: number | null } };
-  llm_calls?: { id: number; validation_errors: { type: string }[] | null; failure_reason?: string | null }[] };
+  llm_calls?: { id: number; validation_errors: { type: string; path?: (string | number)[] }[] | null; failure_reason?: string | null }[] };
 
 function SalarySummary({ text }: { text: string }) {
   // Render only bold spans; React escapes all source text, including HTML.
@@ -104,7 +104,10 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
     {!!items.length && <label className="block text-sm font-medium">Research history<select className={cn(inputClass, "mt-2 h-11")} value={current?.id ?? ""} onChange={e => { setSelected(Number(e.target.value)); setReviewed(false); setAck(false); }}><option disabled value="">Select research</option>{items.map(j => <option key={j.id} value={j.id}>Request {j.id} · {j.status}{j.stale ? " · stale" : ""}</option>)}</select></label>}
     {current && <div className="space-y-2 text-sm"><p>Request {current.id} · {current.status} · Reported model tokens: {current.llm_usage?.reported_totals.total_tokens ?? "unknown"}</p>{current.failure_reason && <Alert>{current.failure_reason}</Alert>}
       {current.tool_calls.map(c => <p key={c.id} className="text-slate-500">Search call {c.id}: {c.status} · reported credits: {c.reported_credits ?? "unknown"}{c.error_code ? ` · ${c.error_code.replaceAll("_", " ")}` : ""}</p>)}
-      {current.llm_calls?.flatMap(call => (call.validation_errors ?? []).map(e => ({ type: e.type, reason: failureReasonLabel(call.failure_reason) }))).map((e, i) => <p key={i} className="text-amber-700">Model validation: {e.type.replaceAll("_", " ")}{e.reason ? ` · ${e.reason}` : ""}</p>)}
+      {current.llm_calls?.flatMap(call => (call.validation_errors ?? []).map(e => {
+        const cited = e.path?.[1] === "source_ids" && typeof e.path[2] === "number" ? e.path[2] + 1 : null;
+        return cited ? `Cited source ${cited} rejected: ${e.type.replaceAll("_", " ")}` : `${e.type.replaceAll("_", " ")}${failureReasonLabel(call.failure_reason) ? ` · ${failureReasonLabel(call.failure_reason)}` : ""}`;
+      })).map((text, i) => <p key={i} className="text-amber-700">Model validation: {text}</p>)}
       {current.llm_calls?.filter(call => !call.validation_errors?.length && call.failure_reason).map(call => <p key={call.id} className="text-amber-700">Model call: {failureReasonLabel(call.failure_reason)}</p>)}
     </div>}
     {result && calculation && <div className="space-y-4 rounded-2xl border border-slate-200 p-5">

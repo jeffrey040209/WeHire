@@ -51,8 +51,31 @@ def validate_evidence(interpretation, sources, snapshot=None):
     if proposal.status == "proposal":
         checked = calculate(interpretation, sources, snapshot)
         if checked["proposal_issue"]:
-            raise ValueError(checked["proposal_issue"])
+            raise ProposalSourceError(checked["proposal_issue"], rejected_citations(interpretation, checked))
     return interpretation
+
+
+# Value-free codes explaining why a cited source could not support the proposal.
+CITATION_REASONS = frozenset({"unknown_source", "quote_not_in_source", "reversed_range", "amount_not_in_quote",
+    "period_not_stated", "duplicate_source", "not_comparable", "base_salary_not_explicit",
+    "different_currency_no_fx", "nonpositive_salary", "duplicate_publisher", "cited_without_evidence"})
+
+
+class ProposalSourceError(ValueError):
+    """Proposal rejection carrying (citation index, reason code) pairs; never source text or amounts."""
+    def __init__(self, code, rejected=()):
+        super().__init__(code)
+        self.rejected = list(rejected)
+
+
+def rejected_citations(interpretation, checked):
+    accepted = {row["source_id"] for row in checked["included"]}
+    reasons = {}
+    for item in checked["excluded"]:
+        reasons.setdefault(item["source_id"], item["reason"])
+    extracted = {item.source_id for item in interpretation.evidence}
+    return [(index, "cited_without_evidence" if source_id not in extracted else reasons.get(source_id, "cited_without_evidence"))
+            for index, source_id in enumerate(interpretation.proposal.source_ids) if source_id not in accepted][:10]
 
 def calculate(interpretation, sources, snapshot):
     allowed={s.source_id:s for s in sources}; rows=[]; seen_domains=set(); excluded=[]; used=set()

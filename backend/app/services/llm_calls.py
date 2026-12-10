@@ -5,6 +5,7 @@ from app.crud import llm_calls as _persistence
 import re
 from app.core.datetime_display import display_datetime
 from app.core.security import aware
+from app.services.salary_scoring import CITATION_REASONS
 from app.crud import llm_calls as store
 from app.crud.jobs import clock
 # Module-qualified: jobs imports this module, and the registry imports jobs back.
@@ -25,8 +26,10 @@ DIAGNOSTIC_TYPES = frozenset({"missing", "extra_forbidden", "string_type", "stri
     "bool_type", "bool_parsing", "less_than_equal", "greater_than_equal", "dict_type", "invalid_image_reference", "assistant_duplicate_reference", "assistant_unknown_reference",
     "assistant_references_required", "assistant_references_not_allowed", "assistant_links_not_allowed",
     "assistant_tool_budget_exceeded", "assistant_duplicate_tool_call", "assistant_unknown_tool", "assistant_structured_answer_required",
-    "assistant_mixed_answer_tools", "assistant_native_response_invalid"})
-DIAGNOSTIC_FIELDS = frozenset({"kind", "answer", "reference_ids", "limit", "offset", "vacancy_id", "application_id", "recommendation", "decision", "start_date", "end_date", "title", "about_role", "responsibilities", "essential_requirements",
+    "assistant_mixed_answer_tools", "assistant_native_response_invalid",
+    "missing_salary_proposal", "proposal_unit_mismatch", "unsupported_proposal_source", "insufficient_proposal_sources",
+    *CITATION_REASONS})
+DIAGNOSTIC_FIELDS = frozenset({"proposal", "source_ids", "kind", "answer", "reference_ids", "limit", "offset", "vacancy_id", "application_id", "recommendation", "decision", "start_date", "end_date", "title", "about_role", "responsibilities", "essential_requirements",
     "desirable_requirements", "role_details", "seniority", "location", "employment_type", "work_mode",
     "salary_range", "minimum", "maximum", "currency", "period",
     "project_tech_stack", "common_tech_stack", "skill_tags", "evidence", "source_id", "basis", "comparable",

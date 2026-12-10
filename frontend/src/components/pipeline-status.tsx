@@ -1,7 +1,7 @@
 "use client";
 import { useEffect,useState,useRef } from "react";
 import { adminRequest as request } from "@/lib/admin-api";
-import { Alert, Badge } from "@/components/ui/feedback";
+import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { inputClass } from "@/components/ui/styles";
 import { buttonClass } from "@/components/ui/styles";
 type Run={id:number;kind:string;configuration_id:number;application_id:number|null;document_id:number|null;status:string;stage:string|null;job_id:number|null;failure_code:string|null;superseded:boolean};
@@ -29,17 +29,31 @@ export function PipelineStatus({vacancyId,configurationId,applicationId,revision
  }
  const runs=data?.items.filter(r=>applicationId?r.application_id===applicationId:(r.kind==="vacancy"||r.kind==="auxiliary")&&(!configurationId||r.configuration_id===configurationId));
  const currentRuns = runs?.filter(run => !run.superseded) ?? [];
- const needsAttention = currentRuns.some(run => ["failed", "blocked"].includes(run.status));
- const awaitingReview = currentRuns.some(run => run.status.startsWith("awaiting_"));
- const processing = currentRuns.some(run => ["pending", "queued", "running", "processing"].includes(run.status));
- const statusLabel = !data ? "Loading status…" : !data.enabled ? "Automation disabled"
-  : !currentRuns.length ? "No active workflow" : needsAttention ? "Needs attention"
-  : processing ? "Processing" : awaitingReview ? "Review required"
-  : currentRuns.every(run => run.status === "ready") ? "Processing complete" : "Check processing details";
- const statusTone = needsAttention ? "danger" : awaitingReview ? "warning"
-  : data?.enabled && currentRuns.length > 0 && currentRuns.every(run => run.status === "ready") ? "success" : "neutral";
+ const activeRuns = currentRuns.filter(run => run.status !== "ready");
+ const needsAttention = activeRuns.some(run => ["failed", "blocked"].includes(run.status));
+ const awaitingReview = activeRuns.some(run => run.status.startsWith("awaiting_"));
+ const processing = activeRuns.some(run => ["pending", "queued", "running", "processing"].includes(run.status));
+ const statusLabel = needsAttention ? "Needs attention" : awaitingReview ? "Review required" : "Processing";
+ const statusTone = needsAttention ? "danger" : awaitingReview ? "warning" : "neutral";
  const reviewTab=(status:string)=>status==="awaiting_scorecard_review"?"scorecard":status==="awaiting_question_review"?"questions":status==="awaiting_interview_review"?"interview":"brief";
- return <section aria-label="Recruitment workflow" className="my-5 space-y-3 rounded-2xl border border-brand-100 bg-brand-50/50 p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Recruitment processing</h2><Badge tone={statusTone}>{error ? "Status unavailable" : statusLabel}</Badge></div>{error&&<Alert>{error}</Alert>}
+ const reviewLabel=(status:string)=>status==="awaiting_scorecard_review"?"Review scorecard":status==="awaiting_question_review"?"Review mandatory questions":status==="awaiting_interview_review"?"Review interview questions":status==="awaiting_salary_review"?"Review salary research":"Review role brief";
+ // Keep polling after completion so later work still appears without a page reload.
+ if (!error && !activeRuns.length && !(canStart && data?.enabled)) return null;
+ return <section aria-label="Recruitment workflow" className="my-5 space-y-3 rounded-2xl border border-slate-200/70 bg-white/40 p-4">
+  {activeRuns.length > 0 && <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3 text-sm">
+   {processing && <Spinner />}<span className="font-medium">Recruitment processing</span><Badge tone={statusTone}>{statusLabel}</Badge>
+   {processing && <span className="text-slate-500">Results will appear when ready.</span>}
+  </div>}
+  {error && <Alert action={<button type="button" onClick={()=>setRefresh(n=>n+1)} className="shrink-0 underline">Retry</button>}>{error}</Alert>}
+  {activeRuns.filter(run=>run.status.startsWith("awaiting_") || ["failed","blocked"].includes(run.status)).map(run=><div key={run.id} className="flex flex-wrap items-center gap-3 text-sm">
+   {run.status.startsWith("awaiting_") ? <>
+    <span className="text-slate-600">{reviewLabel(run.status)} to continue.</span>
+    {onReview && <button type="button" onClick={()=>onReview(reviewTab(run.status))} className={buttonClass({variant:"secondary",size:"sm"})}>{reviewLabel(run.status)}</button>}
+   </> : <>
+    <span className="text-amber-800">{run.kind==="assessment" ? "Assessment processing" : "Recruitment processing"} needs attention. Review the related result.</span>
+    {run.kind!=="auxiliary" && <button type="button" disabled={busy||!data?.enabled} onClick={()=>void resume(run.id)} className={buttonClass({variant:"secondary",size:"sm"})}>{busy ? "Resuming…" : "Resume / retry"}</button>}
+   </>}
+  </div>)}
  {canStart&&data?.enabled&&<details className="rounded-xl border border-brand-100 bg-white/60 p-4">
   <summary className="cursor-pointer font-medium">Prepare this vacancy automatically</summary>
   <div className="mt-4 space-y-4 text-sm">
@@ -59,7 +73,7 @@ export function PipelineStatus({vacancyId,configurationId,applicationId,revision
    <p className="text-xs text-slate-500">Existing manual generation, revisions, approvals and retries remain available. Starting a changed plan requires an explicit action; it does not process historical applications.</p>
   </div>
  </details>}
-{data&&!data.enabled&&<p className="text-sm text-slate-500">Automation is disabled. Enable it after applying migrations.</p>}{data?.enabled&&!runs?.length&&<p className="text-sm text-slate-500">No automated run for this record. Historical submissions are not processed automatically.</p>}{Boolean(runs?.length)&&<details className="rounded-xl border border-brand-100 bg-white/40 p-3"><summary className="cursor-pointer rounded-lg font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500">Processing details <span className="text-xs font-normal text-slate-500">({runs?.length} runs)</span></summary><div className="mt-3 space-y-3">{runs?.map(r=><div key={r.id} className="rounded-xl bg-white/60 p-3 text-sm"><p className="font-medium">Run {r.id}{r.stage?` · ${r.stage}`:""} · {r.status.replaceAll("_"," ")}{r.superseded?" · historical resume":""}</p><p className="mt-1 text-xs text-slate-500">Configuration {r.configuration_id}{r.document_id?` · Document ${r.document_id}`:""}{r.job_id?` · Task ${r.job_id}`:""}{r.failure_code?` · ${r.failure_code}`:""}</p>{r.status.startsWith("awaiting_")&&onReview&&<button onClick={()=>onReview(reviewTab(r.status))} className={buttonClass({variant:"secondary",size:"sm",className:"mt-3"})}>Open review controls</button>}{["failed","blocked"].includes(r.status)&&r.kind!=="auxiliary"&&<button disabled={busy||!data?.enabled} onClick={()=>void resume(r.id)} className={buttonClass({variant:"secondary",size:"sm",className:"mt-3"})}>Resume / retry</button>}</div>)}</div></details>}<p className="text-xs leading-5 text-slate-500">Processing complete means results are available, not that quality checks passed. Review quality warnings and confirm decisions separately. Processing runs in the background. Human approval remains explicit; no hiring decision is automated.</p></section>;
+</section>;
 }
 
 /**

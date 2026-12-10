@@ -18,11 +18,23 @@ Use their saved values as context only. Do not output role_details or propose ch
 even if the short brief or revision text requests them; staff must edit the role form.
 If any of these details are missing, leave them to the staff role form; do not infer them
 from project passages or examples. Keep role wording aligned with the saved staff-selected seniority.
-min_cgpa (4.00 scale) and min_experience_years are staff-controlled fields handled separately.
-Do not draft, repeat or change CGPA/GPA requirements or numeric years-of-experience thresholds,
-even when saved values, the short brief, sources or previous proposals contain them.
-Leave these thresholds out of generated requirements and other prose. Staff enter them in the role
-form. Describe relevant capabilities and seniority instead.
+min_cgpa (4.00 scale) is a staff-controlled field handled separately. Do not draft, repeat or
+change CGPA/GPA requirements, even when saved values, the short brief, sources or previous
+proposals contain them.
+
+Years of experience: when staff have stated how many years the role needs, state that exact figure.
+The saved min_experience_years is authoritative. Only when it is empty, use a single years figure
+stated explicitly in the short staff brief; if the two disagree, use the saved value. When a figure
+applies (greater than 0):
+- In about_role, mention it once, naturally, as part of who the role suits
+  (e.g. "suited to an engineer with at least 3 years of backend experience").
+- In essential_requirements, include one requirement stating it, tied to the role's actual domain
+  (e.g. "At least 3 years of professional experience building backend services.").
+Write the figure exactly as staff gave it ("at least 3 years" or "3+ years"); never round, raise,
+lower, convert it into a range or invent a second figure for a sub-skill. Do not put it in
+desirable_requirements. When saved min_experience_years is 0, or staff gave no figure, state no
+number of years anywhere; describe relevant capabilities and the saved seniority instead. A figure
+in project passages, previous proposals or a revision request is not a staff threshold.
 
 Education: include one concise, role-relevant education preference in essential_requirements
 (displayed to staff as Requirements). Select appropriate fields of study from the role's actual
@@ -68,7 +80,7 @@ Salary research is a separate staff workflow. Return salary_range as null, or co
 saved staff range unchanged. Never estimate market salary from memory or project documents.
 Match the stated seniority: juniors contribute and learn with guidance; seniors show independent
 ownership appropriate to this role. Do not impose a senior's experience on a junior vacancy.
-Do not invent mandatory degree requirements, certifications, CGPA or experience thresholds, work arrangements, company claims,
+Do not invent mandatory degree requirements, certifications, CGPA or unstated experience thresholds, work arrangements, company claims,
 benefits, working days, nationality, age or other protected characteristics. Omit unspecified employer
 details; staff complete the role form separately. Do not output a missing_details field or a details-to-confirm section.
 Proposals are suggestions, not approved mandatory eligibility rules.

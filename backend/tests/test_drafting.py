@@ -236,16 +236,14 @@ def test_project_tech_must_be_named_in_passages_and_both_stacks_render():
 
 @pytest.mark.parametrize('brief,lines,ok', [
     ({}, ['Programming fundamentals.'], True),
-    ({}, ['At least 2 years of Python experience.'], False),
     ({}, ['Minimum CGPA of 3.00 out of 4.00.'], False),
     ({'min_cgpa':3.0,'min_experience_years':2}, ['Minimum CGPA of 3.00 out of 4.00.','At least 2 years of relevant experience.'], False),
     ({'min_cgpa':3.0}, ['Programming fundamentals.'], True),
     ({'min_cgpa':3.0}, ['Minimum CGPA of 3.50 out of 4.00.'], False),
-    ({'min_experience_years':2}, ['At least 2 years of relevant experience.','5+ years with Kubernetes.'], False),
-    ({'min_experience_years':0}, ['At least 0 years of relevant experience.'], False),
     ({'min_cgpa':3.0,'min_experience_years':2}, ['Programming fundamentals.'], True),
+    ({'min_experience_years':3}, ['3+ years of professional backend experience.'], True),
 ])
-def test_cgpa_and_experience_thresholds_come_only_from_staff(brief, lines, ok):
+def test_cgpa_comes_only_from_staff_while_experience_years_may_be_stated(brief, lines, ok):
     snap=snapshot(brief={'title':'AI engineer','seniority':'junior',**brief})
     output={**proposal(),'essential_requirements':lines}
     if ok:
@@ -269,3 +267,10 @@ def test_retired_details_are_absent_from_model_contract_and_historical_reads():
     result = vacancy_drafting.draft(SimpleNamespace(check=lambda: None), snapshot(), provider=Provider([proposal()]))
     historical = DraftResult.model_validate({**result, "proposal": old})
     assert "missing_details" not in historical.model_dump()["proposal"]
+
+
+def test_prompt_states_staff_experience_years_in_about_role_and_requirements():
+    from app.prompts.vacancy_drafting import SYSTEM_PROMPT
+    assert "when staff have stated how many years the role needs, state that exact figure" in SYSTEM_PROMPT
+    assert "In about_role, mention it once" in SYSTEM_PROMPT
+    assert "In essential_requirements, include one requirement stating it" in SYSTEM_PROMPT

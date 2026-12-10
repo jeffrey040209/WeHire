@@ -46,16 +46,10 @@ SAFE_FIELDS = {
 }
 
 
-YEARS = re.compile(r"(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\b", re.IGNORECASE)
-
-
 def thresholds_match(proposal, brief):
-    """AI prose leaves CGPA and numeric experience thresholds to staff fields."""
-    lines = proposal.essential_requirements + proposal.desirable_requirements
-    return not any(
-        re.search(r"\b(?:cgpa|gpa)\b", line, re.IGNORECASE) or YEARS.search(line)
-        for line in lines
-    )
+    """CGPA stays with the staff role form; years of experience are left to the prompt."""
+    lines = [proposal.about_role, *proposal.essential_requirements, *proposal.desirable_requirements]
+    return not any(re.search(r"\b(?:cgpa|gpa)\b", line, re.IGNORECASE) for line in lines)
 
 
 class CitationValidationError(ValueError):

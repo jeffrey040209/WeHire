@@ -65,8 +65,7 @@ def describe(db, submission):
     job = job_store.get(db,report.job_id) if report and report.job_id else None
     return {"scores":scores,"scoring_status":"custom_method", "commentary":report.commentary if report else None,
         "commentary_available":configured(get_settings()),
-        "report_job": {"id":job.id,"status":job.status,"failure_reason":jobs.FAILURE_MESSAGES.get(job.failure_code)} if job else None,
-        "notice":"Custom WeHire relative-preference scores use an assumption-based mapping, not the 123test scoring key. They are for personal reflection, not validated personality measurements or job suitability."}
+        "report_job": {"id":job.id,"status":job.status,"failure_reason":jobs.FAILURE_MESSAGES.get(job.failure_code)} if job else None}
 
 
 def process(context, snapshot):

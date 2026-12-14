@@ -4,12 +4,11 @@ import { Badge } from "@/components/ui/feedback";
 
 export type DiscGroup = { group: number; statements: string[] };
 export type DiscAnswer = { group: number; most_like: number; least_like: number };
-export type SavedDisc = DiscReportValue & { id: number; questionnaire_id: string; submitted_at: string; groups: DiscGroup[]; answers: DiscAnswer[]; status: string; scoring_status: string; notice: string };
+export type SavedDisc = DiscReportValue & { id: number; questionnaire_id: string; submitted_at: string; groups: DiscGroup[]; answers: DiscAnswer[]; status: string; scoring_status: string };
 
 export function DiscResponse({value,canRequest=false,onRefresh}:{value:SavedDisc;canRequest?:boolean;onRefresh?:()=>Promise<void>}) {
   return <section aria-label="Saved DISC questionnaire" className="space-y-4">
-    <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">WeHire DISC questionnaire</h3><Badge>Submitted · 28 of 28 groups</Badge><Badge>Custom scores</Badge></div>
-    <p className="text-sm leading-6 text-slate-600">{value.notice}</p>
+    <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">WeHire DISC questionnaire</h3><Badge>Submitted · 28 of 28 groups</Badge></div>
     <p className="text-xs text-slate-500">Submitted {value.submitted_at} · Your answers are final. DISC responses are separate from job matching and hiring recommendations.</p>
     <DiscReport value={value} canRequest={canRequest} onRefresh={onRefresh}/>
     <details className="rounded-xl border border-slate-200/80 p-4"><summary className="cursor-pointer font-medium">View submitted answers</summary><ol className="mt-4 grid gap-3 sm:grid-cols-2">{value.groups.map(group=>{

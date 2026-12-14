@@ -113,7 +113,7 @@ export function DiscQuestionnaire({applicationId,onComplete,onPendingChange}:{ap
       </span>
      </div>;})}</div>
     </fieldset>;})}</div>
-    <div className="mt-6 flex flex-wrap items-center gap-3"><button type="submit" disabled={busy} className={buttonClass({size:"lg"})}>{busy?<Spinner/>:<ClipboardList aria-hidden/>}{busy?"Submitting…":"Submit all 28 groups"}</button><p className="text-xs text-slate-500">Custom scores appear immediately; AI commentary is prepared separately.</p></div>
+    <div className="mt-6 flex flex-wrap items-center gap-3"><button type="submit" disabled={busy} className={buttonClass({size:"lg"})}>{busy?<Spinner/>:<ClipboardList aria-hidden/>}{busy?"Submitting…":"Submit all 28 groups"}</button><p className="text-xs text-slate-500">Your scores appear immediately; AI commentary is prepared separately.</p></div>
    </form>
    <p className="mt-4 text-xs text-slate-400">Questions adapted from 123test, with some statements revised by WeHire so each group offers one clear D, I, S and C statement. This is a WeHire response record, not an official 123test report.</p>
   </>}

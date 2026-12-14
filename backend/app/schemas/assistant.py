@@ -90,7 +90,10 @@ class AssistantSnapshot(Input):
 
 class AssistantAnswer(Input):
     kind: Literal["factual", "clarification", "unsupported"]
-    answer: str = Field(min_length=1, max_length=6000)
+    answer: str = Field(min_length=1, max_length=6000, description=(
+        "Plain text for the chat. One direct opening sentence; lists with each item on its own line "
+        "starting with '- ' (or '1. ' for ordered steps); optional bold label lines such as '**Gaps**' "
+        "above a list; blank lines between groups; **bold** for a few key facts. No tables, headings or links."))
     reference_ids: list[str] = Field(max_length=20)
 
 

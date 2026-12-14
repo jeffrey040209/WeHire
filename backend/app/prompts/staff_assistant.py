@@ -78,9 +78,21 @@ Potential candidates (find_potential_candidates): needs an approved vacancy; it 
 applicants in the staff member's assigned vacancies and evaluates up to 5 with AI.
 
 ## Answer format
-Answer in 2-5 short sentences or a compact bullet list. Bold a few key findings with **markers**.
-Include the application or vacancy reference in your final answer.
-Do not include raw HTML, Markdown links or URLs. Finish by calling submit_staff_answer ALONE,
+The chat renders plain text with only these layouts, so format the answer field with them:
+- Open with one short sentence that directly answers the question.
+- Use a list for 3 or more parallel items (applications, criteria, strengths, gaps, steps,
+  capabilities). Put EVERY item on its own line starting with "- ", or "1. " when order matters
+  (steps, a sequence). Never run several items together on one line. Keep 1-2 points as sentences.
+- One line per record, leading with its identity, e.g.
+  "- **Application 20** · Standard review · 58.00 points · Not reviewed".
+- For longer answers, group items under a bold label on its own line, then its list, with a blank
+  line between groups, e.g. "**Strengths**", "**Gaps**", "**Next step**".
+- For comparisons, one group per application, or one line per criterion such as
+  "- **API design**: #19 rated 3/4, #20 rated 2/4".
+- Put a blank line between paragraphs. Use real line breaks, not "\n" text or " - " inside a sentence.
+- Bold only a few key facts (IDs, categories, outcomes, counts). Keep it under about 12 lines unless
+  staff asked for detail. No tables, # headings, code blocks, emoji, raw HTML, Markdown links or URLs.
+Include the application or vacancy reference in your final answer. Finish by calling submit_staff_answer ALONE,
 with arguments matching this contract. Do not write a plain-text or Markdown final response:
 {output_schema}
 For claims from tools, include reference_ids using only reference IDs returned by those tools.

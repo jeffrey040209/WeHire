@@ -2,9 +2,10 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, Copy } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AssistantAction, ChatMessage } from "@/components/assistant/contracts";
 import { ActionCards } from "./action-card";
+import { parseMessage, type Block } from "./message-format";
 import { AttachmentCards } from "./attachment-cards";
 import { LogoGlyph } from "@/components/ui/brand";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
@@ -12,21 +13,36 @@ import { cn } from "@/components/ui/styles";
 
 const enter = { type: "spring", stiffness: 420, damping: 30, mass: 0.7 } as const;
 
-/** Plain-text renderer: blank lines make paragraphs, "• " lines make a list. No HTML is interpreted. */
+/** Plain-text renderer (see message-format.ts). No HTML or links are interpreted. */
 function MessageText({ text }: { text: string }) {
-  return <div className="space-y-3">
-    {text.split(/\n{2,}/).map((block, index) => {
-      const lines = block.split("\n");
-      const bullets = lines.filter(line => line.startsWith("• "));
-      const lead = lines.filter(line => !line.startsWith("• ")).join(" ");
-      return <div key={index} className="space-y-2">
-        {lead && <p><EmphasizedText text={lead}/></p>}
-        {bullets.length > 0 && <ul className="space-y-1.5">{bullets.map((line, i) => <li key={i} className="flex gap-2.5">
-          <span aria-hidden className="mt-[0.55rem] size-1.5 shrink-0 rounded-full bg-slate-400 dark:bg-white/40" /><span><EmphasizedText text={line.slice(2)}/></span>
-        </li>)}</ul>}
-      </div>;
-    })}
-  </div>;
+  const blocks = parseMessage(text);
+  const list = (block: Extract<Block, { kind: "list" }>, key: number) => {
+    const Tag = block.ordered ? "ol" : "ul";
+    return <Tag key={key} className="space-y-1.5">{block.items.map((item, i) => <li key={i} className={cn("flex gap-2.5", item.depth === 1 && "pl-5")}>
+      {block.ordered && item.depth === 0
+        ? <span aria-hidden className="mt-[0.2rem] grid h-[1.15rem] min-w-[1.15rem] shrink-0 place-items-center rounded-full bg-brand-50 px-1 text-[0.65rem] font-semibold tabular-nums text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:text-[#ddd3ff] dark:ring-brand-400/20">{item.marker || i + 1}</span>
+        : <span aria-hidden className={cn("mt-[0.6rem] size-1.5 shrink-0 rounded-full", item.depth === 1 ? "ring-1 ring-inset ring-slate-400 dark:ring-white/40" : "bg-brand-400 dark:bg-[#b9a5ff]")} />}
+      <span className="min-w-0"><EmphasizedText text={item.text}/></span>
+    </li>)}</Tag>;
+  };
+  const out: ReactNode[] = [];
+  blocks.forEach((block, index) => {
+    if (block.kind === "list") {
+      // A list directly under its label renders in the label's section.
+      if (blocks[index - 1]?.kind !== "label") out.push(list(block, index));
+      return;
+    }
+    if (block.kind === "label") {
+      const next = blocks[index + 1];
+      out.push(<section key={index} className="space-y-1.5">
+        <p className="text-[0.82rem] font-semibold text-slate-900">{block.text}</p>
+        {next?.kind === "list" && list(next, index + 1)}
+      </section>);
+      return;
+    }
+    out.push(<p key={index}><EmphasizedText text={block.text}/></p>);
+  });
+  return <div className="space-y-3">{out}</div>;
 }
 
 export function AssistantAvatar({ className }: { className?: string }) {

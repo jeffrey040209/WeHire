@@ -18,6 +18,16 @@ class BuiltinDiscSubmission(SoftDeleteMixin, Base):
     answers: Mapped[list] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
 
 
+class BuiltinDiscDraft(SoftDeleteMixin, Base):
+    """Unfinished answers the candidate can resume; retired when the final response is submitted."""
+    __tablename__ = "builtin_disc_drafts"
+    __table_args__ = (UniqueConstraint("application_id"),)
+    id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="RESTRICT"), index=True)
+    questionnaire_id: Mapped[str] = mapped_column(String(64))
+    answers: Mapped[list] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+
+
 class BuiltinDiscReport(SoftDeleteMixin, Base):
     __tablename__ = "builtin_disc_reports"
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)

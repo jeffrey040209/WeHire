@@ -15,7 +15,7 @@ from app.services import disc_reports
 from app.services import documents
 from app.services.assessment_images import validate
 from app.models import Administrator, ProcessingJob, User
-from app.models.disc import BuiltinDiscSubmission
+from app.models.disc import BuiltinDiscDraft, BuiltinDiscSubmission
 from app.schemas.disc import DiscSubmissionInput
 from app.services import disc_questionnaire as service, assessments, candidate_vacancies
 from app.db.soft_delete import soft_delete
@@ -27,7 +27,7 @@ def no_automatic_commentary(monkeypatch):
 
 
 def payload():
-    return {"questionnaire_id":"wehire-disc-1", "answers":[{"group":n,"most_like":0,"least_like":1} for n in range(1,29)]}
+    return {"questionnaire_id":"wehire-disc-2", "answers":[{"group":n,"most_like":0,"least_like":1} for n in range(1,29)]}
 
 
 def submit(h, app_id, head, body=None, key="builtin-disc-first"):
@@ -142,3 +142,47 @@ def test_concurrent_builtin_submissions_store_one_response(queue):
     assert sum(not response["replayed"] for response in responses)==1
     with q.sessions() as db:
         assert db.scalar(select(func.count()).select_from(BuiltinDiscSubmission))==1
+
+
+def save_draft(h, app_id, head, answers, questionnaire_id="wehire-disc-2"):
+    return h.client.put(f"/applications/{app_id}/disc-questionnaire/draft", headers=head,
+        json={"questionnaire_id":questionnaire_id,"answers":answers})
+
+
+def test_unfinished_answers_resume_and_retire_on_submission(harness,monkeypatch):
+    h=harness;app,_,head=setup(h,monkeypatch);path=f"/applications/{app.id}/disc-questionnaire"
+    assert h.client.get(path).json()["draft"] is None
+    partial=[{"group":3,"least_like":2},{"group":1,"most_like":0,"least_like":1}]
+    saved=save_draft(h,app.id,head,partial);assert saved.status_code==200,saved.text
+    assert saved.json()["answers"]==[{"group":1,"most_like":0,"least_like":1},{"group":3,"least_like":2}]
+    assert saved.json()["saved_at"]
+    # A later visit (new sign-in) sees the same unfinished answers.
+    assert h.client.get(path).json()["draft"]["answers"]==saved.json()["answers"]
+    assert save_draft(h,app.id,head,[{"group":2,"most_like":3}]).json()["answers"]==[{"group":2,"most_like":3}]
+    assert h.db.scalar(select(func.count()).select_from(BuiltinDiscDraft))==1
+    assert save_draft(h,app.id,head,[]).json()["answers"]==[]
+    assert submit(h,app.id,head).status_code==201
+    value=h.client.get(path).json();assert value["draft"] is None and value["submission"]
+    assert h.db.scalar(select(BuiltinDiscDraft).execution_options(include_deleted=True)).deleted_at is not None
+    late=save_draft(h,app.id,head,partial);assert late.status_code==409 and "final" in late.json()["detail"]
+
+
+@pytest.mark.parametrize("answers,status", [
+    ([{"group":1}],422),([{"group":1,"most_like":2,"least_like":2}],422),([{"group":29,"most_like":0}],422),
+    ([{"group":1,"most_like":"0"}],422),([{"group":1,"most_like":0},{"group":1,"least_like":1}],422),
+    ([{"group":n,"most_like":0} for n in range(1,30)],422),([{"group":1,"most_like":0,"scores":{"D":1}}],422)])
+def test_draft_validation(harness,monkeypatch,answers,status):
+    h=harness;app,_,head=setup(h,monkeypatch)
+    assert save_draft(h,app.id,head,answers).status_code==status
+    assert save_draft(h,app.id,head,[{"group":1,"most_like":0}],"invented").status_code==409
+    assert h.db.scalar(select(func.count()).select_from(BuiltinDiscDraft))==0
+
+
+def test_draft_is_owned_and_csrf_protected(harness,monkeypatch):
+    h=harness;app,_,head=setup(h,monkeypatch);path=f"/applications/{app.id}/disc-questionnaire/draft"
+    body={"questionnaire_id":"wehire-disc-2","answers":[{"group":1,"most_like":0}]}
+    assert h.client.put(path,json=body).status_code==403
+    assert save_draft(h,app.id,head,body["answers"]).status_code==200
+    h.login("carol");csrf={"Origin":ORIGIN,"X-CSRF-Token":h.client.get("/auth/csrf").json()["csrf_token"]}
+    assert h.client.put(path,json=body,headers=csrf).status_code==404
+    assert h.client.get(f"/applications/{app.id}/disc-questionnaire").status_code==404

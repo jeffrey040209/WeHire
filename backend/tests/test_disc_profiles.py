@@ -43,15 +43,23 @@ def scores(answers=None):
 
 def snapshot():
     return DiscReportSnapshot(submission_id=1,application_id=1,configuration_id=1,source_revision=1,
-        method_id="wehire-disc-custom-v1",scores=scores(),model="synthetic",base_url="https://example.test/v1",
+        method_id="wehire-disc-custom-v3",scores=scores(),model="synthetic",base_url="https://example.test/v1",
         temperature=0.1,max_tokens=2000,timeout_seconds=30)
 
 
-def test_mapping_covers_every_statement_without_forcing_one_factor_per_group():
+def test_key_matches_the_current_questionnaire_only():
+    current=disc_questionnaire.definition();assert current["questionnaire_id"]=="wehire-disc-2"
+    assert [g["statements"] for g in current["groups"]]==[[x["text"] for x in g["statements"]] for g in disc_scoring.mapping()["groups"]]
+    assert scores()["method_id"]=="wehire-disc-custom-v3"
+    with pytest.raises(ValueError):disc_scoring.calculate(payload()["answers"],{**current,"questionnaire_id":"wehire-disc-1"})
+
+
+def test_mapping_offers_each_factor_once_per_group():
     mapping=disc_scoring.mapping();assert len(mapping["groups"])==28
     items=[item for group in mapping["groups"] for item in group["statements"]]
-    assert len(items)==112 and Counter(item["factor"] for item in items)=={"D":29,"I":25,"S":38,"C":20}
-    group=mapping["groups"][7];assert [x["factor"] for x in group["statements"]]==["D","S","S","D"]
+    assert len(items)==112 and Counter(item["factor"] for item in items)=={"D":28,"I":28,"S":28,"C":28}
+    assert all(sorted(x["factor"] for x in group["statements"])==["C","D","I","S"] for group in mapping["groups"])
+    group=mapping["groups"][7];assert [x["factor"] for x in group["statements"]]==["I","S","C","D"]
     assert next(x for x in items if x["text"]=="I have a great deal of will power")["factor"]=="D"
     assert next(x for x in items if x["text"]=="Accuracy is very important to me")["factor"]=="C"
 
@@ -60,11 +68,16 @@ def test_exact_counts_formula_percentages_and_ties():
     value=scores();rows={x["factor"]:x for x in value["factors"]}
     assert sum(Decimal(x["percentage"]) for x in rows.values())==100
     assert sum(x["most"] for x in rows.values())==sum(x["least"] for x in rows.values())==28
-    assert {f:(x["most"],x["least"]) for f,x in rows.items()}=={"D":(7,7),"I":(6,6),"S":(7,10),"C":(8,5)}
-    assert {f:x["percentage"] for f,x in rows.items()}=={"D":"24.56","I":"24.56","S":"22.63","C":"28.25"}
-    assert value["rank_groups"]==[["C"],["D","I"],["S"]]
+    assert {f:(x["most"],x["least"],x["opportunities"]) for f,x in rows.items()}=={"D":(6,7,28),"I":(7,6,28),"S":(7,9,28),"C":(8,6,28)}
+    assert {f:x["percentage"] for f,x in rows.items()}=={"D":"24.11","I":"25.89","S":"23.21","C":"26.79"}
+    assert value["rank_groups"]==[["C"],["I"],["D"],["S"]]
     weights={f:Fraction(x["opportunities"]+x["net"],2*x["opportunities"]) for f,x in rows.items()}
-    assert weights["D"]==weights["I"]==Fraction(1,2)
+    assert weights["C"]==Fraction(30,56) and sum(weights.values())==2
+    # Alternating D-most/I-least and I-most/D-least cancels out: every factor ties at 25%.
+    factors={g["group"]:[x["factor"] for x in g["statements"]] for g in disc_scoring.mapping()["groups"]}
+    tied=[{"group":n,"most_like":factors[n].index("D" if n%2 else "I"),"least_like":factors[n].index("I" if n%2 else "D")} for n in range(1,29)]
+    value=scores(tied)
+    assert value["balanced"] and value["rank_groups"]==[["D","I","S","C"]] and {x["percentage"] for x in value["factors"]}=={"25.00"}
     assert not value["validated"] and value["custom_method"]
 
 
@@ -80,6 +93,8 @@ def test_deterministic_rounding_random_responses_and_invalid_mapping():
         assert value==scores(list(reversed(answers)))
     key=deepcopy(disc_scoring.mapping());key["groups"][0]["statements"][0]["text"]="changed wording"
     with pytest.raises(ValueError):disc_scoring.calculate(payload()["answers"],disc_questionnaire.definition(),key)
+    key=deepcopy(disc_scoring.mapping());key["groups"][0]["statements"][2]["factor"]="S"
+    with pytest.raises(ValueError,match="one statement to each factor"):disc_scoring.calculate(payload()["answers"],disc_questionnaire.definition(),key)
 
 
 def test_agent_one_call_no_repairs_or_private_context():
@@ -103,7 +118,7 @@ def test_legacy_reads_never_queue_or_write_and_manual_request_is_scoped(harness,
     h=harness;app,_,head=setup(h,monkeypatch)
     monkeypatch.setattr(disc_reports,"get_settings",lambda:h.settings)
     submission=store.add(h.db,application_id=app.id,configuration_id=disc_questionnaire.documents.context(h.db,app)[1].id,
-        submitted_by=h.users["bob"].id,questionnaire_id="wehire-disc-1",idempotency_key="legacy-disc-response",
+        submitted_by=h.users["bob"].id,questionnaire_id="wehire-disc-2",idempotency_key="legacy-disc-response",
         questionnaire=disc_questionnaire.definition(),answers=payload()["answers"]);h.db.commit()
     before=h.db.scalar(select(func.count()).select_from(ProcessingJob))
     response=h.client.get(f"/applications/{app.id}/disc-questionnaire");assert response.status_code==200
@@ -163,7 +178,7 @@ def test_factor_schema_matches_validator_including_ties(ranks,expected):
     schema=disc_profile.commentary_schema(value)
     field=schema["$defs"]["CareerExploration"]["properties"]["factors"]
     assert field["items"]["enum"]==expected
-    assert field["uniqueItems"] is True and field["maxItems"]==len(expected)
+    assert field["uniqueItems"] is True and field["minItems"]==field["maxItems"]==2
     body=commentary();body["career_exploration"][0]["factors"]=expected
     assert disc_profile.validate_commentary(DiscCommentary.model_validate(body),value)
     # Generating a scoped schema must not mutate the shared storage contract.
@@ -225,3 +240,39 @@ def test_worker_records_specific_factor_failure_without_repairs(queue,monkeypatc
         value=disc_questionnaire.view(db,app_id,uid)["submission"]
         assert value["scores"]==before and value["commentary"] is None
         assert len(calls)==1 and db.scalar(select(func.count()).select_from(LLMCall).where(LLMCall.job_id==identifier))==1
+
+
+def test_interpretation_prompt_allows_bold_without_repeating_method_notices():
+    seen=[]
+    body=commentary()
+    body["overview"]="You tend to value **careful analysis** and **clear expectations**, with Compliance shaping your approach to decisions."
+    body["work_preferences"][0]="You may prefer **clear expectations**."
+    class Provider:
+        def generate(self,snap,messages,context):
+            seen.extend(messages)
+            return json.dumps(body)
+    result=disc_profile.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())
+    assert result["commentary"]["overview"]==body["overview"]
+    assert len(seen)==2 and result["model_calls"]==1
+    assert "do not include methodological disclaimers" in seen[0]["content"]
+    assert "Use **bold** around 2–4 short key phrases" in seen[0]["content"]
+    assert "Never recommend hiring" in seen[0]["content"]
+
+
+def test_career_themes_accept_roles_only_and_preserve_legacy_commentary():
+    body=commentary()
+    body.pop("work_preferences");body.pop("reflection_questions")
+    group=body["career_exploration"][0]
+    group.pop("activities")
+    group["theme"]="Careers combining careful analysis (C) and persuasive communication (I)"
+    group["factors"]=["C","I"]
+    result=disc_profile.validate_commentary(DiscCommentary.model_validate(body),scores())
+    assert result.work_preferences==[] and result.reflection_questions==[]
+    assert result.career_exploration[0].activities==[]
+    assert DiscCommentary.model_validate(commentary()).career_exploration[0].activities
+    schema=disc_profile.commentary_schema(scores())
+    assert "activities" not in schema["$defs"]["CareerExploration"]["properties"]
+    assert "work_preferences" not in schema["properties"] and "reflection_questions" not in schema["properties"]
+    assert schema["$defs"]["CareerExploration"]["properties"]["factors"]["minItems"]==2
+    assert "omit activities" in disc_profile.SYSTEM_PROMPT
+    assert "Each theme combines two different factors" in disc_profile.SYSTEM_PROMPT

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.permissions import require_candidate
 from app.core.security import AuthContext, require_csrf
 from app.db.session import get_db_session
-from app.schemas.disc import DiscSubmissionInput
+from app.schemas.disc import DiscDraftInput, DiscSubmissionInput
 from app.schemas.disc_report import DiscReportRequest
 from app.services import disc_questionnaire as service, documents, application_context, jobs
 
@@ -28,6 +28,11 @@ def call(operation, *args):
 @router.get("/applications/{application_id}/disc-questionnaire")
 def questionnaire(application_id: Id, auth: AuthContext = Depends(require_candidate), db: Session = Depends(get_db_session)):
     return call(service.view, db, application_id, auth.user.id)
+
+
+@router.put("/applications/{application_id}/disc-questionnaire/draft")
+def save_draft(application_id: Id, payload: DiscDraftInput, auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):
+    return call(service.save_draft, db, application_id, auth.user.id, payload)
 
 
 @router.post("/applications/{application_id}/disc-questionnaire/submissions", status_code=201)

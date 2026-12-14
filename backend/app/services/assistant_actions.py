@@ -116,8 +116,11 @@ def resumes_url(vacancy_id, application_id):
     return assistant_reads.application_url(vacancy_id, application_id)
 
 
-def vacancy_url(vacancy_id):
-    return f"/staff/vacancies?id={vacancy_id}"
+def vacancy_url(vacancy_id, version_id=None, tab=None, section=None):
+    """Vacancy studio deep link: the version, tab and panel where the card's result appears."""
+    query = [f"id={vacancy_id}"] + [f"{key}={value}" for key, value in
+        (("version", version_id), ("tab", tab), ("section", section)) if value]
+    return "/staff/vacancies?" + "&".join(query)
 
 
 def application_facts(app, vacancy, email, view):
@@ -216,7 +219,7 @@ def propose_interview(db, user_id, args):
             "used. Review and save them in the vacancy's Interview tab.",
         "params": {"configuration_id": config.id, "revision": config.revision, "parent_job_id": parent.id if parent else None},
         "defaults": {"question_count": args.question_count, "instruction": args.instruction},
-        "url": vacancy_url(vacancy.id),
+        "url": vacancy_url(vacancy.id, config.id, "interview", "interview-drafting"),
     }, {"revises_existing_set": bool(args.instruction)}
 
 
@@ -243,7 +246,7 @@ def propose_revision(db, user_id, args):
         "params": {"configuration_id": draft.id, "revision": draft.revision, "parent_job_id": parent.id,
             "short_brief": parent.payload.get("short_brief", "")},
         "defaults": {"instruction": args.instruction},
-        "url": vacancy_url(vacancy.id),
+        "url": vacancy_url(vacancy.id, draft.id, "brief", "vacancy-drafting"),
     }, {"draft_version": draft.version}
 
 
@@ -274,7 +277,7 @@ def propose_salary(db, user_id, args):
         "params": {"configuration_id": config.id, "revision": config.revision},
         "defaults": {"experience_min": low, "experience_max": high,
             "currency": args.currency or config.salary_currency or "MYR", "period": args.period or "month"},
-        "url": vacancy_url(vacancy.id),
+        "url": vacancy_url(vacancy.id, config.id, "brief", "salary-research"),
     }, {"experience_years": f"{low}-{high}"}
 
 

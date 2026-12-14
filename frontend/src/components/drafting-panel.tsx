@@ -156,7 +156,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
       await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1800);
     } catch { setError("Clipboard access is unavailable. Select and copy the displayed text."); }
   }
-  return <section className={cn(cardClass, "space-y-5 p-5 sm:p-7")} aria-label={kind === "vacancy" ? "AI vacancy drafting" : "Interview question drafting"}>
+  return <section id={`${kind}-drafting`} className={cn(cardClass, "scroll-mt-32 space-y-5 p-5 sm:p-7")} aria-label={kind === "vacancy" ? "AI vacancy drafting" : "Interview question drafting"}>
     <header><Badge tone="brand">{kind === "vacancy" ? "Draft with AI" : "Interview preparation"}</Badge><h2 className="mt-3 text-xl font-semibold">{kind === "vacancy" ? "Turn a short brief into a professional vacancy" : "Prepare questions for this approved role"}</h2><p className="mt-2 text-sm leading-6 text-slate-500">{kind === "vacancy" ? "Uses the optional project context above. Review the proposal before applying; nothing is approved automatically." : "Questions use the approved role, seniority and rating anchors. Expected indicators are examples; no interview scoring is performed."}</p></header>
     {error && <Alert>{error}</Alert>}
     {!contextReady && kind === "vacancy" && <Alert tone="info">Selected project documents must be Ready. Retry indexing or remove them to draft without documents.</Alert>}

@@ -40,7 +40,10 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
   const [active, setActive] = useState<number | null>(initialId);
   // cacheComponents keeps a visited studio alive between navigations, so useState(initialId) alone goes stale:
   // follow the URL's ?id= whenever it changes (e.g. arriving from Administration's Create vacancy).
-  const urlId = useSearchParams().get("id");
+  const search = useSearchParams();
+  const urlId = search.get("id");
+  // Deep links (e.g. from assistant cards) may name a version, tab and section to open.
+  const focus = { tab: search.get("tab"), version: Number(search.get("version")) || null, section: search.get("section") };
   const [seenUrlId, setSeenUrlId] = useState(urlId);
   if (urlId !== seenUrlId) { setSeenUrlId(urlId); setActive(urlId && /^\d+$/.test(urlId) ? Number(urlId) : null); }
   const [createOpen, setCreateOpen] = useState(false);
@@ -74,7 +77,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
     <main id="main" className="mx-auto max-w-[74rem] px-4 py-8 sm:px-6 sm:py-10">
-      {active !== null ? <VacancyEditor key={active} id={active} onBack={() => open(null)} /> : <>
+      {active !== null ? <VacancyEditor key={`${active}:${focus.version}:${focus.tab}:${focus.section}`} id={active} focus={String(active) === urlId ? focus : undefined} onBack={() => open(null)} /> : <>
         <Reveal className="flex flex-wrap items-end justify-between gap-5">
           <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Manual setup · Internal only</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review it and route the draft to HR for approval.</p></div>
           <button onClick={() => setCreateOpen(true)} className={buttonClass()}><Plus aria-hidden />New vacancy</button>
@@ -102,11 +105,13 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
   </div>;
 }
 
-function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
+type Focus = { tab: string | null; version: number | null; section: string | null };
+
+function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBack: () => void }) {
   const [vacancy, setVacancy] = useState<Vacancy | null>(null);
   const [versionId, setVersionId] = useState<number | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
-  const [tab, setTab] = useState<EditorTab>("brief");
+  const [tab, setTab] = useState<EditorTab>(EDITOR_TABS.find(([key]) => key === focus?.tab)?.[0] ?? "brief");
   const tabsRef = useRef<HTMLDivElement>(null);
   const [docked, setDocked] = useState(false);
   const reduceMotion = useReducedMotion();
@@ -124,12 +129,28 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
     const chosen = record.versions?.find(v => v.id === preferred) ?? record.versions?.find(v => v.id === record.draft_id) ?? record.versions?.[0];
     setVersionId(chosen?.id ?? null); setBrief(chosen ? editableBrief(chosen) : null); setDirty(false);
   }
+  // A linked version and section apply once, on the first load; later reloads keep the staff member's choice.
+  const linked = useRef(focus ?? null);
   const load = useCallback(async () => {
-    try { accept(await request<Vacancy>(`${base}/${id}`)); setError(""); }
+    try { accept(await request<Vacancy>(`${base}/${id}`), linked.current?.version); setError(""); }
     catch (e) { setError((e as Error).message); }
   }, [id]);
   useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load]);
   const loaded = Boolean(vacancy);
+  useEffect(() => {
+    const target = linked.current;
+    if (!loaded || !target) return;
+    linked.current = null;
+    if (!target.section && !target.tab) return;
+    // Wait a frame so the tab's panels have rendered before scrolling to them.
+    const frame = requestAnimationFrame(() => {
+      const node = target.section ? document.getElementById(target.section) : null;
+      if (node) node.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      else jumpTo(EDITOR_TABS.find(([key]) => key === target.tab)?.[0] ?? null);
+    });
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once when the vacancy first loads
+  }, [loaded]);
   useEffect(() => {
     // Dock the section tabs once the bar has scrolled up behind the sticky header.
     const node = tabsRef.current;

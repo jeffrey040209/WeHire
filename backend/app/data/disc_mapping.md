@@ -118,5 +118,3 @@ Every assignment is a project assumption, not an official scoring key. Each of t
 | 28 | I get restless quickly | D |
 | 28 | I think about how my decisions might affect others | S |
 | 28 | I love to entertain people * | I |
-
-The original `wehire-disc-1` wording is kept in `disc_mapping_wehire-disc-1.json` so earlier submissions remain scoreable.

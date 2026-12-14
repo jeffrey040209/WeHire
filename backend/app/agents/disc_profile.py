@@ -22,11 +22,16 @@ def allowed_factors(scores):
 def commentary_schema(scores):
     """Give the model the same per-result factor contract as the validator."""
     schema = DiscCommentary.model_json_schema()
+    # Retain read compatibility in Pydantic, but do not ask the model for hidden legacy prose.
+    for name in ("work_preferences", "reflection_questions"):
+        schema["properties"].pop(name, None)
+    schema["$defs"]["CareerExploration"]["properties"].pop("activities", None)
     factors = schema["$defs"]["CareerExploration"]["properties"]["factors"]
     allowed = allowed_factors(scores)
     factors["items"] = {"type": "string", "enum": allowed}
     factors["uniqueItems"] = True
-    factors["maxItems"] = len(allowed)
+    factors["minItems"] = 2
+    factors["maxItems"] = 2
     return schema
 
 

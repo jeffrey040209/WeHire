@@ -1,13 +1,13 @@
 {
-  "method_id": "wehire-disc-custom-v1",
-  "questionnaire_id": "wehire-disc-1",
-  "description": "Assumption-based semantic mapping for self-reflection; not the 123test key and not a validated assessment.",
+  "method_id": "wehire-disc-custom-v3",
+  "questionnaire_id": "wehire-disc-2",
+  "description": "Assumption-based semantic mapping for self-reflection; each group has exactly one D, I, S and C statement. Not the 123test key and not a validated assessment.",
   "groups": [
     {
       "group": 1,
       "statements": [
         {
-          "text": "People look up to me",
+          "text": "I can easily lift other people's spirits",
           "factor": "I"
         },
         {
@@ -15,15 +15,15 @@
           "factor": "S"
         },
         {
-          "text": "I accept life as it comes",
-          "factor": "S"
+          "text": "I like to have all the facts before I decide",
+          "factor": "C"
         },
         {
           "text": "People say I have a strong personality",
           "factor": "D"
         }
       ],
-      "mapping_note": "Looking up to someone is interpreted as social influence; acceptance and kindness both map to steadiness."
+      "mapping_note": "Revised: lifting others' spirits (influence) and gathering facts before deciding (compliance) replace two statements that read as admiration and passive acceptance."
     },
     {
       "group": 2,
@@ -51,8 +51,8 @@
       "group": 3,
       "statements": [
         {
-          "text": "I tend to do what I am told",
-          "factor": "C"
+          "text": "I am happy to go along with what others want",
+          "factor": "S"
         },
         {
           "text": "I like things to be very neat and tidy",
@@ -67,7 +67,7 @@
           "factor": "I"
         }
       ],
-      "mapping_note": "Following instructions is assigned to compliance; resilience is assigned to dominance."
+      "mapping_note": "Revised: going along with others' wishes carries steadiness, so neatness alone carries compliance."
     },
     {
       "group": 4,
@@ -125,15 +125,15 @@
           "factor": "I"
         },
         {
-          "text": "I like peace and quiet",
-          "factor": "S"
+          "text": "I like to work to a clear set of rules",
+          "factor": "C"
         },
         {
-          "text": "I have a very positive attitude",
+          "text": "I like to take charge of situations",
           "factor": "D"
         }
       ],
-      "mapping_note": "Contentment and peace both map to steadiness; a positive outlook is an ambiguous dominance assumption."
+      "mapping_note": "Revised: taking charge (dominance) and working to clear rules (compliance) replace a positive attitude and a liking for quiet, which did not fit those factors."
     },
     {
       "group": 7,
@@ -143,8 +143,8 @@
           "factor": "D"
         },
         {
-          "text": "I always take notice of what other people say",
-          "factor": "S"
+          "text": "I like to know exactly what is expected of me",
+          "factor": "C"
         },
         {
           "text": "I try to be obliging",
@@ -155,29 +155,29 @@
           "factor": "I"
         }
       ],
-      "mapping_note": "Attending to others and obliging behaviour both map to steadiness."
+      "mapping_note": "Revised: wanting clear expectations carries compliance; heeding others overlapped with obliging steadiness."
     },
     {
       "group": 8,
       "statements": [
         {
-          "text": "I am self-confident",
-          "factor": "D"
+          "text": "I am an enthusiastic person",
+          "factor": "I"
         },
         {
           "text": "People say I am a sympathetic type",
           "factor": "S"
         },
         {
-          "text": "I have a tolerant attitude towards life",
-          "factor": "S"
+          "text": "I am careful and methodical",
+          "factor": "C"
         },
         {
           "text": "I am an assertive person",
           "factor": "D"
         }
       ],
-      "mapping_note": "Self-confidence and assertiveness both map to dominance; sympathy and tolerance both map to steadiness."
+      "mapping_note": "Revised: enthusiasm (influence) and a careful, methodical style (compliance) replace self-confidence and tolerance, which overlapped with dominance and steadiness."
     },
     {
       "group": 9,
@@ -235,15 +235,15 @@
           "factor": "I"
         },
         {
-          "text": "I always consider others",
-          "factor": "S"
+          "text": "I like to plan things carefully in advance",
+          "factor": "C"
         },
         {
           "text": "I am an agreeable type",
           "factor": "S"
         }
       ],
-      "mapping_note": "Considering others and being agreeable both map to steadiness."
+      "mapping_note": "Revised: careful advance planning carries compliance; considering others overlapped with agreeable steadiness."
     },
     {
       "group": 12,
@@ -257,7 +257,7 @@
           "factor": "S"
         },
         {
-          "text": "I am a very modest type",
+          "text": "I take care to get the details right",
           "factor": "C"
         },
         {
@@ -265,7 +265,7 @@
           "factor": "D"
         }
       ],
-      "mapping_note": "Modesty is an ambiguous compliance assumption; original ideas are assigned to self-directed dominance."
+      "mapping_note": "Revised: care over details carries compliance in place of modesty, which had no clear factor."
     },
     {
       "group": 13,
@@ -337,8 +337,8 @@
       "group": 16,
       "statements": [
         {
-          "text": "I am very willing to change my opinion",
-          "factor": "S"
+          "text": "I prefer tried and tested methods",
+          "factor": "C"
         },
         {
           "text": "I like a good argument",
@@ -353,7 +353,7 @@
           "factor": "I"
         }
       ],
-      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+      "mapping_note": "Revised: preferring tried and tested methods carries compliance in place of changing one's opinion."
     },
     {
       "group": 17,
@@ -371,11 +371,11 @@
           "factor": "D"
         },
         {
-          "text": "I rarely raise my voice",
-          "factor": "S"
+          "text": "I like my work to be of a high standard",
+          "factor": "C"
         }
       ],
-      "mapping_note": "Low voice and patience are assigned to steadiness; self-sufficiency to dominance."
+      "mapping_note": "Revised: high work standards carry compliance; rarely raising one's voice overlapped with patient steadiness."
     },
     {
       "group": 18,
@@ -389,15 +389,15 @@
           "factor": "D"
         },
         {
-          "text": "I don't like arguments",
-          "factor": "S"
+          "text": "I check my work thoroughly",
+          "factor": "C"
         },
         {
           "text": "People describe me as high spirited",
           "factor": "I"
         }
       ],
-      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+      "mapping_note": "Revised: thorough checking carries compliance; disliking arguments overlapped with willing steadiness."
     },
     {
       "group": 19,
@@ -415,11 +415,11 @@
           "factor": "C"
         },
         {
-          "text": "I am a moderate rather than an extreme person",
-          "factor": "S"
+          "text": "I make friends easily",
+          "factor": "I"
         }
       ],
-      "mapping_note": "Receptiveness and moderation both map to steadiness."
+      "mapping_note": "Revised: courtesy carries compliance and making friends easily carries influence, replacing moderation, which overlapped with receptive steadiness."
     },
     {
       "group": 20,
@@ -429,8 +429,8 @@
           "factor": "S"
         },
         {
-          "text": "I am a sensitive person",
-          "factor": "S"
+          "text": "I take a logical approach to problems",
+          "factor": "C"
         },
         {
           "text": "I have a lot of energy and vigour",
@@ -441,7 +441,7 @@
           "factor": "I"
         }
       ],
-      "mapping_note": "Sensitivity is an ambiguous steadiness assumption; energy is assigned to dominance."
+      "mapping_note": "Revised: a logical approach carries compliance in place of sensitivity, which had no clear factor."
     },
     {
       "group": 21,
@@ -452,7 +452,7 @@
         },
         {
           "text": "I control my emotions",
-          "factor": "C"
+          "factor": "S"
         },
         {
           "text": "I am very conventional in my outlook",
@@ -463,7 +463,7 @@
           "factor": "D"
         }
       ],
-      "mapping_note": "Emotion control and conventionality both map to compliance."
+      "mapping_note": "Emotional control is read as even temper (steadiness) so conventional outlook alone carries compliance."
     },
     {
       "group": 22,
@@ -499,7 +499,7 @@
           "factor": "D"
         },
         {
-          "text": "Most people find me acceptable",
+          "text": "I enjoy meeting new people",
           "factor": "I"
         },
         {
@@ -507,7 +507,7 @@
           "factor": "S"
         }
       ],
-      "mapping_note": "Diplomacy is an ambiguous compliance assumption; being accepted by others maps to influence."
+      "mapping_note": "Revised: enjoying meeting new people carries influence in place of being found acceptable."
     },
     {
       "group": 24,
@@ -547,11 +547,11 @@
           "factor": "S"
         },
         {
-          "text": "I tend to be rather timid",
-          "factor": "S"
+          "text": "I prefer to play it safe",
+          "factor": "C"
         }
       ],
-      "mapping_note": "Being an easy touch and being timid are ambiguous steadiness assumptions, not deficits."
+      "mapping_note": "Revised: preferring to play it safe carries compliance in place of timidity, which reads as low dominance rather than conscientiousness."
     },
     {
       "group": 26,
@@ -613,11 +613,11 @@
           "factor": "S"
         },
         {
-          "text": "People see me as relaxed and easy going",
-          "factor": "S"
+          "text": "I love to entertain people",
+          "factor": "I"
         }
       ],
-      "mapping_note": "Restlessness is an ambiguous dominance assumption; consideration and calm both map to steadiness."
+      "mapping_note": "Revised: enjoying entertaining people carries influence; a relaxed, easy-going image overlapped with steadiness."
     }
   ]
 }

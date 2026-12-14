@@ -2,7 +2,9 @@
 import json
 from functools import lru_cache
 from pathlib import Path
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
+from app.db.soft_delete import soft_delete
 from app.core.datetime_display import display_datetime
 from app.crud import disc as store, documents as document_store
 from app.services import documents, application_policy, application_context, audit, disc_reports, jobs
@@ -22,11 +24,48 @@ def describe(db, record):
         **disc_reports.describe(db,record)}
 
 
+def open_for_answers(db, application):
+    return documents.context(db, application)[2] and application_policy.can_submit(db, application, "disc")
+
+
+def describe_draft(row, can_submit):
+    if row is None or not can_submit or row.questionnaire_id != definition()["questionnaire_id"]:
+        return None
+    return {"answers": row.answers, "saved_at": display_datetime(row.updated_at or row.created_at)}
+
+
 def view(db, application_id, user_id):
     application = documents.owned(db, application_id, user_id)
-    return {"application_id": application_id, "questionnaire": definition(),
-        "can_submit": documents.context(db, application)[2] and application_policy.can_submit(db, application, "disc"),
-        "submission": describe(db, store.submission(db, application_id))}
+    can_submit = open_for_answers(db, application)
+    submission = store.submission(db, application_id)
+    return {"application_id": application_id, "questionnaire": definition(), "can_submit": can_submit,
+        "submission": describe(db, submission),
+        "draft": None if submission else describe_draft(store.draft(db, application_id), can_submit)}
+
+
+def save_draft(db, application_id, user_id, payload):
+    """Upsert unfinished answers; the same locks as submit keep a late save from outliving the final response."""
+    application = documents.owned(db, application_id, user_id)
+    document_store.lock_application_vacancy(db, application)
+    application = document_store.application(db, application_id, lock=True)
+    documents.owned(db, application_id, user_id)
+    if store.submission(db, application_id, include_deleted=True):
+        raise documents.DocumentError(409, "Your DISC response is already submitted and is final.")
+    if payload.questionnaire_id != definition()["questionnaire_id"]:
+        raise documents.DocumentError(409, "The questionnaire changed. Reload to continue.")
+    if not open_for_answers(db, application):
+        raise documents.DocumentError(409, "DISC responses are closed for this application.")
+    answers = [item.model_dump(exclude_none=True) for item in sorted(payload.answers, key=lambda item: item.group)]
+    row = store.draft(db, application_id, include_deleted=True)
+    if row is None:
+        row = store.add_draft(db, application_id=application_id, questionnaire_id=payload.questionnaire_id, answers=answers)
+    else:
+        row.questionnaire_id, row.answers, row.deleted_at = payload.questionnaire_id, answers, None
+        row.updated_at = func.now()
+    db.flush()
+    db.commit()
+    db.refresh(row)
+    return describe_draft(row, True)
 
 
 def submit(db, application_id, user_id, payload, key):
@@ -50,6 +89,8 @@ def submit(db, application_id, user_id, payload, key):
         record = store.add(db, application_id=application_id, configuration_id=config.id, submitted_by=user_id,
             questionnaire_id=payload.questionnaire_id, idempotency_key=key,
             questionnaire=definition(), answers=answers)
+        if draft := store.draft(db, application_id):
+            soft_delete(db, draft)
         disc_reports.enqueue(db, application, record, "submission", automatic=True)
         audit.record(db, "assessment.submitted", actor_id=user_id, vacancy_id=application.vacancy_id,
             application_id=application_id, configuration_id=config.id)

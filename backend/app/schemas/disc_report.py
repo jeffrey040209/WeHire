@@ -18,18 +18,18 @@ class DiscFactorValidationError(ValueError):
 
 
 class CareerExploration(Input):
-    theme: str = Field(min_length=3, max_length=100)
+    theme: str = Field(min_length=3, max_length=180, description="Careers combining [aspect] ([factor]) and [aspect] ([factor]); use two distinct allowed factors.")
     factors: list[Factor] = Field(min_length=1, max_length=4)
-    activities: list[Text] = Field(min_length=2, max_length=4)
+    activities: list[Text] = Field(default_factory=list, max_length=4, description="Legacy field; omit from new commentary.")
     example_roles: list[Annotated[str, Field(min_length=2, max_length=80)]] = Field(min_length=2, max_length=5)
     illustrative_only: Literal[True]
 
 
 class DiscCommentary(Input):
     overview: str = Field(min_length=30, max_length=1200)
-    work_preferences: list[Text] = Field(min_length=2, max_length=5)
+    work_preferences: list[Text] = Field(default_factory=list, max_length=5, description="Legacy field; omit from new commentary.")
     career_exploration: list[CareerExploration] = Field(min_length=1, max_length=3)
-    reflection_questions: list[Text] = Field(min_length=1, max_length=3)
+    reflection_questions: list[Text] = Field(default_factory=list, max_length=3, description="Legacy field; omit from new commentary.")
     self_reflection_only: Literal[True]
 
 

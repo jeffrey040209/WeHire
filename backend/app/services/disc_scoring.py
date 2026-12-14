@@ -29,9 +29,12 @@ def calculate(answers, questionnaire, key=None):
         if group["group"] in lookup or len(statements) != 4 or [item["text"] for item in statements] != groups.get(group["group"]):
             raise ValueError("DISC statement mapping mismatch")
         lookup[group["group"]] = [item["factor"] for item in statements]
+        if any(factor not in FACTORS for factor in lookup[group["group"]]):
+            raise ValueError("Invalid DISC factor")
+        # Forced choice is only fair when every group offers each factor exactly once.
+        if sorted(lookup[group["group"]]) != sorted(FACTORS):
+            raise ValueError("Each DISC group must map one statement to each factor")
         for factor in lookup[group["group"]]:
-            if factor not in FACTORS:
-                raise ValueError("Invalid DISC factor")
             counts[factor]["opportunities"] += 1
     for answer in validated.answers:
         counts[lookup[answer.group][answer.most_like]]["most"] += 1

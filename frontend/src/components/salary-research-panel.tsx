@@ -80,7 +80,7 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
       await load();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  return <section aria-label="Market salary research" className={cn(cardClass, "space-y-5 p-5 sm:p-7")}>
+  return <section id="salary-research" aria-label="Market salary research" className={cn(cardClass, "scroll-mt-32 space-y-5 p-5 sm:p-7")}>
     <header><h2 className="flex items-center gap-2 text-xl font-semibold"><Wallet aria-hidden className="size-5" />Market salary research</h2>
       <p className="mt-2 text-sm leading-6 text-slate-500">Tavily finds public salary excerpts; AI proposes a source-supported salary range. The backend validates it and provides a separate median benchmark. Staff review and apply it directly to a draft.</p></header>
     {error && <Alert>{error}</Alert>}

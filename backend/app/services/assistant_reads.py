@@ -37,9 +37,46 @@ def scope_reference(db, user_id, kind="metrics"):
     }
 
 
+def compare(db, user_id, args):
+    """Neutral side-by-side evidence for one vacancy. No staff decisions (avoids anchoring), DISC/IQ or hiring advice."""
+    auth = SimpleNamespace(user=job_store.user(db, user_id))
+    items, refs, vacancy_ids, configs = [], [], set(), set()
+    for identifier in args.application_ids:
+        app = documents.owned(db, identifier, user_id, staff=True)
+        vacancy = dashboard.vacancy(db, user_id, app.vacancy_id)
+        vacancy_ids.add(vacancy.id)
+        detail = review.view(db, auth, app.id)
+        configs.add(detail["configuration_id"])
+        calculation = detail["calculation"] or {}
+        names = {c["criterion_id"]: c["name"] for c in calculation.get("criteria", [])}
+        current = detail["recommendation"]
+        items.append({
+            "application_id": app.id,
+            "review_category": detail["category"],
+            "processing_issue": detail["technical_issue"] or detail["outdated"],
+            "rubric_points": calculation.get("final_total") or calculation.get("earned_points"),
+            "scoring_status": calculation.get("status"),
+            "criteria": [{"name": c["name"], "weight": c["weight"], "rating": c.get("rating"),
+                "points": c.get("points"), "state": c.get("state")} for c in calculation.get("criteria", [])],
+            "recommendation_rationale": current["rationale"] if current else None,
+            "strengths": [item["explanation"] for item in (current or {}).get("strengths", [])][:5],
+            "gaps": [{"criterion": names.get(item["criterion_id"], "Criterion"), "significance": item["significance"],
+                "explanation": item["explanation"]} for item in (current or {}).get("gaps", [])][:6],
+            "mandatory_requirements": detail["eligibility"]["current"]["state"],
+        })
+        refs.append(reference("application", app.id, vacancy.id, f"Application {app.id}"))
+    if len(vacancy_ids) != 1:
+        raise jobs.JobError(422, "Compare applications from one vacancy")
+    return {"items": items, "same_scorecard": len(configs) == 1,
+        "notice": None if len(configs) == 1 else "Applications use different scorecard versions; points are not directly comparable.",
+        "basis": "Rubric points measure resume evidence against weighted criteria. They are not hiring probabilities, and staff decide outcomes."}, refs
+
+
 def read(db, user_id, name, args):
     dashboard.staff(db, user_id)
     refs = []
+    if name == "compare_applications":
+        return compare(db, user_id, args)
     if name == "get_dashboard_metrics":
         value = dashboard.metrics(db, user_id, args)
         return value, [scope_reference(db, user_id)]

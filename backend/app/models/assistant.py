@@ -62,3 +62,36 @@ class AssistantToolCall(SoftDeleteMixin, Base):
     tool_name: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16))
     duration_ms: Mapped[int] = mapped_column(Integer)
+
+
+class AssistantAction(SoftDeleteMixin, Base):
+    """A staff-confirmable action card. The model proposes; only the owner's click executes."""
+
+    __tablename__ = "assistant_actions"
+    __table_args__ = (
+        UniqueConstraint("message_id", "position", name="uq_assistant_action_position"),
+        CheckConstraint(
+            "status IN ('proposed','confirmed','dismissed')", name="assistant_action_status"
+        ),
+    )
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(
+        ForeignKey("assistant_conversations.id", ondelete="RESTRICT"), index=True
+    )
+    message_id: Mapped[int] = mapped_column(
+        ForeignKey("assistant_messages.id", ondelete="RESTRICT"), index=True
+    )
+    owner_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
+    tool: Mapped[str] = mapped_column(String(64))
+    vacancy_id: Mapped[int] = mapped_column(
+        ForeignKey("vacancies.id", ondelete="RESTRICT"), index=True
+    )
+    application_id: Mapped[int | None] = mapped_column(
+        ForeignKey("applications.id", ondelete="RESTRICT"), index=True
+    )
+    proposal: Mapped[dict] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    status: Mapped[str] = mapped_column(String(16), default="proposed")
+    result: Mapped[dict | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))

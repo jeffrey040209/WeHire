@@ -14,7 +14,7 @@ import { LogoGlyph } from "@/components/ui/brand";
 import { cn } from "@/components/ui/styles";
 
 /**
- * Floating read-only assistant. Server-side tools enforce staff permissions.
+ * Floating assistant. Reads are permission-scoped; actions run only when staff confirm a card.
  */
 export function AssistantWidget() {
   const viewport = useViewport();
@@ -140,7 +140,7 @@ function FloatingAssistant({ viewport }: { viewport: Size }) {
           {/* Hover label, placed on the side facing the centre of the screen. */}
           <span aria-hidden className={cn("glass pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-slate-700 opacity-0 transition duration-200 group-hover:opacity-100",
             right ? "right-full mr-3 translate-x-1 group-hover:translate-x-0" : "left-full ml-3 -translate-x-1 group-hover:translate-x-0", launcher.dragging && "!opacity-0")}>
-            Ask WeHire Assistant <span className="text-slate-400">· read-only</span>
+            Ask WeHire Assistant <span className="text-slate-400">· you confirm every action</span>
           </span>
         </div>
       </motion.div>}
@@ -153,7 +153,7 @@ function FloatingAssistant({ viewport }: { viewport: Size }) {
           onSelect: id => void conversation.select(id), onNew: conversation.clear }}
         diagnostics={conversation.diagnostics.length>0&&<details className="mx-4 my-2 max-h-40 shrink-0 overflow-auto rounded-xl border border-amber-300/40 bg-amber-50/50 p-3 text-xs dark:bg-amber-950/20"><summary className="cursor-pointer font-semibold">Response validation details · Request #{conversation.jobId}</summary><p className="mt-2 text-slate-500">Invalid responses stop this request; no automatic repair call is made. Only safe error codes and field paths are shown.</p>{conversation.diagnostics.map(call=><div key={`${call.attempt}-${call.call_number}`} className="mt-2"><strong>Attempt {call.attempt} · Call {call.call_number} · {call.call_purpose}</strong><ul className="mt-1 list-inside list-disc">{call.validation_errors?.length?call.validation_errors.map((e,i)=><li key={i} className="break-words"><code>{e.path?.length?`${e.path.join(".")}: `:""}{e.type}</code></li>):<li>No detailed diagnostics were saved for this older call.</li>}</ul></div>)}</details>}
         resizeHandles={handles}
-        onSend={conversation.send} onStop={minimise} onMinimise={minimise} onClose={close} onReset={reset} onAnnounce={setAnnouncement} />}
+        onSend={conversation.send} onStop={minimise} onMinimise={minimise} onClose={close} onReset={reset} onAnnounce={setAnnouncement} onActionChange={conversation.updateAction} />}
     </AnimatePresence>
 
     <p className="sr-only" role="status" aria-live="polite">{announcement}</p>

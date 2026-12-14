@@ -1,8 +1,8 @@
 """Bounded assistant inputs. Identity is never a model-supplied argument."""
 
 from datetime import date
-from typing import Literal
-from pydantic import Field, model_validator
+from typing import Annotated, Literal
+from pydantic import Field, field_validator, model_validator
 from app.schemas.vacancy import Input
 
 
@@ -96,5 +96,110 @@ class AssistantAnswer(Input):
 
 class AssistantResult(Input):
     attachments: list[AttachmentReference] = Field(default_factory=list, max_length=200)
+    actions: list["ActionProposal"] = Field(default_factory=list, max_length=5)
     answer: str = Field(min_length=1, max_length=6000)
     references: list[dict] = Field(default_factory=list, max_length=20)
+
+
+# ---- Read: side-by-side comparison -------------------------------------------------------------
+
+class CompareInput(Input):
+    application_ids: list[Annotated[int, Field(gt=0, strict=True)]] = Field(min_length=2, max_length=5)
+
+    @field_validator("application_ids")
+    @classmethod
+    def distinct(cls, value):
+        if len(set(value)) != len(value):
+            raise ValueError("List each application once")
+        return value
+
+
+# ---- Action proposals: the model prepares a card; only staff confirmation executes it ----------
+
+Outcome = Literal["shortlist", "hold", "reject"]
+ActionTool = Literal["record_decision", "reassess_matching", "draft_interview_questions",
+    "revise_vacancy_draft", "start_salary_research", "find_potential_candidates"]
+Years = Annotated[int, Field(ge=0, le=60, strict=True)]
+Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+
+
+class DecisionProposalInput(ApplicationInput):
+    outcome: Outcome | None = None
+    remark: str | None = Field(default=None, max_length=1000)
+
+
+class ReassessInput(ApplicationInput):
+    scope: Literal["matching", "recommendation"] = "matching"
+
+
+class InterviewQuestionsInput(ApplicationInput):
+    question_count: int = Field(default=5, ge=1, le=15, strict=True)
+    instruction: str = Field(default="", max_length=1000)
+
+
+class VacancyRevisionInput(VacancyInput):
+    instruction: str = Field(min_length=3, max_length=1000)
+
+
+class SalaryResearchInput(VacancyInput):
+    experience_min: Years | None = None
+    experience_max: Years | None = None
+    currency: Currency | None = None
+    period: Literal["month", "year"] | None = None
+
+
+class DecisionEdits(Input):
+    outcome: Outcome
+    remark: str | None = Field(default=None, max_length=4000)
+
+
+class InterviewEdits(Input):
+    question_count: int = Field(ge=1, le=15, strict=True)
+    instruction: str = Field(default="", max_length=4000)
+
+
+class RevisionEdits(Input):
+    instruction: str = Field(min_length=1, max_length=4000)
+
+
+class SalaryEdits(Input):
+    experience_min: Years
+    experience_max: Years
+    currency: Currency = "MYR"
+    period: Literal["month", "year"] = "month"
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if self.experience_min > self.experience_max:
+            raise ValueError("Experience range is reversed")
+        return self
+
+
+class NoEdits(Input):
+    pass
+
+
+class ConfirmInput(Input):
+    edits: dict = Field(default_factory=dict)
+
+
+class ActionDetail(Input):
+    label: str = Field(min_length=1, max_length=60)
+    value: str = Field(min_length=1, max_length=300)
+
+
+class ActionProposal(Input):
+    """Display text and frozen parameters come from scoped records, never from model prose."""
+    tool: ActionTool
+    vacancy_id: int = Field(gt=0, strict=True)
+    application_id: int | None = Field(default=None, gt=0, strict=True)
+    title: str = Field(min_length=1, max_length=80)
+    subject: str = Field(min_length=1, max_length=300)
+    details: list[ActionDetail] = Field(default_factory=list, max_length=10)
+    note: str = Field(min_length=1, max_length=600)
+    params: dict
+    defaults: dict
+    url: str = Field(pattern=r"^/staff(?:[/?][A-Za-z0-9_=&/?-]*)?$", max_length=200)
+
+
+AssistantResult.model_rebuild()

@@ -8,6 +8,7 @@ from app.schemas.assistant import (
     ApplicationListInput,
     MetricsInput,
     AttachmentListInput,
+    CompareInput,
 )
 
 CONTRACTS = {
@@ -55,6 +56,14 @@ CONTRACTS = {
     "get_dashboard_metrics": (
         MetricsInput,
         "Read exact database workload counts and chart data for my assignments over an inclusive Malaysia date range (default 30 days).",
+    ),
+    "compare_applications": (
+        CompareInput,
+        "Compare 2-5 assigned applications for the SAME vacancy side by side: AI review category, rubric points, "
+        "per-criterion ratings, recommendation strengths/gaps and mandatory-requirement state. "
+        "Pass only application IDs the staff member named or that clearly resolve from the conversation; "
+        "never pick applications yourself. If they mean more than 5 or it is unclear which, ask. Read-only. "
+        "Excludes staff decisions and DISC/IQ. Report differences neutrally; never declare who to hire.",
     ),
     "get_assessment_summary": (
         ApplicationInput,

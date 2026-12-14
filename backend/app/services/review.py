@@ -3,7 +3,7 @@ import json
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.agents.model_client import configured
-from app.crud import review as store,jobs as job_store,documents as document_store,vacancies as vacancy_store
+from app.crud import review as store,jobs as job_store,documents as document_store,vacancies as vacancy_store,assistant as assistant_store
 from app.schemas.review import RecommendationSnapshot,RecommendationResult,validate_recommendation,CATEGORIES
 from app.schemas.matching import MatchingSnapshot
 from app.schemas.vacancy import RoleBriefInput
@@ -114,6 +114,7 @@ def view(db,auth,app_id):
     # Resume evidence contradicting a candidate's mandatory answer is a requirement check for HR.
     category=('processing_issue' if technical_issue or stale else 'requirement_check'
         if mandatory['current']['state'] in {'unknown','not_met'} or quality.contradicted(validation) else current.category if current else None)
+    assisted=assistant_store.decision_actions(db,app_id)
     def rec(row):return {'id':row.id,'job_id':row.job_id,'screening_result_id':row.screening_result_id,'created_at':display_datetime(row.created_at),
         'outdated':outdated(db,row,auth.user.id),**row.data}
     return {'application_id':app_id,'configuration_id':mandatory['configuration_id'],'category':category,'outdated':stale,
@@ -125,7 +126,8 @@ def view(db,auth,app_id):
         'quality':quality.describe(validation),
         'quality_jobs':[jobs.status(db,auth,j.id) for j in quality.store.recent_jobs(db,app_id)[:5]],
         'decisions':[{'id':d.id,'outcome':d.outcome,'remark':d.remark,'actor_id':d.actor_id,'recommendation_id':d.recommendation_id,
-            'created_at':display_datetime(d.created_at),'inputs_changed':d.request_data.get('review_context')!=review_context}
+            'created_at':display_datetime(d.created_at),'inputs_changed':d.request_data.get('review_context')!=review_context,
+            'via_assistant':d.id in assisted}
             for d in store.decisions(db,app_id)]}
 
 

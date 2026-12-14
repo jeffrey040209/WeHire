@@ -6,6 +6,18 @@ export type Attachment = {
   record_id: number; submission_id: number | null; kind: "resume" | "disc" | "iq";
   version: number; label: string; filename: string; media_type: string; size_bytes: number; url: string;
 };
+export type ActionTool = "record_decision" | "reassess_matching" | "draft_interview_questions"
+  | "revise_vacancy_draft" | "start_salary_research" | "find_potential_candidates";
+/** A prepared action. Nothing runs until the staff member confirms the card. */
+export type AssistantAction = {
+  id: number; tool: ActionTool; title: string; subject: string;
+  details: { label: string; value: string }[]; note: string; url: string;
+  defaults: Record<string, string | number | null>;
+  options: { revisable?: boolean };
+  status: "proposed" | "confirmed" | "dismissed" | "expired";
+  result: (Record<string, unknown> & { edits?: Record<string, unknown> }) | null;
+  created_at: string;
+};
 export type ChatMessage = {
   id: string;
   role: "user" | "assistant";
@@ -13,6 +25,7 @@ export type ChatMessage = {
   status: "done" | "streaming" | "stopped";
   references?: Reference[];
   attachments?: Attachment[];
+  actions?: AssistantAction[];
 };
 export type ChatPhase = "idle" | "typing" | "streaming";
 export const MAX_PROMPT = 2000;
@@ -32,7 +45,7 @@ export const SUGGESTIONS = [
   {
     id: "pending",
     title: "What's pending my review?",
-    hint: "Current staff workload",
+    hint: "Review and decide in chat",
     prompt: "What's pending my review?",
   },
   {

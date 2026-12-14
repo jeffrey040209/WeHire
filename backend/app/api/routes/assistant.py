@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 from app.core.security import AuthContext, require_csrf
 from app.core.permissions import require_staff
 from app.db.session import get_db_session
-from app.schemas.assistant import MessageInput, MetricsInput
-from app.services import assistant, dashboard, jobs
+from app.schemas.assistant import ConfirmInput, MessageInput, MetricsInput
+from app.services import assistant, assistant_actions, dashboard, jobs
 
 router = APIRouter(prefix="/staff", tags=["Staff assistant and dashboard"])
 Identifier = Annotated[int, Path(gt=0)]
@@ -75,6 +75,26 @@ def status(
     db: Session = Depends(get_db_session),
 ):
     return call(assistant.job_status, db, auth.user.id, job_id)
+
+
+@router.post("/assistant/actions/{action_id}/confirm")
+def confirm_action(
+    action_id: Identifier,
+    payload: ConfirmInput,
+    auth: AuthContext = Depends(mutation),
+    db: Session = Depends(get_db_session),
+):
+    """Execute a prepared card through the same domain service as the staff UI."""
+    return call(assistant_actions.confirm, db, auth, action_id, payload)
+
+
+@router.post("/assistant/actions/{action_id}/dismiss")
+def dismiss_action(
+    action_id: Identifier,
+    auth: AuthContext = Depends(mutation),
+    db: Session = Depends(get_db_session),
+):
+    return call(assistant_actions.dismiss, db, auth.user.id, action_id)
 
 
 @router.get("/dashboard/metrics")

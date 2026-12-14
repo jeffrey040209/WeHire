@@ -467,6 +467,8 @@ def test_all_tools_use_scoped_read_services_without_mutations(harness, monkeypat
     before = h.db.scalar(select(func.count()).select_from(ProcessingJob))
     with h.db.no_autoflush:
         for name, (schema, _) in CONTRACTS.items():
+            if name == "compare_applications":
+                continue  # Needs two applications; covered in test_assistant_actions.
             args = {}
             if "application_id" in schema.model_fields:
                 args["application_id"] = application.id

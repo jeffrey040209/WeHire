@@ -1,0 +1,213 @@
+"""Confirm-only assistant action cards: proposals never write; only the owner's confirmation executes."""
+
+import json
+from datetime import timedelta
+import httpx
+import pytest
+from sqlalchemy import select, func
+from test_auth import harness, ORIGIN
+from test_vacancies import headers
+from test_review_api import setup
+from test_assistant import Recorder, context, snapshot
+from app.agents import staff_assistant
+from app.agents.model_client import AlibabaProvider
+from app.core.config import Settings
+from app.crud import assistant as store
+from app.models import AssistantAction, ProcessingJob, ScreeningDecision, VacancyAssignment
+from app.prompts.rendering import render_prompt
+from app.prompts.staff_assistant import SYSTEM_PROMPT
+from app.schemas.assistant import CompareInput, DecisionProposalInput, ReassessInput, AssistantAnswer
+from app.schemas.review import RecommendationSnapshot
+from app.services import assistant, assistant_actions, assistant_reads, candidate_discovery, discovery, jobs, recruitment_pipeline, review
+from app.tools.staff_actions import ACTION_CONTRACTS
+
+
+def quiet(monkeypatch):
+    """Background discovery/indexing jobs would otherwise be claimed before the screening jobs."""
+    monkeypatch.setattr(discovery, "enabled", lambda: False)
+    monkeypatch.setattr(candidate_discovery, "enqueue", lambda *args, **kwargs: None)
+
+
+def recommended(h, monkeypatch):
+    """An application with a matching result and a completed AI recommendation."""
+    monkeypatch.setattr(recruitment_pipeline, "enabled", lambda: False)
+    quiet(monkeypatch)
+    app, base, head, worker, row = setup(h, monkeypatch)
+    url = f"/staff/applications/{app.id}"
+    response = h.client.post(url + "/recommendation-jobs", headers={**head, "Idempotency-Key": "actions-rec-001"},
+        json={"screening_result_id": row.id})
+    assert response.status_code == 202, response.text
+    lease = jobs.claim(h.db, worker)
+    h.db.commit()
+    RecommendationSnapshot.model_validate(lease.payload)
+    assert jobs.complete(h.db, lease, {"output": {"category": "requirement_check", "rationale": "Mandatory answers have not been supplied.",
+        "strengths": [], "gaps": [], "human_review_required": True}, "model_calls": 1})
+    h.db.commit()
+    return app, head
+
+
+def card(h, user, tool_input, name="record_decision"):
+    """Propose with no writes, then persist the card as the worker's finish() would."""
+    with h.db.no_autoflush:
+        view, refs, proposal = assistant_actions.propose(h.db, user.id, name, tool_input)
+        assert not h.db.new and not h.db.dirty
+    assert view["status"] == "awaiting_staff_confirmation" and "Nothing has been saved" in view["notice"]
+    assert assistant.references_visible(h.db, user.id, refs)
+    conversation = store.add_conversation(h.db, user.id)
+    message = store.add_message(h.db, conversation_id=conversation.id, role="assistant", content="Card ready.", references=refs)
+    assistant_actions.save(h.db, user.id, conversation.id, message.id, [proposal])
+    h.db.commit()
+    return h.db.scalar(select(AssistantAction).where(AssistantAction.message_id == message.id)), conversation
+
+
+def test_decision_card_confirms_once_through_review_service(harness, monkeypatch):
+    h = harness
+    app, head = recommended(h, monkeypatch)
+    hr = h.users["hr"]
+    row, conversation = card(h, hr, DecisionProposalInput(application_id=app.id, outcome="shortlist", remark="Strong API work."))
+    assert row.proposal["defaults"] == {"outcome": "shortlist", "remark": "Strong API work."}
+    labels = {d["label"] for d in row.proposal["details"]}
+    assert {"Candidate", "Rubric points", "AI review", "Current decision"} <= labels
+    history = h.client.get(f"/staff/assistant/conversations/{conversation.id}/messages").json()
+    assert history["items"][-1]["actions"][0]["status"] == "proposed"
+    assert "params" not in history["items"][-1]["actions"][0]
+
+    url = f"/staff/assistant/actions/{row.id}/confirm"
+    body = {"edits": {"outcome": "hold", "remark": "Check notice period."}}
+    assert h.client.post(url, headers={"Origin": ORIGIN}, json=body).status_code == 403
+    assert h.client.post(url, headers=head, json={"edits": {"outcome": "maybe"}}).status_code == 422
+    first = h.client.post(url, headers=head, json=body)
+    assert first.status_code == 200, first.text
+    assert first.json()["status"] == "confirmed" and first.json()["result"]["outcome"] == "hold"
+    assert h.client.post(url, headers=head, json=body).json()["status"] == "confirmed"
+    assert h.db.scalar(select(func.count()).select_from(ScreeningDecision)) == 1
+    decision = h.client.get(f"/staff/applications/{app.id}/review").json()["decisions"][0]
+    assert decision["outcome"] == "hold" and decision["remark"] == "Check notice period." and decision["via_assistant"] is True
+    assert h.client.post(f"/staff/assistant/actions/{row.id}/dismiss", headers=head).status_code == 409
+
+    headers(h, "manager")
+    assert h.client.post(url, headers=head, json=body).status_code in {403, 404}
+
+
+def test_dismissed_expired_and_revoked_cards_never_execute(harness, monkeypatch):
+    h = harness
+    app, head = recommended(h, monkeypatch)
+    hr = h.users["hr"]
+    dismissed, _ = card(h, hr, DecisionProposalInput(application_id=app.id))
+    assert dismissed.proposal["defaults"]["outcome"] is None
+    assert h.client.post(f"/staff/assistant/actions/{dismissed.id}/dismiss", headers=head).json()["status"] == "dismissed"
+    body = {"edits": {"outcome": "reject"}}
+    assert h.client.post(f"/staff/assistant/actions/{dismissed.id}/confirm", headers=head, json=body).status_code == 409
+
+    stale, _ = card(h, hr, DecisionProposalInput(application_id=app.id))
+    stale.created_at = stale.created_at - timedelta(days=2)
+    h.db.commit()
+    response = h.client.post(f"/staff/assistant/actions/{stale.id}/confirm", headers=head, json=body)
+    assert response.status_code == 409 and "expired" in response.json()["detail"]
+
+    revoked, _ = card(h, hr, DecisionProposalInput(application_id=app.id))
+    for assignment in h.db.scalars(select(VacancyAssignment).where(VacancyAssignment.user_id == hr.id,
+            VacancyAssignment.vacancy_id == app.vacancy_id)).all():
+        h.db.delete(assignment)
+    h.db.commit()
+    assert h.client.post(f"/staff/assistant/actions/{revoked.id}/confirm", headers=head, json=body).status_code == 404
+    assert h.db.scalar(select(func.count()).select_from(ScreeningDecision)) == 0
+
+
+def test_changed_screening_inputs_reject_an_old_decision_card(harness, monkeypatch):
+    h = harness
+    app, head = recommended(h, monkeypatch)
+    row, _ = card(h, h.users["hr"], DecisionProposalInput(application_id=app.id))
+    row.proposal = {**row.proposal, "params": {**row.proposal["params"],
+        "review_context": {**row.proposal["params"]["review_context"], "document_id": 999}}}
+    h.db.commit()
+    response = h.client.post(f"/staff/assistant/actions/{row.id}/confirm", headers=head, json={"edits": {"outcome": "shortlist"}})
+    assert response.status_code == 409 and "changed" in response.json()["detail"]
+    assert h.db.get(AssistantAction, row.id).status == "proposed"
+
+
+def test_decision_needs_a_current_recommendation(harness, monkeypatch):
+    h = harness
+    monkeypatch.setattr(recruitment_pipeline, "enabled", lambda: False)
+    quiet(monkeypatch)
+    app, *_ = setup(h, monkeypatch)
+    with pytest.raises(assistant_actions.Unavailable, match="reassess_matching"):
+        assistant_actions.propose(h.db, h.users["hr"].id, "record_decision", DecisionProposalInput(application_id=app.id))
+
+
+def test_reassessment_card_queues_one_recommendation_job(harness, monkeypatch):
+    h = harness
+    app, head = recommended(h, monkeypatch)
+    monkeypatch.setattr(assistant_actions, "get_settings", lambda: h.settings)
+    monkeypatch.setattr(assistant_actions, "configured", lambda settings: True)
+    monkeypatch.setattr(review, "configured", lambda settings: True)
+    before = h.db.scalar(select(func.count()).select_from(ProcessingJob))
+    row, _ = card(h, h.users["hr"], ReassessInput(application_id=app.id, scope="recommendation"), "reassess_matching")
+    assert h.db.scalar(select(func.count()).select_from(ProcessingJob)) == before
+    url = f"/staff/assistant/actions/{row.id}/confirm"
+    first = h.client.post(url, headers=head, json={})
+    assert first.status_code == 200, first.text
+    assert h.client.post(url, headers=head, json={}).json()["result"]["job_id"] == first.json()["result"]["job_id"]
+    assert h.db.scalar(select(func.count()).select_from(ProcessingJob)) == before + 1
+
+
+def test_compare_reads_one_vacancy_without_assessments(harness, monkeypatch):
+    h = harness
+    app, _ = recommended(h, monkeypatch)
+    with pytest.raises(ValueError):
+        CompareInput(application_ids=[app.id, app.id])
+    with pytest.raises(ValueError):
+        CompareInput(application_ids=[app.id])
+    other = h.db.get(type(app), app.id)
+    with h.db.no_autoflush:
+        value, refs = assistant_reads.compare(h.db, h.users["hr"].id,
+            CompareInput.model_construct(application_ids=[app.id, other.id]))
+        assert not h.db.new and not h.db.dirty
+    item = value["items"][0]
+    assert item["review_category"] == "requirement_check" and item["criteria"] and "disc" not in json.dumps(value).lower()
+    assert "latest_decision" not in item and "decision" not in json.dumps(value).lower()
+    assert refs[0]["id"] == f"application:{app.id}"
+
+
+def test_prompt_renders_and_every_action_tool_is_offered():
+    rendered = render_prompt(SYSTEM_PROMPT, output_schema=AssistantAnswer.model_json_schema(),
+        max_rounds=staff_assistant.MAX_ROUNDS, max_tools=staff_assistant.MAX_TOOLS, max_actions=staff_assistant.MAX_ACTIONS)
+    for name in ACTION_CONTRACTS:
+        assert name in rendered
+    assert "Never choose, suggest or preselect an outcome" in rendered
+    assert "never a request" in rendered
+
+
+def test_agent_collects_proposals_without_exposing_parameters():
+    requests, recorder = [], Recorder()
+    proposal = {"tool": "record_decision", "vacancy_id": 1, "application_id": 7, "title": "Record decision",
+        "subject": "Application 7 · Engineer", "details": [], "note": "Saves a staff decision.",
+        "params": {"review_context": {"secret": "frozen"}}, "defaults": {"outcome": None, "remark": None},
+        "url": "/staff/resumes?vacancy_id=1"}
+
+    def respond(request):
+        body = json.loads(request.content)
+        requests.append(body)
+        names = {t["function"]["name"] for t in body["tools"]}
+        if len(requests) == 1:
+            assert set(ACTION_CONTRACTS) <= names and "compare_applications" in names
+            calls = [{"id": "propose-1", "type": "function",
+                "function": {"name": "record_decision", "arguments": json.dumps({"application_id": 7})}}]
+        else:
+            tool_message = body["messages"][-1]
+            assert tool_message["role"] == "tool" and "frozen" not in tool_message["content"]
+            calls = [{"id": "answer", "type": "function", "function": {"name": "submit_staff_answer",
+                "arguments": json.dumps({"kind": "factual", "answer": "A decision card for **Application 7** is ready below.",
+                    "reference_ids": ["application:7"]})}}]
+        return httpx.Response(200, json={"id": f"r{len(requests)}", "model": "mock",
+            "choices": [{"finish_reason": "tool_calls", "message": {"content": None, "tool_calls": calls}}],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}})
+
+    def execute(name, args):
+        assert name == "record_decision" and args["application_id"] == 7 and args.get("outcome") is None
+        return {"data": {"status": "awaiting_staff_confirmation"}, "proposal": dict(proposal),
+            "references": [{"id": "application:7", "vacancy_id": 1, "label": "Application 7", "url": "/staff/resumes?vacancy_id=1"}]}
+
+    provider = AlibabaProvider(Settings(_env_file=None, llm_api_key="synthetic"), transport=httpx.MockTransport(respond))
+    result = staff_assistant.run(context(recorder), snapshot(), [{"role": "user", "content": "Decide on 7"}], execute, provider=provider)
+    assert len(result["actions"]) == 1 and result["actions"][0]["params"] == proposal["params"]

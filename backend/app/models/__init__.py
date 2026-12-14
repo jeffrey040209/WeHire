@@ -26,7 +26,7 @@ from app.models.salary import SalaryResearch, SalaryReview, ResearchToolCall, Re
 
 from app.models.assessment import AssessmentSubmission, AssessmentImage, AssessmentImageContent, AssessmentExtraction, AssessmentInterpretation
 
-from app.models.assistant import AssistantConversation, AssistantMessage, AssistantToolCall
+from app.models.assistant import AssistantConversation, AssistantMessage, AssistantToolCall, AssistantAction
 
 from app.models.candidate_discovery import CandidateEvidenceIndex, CandidateEvidenceChunk
 
@@ -40,6 +40,7 @@ __all__ = [
     "AssistantConversation",
     "AssistantMessage",
     "AssistantToolCall",
+    "AssistantAction",
     "ScreeningRecommendation",
     "ScreeningValidation",
     "ScreeningDecision",

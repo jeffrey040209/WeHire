@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { adminRequest as request } from "@/lib/admin-api";
-import type { ChatMessage, ChatPhase, Reference, Attachment } from "./contracts";
+import type { ChatMessage, ChatPhase, Reference, Attachment, AssistantAction } from "./contracts";
 
 type Conversation = { id: number; created_at: string };
 type History = {
@@ -13,6 +13,7 @@ type History = {
     content: string;
     references: Reference[];
     attachments?: Attachment[];
+    actions?: AssistantAction[];
   }[];
 };
 export type DiagnosticCall = {
@@ -55,6 +56,7 @@ export function useConversation() {
           status: "done",
           references: m.references,
           attachments: m.attachments ?? [],
+          actions: m.actions ?? [],
         })),
       );
     }
@@ -175,6 +177,12 @@ export function useConversation() {
       }
     })().catch((e) => setError(e.message));
   }
+  /** Replace one card after the server confirms or dismisses it. */
+  function updateAction(action: AssistantAction) {
+    setMessages((items) => items.map((message) => message.actions?.some((a) => a.id === action.id)
+      ? { ...message, actions: message.actions.map((a) => (a.id === action.id ? action : a)) }
+      : message));
+  }
   function clear() {
     if (pending.current) return;
     setDiagnostics([]);
@@ -195,5 +203,6 @@ export function useConversation() {
     error,
     diagnostics,
     jobId,
+    updateAction,
   };
 }

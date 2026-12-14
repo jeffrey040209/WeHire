@@ -5,6 +5,7 @@ from app.models.assistant import (
     AssistantConversation,
     AssistantMessage,
     AssistantToolCall,
+    AssistantAction,
 )
 from app.models import ProcessingJob
 
@@ -127,3 +128,41 @@ def latest_job(db, identifier):
         .order_by(ProcessingJob.id.desc())
         .limit(1)
     )
+
+
+def add_action(db, **values):
+    row = AssistantAction(**values)
+    db.add(row)
+    db.flush()
+    return row
+
+
+def action(db, identifier, owner_id, *, lock=False):
+    query = select(AssistantAction).where(
+        AssistantAction.id == identifier, AssistantAction.owner_id == owner_id
+    )
+    return db.scalar(query.with_for_update() if lock else query)
+
+
+def actions_for(db, message_ids):
+    if not message_ids:
+        return []
+    return list(
+        db.scalars(
+            select(AssistantAction)
+            .where(AssistantAction.message_id.in_(message_ids))
+            .order_by(AssistantAction.message_id, AssistantAction.position)
+        )
+    )
+
+
+def decision_actions(db, application_id):
+    """Decision IDs that staff confirmed from an assistant card, for history labels."""
+    rows = db.scalars(
+        select(AssistantAction).where(
+            AssistantAction.application_id == application_id,
+            AssistantAction.tool == "record_decision",
+            AssistantAction.status == "confirmed",
+        )
+    )
+    return {row.result.get("decision_id") for row in rows if row.result}

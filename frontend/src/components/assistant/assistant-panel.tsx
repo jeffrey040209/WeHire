@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps, type M
 import { ArrowRight, ArrowUp, ChartColumn, Check, ChevronDown, FileText, GripVertical, History, Inbox, ListChecks, MessageSquareText, Minus, RotateCcw, Square, SquarePen, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { MessageBubble, TypingIndicator } from "@/components/assistant/assistant-message";
-import { MAX_PROMPT, SUGGESTIONS, type ChatMessage, type ChatPhase } from "@/components/assistant/contracts";
+import { MAX_PROMPT, SUGGESTIONS, type AssistantAction, type ChatMessage, type ChatPhase } from "@/components/assistant/contracts";
 import { LogoGlyph } from "@/components/ui/brand";
 import { cn } from "@/components/ui/styles";
 
@@ -118,6 +118,7 @@ export type PanelProps = {
   onClose: () => void;
   onReset: () => void;
   onAnnounce: (text: string) => void;
+  onActionChange: (action: AssistantAction) => void;
 };
 
 const spring = { type: "spring", stiffness: 380, damping: 32, mass: 0.9 } as const;
@@ -196,7 +197,7 @@ function Composer({ phase, onSend, onStop, autoFocus, field }: { phase: ChatPhas
 }
 
 export function AssistantPanel(props: PanelProps) {
-  const { id, sheet, x, y, width, height, origin, dragging, drag, moved, messages, phase, onSend, onStop, onMinimise, onClose, onReset, onAnnounce } = props;
+  const { id, sheet, x, y, width, height, origin, dragging, drag, moved, messages, phase, onSend, onStop, onMinimise, onClose, onReset, onAnnounce, onActionChange } = props;
   const reduce = useReducedMotion();
   const titleId = useId(), moveHintId = useId();
   const log = useRef<HTMLDivElement>(null);
@@ -249,7 +250,7 @@ export function AssistantPanel(props: PanelProps) {
             </span>
             <div className="min-w-0">
               <h2 id={titleId} className="truncate text-[0.95rem] font-semibold tracking-tight text-white">WeHire Assistant</h2>
-              <p className="truncate text-xs text-white/60">Read-only recruitment assistant</p>
+              <p className="truncate text-xs text-white/60">Recruitment assistant · you confirm every action</p>
             </div>
           </div>
           <div className={cn("flex shrink-0 items-center gap-0.5 rounded-full bg-white/[0.06] p-0.5 ring-1 ring-inset ring-white/10 backdrop-blur", sheet && "mt-2")}>
@@ -274,7 +275,7 @@ export function AssistantPanel(props: PanelProps) {
         {messages.length === 0 && phase === "idle" ? <EmptyState onPick={prompt => { onSend(prompt); /* the suggestion unmounts: keep focus inside the panel */ (sheet ? section.current : field.current)?.focus({ preventScroll: true }); }} disabled={phase !== "idle"} /> :
           <ol role="log" aria-live="polite" aria-busy={phase !== "idle"} aria-label="Conversation" className="flex flex-col gap-5">
             <li aria-hidden className="flex items-center gap-3 text-[0.65rem] font-medium uppercase tracking-[0.14em] text-slate-400"><span className="h-px flex-1 bg-slate-200/80" />Today<span className="h-px flex-1 bg-slate-200/80" /></li>
-            {messages.map((message, index) => <MessageBubble key={message.id} message={message} delay={index < initialCount ? Math.min(index, 8) * 0.05 : 0} onAnnounce={onAnnounce} />)}
+            {messages.map((message, index) => <MessageBubble key={message.id} message={message} delay={index < initialCount ? Math.min(index, 8) * 0.05 : 0} onAnnounce={onAnnounce} onActionChange={onActionChange} />)}
             <AnimatePresence>{phase === "typing" && <TypingIndicator key="typing" />}</AnimatePresence>
           </ol>}
       </div>

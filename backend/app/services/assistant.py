@@ -22,8 +22,10 @@ from app.services import (
     documents,
     vacancies,
     assistant_attachments,
+    assistant_actions,
 )
 from app.tools.staff_reads import CONTRACTS
+from app.tools.staff_actions import ACTION_CONTRACTS
 
 # Avoid resolving jobs during registry import; functions access the module at execution time.
 from app.services import jobs
@@ -108,6 +110,7 @@ def listing(db, user_id, limit, offset):
 def history(db, user_id, identifier, limit=50, before_id=None):
     owned(db, user_id, identifier)
     rows = store.messages(db, identifier, limit, before_id)
+    cards = assistant_actions.for_messages(db, user_id, rows)
     items = []
     for message in rows:
         visible = references_visible(db, user_id, message.references)
@@ -118,6 +121,7 @@ def history(db, user_id, identifier, limit=50, before_id=None):
                 "Access to the referenced records changed. Ask about your current assignments.",
             "references": [ref for ref in message.references if ref.get("type") != "attachment"] if visible else [],
             "attachments": [ref for ref in message.references if ref.get("type") == "attachment"] if visible else [],
+            "actions": cards.get(message.id, []) if visible else [],
             "created_at": display_datetime(message.created_at),
         })
     return {
@@ -266,6 +270,20 @@ def process(context, snapshot, *, provider=None):
         ]
     position = 0
 
+    def propose(name, values):
+        args = ACTION_CONTRACTS[name][0].model_validate(values)
+        with context.data_sessions() as db:
+            store.prepare_read(
+                db, max(1, min(5000, int((context.deadline - time.monotonic()) * 1000)))
+            )
+            owned(db, user_id, snapshot.conversation_id)
+            try:
+                value, refs, proposal = assistant_actions.propose(db, user_id, name, args)
+            except assistant_actions.Unavailable as reason:
+                # Server-authored reasons only; the model relays them instead of guessing.
+                return {"error": "action_unavailable", "reason": str(reason)}
+            return {"data": value, "references": refs, "proposal": proposal}
+
     def execute(name, values):
         nonlocal position
         context.check()
@@ -273,6 +291,8 @@ def process(context, snapshot, *, provider=None):
         started = time.monotonic()
         status = "succeeded"
         try:
+            if name in ACTION_CONTRACTS:
+                return propose(name, values)
             args = CONTRACTS[name][0].model_validate(values)
             with context.data_sessions() as db:
                 store.prepare_read(
@@ -327,8 +347,11 @@ def finish(db, job, data):
     result = AssistantResult.model_validate(data)
     if not references_visible(db, job.requested_by_id, [*result.references, *[ref.model_dump() for ref in result.attachments]]):
         raise jobs.JobError(409, "Referenced access changed")
+    proposals = [action.model_dump(mode="json") for action in result.actions]
+    if not all(assistant_actions.visible(db, job.requested_by_id, item) for item in proposals):
+        raise jobs.JobError(409, "Referenced access changed")
     if store.answer_for_job(db, job.id) is None:
-        store.add_message(
+        message = store.add_message(
             db,
             conversation_id=snapshot.conversation_id,
             job_id=job.id,
@@ -336,6 +359,7 @@ def finish(db, job, data):
             content=result.answer,
             references=[*result.references, *[ref.model_dump() for ref in result.attachments]],
         )
+        assistant_actions.save(db, job.requested_by_id, snapshot.conversation_id, message.id, proposals)
         audit.record(
             db, "assistant.answered", actor_id=job.requested_by_id, job_id=job.id
         )

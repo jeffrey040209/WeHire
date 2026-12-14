@@ -1,4 +1,8 @@
-"""Bounded native tool loop; no database queries or recruitment mutations."""
+"""Bounded native tool loop; no database queries or recruitment mutations.
+
+Action tools only return proposals. They are persisted as confirmation cards with the answer and
+execute solely when the owning staff member confirms them through the API.
+"""
 
 import json
 from pydantic import ValidationError
@@ -10,9 +14,11 @@ from app.prompts.staff_assistant import SYSTEM_PROMPT
 from app.prompts.rendering import render_prompt
 from app.schemas.assistant import AssistantAnswer, AssistantResult
 from app.tools.staff_reads import build, CONTRACTS
+from app.tools.staff_actions import build as build_actions, ACTION_CONTRACTS
 
 MAX_ROUNDS = 5
 MAX_TOOLS = 8
+MAX_ACTIONS = 5
 
 
 SAFE_FIELDS = frozenset(
@@ -29,6 +35,16 @@ SAFE_FIELDS = frozenset(
         "decision",
         "start_date",
         "end_date",
+        "application_ids",
+        "outcome",
+        "remark",
+        "scope",
+        "question_count",
+        "instruction",
+        "experience_min",
+        "experience_max",
+        "currency",
+        "period",
     }
 )
 
@@ -118,13 +134,14 @@ def run(context, snapshot, history, execute, *, provider=None):
                 output_schema=AssistantAnswer.model_json_schema(),
                 max_rounds=MAX_ROUNDS,
                 max_tools=MAX_TOOLS,
+                max_actions=MAX_ACTIONS,
             ),
         },
         *history,
     ]
-    read_tools = build(execute)
+    read_tools = [*build(execute), *build_actions(execute)]
     final_tool = answer_tool()
-    allowed_refs, seen_calls = {}, set()
+    allowed_refs, seen_calls, proposals = {}, set(), {}
     executed = 0
     for number in range(1, MAX_ROUNDS + 1):
         context.check()
@@ -163,6 +180,7 @@ def run(context, snapshot, history, execute, *, provider=None):
                     answer=answer.answer,
                     references=[allowed_refs[key] for key in answer.reference_ids if allowed_refs[key].get("type") != "attachment"],
                     attachments=[ref for ref in allowed_refs.values() if ref.get("type") == "attachment"],
+                    actions=list(proposals.values()),
                 ).model_dump()
             if number == MAX_ROUNDS or executed + len(calls) > MAX_TOOLS:
                 raise AnswerValidationError("assistant_tool_budget_exceeded", [])
@@ -174,13 +192,23 @@ def run(context, snapshot, history, execute, *, provider=None):
                     raise AnswerValidationError("assistant_duplicate_tool_call", [])
                 seen_calls.add(call_id)
                 executed += 1
-                if name not in CONTRACTS:
+                contract = CONTRACTS.get(name) or ACTION_CONTRACTS.get(name)
+                if contract is None:
                     raise AnswerValidationError("assistant_unknown_tool", [])
-                CONTRACTS[name][0].model_validate(call["args"])
+                contract[0].model_validate(call["args"])
                 with tracing_context(enabled=False, parent=False):
                     result = next(t for t in read_tools if t.name == name).invoke(
                         call["args"], config={"callbacks": []}
                     )
+                proposal = result.pop("proposal", None)
+                if proposal is not None:
+                    # One card per tool and record; a later proposal in the same turn replaces it.
+                    slot = (proposal["tool"], proposal["application_id"] or proposal["vacancy_id"])
+                    if slot not in proposals and len(proposals) >= MAX_ACTIONS:
+                        result = {"error": "action_limit", "reason": f"At most {MAX_ACTIONS} cards per message. "
+                            "Ask staff to confirm these first, then continue with the rest."}
+                    else:
+                        proposals[slot] = proposal
                 for ref in result.get("references", []):
                     allowed_refs[ref["id"]] = ref
                 # Retain canonical file links server-side; the model sees IDs/metadata only.

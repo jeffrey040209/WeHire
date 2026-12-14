@@ -3,7 +3,8 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { ChatMessage } from "@/components/assistant/contracts";
+import type { AssistantAction, ChatMessage } from "@/components/assistant/contracts";
+import { ActionCards } from "./action-card";
 import { AttachmentCards } from "./attachment-cards";
 import { LogoGlyph } from "@/components/ui/brand";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
@@ -58,7 +59,7 @@ function CopyButton({ text, onCopied }: { text: string; onCopied: (message: stri
   </motion.button>;
 }
 
-export function MessageBubble({ message, delay = 0, onAnnounce }: { message: ChatMessage; delay?: number; onAnnounce: (text: string) => void }) {
+export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }: { message: ChatMessage; delay?: number; onAnnounce: (text: string) => void; onActionChange: (action: AssistantAction) => void }) {
   const user = message.role === "user";
   const transition = { ...enter, delay, opacity: { duration: 0.25, delay } };
 
@@ -72,11 +73,11 @@ export function MessageBubble({ message, delay = 0, onAnnounce }: { message: Cha
     <div className="flex items-center gap-2">
       <AssistantAvatar />
       <span className="text-[0.8rem] font-semibold text-slate-800">Assistant</span>
-      <span className="rounded-full bg-amber-50 px-2 py-px text-[0.6rem] font-semibold uppercase tracking-wider text-amber-800 ring-1 ring-inset ring-amber-200/70">Read-only</span>
     </div>
     <div className="mt-2 break-words pl-9 pr-2 text-[0.9rem] leading-[1.65] text-slate-700">
       <MessageText text={message.text} />
       {!!message.attachments?.length && <AttachmentCards attachments={message.attachments} />}
+      {!!message.actions?.length && <ActionCards actions={message.actions} onChange={onActionChange} />}
       {!!message.references?.length&&<ul aria-label="Answer sources" className="mt-3 flex flex-wrap gap-2">{message.references.map(ref=><li key={ref.id}>{/^\/staff(?:[/?]|$)/.test(ref.url)&&!ref.url.includes("\\")&&<a href={ref.url} className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-800 underline decoration-slate-300 underline-offset-2 dark:bg-white/10 dark:text-white/90">{ref.label}</a>}</li>)}</ul>}
       {message.status === "streaming" && <span aria-hidden className="ml-0.5 inline-block h-4 w-[3px] translate-y-[3px] rounded-full bg-slate-800 motion-safe:animate-pulse dark:bg-white/80" />}
     </div>

@@ -112,8 +112,8 @@ def vacancy_scope(db, user_id, vacancy_id):
     return vacancy
 
 
-def resumes_url(vacancy_id):
-    return f"/staff/resumes?vacancy_id={vacancy_id}"
+def resumes_url(vacancy_id, application_id):
+    return assistant_reads.application_url(vacancy_id, application_id)
 
 
 def vacancy_url(vacancy_id):
@@ -152,7 +152,7 @@ def propose_decision(db, user_id, args):
             "earlier ones stay visible.",
         "params": {"review_context": view["review_context"], "recommendation_id": recommendation_id},
         "defaults": {"outcome": args.outcome, "remark": args.remark},
-        "url": resumes_url(vacancy.id),
+        "url": resumes_url(vacancy.id, app.id),
     }, {"preselected_outcome": args.outcome, "current_review": CATEGORY.get(view["category"])}
 
 
@@ -189,7 +189,7 @@ def propose_reassessment(db, user_id, args):
         "subject": f"Application {app.id} · {vacancy.title}",
         "details": [*application_facts(app, vacancy, email, view)[:4], detail("Resume", f"Version {latest.version}")],
         "note": note, "params": {**params, "scope": args.scope}, "defaults": {},
-        "url": resumes_url(vacancy.id),
+        "url": resumes_url(vacancy.id, app.id),
     }, {"scope": args.scope}
 
 
@@ -355,12 +355,19 @@ def expired(row):
     return row.status == "proposed" and datetime.now(timezone.utc) - created > EXPIRY
 
 
+def link(row):
+    # Cards saved before application links carried the ID still open on that application.
+    if row.application_id and row.proposal["url"] == f"/staff/resumes?vacancy_id={row.vacancy_id}":
+        return resumes_url(row.vacancy_id, row.application_id)
+    return row.proposal["url"]
+
+
 def describe(row):
     proposal = row.proposal
     return {
         "id": row.id, "tool": row.tool, "title": proposal["title"], "subject": proposal["subject"],
         "details": proposal["details"], "note": proposal["note"], "defaults": proposal["defaults"],
-        "url": proposal["url"], "status": "expired" if expired(row) else row.status,
+        "url": link(row), "status": "expired" if expired(row) else row.status,
         "options": {"revisable": bool(proposal["params"].get("parent_job_id"))} if row.tool == "draft_interview_questions" else {},
         "result": row.result, "created_at": display_datetime(row.created_at),
     }

@@ -14,6 +14,11 @@ from app.core.datetime_display import display_datetime
 from app.services import dashboard, documents, review, eligibility, assessments, jobs, assistant_attachments
 
 
+def application_url(vacancy_id, application_id):
+    """Opens the resume workspace on this application, not just its vacancy."""
+    return f"/staff/resumes?vacancy_id={vacancy_id}&application_id={application_id}"
+
+
 def reference(kind, identifier, vacancy_id, label):
     return {
         "id": f"{kind}:{identifier}",
@@ -22,7 +27,7 @@ def reference(kind, identifier, vacancy_id, label):
         "url": (
             f"/staff/vacancies?id={vacancy_id}"
             if kind == "vacancy"
-            else f"/staff/resumes?vacancy_id={vacancy_id}"
+            else application_url(vacancy_id, identifier)
         ),
     }
 

@@ -75,7 +75,11 @@ def references_visible(db, user_id, refs):
             if (
                 app is None
                 or app.vacancy_id != vacancy_id
-                or ref.get("url") != f"/staff/resumes?vacancy_id={vacancy_id}"
+                # Messages saved before application links carried the ID keep the vacancy URL.
+                or ref.get("url") not in {
+                    assistant_reads.application_url(vacancy_id, app.id),
+                    f"/staff/resumes?vacancy_id={vacancy_id}",
+                }
             ):
                 return False
         else:

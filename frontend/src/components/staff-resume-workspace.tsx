@@ -23,7 +23,7 @@ import { RecordId } from "@/components/ui/record-id";
 const tones = { queued: "brand", running: "brand", succeeded: "success", failed: "danger" } as const;
 const labels = { skills: "Skills", employment: "Employment", projects: "Projects", education: "Education" } as const;
 
-export function StaffResumeWorkspace({ user, initialVacancy, initialRecommendation, initialDecision }: { user: Identity; initialVacancy: number | null; initialRecommendation?:string; initialDecision?:string }) {
+export function StaffResumeWorkspace({ user, initialVacancy, initialApplication = null, initialRecommendation, initialDecision }: { user: Identity; initialVacancy: number | null; initialApplication?: number | null; initialRecommendation?:string; initialDecision?:string }) {
   const [vacancies, setVacancies] = useState<{ id: number; title: string }[]>([]);
   const [vacancy, setVacancy] = useState<number | null>(null);
   const [listing, setListing] = useState<ApplicationList | null>(null);
@@ -57,7 +57,28 @@ export function StaffResumeWorkspace({ user, initialVacancy, initialRecommendati
     return () => { cancelled = true; };
   }, [vacancy, offset, refresh]);
 
+  // Opened from a link to one application (e.g. the assistant): find its page once, then select it.
+  const target = useRef(initialApplication);
+  useEffect(() => {
+    const wanted = target.current;
+    if (!listing || wanted === null || listing.vacancy.id !== initialVacancy) return;
+    const found = listing.items.find(item => item.application_id === wanted);
+    if (found) { target.current = null; setSelected(found); return; }
+    let cancelled = false;
+    (async () => {
+      for (let start = 0; start < listing.total; start += 100) {
+        const page = await request<ApplicationList>(`/staff/vacancies/${listing.vacancy.id}/applications?limit=100&offset=${start}`);
+        if (cancelled) return;
+        const index = page.items.findIndex(item => item.application_id === wanted);
+        if (index >= 0) { setLoading(true); setOffset(Math.floor((start + index) / 12) * 12); return; }
+      }
+      target.current = null;
+    })().catch(() => { target.current = null; });
+    return () => { cancelled = true; };
+  }, [listing, initialVacancy]);
+
   function changeVacancy(value: number) {
+    target.current = null;
     setVacancy(value); setOffset(0); setSelected(null); setListing(null); setLoading(true); setError("");
   }
   function reload() { setLoading(true); setSelected(null); setListing(null); setRefresh(value => value + 1); }
@@ -85,7 +106,8 @@ export function StaffResumeWorkspace({ user, initialVacancy, initialRecommendati
       </div>
       {error && <div className="mt-5"><Alert action={<button onClick={() => window.location.reload()} className="underline">Reload page</button>}>{error}</Alert></div>}
       {ready && !vacancies.length && <div className={cn(cardClass, "mt-5 p-8 text-center")}><ShieldCheck aria-hidden className="mx-auto size-10 text-brand-400" /><h2 className="mt-4 font-semibold">No vacancies assigned</h2><p className="mt-2 text-sm text-slate-500">An administrator must assign a vacancy before you can review its candidates.</p></div>}
-      {listing && <ReviewQueue key={`reviews-${listing.vacancy.id}`} vacancyId={listing.vacancy.id} initialCategory={initialRecommendation} initialDecision={initialDecision} />}
+      {listing && <ReviewQueue key={`reviews-${listing.vacancy.id}`} vacancyId={listing.vacancy.id} initialCategory={initialRecommendation} initialDecision={initialDecision}
+        initialApplication={listing.vacancy.id === initialVacancy ? initialApplication : null} />}
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
         <section aria-label="Candidate applications" className={cn(cardClass, "overflow-hidden")}>
           <div className="border-b border-slate-200/70 p-5"><h2 className="flex items-center gap-2 font-semibold"><UsersRound aria-hidden className="size-4 text-brand-500" />Applications</h2><p className="mt-1 text-xs text-slate-500">{listing ? `${listing.total} for this vacancy` : "Choose a vacancy to begin"}</p></div>

@@ -167,6 +167,12 @@ def test_compare_reads_one_vacancy_without_assessments(harness, monkeypatch):
     assert item["review_category"] == "requirement_check" and item["criteria"] and "disc" not in json.dumps(value).lower()
     assert "latest_decision" not in item and "decision" not in json.dumps(value).lower()
     assert refs[0]["id"] == f"application:{app.id}"
+    assert refs[0]["url"] == f"/staff/resumes?vacancy_id={app.vacancy_id}&application_id={app.id}"
+    legacy = {**refs[0], "url": f"/staff/resumes?vacancy_id={app.vacancy_id}"}
+    other = {**refs[0], "url": f"/staff/resumes?vacancy_id={app.vacancy_id}&application_id={app.id + 1}"}
+    assert assistant.references_visible(h.db, h.users["hr"].id, [refs[0]])
+    assert assistant.references_visible(h.db, h.users["hr"].id, [legacy])
+    assert not assistant.references_visible(h.db, h.users["hr"].id, [other])
 
 
 def test_prompt_renders_and_every_action_tool_is_offered():

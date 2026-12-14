@@ -3,7 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { AssistantAction, ChatMessage } from "@/components/assistant/contracts";
+import type { AssistantAction, ChatMessage, Reference } from "@/components/assistant/contracts";
 import { ActionCards } from "./action-card";
 import { parseMessage, type Block } from "./message-format";
 import { AttachmentCards } from "./attachment-cards";
@@ -12,6 +12,12 @@ import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { cn } from "@/components/ui/styles";
 
 const enter = { type: "spring", stiffness: 420, damping: 30, mass: 0.7 } as const;
+
+/** Older saved application links only named the vacancy; add the application so the page opens on it. */
+function referenceHref(ref: Reference) {
+  const id = ref.id.match(/^application:([1-9]\d*)$/)?.[1];
+  return id && /^\/staff\/resumes\?vacancy_id=\d+$/.test(ref.url) ? `${ref.url}&application_id=${id}` : ref.url;
+}
 
 /** Plain-text renderer (see message-format.ts). No HTML or links are interpreted. */
 function MessageText({ text }: { text: string }) {
@@ -94,7 +100,7 @@ export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }
       <MessageText text={message.text} />
       {!!message.attachments?.length && <AttachmentCards attachments={message.attachments} />}
       {!!message.actions?.length && <ActionCards actions={message.actions} onChange={onActionChange} />}
-      {!!message.references?.length&&<ul aria-label="Answer sources" className="mt-3 flex flex-wrap gap-2">{message.references.map(ref=><li key={ref.id}>{/^\/staff(?:[/?]|$)/.test(ref.url)&&!ref.url.includes("\\")&&<a href={ref.url} className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-800 underline decoration-slate-300 underline-offset-2 dark:bg-white/10 dark:text-white/90">{ref.label}</a>}</li>)}</ul>}
+      {!!message.references?.length&&<ul aria-label="Answer sources" className="mt-3 flex flex-wrap gap-2">{message.references.map(ref=><li key={ref.id}>{/^\/staff(?:[/?]|$)/.test(ref.url)&&!ref.url.includes("\\")&&<a href={referenceHref(ref)} className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-800 underline decoration-slate-300 underline-offset-2 dark:bg-white/10 dark:text-white/90">{ref.label}</a>}</li>)}</ul>}
       {message.status === "streaming" && <span aria-hidden className="ml-0.5 inline-block h-4 w-[3px] translate-y-[3px] rounded-full bg-slate-800 motion-safe:animate-pulse dark:bg-white/80" />}
     </div>
     {message.status !== "streaming" && <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay: 0.05 }}

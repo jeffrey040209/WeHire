@@ -32,8 +32,8 @@ export function CandidateDiscPage({user,initialApplicationId}:{user:Identity;ini
     :!contexts.length?<section className={cn(cardClass,"mt-6 p-8 text-center")}><h2 className="text-lg font-semibold">Apply to a vacancy first</h2><p className="mt-2 text-sm text-slate-500">Your questionnaire response belongs to an application.</p><Link href="/candidate/vacancies" className={buttonClass({className:"mt-5"})}>Explore vacancies</Link></section>
     :<div className="mt-6 space-y-5">
      {contexts.length>1&&<label className="block text-sm font-medium">Application for your DISC response<select aria-label="DISC application" disabled={dirty} className={cn(inputClass,"mt-2 h-12")} value={application} onChange={event=>setApplication(event.target.value)}>{contexts.map(row=><option key={row.application_id} value={row.application_id}>{row.role_title} · Application {row.application_id}</option>)}</select></label>}
-     {application&&<><ApplicationCompletion key={application} applicationId={Number(application)} refresh={refresh} current="disc" roleTitle={selected?.role_title}/>
-      <DiscQuestionnaire key={application} applicationId={Number(application)} onPendingChange={setDirty} onComplete={()=>setRefresh(value=>value+1)}/></>}
+     {application&&<><ApplicationCompletion key={`completion-${application}`} applicationId={Number(application)} refresh={refresh} current="disc" roleTitle={selected?.role_title}/>
+      <DiscQuestionnaire key={`disc-${application}`} applicationId={Number(application)} onPendingChange={setDirty} onComplete={()=>setRefresh(value=>value+1)}/></>}
     </div>}
   </main></div>;
 }

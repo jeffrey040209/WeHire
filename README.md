@@ -3307,16 +3307,15 @@ real RAG-model execution and development database migrations were not run by thi
 
 ## External DISC and IQ reports (implemented)
 
-Candidate account sections **02 DISC Result Upload** and **03 IQ Test Result Upload** are active.
-DISC includes the requested [123test](https://www.123test.com/disc-personality-test/),
-[Crystal](https://www.crystalknows.com/free-disc-assessment) and
-[Truity](https://www.truity.com/test/disc-personality-test) links. IQ includes only the
-[Mensa IQ Challenge](https://www.mensa.org/mensa-iq-challenge/#test) link. External accounts, provider
-terms and paid report upgrades remain outside WeHire. Mensa describes its online challenge as
+Candidate account sections **02 DISC questionnaire** and **03 IQ Test Result Upload** are active.
+DISC is completed only through the built-in 28-group questionnaire; external DISC links and new
+report uploads have been retired. Legacy report/media history is retained for authorised review.
+IQ continues to offer administrator-managed external links, including the
+[Mensa IQ Challenge](https://www.mensa.org/mensa-iq-challenge/#test). Mensa describes its challenge as
 practice/entertainment and states it does not qualify users for membership; WeHire does not present
 its uploaded score as a verified intelligence measurement.
 
-1. Candidate selects an existing application and uploads **1–3 static images per assessment type and
+1. For IQ, the candidate selects an existing application and uploads **1–3 static images per
    submission**. PDF is not accepted for assessment screenshots. PNG/JPEG/WebP only, maximum 5 MiB
    per image, 16 megapixels and 8000 pixels on either side. Filename extension must match decoded
    content. Animation, malformed images and decompression bombs are rejected. Next's proxy permits
@@ -3344,12 +3343,12 @@ its uploaded score as a verified intelligence measurement.
    and decision filters apply before pagination and work together. Recommendation freshness uses only
    screening, resume and eligibility records; assessment records are deliberately absent.
 
-**Separation:** both DISC and IQ uploads are required, candidate-supplied and unverified. Neither changes
+**Separation:** the built-in DISC questionnaire and IQ upload are required and candidate-supplied. Neither changes
 eligibility, screening points, recommendations, ranking, routing or salary. No test questions are
 generated, sites scraped, test answers submitted, intelligence/personality inferred beyond the
 reported content, or hiring actions recommended from these assessments. Definitions/scales remain
 provider-specific; no percentile conversion, diagnosis or candidate ability prediction is generated.
-An application’s upload checklist remains incomplete until its resume and both DISC and IQ screenshots are received (1–3 images per assessment). Resume screening still starts independently; assessment values and interpretation failures never change screening outcomes or upload completeness. Existing applications show missing uploads without automatic historical processing.
+An application’s checklist remains incomplete until its resume, built-in DISC response and IQ screenshots are received (1–3 IQ images). Resume screening still starts independently; assessment values and interpretation failures never change screening outcomes or upload completeness. Existing applications show missing uploads without automatic historical processing.
 
 **Persistence:** migration `0025_assessment_results` adds `assessment_submissions`, `assessment_images`,
 `assessment_image_contents`, `assessment_extractions` and `assessment_interpretations`. Originals,
@@ -3794,3 +3793,129 @@ run history is retained and continues to show its original limit. The database's
 constraint is retained for historical rows; backend dispatch, evaluation and retrieval-output validation
 now enforce five. No migration, reindexing or environment change is needed for this budget reduction.
 Part 1 may still retrieve/rerank a broader local-Qwen pool; only its top five enter paid evaluation.
+
+## Built-in DISC questionnaire (responses only)
+
+The candidate DISC page now offers the project-owner-supplied 28 groups of four statements.
+Each group requires exactly one **most like me** and one **different least like me** selection;
+all 28 groups must be complete. Green/red thumb buttons are keyboard accessible and the page
+shows completion progress. Unsubmitted choices remain in memory only; leaving/reloading loses them.
+External DISC links and new report uploads are retired; only the built-in questionnaire is offered.
+
+**No scoring key was supplied.** Completed questionnaires save answers and show `scoring_status:
+not_configured`, `scores: null`. No D/I/S/C factors, percentages, styles, AI interpretations or
+validated-profile claims are generated. This was explicitly selected as the current scope.
+The saved questionnaire snapshot preserves the wording and group/statement positions (zero-based
+statement indexes). Staff/admin assessment views can inspect the candidate's selected responses.
+`awaiting_scoring` means answers were received, not that interpretation succeeded; the submission
+acknowledgement requiring successful interpretations is not shown for this state.
+
+The first built-in DISC response locks the application's questionnaire item. Missing résumé, IQ or
+mandatory answers stay independent. Original-key exact retries are safe; changed answers, new-key
+retakes, ownership injection and incomplete/duplicate groups are rejected. The submission holds the
+existing vacancy/application locks, and built-in rows are unique per application. Archived built-in
+responses cannot reopen submission. Historical external DISC reports remain available but neither
+satisfy completion nor block a first built-in response. New attempts after the six-month cooldown
+receive their own response slot. DISC stays outside screening, eligibility, candidate ranking and
+recommendations. The scoring and optional commentary extension is described below.
+
+API (authenticated candidate; POST also requires CSRF and Idempotency-Key):
+
+- `GET /applications/{application_id}/disc-questionnaire`
+- `POST /applications/{application_id}/disc-questionnaire/submissions`
+
+Existing candidate/staff/admin assessment endpoints expose a separate `builtin_disc` response;
+existing ownership/assignment/admin scope checks apply. No public file URLs are created.
+
+Apply the forward migration before using the updated backend:
+
+```bash
+# Repository root, existing Compose services:
+docker compose exec backend uv run --locked alembic upgrade head
+# Or from backend/ locally:
+uv run --locked alembic upgrade head
+```
+
+Migration `0035_builtin_disc` adds `builtin_disc_submissions` without rewriting prior records;
+downgrade refuses to discard submitted responses. No environment changes or backfill is needed.
+Focused checks: `uv run --locked pytest tests/test_disc_questionnaire.py tests/test_application_policy.py tests/test_assessments_api.py -q`.
+PostgreSQL cases require a **new empty disposable** `TEST_DATABASE_URL`, following the existing
+safe test instructions. No existing database should be reset.
+
+## Custom WeHire DISC scores and AI reflection
+
+This supersedes the response-only/scoring-not-configured scope described above. The supplied
+questionnaire is mapped explicitly in `backend/app/data/disc_mapping.json`; the human-readable
+112-statement review is `backend/app/data/disc_mapping.md`. These are **assumption-based project
+mappings**, not the original 123test key or a validated assessment. Multiple statements in a group
+can map to the same factor. Ambiguous assumptions are noted in the mapping JSON. No mappings are
+generated dynamically per candidate.
+
+The current opportunity counts are D=29, I=25, S=38 and C=20 (112 total). For each factor F:
+
+```text
+M = count of most-like choices assigned to F
+L = count of least-like choices assigned to F
+N = number of questionnaire statements assigned to F
+weight_F = (1 + (M - L) / N) / 2
+percentage_F = weight_F / sum(all four weights) * 100
+```
+
+`disc_scoring.py` uses exact rational arithmetic and largest-remainder rounding to two decimal
+places so the four shares always total **100.00%**. The N denominator adjusts for unequal mapping
+opportunities. Shares represent the custom method's relative preferences, **not percentiles,
+probabilities, intelligence, abilities or evidence of job suitability**. Exact ties remain ties;
+rounding tie-breaks never decide factor rank. The UI shows the pie/legend, raw M/L/N counts and
+formula. Do not compare these scores with external-provider DISC percentages.
+
+New completed questionnaires immediately persist a separate `builtin_disc_reports` score record
+with its mapping snapshot; submitted answers are never rewritten. If the shared `LLM_MODEL` and
+Alibaba credentials are configured, submission also queues `disc.explain`. Scores remain available
+when commentary is queued, fails or cannot be configured. Legacy response-only records receive a
+read-only calculated score preview; loading/reloading **never** starts paid work. The candidate
+can explicitly generate commentary for an older response or retry a failed commentary job using:
+
+`POST /applications/{application_id}/disc-questionnaire/report-jobs`
+
+This endpoint requires candidate ownership, active application context, CSRF and Idempotency-Key;
+extra body fields are rejected. Concurrent requests reuse active work. Jobs are owned by the same
+candidate and use the existing leases, scope revocation, capped whole-job retries (at most two
+attempts) and atomic completion. There are no automatic repair calls or hidden SDK retries.
+
+`app/prompts/disc_profile.py` and `app/agents/disc_profile.py` use **one accounted provider call per
+attempt**. Only backend-calculated factor counts/shares/rank ties are supplied—no names, contact
+details, résumé, vacancy, eligibility answers or recruitment results. The output schema contains
+reflection prose, work-preference statements, illustrative activities/role examples and reflection
+questions; it cannot replace scores. It must not infer qualifications, expertise or job suitability.
+Role examples are personal exploration ideas, not actual vacancies, adverts, hiring recommendations
+or employer matches. No job search is performed. Numeric percentages and links in generated prose
+are rejected. Raw prompts/responses are not added to accounting logs; actual provider token usage
+is recorded as agent `disc_profile`. Existing candidate/staff/admin permission boundaries remain.
+DISC data never enters the recruitment graph, candidate ranking, eligibility or matching scores.
+
+Apply forward migration `0036_builtin_disc_reports` before starting the updated backend/workers:
+
+```bash
+# Repository root with Compose running:
+docker compose exec backend uv run --locked alembic upgrade head
+# Local alternative from backend/:
+uv run --locked alembic upgrade head
+```
+
+No environment changes, historical backfill, or database reset is needed. Scores for older responses
+are available without a paid regeneration; commentary is generated only through explicit submission
+or the candidate's generation button. Downgrade refuses to discard persisted reports. Run focused
+mocked checks with `uv run --locked pytest tests/test_disc_profiles.py tests/test_disc_questionnaire.py -q`;
+PostgreSQL cases require a **new empty** disposable `TEST_DATABASE_URL` per the safe test instructions.
+
+DISC commentary generation receives an explicit backend `allowed_factors` list. Its per-result
+JSON schema restricts career factor labels to that list, uses `uniqueItems:true`, and bounds the
+array length to the allowed factor count. Prompt and post-generation validation use the same
+leading-rank/tie policy. `llm_calls.validation_errors` distinguishes `disc_factor_not_allowed`
+from `disc_duplicate_factor`, with safe paths such as `career_exploration[0].factors[1]`; rejected
+values and generated text are not logged. Older generic diagnostics are not rewritten. This change
+adds no repair calls, migrations, provider retries or score changes.
+
+### Built-in DISC only
+
+Candidates now complete DISC only through the 28-group WeHire questionnaire. External DISC test links and report uploads are retired (the multipart DISC upload route rejects new requests). The external test catalogue and its administration accept IQ links only. Historical DISC reports and images remain available through existing authorised history/media APIs, but do not satisfy DISC completion or prevent a first built-in questionnaire response. IQ uploads and links are unchanged. No new migration or environment setting is required for this retirement.

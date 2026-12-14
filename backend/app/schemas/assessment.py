@@ -6,9 +6,10 @@ from app.schemas.vacancy import Input
 import re
 
 Kind = Literal["disc", "iq"]
-# Legacy provider slugs from before test links became administrator-managed (assessment_links);
-# still accepted so older clients and stored submissions keep working.
-PROVIDERS = {"disc": {"123test", "crystal", "truity"}, "iq": {"mensa"}}
+UploadKind = Literal["iq"]
+# Legacy IQ provider slug remains supported alongside administrator-managed IQ links.
+# Kind still includes DISC solely for retained historical artifacts and queued jobs.
+PROVIDERS = {"iq": {"mensa"}}
 
 class AssessmentSnapshot(Input, RetiredRepairCompatibility):
     submission_id: int = Field(gt=0)

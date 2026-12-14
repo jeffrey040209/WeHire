@@ -1,0 +1,75 @@
+"""Keep answers final; custom scores and background reflection are stored separately."""
+import json
+from functools import lru_cache
+from pathlib import Path
+from sqlalchemy.exc import IntegrityError
+from app.core.datetime_display import display_datetime
+from app.crud import disc as store, documents as document_store
+from app.services import documents, application_policy, application_context, audit, disc_reports, jobs
+
+
+@lru_cache(maxsize=1)
+def definition():
+    return json.loads((Path(__file__).resolve().parents[1] / "data" / "disc_questionnaire.json").read_text())
+
+
+def describe(db, record):
+    if record is None:
+        return None
+    return {"id": record.id, "application_id":record.application_id, "questionnaire_id": record.questionnaire_id,
+        "submitted_at": display_datetime(record.created_at), "answers": record.answers,
+        "groups": record.questionnaire["groups"], "status": "submitted",
+        **disc_reports.describe(db,record)}
+
+
+def view(db, application_id, user_id):
+    application = documents.owned(db, application_id, user_id)
+    return {"application_id": application_id, "questionnaire": definition(),
+        "can_submit": documents.context(db, application)[2] and application_policy.can_submit(db, application, "disc"),
+        "submission": describe(db, store.submission(db, application_id))}
+
+
+def submit(db, application_id, user_id, payload, key):
+    application = documents.owned(db, application_id, user_id)
+    document_store.lock_application_vacancy(db, application)
+    application = document_store.application(db, application_id, lock=True)
+    documents.owned(db, application_id, user_id)
+    answers = [item.model_dump() for item in sorted(payload.answers, key=lambda item: item.group)]
+    existing = store.submission(db, application_id, include_deleted=True)
+    if existing:
+        if existing.deleted_at is not None or existing.idempotency_key != key or existing.questionnaire_id != payload.questionnaire_id or existing.answers != answers:
+            raise documents.DocumentError(409, "Your DISC response is already submitted and is final.")
+        return {**view(db, application_id, user_id), "replayed": True}
+    if payload.questionnaire_id != definition()["questionnaire_id"]:
+        raise documents.DocumentError(409, "The questionnaire changed. Reload before submitting.")
+    if not documents.context(db, application)[2] or not application_policy.can_submit(db, application, "disc"):
+        raise documents.DocumentError(409, "DISC submission is closed for this application. A submitted DISC response cannot be replaced.")
+    config = documents.context(db, application)[1]
+    application_context.pin(db, application, config, user_id, "candidate_confirmation")
+    try:
+        record = store.add(db, application_id=application_id, configuration_id=config.id, submitted_by=user_id,
+            questionnaire_id=payload.questionnaire_id, idempotency_key=key,
+            questionnaire=definition(), answers=answers)
+        disc_reports.enqueue(db, application, record, "submission", automatic=True)
+        audit.record(db, "assessment.submitted", actor_id=user_id, vacancy_id=application.vacancy_id,
+            application_id=application_id, configuration_id=config.id)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise documents.DocumentError(409, "DISC submission changed concurrently. Reload to check your saved response.") from None
+    return {**view(db, application_id, user_id), "replayed": False}
+
+
+def request_report(db, application_id, user_id, key):
+    application = documents.owned(db,application_id,user_id)
+    document_store.lock_application_vacancy(db,application)
+    application = document_store.application(db,application_id,lock=True)
+    documents.owned(db,application_id,user_id)
+    submission = store.submission(db,application_id)
+    if not submission:
+        raise documents.DocumentError(409,"Complete your DISC questionnaire before generating commentary")
+    if not documents.context(db,application)[2]:
+        raise documents.DocumentError(409,"This application is read-only")
+    disc_reports.enqueue(db,application,submission,key)
+    db.commit()
+    return view(db,application_id,user_id)

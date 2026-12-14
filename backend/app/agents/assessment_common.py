@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
 from app.prompts import assessment as prompts
 from app.prompts.rendering import render_prompt
+from app.schemas.disc_report import DiscFactorValidationError
 from app.schemas.assessment import (
     ReportExtraction,
     Explanation,
@@ -63,6 +64,8 @@ def validate_report(report, count):
 
 
 FIELDS = {
+    "overview", "work_preferences", "career_exploration", "theme", "factors", "activities",
+    "example_roles", "illustrative_only", "reflection_questions", "self_reflection_only",
     "status",
     "transcriptions",
     "fields",
@@ -79,6 +82,8 @@ FIELDS = {
 
 def feedback(error):
     """Value-free paths/types so llm_calls shows exactly what failed."""
+    if isinstance(error, DiscFactorValidationError):
+        return [{"type": error.code, "path": error.path}]
     if isinstance(error, ValidationError):
         return [
             {

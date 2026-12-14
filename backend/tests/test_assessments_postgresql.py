@@ -31,8 +31,8 @@ def test_upload_images_interpret_and_preserve_screening_separation(queue,monkeyp
     monkeypatch.setattr(AlibabaProvider,'generate',generate)
     images=[validate(picture(),'result.png')]
     with q.sessions() as db:
-        result=assessments.upload(db,case.app,case.candidate,'disc','123test',images,'assessment-upload-001')
-        assert assessments.upload(db,case.app,case.candidate,'disc','123test',images,'assessment-upload-001')['replayed']
+        result=assessments.upload(db,case.app,case.candidate,'iq','mensa',images,'assessment-upload-001')
+        assert assessments.upload(db,case.app,case.candidate,'iq','mensa',images,'assessment-upload-001')['replayed']
         assert db.scalar(select(func.count()).select_from(AssessmentSubmission))==1
         assert db.scalar(select(func.count()).select_from(ProcessingJob))==1
         assert db.scalar(select(func.count()).select_from(AssessmentImageContent))==1
@@ -42,13 +42,13 @@ def test_upload_images_interpret_and_preserve_screening_separation(queue,monkeyp
         assert db.scalar(select(func.count()).select_from(AssessmentExtraction))==1
         assert db.scalar(select(func.count()).select_from(AssessmentInterpretation))==1
         calls=list(db.scalars(select(LLMCall)));assert len(calls)==2
-        assert {call.agent_name for call in calls}=={'assessment_ocr','disc_interpretation'}
+        assert {call.agent_name for call in calls}=={'assessment_ocr','iq_interpretation'}
         assert sum(call.total_tokens for call in calls)==60
         run=db.scalar(select(RecruitmentRun));assert run.kind=='assessment' and run.status=='ready'
         assert db.scalar(select(func.count()).select_from(ScreeningResult))==0
         assert db.scalar(select(func.count()).select_from(ScreeningRecommendation))==0
         listing=assessments.listing(db,case.app,case.candidate)
-        assert listing['completion']['processing']['disc']=='succeeded'
+        assert listing['completion']['processing']['iq']=='succeeded'
         candidate=listing['items'][0]
         assert 'explanation' not in candidate and 'extracted' not in candidate
         staff=assessments.listing(db,case.app,q.user_id,staff=True)['items'][0]
@@ -60,14 +60,16 @@ def test_upload_images_interpret_and_preserve_screening_separation(queue,monkeyp
 def test_limits_cross_candidate_idempotency_and_versions(queue,monkeypatch):
     q=queue;case=setup(q,monkeypatch);images=[validate(picture(),'result.png')]
     with q.sessions() as db:
-        with pytest.raises(documents.DocumentError):assessments.upload(db,case.app,case.candidate,'disc','123test',images*4,'too-many-001')
+        with pytest.raises(documents.DocumentError):assessments.upload(db,case.app,case.candidate,'iq','mensa',images*4,'too-many-001')
         db.rollback()
-        with pytest.raises(documents.DocumentError):assessments.upload(db,case.app,q.user_id,'disc','123test',images,'wrong-owner-001')
+        with pytest.raises(documents.DocumentError):assessments.upload(db,case.app,q.user_id,'iq','mensa',images,'wrong-owner-001')
         db.rollback()
-        first=assessments.upload(db,case.app,case.candidate,'disc','123test',images*3,'three-images-001')
+        first=assessments.upload(db,case.app,case.candidate,'iq','mensa',images*3,'three-images-001')
         with pytest.raises(documents.DocumentError):assessments.upload(db,case.app,case.candidate,'iq','mensa',images,'three-images-001')
         db.rollback()
-        second=assessments.upload(db,case.app,case.candidate,'disc','truity',images,'replace-images-001')
-        assert first['submission_id']!=second['submission_id']
-        assert [row.version for row in assessments.store.submissions(db,case.app,'disc')]==[2,1]
-        assert db.scalar(select(func.count()).select_from(AssessmentImage))==4
+        with pytest.raises(documents.DocumentError) as error:
+            assessments.upload(db,case.app,case.candidate,'iq','mensa',images,'replace-images-001')
+        assert error.value.status==409
+        db.rollback()
+        assert [row.version for row in assessments.store.submissions(db,case.app,'iq')]==[1]
+        assert db.scalar(select(func.count()).select_from(AssessmentImage))==3

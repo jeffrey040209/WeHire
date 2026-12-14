@@ -313,7 +313,7 @@ Complete preparation: use Recruitment workflow → Start preparation with the sa
 (`null` by default); opt-in uses the existing salary request shape and public-search confirmation.
 Review/apply/approval/publication/save requests resume the graph; no approval is automatic.
 
-DISC and IQ results: candidate uploads use multipart `provider` and repeated `files` entries (1–3
+IQ results: candidate uploads use multipart `provider` and repeated `files` entries (1–3
 static PNG/JPEG/WebP, at most 5 MiB each). Select local files and enable the second/third entries only
 when needed. CSRF and request keys are injected; `reuse_assessment_request_key=true` replays the same
 unchanged batch. Upload queues interpretation automatically; staff can explicitly reinterpret using
@@ -321,10 +321,10 @@ the separate request. Candidate history excludes internal interpretations. Admin
 filters use `application_recommendation_filter` and `application_decision_filter`, applied server-side
 before pagination. Screenshots and reported fields do not affect screening or recommendations.
 
-Required uploads: send a resume, then DISC and IQ screenshot batches for the same
+Required inputs: send a resume, the built-in DISC questionnaire, and IQ screenshots for the same
 `resume_application_id`. Responses expose `completion.complete`, `received` and `missing`;
 both assessment types are required, independently of interpretation success. Check Candidate
-history after uploading both. Resume screening and recommendation categories remain separate.
+history after submitting all items. Resume screening and recommendation categories remain separate.
 
 Salary result responses include `interpretation.proposal` (AI range, cited source IDs and rationale).
 `calculation.minimum/maximum` are the validated AI proposal that approval/application use;
@@ -369,3 +369,31 @@ upload permissions, so submitting a resume does not close missing DISC/IQ upload
 be submitted only once; exact original-key retries are safe, replacements/new-key edits return 409.
 Apply migration `0034_application_reapplication` before testing; never modify timestamps in an
 existing database to simulate the cutoff (use the isolated mocked tests instead).
+
+## Built-in DISC questionnaire
+
+The **Built-in DISC** folder loads the supplied 28 groups and submits complete responses.
+Use the candidate's session and `resume_application_id`. The sample POST body contains synthetic
+choices: replace them with the intended responses and explicitly set
+`allow_builtin_disc_submission=true` before sending. The request automatically retains a
+`builtin_disc_request_key` for exact retries; a new key does not permit edits/retakes. The request fetches the session CSRF token automatically before submission. Both most_like and least_like are zero-based statement
+indexes 0–3; they must differ. Include group IDs 1–28 exactly once.
+
+Successful responses return saved answers and custom deterministic scores, as described below.
+Only the first built-in response locks the questionnaire; historical external DISC reports do not.
+External DISC links and new report uploads are no longer offered. Apply migrations through
+`0036_builtin_disc_reports` before using the built-in profile and commentary extension.
+
+### Custom DISC profile and commentary
+
+Apply `0036_builtin_disc_reports`. Completed responses now return deterministic custom scores and,
+when configured, queue background AI commentary. Existing response GETs never create jobs. The
+Built-in DISC folder also offers **Generate DISC commentary** for an already submitted response.
+Enable `allow_disc_commentary=true` deliberately, then send the request; it fetches CSRF and retains
+a request key automatically. It may consume model tokens. Repeated active requests reuse the job;
+refreshing the questionnaire GET polls saved status/results without calling the model. Career examples
+are illustrative self-reflection suggestions, separate from recruitment decisions and real vacancies.
+
+### Built-in DISC only
+
+Candidates now complete DISC only through the 28-group WeHire questionnaire. External DISC test links and report uploads are retired (the multipart DISC upload route rejects new requests). The external test catalogue and its administration accept IQ links only. Historical DISC reports and images remain available through existing authorised history/media APIs, but do not satisfy DISC completion or prevent a first built-in questionnaire response. IQ uploads and links are unchanged. No new migration or environment setting is required for this retirement.

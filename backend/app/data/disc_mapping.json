@@ -1,0 +1,623 @@
+{
+  "method_id": "wehire-disc-custom-v1",
+  "questionnaire_id": "wehire-disc-1",
+  "description": "Assumption-based semantic mapping for self-reflection; not the 123test key and not a validated assessment.",
+  "groups": [
+    {
+      "group": 1,
+      "statements": [
+        {
+          "text": "People look up to me",
+          "factor": "I"
+        },
+        {
+          "text": "I tend to be a kind person",
+          "factor": "S"
+        },
+        {
+          "text": "I accept life as it comes",
+          "factor": "S"
+        },
+        {
+          "text": "People say I have a strong personality",
+          "factor": "D"
+        }
+      ],
+      "mapping_note": "Looking up to someone is interpreted as social influence; acceptance and kindness both map to steadiness."
+    },
+    {
+      "group": 2,
+      "statements": [
+        {
+          "text": "I find it difficult to relax",
+          "factor": "D"
+        },
+        {
+          "text": "I have a very wide circle of friends",
+          "factor": "I"
+        },
+        {
+          "text": "I am always ready to help others",
+          "factor": "S"
+        },
+        {
+          "text": "I like to behave correctly",
+          "factor": "C"
+        }
+      ],
+      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+    },
+    {
+      "group": 3,
+      "statements": [
+        {
+          "text": "I tend to do what I am told",
+          "factor": "C"
+        },
+        {
+          "text": "I like things to be very neat and tidy",
+          "factor": "C"
+        },
+        {
+          "text": "People can't put me down",
+          "factor": "D"
+        },
+        {
+          "text": "I enjoy having fun",
+          "factor": "I"
+        }
+      ],
+      "mapping_note": "Following instructions is assigned to compliance; resilience is assigned to dominance."
+    },
+    {
+      "group": 4,
+      "statements": [
+        {
+          "text": "I respect my elders and those in authority",
+          "factor": "C"
+        },
+        {
+          "text": "I am always willing to do new things - to take a risk",
+          "factor": "D"
+        },
+        {
+          "text": "I believe things will go well",
+          "factor": "I"
+        },
+        {
+          "text": "I am always willing to help",
+          "factor": "S"
+        }
+      ],
+      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+    },
+    {
+      "group": 5,
+      "statements": [
+        {
+          "text": "I am a neat and orderly person",
+          "factor": "C"
+        },
+        {
+          "text": "I am very active, both at work and play",
+          "factor": "I"
+        },
+        {
+          "text": "I am a very calm and placid person",
+          "factor": "S"
+        },
+        {
+          "text": "I generally get my own way",
+          "factor": "D"
+        }
+      ],
+      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+    },
+    {
+      "group": 6,
+      "statements": [
+        {
+          "text": "I am very contented with life",
+          "factor": "S"
+        },
+        {
+          "text": "I tend to trust people",
+          "factor": "I"
+        },
+        {
+          "text": "I like peace and quiet",
+          "factor": "S"
+        },
+        {
+          "text": "I have a very positive attitude",
+          "factor": "D"
+        }
+      ],
+      "mapping_note": "Contentment and peace both map to steadiness; a positive outlook is an ambiguous dominance assumption."
+    },
+    {
+      "group": 7,
+      "statements": [
+        {
+          "text": "I have a great deal of will power",
+          "factor": "D"
+        },
+        {
+          "text": "I always take notice of what other people say",
+          "factor": "S"
+        },
+        {
+          "text": "I try to be obliging",
+          "factor": "S"
+        },
+        {
+          "text": "I am always cheerful",
+          "factor": "I"
+        }
+      ],
+      "mapping_note": "Attending to others and obliging behaviour both map to steadiness."
+    },
+    {
+      "group": 8,
+      "statements": [
+        {
+          "text": "I am self-confident",
+          "factor": "D"
+        },
+        {
+          "text": "People say I am a sympathetic type",
+          "factor": "S"
+        },
+        {
+          "text": "I have a tolerant attitude towards life",
+          "factor": "S"
+        },
+        {
+          "text": "I am an assertive person",
+          "factor": "D"
+        }
+      ],
+      "mapping_note": "Self-confidence and assertiveness both map to dominance; sympathy and tolerance both map to steadiness."
+    },
+    {
+      "group": 9,
+      "statements": [
+        {
+          "text": "I never lose my temper",
+          "factor": "S"
+        },
+        {
+          "text": "I like things to be precise and correct",
+          "factor": "C"
+        },
+        {
+          "text": "I am very sure of myself",
+          "factor": "D"
+        },
+        {
+          "text": "I enjoy having a laugh and a joke",
+          "factor": "I"
+        }
+      ],
+      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+    },
+    {
+      "group": 10,
+      "statements": [
+        {
+          "text": "My behaviour is well disciplined",
+          "factor": "C"
+        },
+        {
+          "text": "People see me as being helpful",
+          "factor": "S"
+        },
+        {
+          "text": "I am always on the move",
+          "factor": "I"
+        },
+        {
+          "text": "I persevere until I get what I want",
+          "factor": "D"
+        }
+      ],
+      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+    },
+    {
+      "group": 11,
+      "statements": [
+        {
+          "text": "I enjoy competition",
+          "factor": "D"
+        },
+        {
+          "text": "I do not treat life too seriously",
+          "factor": "I"
+        },
+        {
+          "text": "I always consider others",
+          "factor": "S"
+        },
+        {
+          "text": "I am an agreeable type",
+          "factor": "S"
+        }
+      ],
+      "mapping_note": "Considering others and being agreeable both map to steadiness."
+    },
+    {
+      "group": 12,
+      "statements": [
+        {
+          "text": "I am very persuasive",
+          "factor": "I"
+        },
+        {
+          "text": "I see myself as a gentle person",
+          "factor": "S"
+        },
+        {
+          "text": "I am a very modest type",
+          "factor": "C"
+        },
+        {
+          "text": "I often come up with original ideas",
+          "factor": "D"
+        }
+      ],
+      "mapping_note": "Modesty is an ambiguous compliance assumption; original ideas are assigned to self-directed dominance."
+    },
+    {
+      "group": 13,
+      "statements": [
+        {
+          "text": "I am very helpful towards others",
+          "factor": "S"
+        },
+        {
+          "text": "I don't like tempting fate",
+          "factor": "C"
+        },
+        {
+          "text": "I don't give up easily",
+          "factor": "D"
+        },
+        {
+          "text": "People like my company",
+          "factor": "I"
+        }
+      ],
+      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+    },
+    {
+      "group": 14,
+      "statements": [
+        {
+          "text": "I tend to be a cautious person",
+          "factor": "C"
+        },
+        {
+          "text": "I am a very determined person",
+          "factor": "D"
+        },
+        {
+          "text": "I am good at convincing people",
+          "factor": "I"
+        },
+        {
+          "text": "I tend to be a friendly person",
+          "factor": "S"
+        }
+      ],
+      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+    },
+    {
+      "group": 15,
+      "statements": [
+        {
+          "text": "I don't scare easily",
+          "factor": "D"
+        },
+        {
+          "text": "People find my company stimulating",
+          "factor": "I"
+        },
+        {
+          "text": "I am always willing to follow orders",
+          "factor": "C"
+        },
+        {
+          "text": "I am a rather shy person",
+          "factor": "S"
+        }
+      ],
+      "mapping_note": "Shyness is an ambiguous steadiness assumption and does not measure social skill."
+    },
+    {
+      "group": 16,
+      "statements": [
+        {
+          "text": "I am very willing to change my opinion",
+          "factor": "S"
+        },
+        {
+          "text": "I like a good argument",
+          "factor": "D"
+        },
+        {
+          "text": "I tend to be an easy going type",
+          "factor": "S"
+        },
+        {
+          "text": "I always look on the bright side of life",
+          "factor": "I"
+        }
+      ],
+      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+    },
+    {
+      "group": 17,
+      "statements": [
+        {
+          "text": "I am a very social sort of person",
+          "factor": "I"
+        },
+        {
+          "text": "I am very patient",
+          "factor": "S"
+        },
+        {
+          "text": "I am a very self-sufficient sort of person",
+          "factor": "D"
+        },
+        {
+          "text": "I rarely raise my voice",
+          "factor": "S"
+        }
+      ],
+      "mapping_note": "Low voice and patience are assigned to steadiness; self-sufficiency to dominance."
+    },
+    {
+      "group": 18,
+      "statements": [
+        {
+          "text": "I am always ready and willing",
+          "factor": "S"
+        },
+        {
+          "text": "I am always keen to try new things",
+          "factor": "D"
+        },
+        {
+          "text": "I don't like arguments",
+          "factor": "S"
+        },
+        {
+          "text": "People describe me as high spirited",
+          "factor": "I"
+        }
+      ],
+      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+    },
+    {
+      "group": 19,
+      "statements": [
+        {
+          "text": "I enjoy taking a chance",
+          "factor": "D"
+        },
+        {
+          "text": "I tend to be very receptive to other people's ideas",
+          "factor": "S"
+        },
+        {
+          "text": "I am always polite and courteous",
+          "factor": "C"
+        },
+        {
+          "text": "I am a moderate rather than an extreme person",
+          "factor": "S"
+        }
+      ],
+      "mapping_note": "Receptiveness and moderation both map to steadiness."
+    },
+    {
+      "group": 20,
+      "statements": [
+        {
+          "text": "I tend to be a forgiving type",
+          "factor": "S"
+        },
+        {
+          "text": "I am a sensitive person",
+          "factor": "S"
+        },
+        {
+          "text": "I have a lot of energy and vigour",
+          "factor": "D"
+        },
+        {
+          "text": "I can mix with anybody",
+          "factor": "I"
+        }
+      ],
+      "mapping_note": "Sensitivity is an ambiguous steadiness assumption; energy is assigned to dominance."
+    },
+    {
+      "group": 21,
+      "statements": [
+        {
+          "text": "I enjoy chatting with people",
+          "factor": "I"
+        },
+        {
+          "text": "I control my emotions",
+          "factor": "C"
+        },
+        {
+          "text": "I am very conventional in my outlook",
+          "factor": "C"
+        },
+        {
+          "text": "I make decisions quickly",
+          "factor": "D"
+        }
+      ],
+      "mapping_note": "Emotion control and conventionality both map to compliance."
+    },
+    {
+      "group": 22,
+      "statements": [
+        {
+          "text": "I tend to keep my feelings to myself",
+          "factor": "S"
+        },
+        {
+          "text": "Accuracy is very important to me",
+          "factor": "C"
+        },
+        {
+          "text": "I like to speak my mind",
+          "factor": "D"
+        },
+        {
+          "text": "I am very friendly",
+          "factor": "I"
+        }
+      ],
+      "mapping_note": "Keeping feelings private is an ambiguous steadiness assumption."
+    },
+    {
+      "group": 23,
+      "statements": [
+        {
+          "text": "I like to handle things with diplomacy",
+          "factor": "C"
+        },
+        {
+          "text": "I am very daring",
+          "factor": "D"
+        },
+        {
+          "text": "Most people find me acceptable",
+          "factor": "I"
+        },
+        {
+          "text": "I feel satisfied with life",
+          "factor": "S"
+        }
+      ],
+      "mapping_note": "Diplomacy is an ambiguous compliance assumption; being accepted by others maps to influence."
+    },
+    {
+      "group": 24,
+      "statements": [
+        {
+          "text": "I am obedient",
+          "factor": "C"
+        },
+        {
+          "text": "I am always willing to have a go",
+          "factor": "D"
+        },
+        {
+          "text": "Loyalty is one of my strengths",
+          "factor": "S"
+        },
+        {
+          "text": "I have a good deal of charm",
+          "factor": "I"
+        }
+      ],
+      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+    },
+    {
+      "group": 25,
+      "statements": [
+        {
+          "text": "I tend to be an aggressive type",
+          "factor": "D"
+        },
+        {
+          "text": "I am good fun and have a lot of personality",
+          "factor": "I"
+        },
+        {
+          "text": "People tend to see me as an \"easy touch\"",
+          "factor": "S"
+        },
+        {
+          "text": "I tend to be rather timid",
+          "factor": "S"
+        }
+      ],
+      "mapping_note": "Being an easy touch and being timid are ambiguous steadiness assumptions, not deficits."
+    },
+    {
+      "group": 26,
+      "statements": [
+        {
+          "text": "I am good at motivating people",
+          "factor": "I"
+        },
+        {
+          "text": "Patience is one of my major strengths",
+          "factor": "S"
+        },
+        {
+          "text": "I am careful to say the right thing",
+          "factor": "C"
+        },
+        {
+          "text": "I have a strong desire to win",
+          "factor": "D"
+        }
+      ],
+      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+    },
+    {
+      "group": 27,
+      "statements": [
+        {
+          "text": "People find me easy to get on with",
+          "factor": "I"
+        },
+        {
+          "text": "I get a lot of satisfaction from helping others",
+          "factor": "S"
+        },
+        {
+          "text": "I always think things through",
+          "factor": "C"
+        },
+        {
+          "text": "I prefer to get things done now rather than later",
+          "factor": "D"
+        }
+      ],
+      "mapping_note": "Ease in social contact maps to influence; helping others to steadiness."
+    },
+    {
+      "group": 28,
+      "statements": [
+        {
+          "text": "I am good at analysing situations",
+          "factor": "C"
+        },
+        {
+          "text": "I get restless quickly",
+          "factor": "D"
+        },
+        {
+          "text": "I think about how my decisions might affect others",
+          "factor": "S"
+        },
+        {
+          "text": "People see me as relaxed and easy going",
+          "factor": "S"
+        }
+      ],
+      "mapping_note": "Restlessness is an ambiguous dominance assumption; consideration and calm both map to steadiness."
+    }
+  ]
+}

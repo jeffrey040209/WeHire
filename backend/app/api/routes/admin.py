@@ -54,9 +54,9 @@ class AssignmentInput(BaseModel):
 
 
 class TestLinkInput(BaseModel):
-    """An external DISC/IQ test candidates may take; the name doubles as the reported provider."""
+    """An external IQ test candidates may take; DISC uses the built-in questionnaire."""
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["disc", "iq"]
+    kind: Literal["iq"]
     name: str = Field(max_length=32)
     url: str = Field(max_length=500)
 
@@ -139,7 +139,7 @@ def protect_last_admin(db, user):
 
 @router.get("/summary")
 def summary(db: Session = Depends(get_db_session)) -> dict:
-    return {name: _persistence.record_count(db, model) for name, model in [
+    return {name: link_store.active_count(db) if name == "tests" else _persistence.record_count(db, model) for name, model in [
         ("users", User), ("vacancies", Vacancy), ("applications", Application), ("assignments", VacancyAssignment),
         ("tests", AssessmentLink),
     ]}
@@ -383,6 +383,8 @@ def create_test_link(payload: TestLinkInput, auth: AuthContext = Depends(require
 @router.patch("/tests/{link_id}")
 def update_test_link(link_id: RecordId, payload: TestLinkInput, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> dict:
     record = get_record(db, AssessmentLink, link_id)
+    if record.kind != "iq":
+        raise HTTPException(409,"External DISC test links are retired and cannot be edited")
     unique_link(db, payload, exclude_id=record.id)
     for field, value in (("kind", payload.kind), ("name", payload.name), ("url", payload.url)):
         _persistence.assign_value(record, (field,), value)

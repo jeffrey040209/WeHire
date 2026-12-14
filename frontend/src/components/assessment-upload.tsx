@@ -15,7 +15,6 @@ import { API_URL,type Identity } from "@/lib/api";
 const MAX_FILES=3,MAX_BYTES=5*1024*1024,TYPES=["image/png","image/jpeg","image/webp"];
 type TestLink={name:string;url:string};
 const COPY={
- disc:{step:"02",badge:"DISC",title:"Show us how you work.",lead:"Take a free DISC personality assessment, then upload screenshots of your result. It helps staff understand your working style."},
  iq:{step:"03",badge:"IQ",title:"Share your IQ result.",lead:"Complete the online IQ challenge, then upload screenshots of your score page."},
 };
 const size=(bytes:number)=>bytes<1048576?`${Math.round(bytes/1024)} KB`:`${(bytes/1048576).toFixed(1)} MB`;
@@ -32,7 +31,7 @@ function Thumb({file,onRemove,disabled}:{file:File;onRemove:()=>void;disabled:bo
  </li>;
 }
 
-export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity;kind:"disc"|"iq";initialApplicationId?:string}){
+export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity;kind:"iq";initialApplicationId?:string}){
  const [contexts,setContexts]=useState<{application_id:number;role_title:string;can_submit:boolean;can_submit_assessments?:Record<"disc"|"iq",boolean>}[]>([]),[application,setApplication]=useState("");
  const [files,setFiles]=useState<File[]>([]),[provider,setProvider]=useState("");
  const [links,setLinks]=useState<TestLink[]|null>(null);
@@ -41,7 +40,7 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
  const pending=useRef<{fingerprint:string;key:string}|null>(null);
  useEffect(()=>{let active=true;request<{items:typeof contexts}>("/candidate/resume-contexts").then(result=>{if(active){setContexts(result.items);setApplication(initialApplicationId?(result.items.some(row=>String(row.application_id)===initialApplicationId)?initialApplicationId:""):String(result.items[0]?.application_id||""));}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[initialApplicationId]);
  // Administrator-managed test catalogue; the chosen test's display name is the reported provider.
- useEffect(()=>{let active=true;request<Record<"disc"|"iq",TestLink[]>>("/candidate/assessment-links").then(result=>{if(!active)return;const list=result[kind]??[];setLinks(list);setProvider(current=>list.some(link=>link.name===current)?current:list[0]?.name??"");}).catch(()=>{if(active)setLinks([]);});return()=>{active=false;};},[kind]);
+ useEffect(()=>{let active=true;request<Record<"iq",TestLink[]>>("/candidate/assessment-links").then(result=>{if(!active)return;const list=result[kind]??[];setLinks(list);setProvider(current=>list.some(link=>link.name===current)?current:list[0]?.name??"");}).catch(()=>{if(active)setLinks([]);});return()=>{active=false;};},[kind]);
  const selectedContext=contexts.find(row=>String(row.application_id)===application);
  const active=selectedContext?{...selectedContext,can_submit:selectedContext.can_submit_assessments?.[kind]??false}:undefined;
  const canPick=!busy&&!!active?.can_submit&&files.length<MAX_FILES;
@@ -71,7 +70,7 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
    const csrf=await request<{csrf_token:string}>("/auth/csrf");const form=new FormData();form.append("provider",provider);files.forEach(file=>form.append("files",file));
    const response=await fetch(`${API_URL}/applications/${application}/assessments/${kind}`,{method:"POST",credentials:"include",headers:{"X-CSRF-Token":csrf.csrf_token,"Idempotency-Key":pending.current.key},body:form});
    const result=await response.json();if(!response.ok)throw new Error(typeof result.detail==="string"?result.detail:"Unable to upload these images.");
-   pending.current=null;setFiles([]);setContexts(rows=>rows.map(row=>String(row.application_id)===application?{...row,can_submit_assessments:{disc:row.can_submit_assessments?.disc??false,iq:row.can_submit_assessments?.iq??false,[kind]:false}}:row));setRefresh(n=>n+1);
+   pending.current=null;setFiles([]);setContexts(rows=>rows.map(row=>String(row.application_id)===application?{...row,can_submit_assessments:{disc:row.can_submit_assessments?.disc??false,iq:false}}:row));setRefresh(n=>n+1);
   }catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
 
@@ -98,7 +97,7 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
       <ol className="mt-6 space-y-6">
        <li><p className="text-xs font-semibold uppercase tracking-wider text-slate-400">1 · Take the assessment</p>
         {links===null?<p className="mt-3 flex items-center gap-2 text-sm text-slate-500"><Spinner className="size-3.5"/>Loading tests…</p>:!links.length?<p className="mt-3 rounded-xl bg-slate-50/80 px-3.5 py-3 text-sm text-slate-600 ring-1 ring-inset ring-slate-200/70">No tests are listed yet. Please check back later.</p>:<div className="mt-3 grid gap-2 sm:grid-cols-3">{links.map(link=><a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className="group flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/60 px-3.5 py-3 text-sm font-semibold text-slate-700 transition hover:-translate-y-px hover:border-brand-300 hover:text-brand-700 hover:shadow-lift">{link.name}<ArrowUpRight aria-hidden className="size-4 text-slate-400 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-500"/></a>)}</div>}
-        <p className="mt-2 text-xs leading-5 text-slate-500">{kind==="iq"?"Opens an external site. The online challenge is practice, not an official or verified IQ assessment.":"Opens an external site with its own account and privacy terms. Paid reports are optional."}</p>
+        <p className="mt-2 text-xs leading-5 text-slate-500">Opens an external site. The online challenge is practice, not an official or verified IQ assessment.</p>
        </li>
 
        <li><p className="text-xs font-semibold uppercase tracking-wider text-slate-400">2 · Choose application &amp; provider</p>

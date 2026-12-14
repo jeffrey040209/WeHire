@@ -46,10 +46,10 @@ def test_assessments_final_per_kind_and_idempotent(harness,monkeypatch):
     first=submit("first-iq");assert first.status_code==201,first.text
     assert submit("first-iq").json()["replayed"]
     assert submit("second-iq").status_code==409
-    assert submit("first-disc","disc").status_code==201
-    assert submit("second-disc","disc").status_code==409
+    assert submit("first-disc","disc").status_code==422
+    assert submit("second-disc","disc").status_code==422
     context=next(x for x in h.client.get("/candidate/resume-contexts").json()["items"] if x["application_id"]==app.id)
-    assert context["can_submit"] and context["can_submit_assessments"]=={"disc":False,"iq":False}
+    assert context["can_submit"] and context["can_submit_assessments"]=={"disc":True,"iq":False}
 
 
 def test_answers_final_but_replay_safe(harness,monkeypatch):

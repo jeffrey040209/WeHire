@@ -12,7 +12,7 @@ type Kind = "resume"|"disc"|"iq";
 
 const STEPS: {kind:Kind;label:string;icon:typeof FileText}[] = [
  {kind:"resume",label:"Resume",icon:FileText},
- {kind:"disc",label:"DISC result",icon:Fingerprint},
+ {kind:"disc",label:"DISC response",icon:Fingerprint},
  {kind:"iq",label:"IQ result",icon:Brain},
 ];
 
@@ -26,7 +26,7 @@ export function ApplicationCompletion({applicationId,refresh=0,current,roleTitle
    if(inFlight)return;
    inFlight=true;
    try{const data=await request<{completion:Completion}>(`/applications/${applicationId}/assessments`);if(active){setValue(data.completion);setError("");}}
-   catch{if(active){setValue(null);setError("Unable to check upload and interpretation status. Refresh this page to try again.");}}
+   catch{if(active){setValue(null);setError("Unable to check submission and interpretation status. Refresh this page to try again.");}}
    finally{inFlight=false;}
   }
   void load();const timer=setInterval(()=>{if(document.visibilityState!=="hidden")void load();},3000);
@@ -35,28 +35,29 @@ export function ApplicationCompletion({applicationId,refresh=0,current,roleTitle
  },[applicationId,refresh]);
  const attention=value&&Object.values(value.processing||{}).some(state=>["failed","needs_review","awaiting_staff"].includes(state));
  const pending=value&&Object.values(value.processing||{}).some(state=>["queued","running"].includes(state));
+ const unscored=["awaiting_scoring","awaiting_commentary"].includes(value?.processing?.disc??"");
  const done=value?STEPS.filter(step=>value.received[step.kind]).length:0;
  // Shown once per application in this browser, only after every required file is in and the
  // DISC and IQ interpretations have both succeeded (not while queued, running or needing review).
  const processed=!!value?.complete&&["disc","iq"].every(kind=>value.processing?.[kind]==="succeeded");
  const acknowledge=processed&&!dismissed&&window.localStorage.getItem(acknowledgementKey(applicationId))===null;
  const closeAcknowledgement=()=>{window.localStorage.setItem(acknowledgementKey(applicationId),new Date().toISOString());setDismissed(true);};
- return <section aria-label="Required application uploads" className={cn(cardClass,"p-5 sm:p-6")}>
+ return <section aria-label="Required application items" className={cn(cardClass,"p-5 sm:p-6")}>
   <div className="flex flex-wrap items-end justify-between gap-3">
-   <div><h2 className="text-lg font-semibold">{error?"Status unavailable":!value?"Checking application status":!value.complete?"Complete your required uploads":attention?"Files uploaded · interpretation needs attention":pending?"Files uploaded · interpretation in progress":"All required files uploaded"}</h2>
-    <p className="mt-1 text-sm text-slate-500">Each application needs a resume plus DISC and IQ result screenshots.</p></div>
-   {value&&<p className="text-sm font-semibold tabular-nums text-slate-700">{done}<span className="text-slate-400"> / {STEPS.length} files uploaded</span></p>}
+   <div><h2 className="text-lg font-semibold">{error?"Status unavailable":!value?"Checking application status":!value.complete?"Complete your application":attention?"Required items received · interpretation needs attention":pending?"Required items received · interpretation in progress":unscored?"Required items received · DISC commentary unavailable":"All required items received"}</h2>
+    <p className="mt-1 text-sm text-slate-500">Each application needs a resume, the built-in DISC questionnaire, and an IQ result screenshot.</p></div>
+   {value&&<p className="text-sm font-semibold tabular-nums text-slate-700">{done}<span className="text-slate-400"> / {STEPS.length} items received</span></p>}
   </div>
   {value&&<div aria-hidden className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-200/70"><div className={cn("h-full rounded-full transition-[width] duration-700 ease-out",attention?"bg-amber-500":"bg-gradient-to-r from-brand-500 to-emerald-500")} style={{width:`${done/STEPS.length*100}%`}}/></div>}
   {error?<p role="alert" className="mt-4 text-sm text-amber-700">{error}</p>
-  :!value?<p role="status" className="mt-4 flex items-center gap-2 text-sm text-slate-500"><Spinner/>Checking required uploads…</p>
+  :!value?<p role="status" className="mt-4 flex items-center gap-2 text-sm text-slate-500"><Spinner/>Checking required items…</p>
   :<ul className="mt-4 grid gap-2.5 sm:grid-cols-3">{STEPS.map(({kind,label,icon:Icon})=>{
    const received=value.received[kind],here=kind===current;
    const state=kind==="resume"?null:value.processing?.[kind];
    const problem=state&&["failed","needs_review","awaiting_staff"].includes(state);
    const successful=received&&(kind==="resume"||state==="succeeded");
-   const labels:Record<string,string>={failed:"Interpretation failed",queued:"Interpretation queued",running:"Interpreting…",awaiting_staff:"Awaiting staff processing",needs_review:"Report needs review",succeeded:"Interpretation complete"};
-   const statusLabel=!received?"Upload required":kind==="resume"?"File uploaded":labels[state||""]||"Uploaded · processing unconfirmed";
+   const labels:Record<string,string>={failed:"Interpretation failed",queued:"Interpretation queued",running:"Interpreting…",awaiting_staff:"Awaiting staff processing",needs_review:"Report needs review",awaiting_scoring:"Answers saved · scoring not configured",awaiting_commentary:"Scores ready · AI commentary unavailable",succeeded:"Interpretation complete"};
+   const statusLabel=!received?(kind==="disc"?"Questionnaire required":"Upload required"):kind==="resume"?"File uploaded":labels[state||""]||"Uploaded · processing unconfirmed";
    return <li key={kind}><Link aria-current={here?"page":undefined} href={kind==="resume"?`/candidate/resume?application_id=${applicationId}`:`/candidate/assessments/${kind}?application_id=${applicationId}`}
     className={cn("group flex h-full items-center gap-3 rounded-2xl border p-3 transition duration-200 hover:-translate-y-px hover:shadow-lift",
      problem?"border-amber-300 bg-amber-50/70":here?"border-brand-300 bg-brand-50/70 ring-2 ring-brand-100":successful?"border-emerald-200/80 bg-emerald-50/50":"border-slate-200/80 bg-white/50")}>

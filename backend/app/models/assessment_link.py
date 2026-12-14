@@ -1,4 +1,4 @@
-"""Administrator-managed external DISC/IQ test links that candidates can choose from."""
+"""External IQ test links; historical DISC links are retained but no longer offered."""
 from sqlalchemy import CheckConstraint, Identity, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 

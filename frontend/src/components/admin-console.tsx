@@ -19,7 +19,7 @@ import { ActionMenu, type MenuAction } from "@/components/ui/menu";
 import { RollingGroup, RollingNumber, ease, popHidden, popShown, popSpring, popTransition } from "@/components/ui/motion";
 import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { TonePill, decisionTones, humanise, recommendationTones, toneStyle } from "@/components/ui/tones";
+import { TonePill, decisionTones, humanise, recommendationTones } from "@/components/ui/tones";
 import { Avatar, UserMenu } from "@/components/user-menu";
 import { adminRequest } from "@/lib/admin-api";
 import type { Identity } from "@/lib/api";
@@ -30,7 +30,7 @@ import { RecordId } from "@/components/ui/record-id";
 export type Section = "users" | "vacancies" | "assignments" | "applications" | "tests";
 type ScreeningScore = { final_total: string | null; earned_points: string; assessed_weight: string; status: string };
 type ScoreScope = { configuration_id: number; vacancy_id: number; title: string; version: number };
-type Row = { kind?: "disc" | "iq"; name?: string; url?: string; screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
+type Row = { kind?: "iq"; name?: string; url?: string; screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
 type Page = { items: Row[]; total: number; score_scopes?: ScoreScope[] };
 
 function ApplicationScore({ row }: { row: Row }) {
@@ -44,7 +44,7 @@ function ApplicationTones({ row, className }: { row: Row; className?: string }) 
   const ai = row.recommendation ?? "", decided = row.decision ?? "not_reviewed";
   return <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
     <TonePill tone={recommendationTones[ai]} fallback={ai ? humanise(ai) : "No AI recommendation"} title="AI recommendation" />
-    <TonePill plain tone={decisionTones[decided]} fallback={humanise(decided)} title="Latest human decision" />
+    <TonePill tone={decisionTones[decided]} fallback={humanise(decided)} title="Latest human decision" />
   </div>;
 }
 type Mode = "user" | "password" | "roles" | "vacancy" | "edit-vacancy" | "assignment" | "test" | "edit-test";
@@ -170,7 +170,7 @@ function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolea
         </>}
         {["vacancy", "edit-vacancy"].includes(state.mode) && <TextField name="title" label="Vacancy title" icon={<BriefcaseBusiness />} required maxLength={200} defaultValue={state.row?.title ?? ""} hint={state.mode === "vacancy" ? studio ? "Next, you will set up the job description, scorecard and approval in the vacancy studio." : "Staff assigned to this vacancy set up the job description, scorecard and approval in the vacancy studio." : "Changes the vacancy title only."} />}
         {["test", "edit-test"].includes(state.mode) && <>
-          <label className="block"><span className={fieldLabel}>Test type</span><select name="kind" defaultValue={state.row?.kind ?? "disc"} className={selectClass}><option value="disc">DISC personality test</option><option value="iq">IQ test</option></select></label>
+          <input type="hidden" name="kind" value="iq" /><p className="text-sm text-slate-500">External IQ test · DISC uses the built-in questionnaire.</p>
           <TextField name="name" label="Display name" icon={<Tag />} required maxLength={32} defaultValue={state.row?.name ?? ""} hint="Shown to candidates, e.g. Mensa Norway. Up to 32 characters." />
           <TextField name="url" type="url" label="Test link" icon={<Globe />} required maxLength={500} pattern="https://.*" defaultValue={state.row?.url ?? ""} placeholder="https://" hint="Must start with https://. Choose tests that show the result for free." />
         </>}
@@ -397,7 +397,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
           {section==="applications"&&<div className="flex flex-wrap gap-4 border-b border-slate-200 p-4">
            <label className="text-xs font-medium">Vacancy / scorecard<select aria-label="Filter vacancy scorecard" className={cn(inputClass,"mt-1 h-10 min-w-48")} value={scoreScope} onChange={e=>{setScoreScope(e.target.value);setScoreOrder(e.target.value ? "desc" : "default");setPage(0);}}><option value="">All vacancies</option>{scoreScopes.map(scope=><option key={scope.configuration_id} value={scope.configuration_id}>{scope.title}{scoreScopes.filter(other=>other.title===scope.title).length>1?` (scorecard v${scope.version})`:""}</option>)}</select></label>
            <label className="text-xs font-medium">Sort by<select aria-label="Sort screening scores" className={cn(inputClass,"mt-1 h-10 min-w-40")} value={scoreOrder} onChange={e=>{setScoreOrder(e.target.value);setPage(0);}}><option value="default">Application order</option><option value="desc" disabled={!scoreScope}>Score: highest first</option><option value="asc" disabled={!scoreScope}>Score: lowest first</option></select></label>
-           <label className="text-xs font-medium">AI recommendation<select aria-label="Filter AI recommendation" style={toneStyle(recommendationTones[recommendation])} className={cn(inputClass,"tone-dot mt-1 h-10 min-w-48",recommendation!=="all"&&"tone-select")} value={recommendation} onChange={e=>{setRecommendation(e.target.value);setPage(0);}}>{['all',...Object.keys(recommendationTones)].map(value=><option key={value} value={value} className="tone-dot" style={toneStyle(recommendationTones[value])}>{recommendationTones[value]?.label??"All recommendations"}</option>)}</select></label>
+           <label className="text-xs font-medium">AI recommendation<select aria-label="Filter AI recommendation" className={cn(inputClass,"mt-1 h-10 min-w-48")} value={recommendation} onChange={e=>{setRecommendation(e.target.value);setPage(0);}}>{['all',...Object.keys(recommendationTones)].map(value=><option key={value} value={value}>{recommendationTones[value]?.label??"All recommendations"}</option>)}</select></label>
            <label className="text-xs font-medium">Decision<select aria-label="Filter decision" className={cn(inputClass,"mt-1 h-10 min-w-40")} value={decision} onChange={e=>{setDecision(e.target.value);setPage(0);}}>{['all',...Object.keys(decisionTones)].map(value=><option key={value} value={value}>{decisionTones[value]?.label??"All decisions"}</option>)}</select></label>
           </div>}
           {loading && !rows.length ? <div role="status" aria-live="polite" className="divide-y divide-slate-200/60">

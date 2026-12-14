@@ -1,4 +1,6 @@
-"""Administrator-managed DISC/IQ test links: admin-only writes, validation, candidate visibility."""
+"""Administrator-managed IQ test links: admin-only writes, validation, candidate visibility."""
+from app.models import AssessmentLink
+
 from test_admin import administrator  # noqa: F401 -- fixture
 from test_auth import harness, ORIGIN  # noqa: F401
 
@@ -31,11 +33,11 @@ def test_admin_manages_links_and_candidates_see_only_active_ones(administrator):
 
 def test_link_validation_and_duplicates(administrator):
     h = administrator
-    body = {"kind": "disc", "name": "Open DISC", "url": "https://example.org/disc"}
+    body = {"kind": "iq", "name": "Open IQ", "url": "https://example.org/iq"}
     assert h.client.post("/admin/tests", headers=h.headers, json=body).status_code == 201
     assert h.client.post("/admin/tests", headers=h.headers, json={**body, "url": "https://example.org/other"}).status_code == 409
-    assert h.client.post("/admin/tests", headers=h.headers, json={**body, "name": "open disc"}).status_code == 409
-    assert h.client.post("/admin/tests", headers=h.headers, json={**body, "kind": "iq"}).status_code == 201  # other type is separate
+    assert h.client.post("/admin/tests", headers=h.headers, json={**body, "name": "open iq"}).status_code == 409
+    assert h.client.post("/admin/tests", headers=h.headers, json={**body, "kind": "disc"}).status_code == 422
     for bad in [{"url": "http://example.org/x"}, {"url": "https://user:pw@example.org/x"}, {"url": "javascript:alert(1)"},
                 {"url": "https://localhost/x"}, {"name": "   "}, {"name": "x" * 33}, {"kind": "big5"}, {"extra": 1}]:
         assert h.client.post("/admin/tests", headers=h.headers, json={**body, "name": "Unique", **bad}).status_code == 422, bad
@@ -51,3 +53,14 @@ def test_only_administrators_can_write_and_only_candidates_read_the_catalogue(ha
             json={"kind": "iq", "name": "Attack", "url": "https://example.org/"}).status_code == 403
     h.login(who="hr")
     assert h.client.get("/candidate/assessment-links").status_code == 403
+
+
+def test_legacy_disc_links_are_not_offered_or_manageable(administrator):
+    h=administrator
+    row=AssessmentLink(kind="disc",name="Legacy DISC",url="https://example.org/disc")
+    h.db.add(row);h.db.commit()
+    assert row.id not in [item["id"] for item in h.client.get("/admin/tests?include_archived=true").json()["items"]]
+    assert "disc" not in candidate_links(h)
+    assert h.client.patch(f"/admin/tests/{row.id}",headers=h.headers,
+        json={"kind":"iq","name":"Converted","url":"https://example.org/converted"}).status_code==409
+    h.db.refresh(row);assert row.kind=="disc" and row.deleted_at is None

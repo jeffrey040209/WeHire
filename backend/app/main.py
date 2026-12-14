@@ -31,6 +31,7 @@ from app.api.routes.vacancy_context import router as vacancy_context_router
 from app.api.routes.setup import router as setup_router
 from app.api.routes.salary import router as salary_router
 from app.api.routes.assessments import router as assessment_router
+from app.api.routes.disc import router as disc_router
 from app.core.config import get_settings
 from app.db.session import dispose_engine
 
@@ -67,6 +68,7 @@ app.include_router(jobs_router)
 app.include_router(scorecards_router)
 app.include_router(documents_router)
 app.include_router(assessment_router)
+app.include_router(disc_router)
 app.include_router(candidate_vacancies_router)
 app.include_router(evidence_router)
 app.include_router(questionnaires_router)

@@ -10,7 +10,7 @@ from app.core.security import AuthContext,require_csrf
 from app.db.session import get_db_session
 from app.services import assessments as service,documents,jobs
 from app.services.assessment_images import MAX_BYTES,validate,ImageError
-from app.schemas.assessment import Kind
+from app.schemas.assessment import UploadKind
 
 router=APIRouter(tags=['External assessments'])
 Id=Annotated[int,Path(gt=0)]
@@ -25,7 +25,7 @@ def staff_mutation(auth:AuthContext=Depends(require_csrf)):return require_staff(
 
 @router.get('/candidate/assessment-links')
 def candidate_links(auth:AuthContext=Depends(require_candidate),db:Session=Depends(get_db_session)):
-    """Administrator-managed external DISC/IQ tests a candidate can choose from."""
+    """Administrator-managed external IQ tests; DISC is built in."""
     return service.links(db)
 
 @router.get('/applications/{application_id}/assessments')
@@ -33,7 +33,7 @@ def candidate_list(application_id:Id,auth:AuthContext=Depends(require_candidate)
     return call(service.listing,db,application_id,auth.user.id)
 
 @router.post('/applications/{application_id}/assessments/{kind}',status_code=201,max_body_size=MAX_BYTES*3+65536)
-async def upload(application_id:Id,kind:Kind,request:Request,idempotency_key:Key,
+async def upload(application_id:Id,kind:UploadKind,request:Request,idempotency_key:Key,
                  auth:AuthContext=Depends(candidate_mutation),db:Session=Depends(get_db_session)):
     await run_in_threadpool(call,service.scope,db,application_id,auth.user.id)
     if request.headers.get('content-type','').split(';',1)[0]!='multipart/form-data':raise HTTPException(415,'Use multipart/form-data')

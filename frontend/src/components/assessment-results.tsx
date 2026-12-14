@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { API_URL } from "@/lib/api";
 import { Brain, Check, CircleAlert, FileText, Files, Fingerprint, ImageOff, LoaderCircle, RefreshCw } from "lucide-react";
+import { DiscResponse, type SavedDisc } from "@/components/disc-response";
 import { Dialog } from "@/components/ui/dialog";
 import { FileCard } from "@/components/ui/file-card";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
@@ -14,7 +15,7 @@ const words=(value?:string|null)=>value?value.replaceAll("_"," "):"";
 
 type Explanation={summary_sentences:string[];highlights:string[];limitations:string[]};
 type Submission={interpretation_history?:{job_id:number;status:string;explanation:Explanation|null}[];report_status?:string;id:number;kind:"disc"|"iq";version:number;provider:string;status:string;failure_reason:string|null;images:{id:number;position:number;original_filename:string}[];extracted?:{status:string;fields:{label:string;value:string;image:number;quote:string}[]};explanation?:Explanation};
-type Data={completion?:{complete:boolean;missing:string[];received?:Record<string,boolean>;processing?:Record<string,string>};items:Submission[];resumes?:{id:number;original_filename:string;version:number;file_type?:string;size_bytes?:number;created_at?:string}[]};
+type Data={builtin_disc?:SavedDisc|null;completion?:{complete:boolean;missing:string[];received?:Record<string,boolean>;processing?:Record<string,string>};items:Submission[];resumes?:{id:number;original_filename:string;version:number;file_type?:string;size_bytes?:number;created_at?:string}[]};
 
 function BoldSummary({value}:{value:Explanation}){
  const highlights=[...new Set(value.highlights)].sort((a,b)=>b.length-a.length);
@@ -36,7 +37,7 @@ export function AssessmentResults({applicationId,mode="staff",kind,focus}:{appli
  const base=`${mode==="candidate"?"":`/${mode}`}/applications/${applicationId}`;
  const load=useCallback(async()=>{try{setData(await request<Data>(`${base}/assessments`));setError("");}catch(e){setError((e as Error).message);}},[base]);
  useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>clearTimeout(timer);},[load]);
- const pending=data?.items.some(item=>["queued","running"].includes(item.status));
+ const pending=data?.items.some(item=>["queued","running"].includes(item.status))||!!data?.builtin_disc?.report_job&&["queued","running"].includes(data.builtin_disc.report_job.status);
  const root=useRef<HTMLElement>(null),focused=useRef(false);
  // Opened from a specific file chip: bring that file's section into view once, with a brief highlight.
  useEffect(()=>{
@@ -48,7 +49,7 @@ export function AssessmentResults({applicationId,mode="staff",kind,focus}:{appli
  },[data,focus]);
  useEffect(()=>{if(!pending)return;const timer=setInterval(()=>void load(),3000);return()=>clearInterval(timer);},[load,pending]);
  async function retry(id:number){setBusy(true);key.current??=crypto.randomUUID();try{await request(`${base}/assessments/${id}/interpret`,"POST",undefined,{"Idempotency-Key":key.current});key.current=null;await load();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
- return <section ref={root} aria-label="External assessment results" className="space-y-4">
+ return <section ref={root} aria-label="Assessment results" className="space-y-4">
   {error&&<Alert>{error}</Alert>}
   {data?.completion&&!data.completion.complete&&mode!=="candidate"&&<Alert tone="info">{`Application uploads incomplete: ${data.completion.missing.map(value=>value.toUpperCase()).join(", ")} required.`}</Alert>}
   {mode==="admin"&&<section data-artifact="resume" className="scroll-mt-2 rounded-2xl border border-slate-200/80 bg-white/60 p-4 sm:p-5"><div className="flex items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-500/10 text-brand-600"><FileText aria-hidden className="size-[18px]"/></span><h3 className="font-semibold">Resume</h3></div>
@@ -61,7 +62,7 @@ export function AssessmentResults({applicationId,mode="staff",kind,focus}:{appli
    const rows=data?.items.filter(item=>item.kind===type)||[];const item=rows[0];
    const Icon=type==="disc"?Fingerprint:Brain;const working=item&&["queued","running"].includes(item.status);
    return <section key={type} data-artifact={type} className="scroll-mt-2 rounded-2xl border border-slate-200/80 bg-white/60 p-4 sm:p-5"><div className="flex items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-500/10 text-brand-600"><Icon aria-hidden className="size-[18px]"/></span><h3 className="min-w-0 flex-1 font-semibold">{type==="disc"?"DISC report":"IQ challenge / test result"}</h3><button type="button" onClick={()=>void load()} aria-label={`Refresh ${type.toUpperCase()} results`} className={buttonClass({variant:"ghost",size:"sm",className:"size-8 px-0"})}><RefreshCw aria-hidden/></button></div>
-    {!item?<div className="mt-4 flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-7 text-center">{data?<><ImageOff aria-hidden className="size-7 text-slate-300"/><p className="text-sm font-medium text-slate-600">No result uploaded yet</p><p className="text-xs text-slate-400">Required for this application.</p></>:<p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Spinner/>Loading results…</p>}</div>:<div className="mt-4 space-y-3">
+    {type==="disc"&&data?.builtin_disc?<div className="mt-4"><DiscResponse value={data.builtin_disc} canRequest={mode==="candidate"} onRefresh={load}/></div>:!item?<div className="mt-4 flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-7 text-center">{data?<><ImageOff aria-hidden className="size-7 text-slate-300"/><p className="text-sm font-medium text-slate-600">No result uploaded yet</p><p className="text-xs text-slate-400">Required for this application.</p></>:<p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Spinner/>Loading results…</p>}</div>:<div className="mt-4 space-y-3">
      <div className="flex flex-wrap items-center gap-1.5"><Badge tone={STATUS_TONE[item.status]??"neutral"} dot={!working}>{working&&<Spinner className="size-3"/>}{words(item.status)}</Badge><Badge tone="brand">Version {item.version}</Badge><Badge>{item.provider}</Badge>{item.report_status&&<Badge>{words(item.report_status)}</Badge>}<span className="text-xs text-slate-400">Candidate-uploaded · unverified</span></div>
      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{item.images.map(image=><a key={image.id} href={`${API_URL}${base}/assessments/${item.id}/images/${image.id}`} target="_blank" rel="noreferrer" className="group block overflow-hidden rounded-xl border border-slate-200/80 bg-white/70 transition hover:-translate-y-px hover:shadow-lift"><Image unoptimized src={`${API_URL}${base}/assessments/${item.id}/images/${image.id}`} alt={`${type.toUpperCase()} result screenshot ${image.position}`} width={160} height={120} className="aspect-[4/3] h-auto w-full bg-slate-50 object-contain"/><span className="block truncate border-t border-slate-200/70 px-2.5 py-1.5 text-[0.7rem] text-slate-500 group-hover:text-brand-700">{image.original_filename}</span></a>)}</div>
      {item.explanation&&mode!=="candidate"&&<><BoldSummary value={item.explanation}/><details className="text-xs text-slate-500"><summary className="cursor-pointer">Reported fields and limitations</summary><dl className="mt-2 space-y-1">{item.extracted?.fields.map((field,i)=><div key={i}><dt className="font-medium">{field.label}: {field.value}</dt><dd>Image {field.image} · “{field.quote}”</dd></div>)}</dl><ul className="mt-2 list-disc pl-4">{item.explanation.limitations.map((text,i)=><li key={i}>{text}</li>)}</ul></details></>}
@@ -89,7 +90,7 @@ export function ApplicationArtifacts({applicationId}:{applicationId:number}){
   if(!completion)return "loading";
   if(!completion.received?.[key])return "missing";
   const processing=completion.processing?.[key];
-  return processing&&["queued","running"].includes(processing)?"reading":processing&&["failed","needs_review","awaiting_staff"].includes(processing)?"attention":"ready";
+  return processing&&["queued","running"].includes(processing)?"reading":processing&&["failed","needs_review","awaiting_staff","awaiting_scoring"].includes(processing)?"attention":"ready";
  };
  const label=ARTIFACTS.find(([key])=>key===open)?.[1];
  return <>

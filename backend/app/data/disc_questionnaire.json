@@ -1,0 +1,266 @@
+{
+  "title": "DISC Assessment",
+  "response_format": {
+    "instruction": "For each group, select exactly one statement as most like you and exactly one different statement as least like you.",
+    "most_like_required": 1,
+    "least_like_required": 1
+  },
+  "groups": [
+    {
+      "group": 1,
+      "statements": [
+        "People look up to me",
+        "I tend to be a kind person",
+        "I accept life as it comes",
+        "People say I have a strong personality"
+      ]
+    },
+    {
+      "group": 2,
+      "statements": [
+        "I find it difficult to relax",
+        "I have a very wide circle of friends",
+        "I am always ready to help others",
+        "I like to behave correctly"
+      ]
+    },
+    {
+      "group": 3,
+      "statements": [
+        "I tend to do what I am told",
+        "I like things to be very neat and tidy",
+        "People can't put me down",
+        "I enjoy having fun"
+      ]
+    },
+    {
+      "group": 4,
+      "statements": [
+        "I respect my elders and those in authority",
+        "I am always willing to do new things - to take a risk",
+        "I believe things will go well",
+        "I am always willing to help"
+      ]
+    },
+    {
+      "group": 5,
+      "statements": [
+        "I am a neat and orderly person",
+        "I am very active, both at work and play",
+        "I am a very calm and placid person",
+        "I generally get my own way"
+      ]
+    },
+    {
+      "group": 6,
+      "statements": [
+        "I am very contented with life",
+        "I tend to trust people",
+        "I like peace and quiet",
+        "I have a very positive attitude"
+      ]
+    },
+    {
+      "group": 7,
+      "statements": [
+        "I have a great deal of will power",
+        "I always take notice of what other people say",
+        "I try to be obliging",
+        "I am always cheerful"
+      ]
+    },
+    {
+      "group": 8,
+      "statements": [
+        "I am self-confident",
+        "People say I am a sympathetic type",
+        "I have a tolerant attitude towards life",
+        "I am an assertive person"
+      ]
+    },
+    {
+      "group": 9,
+      "statements": [
+        "I never lose my temper",
+        "I like things to be precise and correct",
+        "I am very sure of myself",
+        "I enjoy having a laugh and a joke"
+      ]
+    },
+    {
+      "group": 10,
+      "statements": [
+        "My behaviour is well disciplined",
+        "People see me as being helpful",
+        "I am always on the move",
+        "I persevere until I get what I want"
+      ]
+    },
+    {
+      "group": 11,
+      "statements": [
+        "I enjoy competition",
+        "I do not treat life too seriously",
+        "I always consider others",
+        "I am an agreeable type"
+      ]
+    },
+    {
+      "group": 12,
+      "statements": [
+        "I am very persuasive",
+        "I see myself as a gentle person",
+        "I am a very modest type",
+        "I often come up with original ideas"
+      ]
+    },
+    {
+      "group": 13,
+      "statements": [
+        "I am very helpful towards others",
+        "I don't like tempting fate",
+        "I don't give up easily",
+        "People like my company"
+      ]
+    },
+    {
+      "group": 14,
+      "statements": [
+        "I tend to be a cautious person",
+        "I am a very determined person",
+        "I am good at convincing people",
+        "I tend to be a friendly person"
+      ]
+    },
+    {
+      "group": 15,
+      "statements": [
+        "I don't scare easily",
+        "People find my company stimulating",
+        "I am always willing to follow orders",
+        "I am a rather shy person"
+      ]
+    },
+    {
+      "group": 16,
+      "statements": [
+        "I am very willing to change my opinion",
+        "I like a good argument",
+        "I tend to be an easy going type",
+        "I always look on the bright side of life"
+      ]
+    },
+    {
+      "group": 17,
+      "statements": [
+        "I am a very social sort of person",
+        "I am very patient",
+        "I am a very self-sufficient sort of person",
+        "I rarely raise my voice"
+      ]
+    },
+    {
+      "group": 18,
+      "statements": [
+        "I am always ready and willing",
+        "I am always keen to try new things",
+        "I don't like arguments",
+        "People describe me as high spirited"
+      ]
+    },
+    {
+      "group": 19,
+      "statements": [
+        "I enjoy taking a chance",
+        "I tend to be very receptive to other people's ideas",
+        "I am always polite and courteous",
+        "I am a moderate rather than an extreme person"
+      ]
+    },
+    {
+      "group": 20,
+      "statements": [
+        "I tend to be a forgiving type",
+        "I am a sensitive person",
+        "I have a lot of energy and vigour",
+        "I can mix with anybody"
+      ]
+    },
+    {
+      "group": 21,
+      "statements": [
+        "I enjoy chatting with people",
+        "I control my emotions",
+        "I am very conventional in my outlook",
+        "I make decisions quickly"
+      ]
+    },
+    {
+      "group": 22,
+      "statements": [
+        "I tend to keep my feelings to myself",
+        "Accuracy is very important to me",
+        "I like to speak my mind",
+        "I am very friendly"
+      ]
+    },
+    {
+      "group": 23,
+      "statements": [
+        "I like to handle things with diplomacy",
+        "I am very daring",
+        "Most people find me acceptable",
+        "I feel satisfied with life"
+      ]
+    },
+    {
+      "group": 24,
+      "statements": [
+        "I am obedient",
+        "I am always willing to have a go",
+        "Loyalty is one of my strengths",
+        "I have a good deal of charm"
+      ]
+    },
+    {
+      "group": 25,
+      "statements": [
+        "I tend to be an aggressive type",
+        "I am good fun and have a lot of personality",
+        "People tend to see me as an \"easy touch\"",
+        "I tend to be rather timid"
+      ]
+    },
+    {
+      "group": 26,
+      "statements": [
+        "I am good at motivating people",
+        "Patience is one of my major strengths",
+        "I am careful to say the right thing",
+        "I have a strong desire to win"
+      ]
+    },
+    {
+      "group": 27,
+      "statements": [
+        "People find me easy to get on with",
+        "I get a lot of satisfaction from helping others",
+        "I always think things through",
+        "I prefer to get things done now rather than later"
+      ]
+    },
+    {
+      "group": 28,
+      "statements": [
+        "I am good at analysing situations",
+        "I get restless quickly",
+        "I think about how my decisions might affect others",
+        "People see me as relaxed and easy going"
+      ]
+    }
+  ],
+  "questionnaire_id": "wehire-disc-1",
+  "attribution": "Questions supplied by the project owner from 123test.",
+  "scoring_status": "custom_method",
+  "scoring_method_id": "wehire-disc-custom-v1"
+}

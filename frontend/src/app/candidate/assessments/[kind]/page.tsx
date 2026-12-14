@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect,notFound } from "next/navigation";
+import { CandidateDiscPage } from "@/components/candidate-disc-page";
 import { AssessmentUpload } from "@/components/assessment-upload";
 import { PageSkeleton } from "@/components/app-frame";
 import { SERVER_API_URL } from "@/lib/server-api";
@@ -12,6 +13,7 @@ async function Content({params,searchParams}:Props){
  const response=await fetch(`${SERVER_API_URL}/auth/me`,{headers:{Cookie:`wehire_session=${token}`},cache:"no-store"});
  if(response.status===401)redirect("/sign-in");if(!response.ok)redirect("/access-denied");
  const user:Identity=await response.json();if(user.roles.length!==1||user.roles[0]!=="candidate")redirect("/access-denied");
- return <AssessmentUpload key={kind} user={user} kind={kind} initialApplicationId={(await searchParams).application_id}/>;
+ const initialApplicationId=(await searchParams).application_id;
+ return kind==="disc"?<CandidateDiscPage user={user} initialApplicationId={initialApplicationId}/>:<AssessmentUpload user={user} kind="iq" initialApplicationId={initialApplicationId}/>;
 }
-export default function Page({params,searchParams}:Props){return <Suspense fallback={<PageSkeleton theme="candidate" label="Loading assessment upload…"/>}><Content params={params} searchParams={searchParams}/></Suspense>;}
+export default function Page({params,searchParams}:Props){return <Suspense fallback={<PageSkeleton theme="candidate" label="Loading assessment…"/>}><Content params={params} searchParams={searchParams}/></Suspense>;}

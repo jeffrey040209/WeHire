@@ -574,6 +574,22 @@
       "value": "",
       "type": "string",
       "description": "Captured automatically from Refresh potential candidates, or choose from saved history"
+    },
+    {
+      "key": "allow_builtin_disc_submission",
+      "value": "false"
+    },
+    {
+      "key": "builtin_disc_request_key",
+      "value": ""
+    },
+    {
+      "key": "allow_disc_commentary",
+      "value": "false"
+    },
+    {
+      "key": "disc_commentary_request_key",
+      "value": ""
     }
   ],
   "item": [
@@ -7201,73 +7217,6 @@
           ]
         },
         {
-          "name": "Upload DISC result",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Origin",
-                "value": "{{origin}}"
-              }
-            ],
-            "url": "{{base_url}}/applications/{{resume_application_id}}/assessments/disc",
-            "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "provider",
-                  "value": "123test",
-                  "type": "text"
-                },
-                {
-                  "key": "files",
-                  "type": "file",
-                  "src": "",
-                  "disabled": false
-                },
-                {
-                  "key": "files",
-                  "type": "file",
-                  "src": "",
-                  "disabled": true
-                },
-                {
-                  "key": "files",
-                  "type": "file",
-                  "src": "",
-                  "disabled": true
-                }
-              ]
-            },
-            "description": "The first successful submission is final for this application/item. Keep the original idempotency key for exact retries; replacement or changed-answer requests with new keys return 409. Missing other items remain open."
-          },
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const r=await pm.sendRequest({url:pm.variables.get(\"base_url\")+\"/auth/csrf\",method:\"GET\"});",
-                  "if(r.code!==200) throw new Error(\"Sign in first\");",
-                  "pm.request.headers.upsert({key:\"X-CSRF-Token\",value:r.json().csrf_token});",
-                  "let key=pm.collectionVariables.get(\"assessment_request_key\");",
-                  "if(!key || pm.variables.get(\"reuse_assessment_request_key\")!==\"true\") { key=pm.variables.replaceIn(\"{{$guid}}\"); pm.collectionVariables.set(\"assessment_request_key\",key); }",
-                  "pm.request.headers.upsert({key:\"Idempotency-Key\",value:key});"
-                ]
-              }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if(pm.response.code===201) pm.collectionVariables.set(\"assessment_submission_id\",pm.response.json().submission_id);"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Upload IQ result",
           "request": {
             "method": "POST",
@@ -7738,6 +7687,163 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "Built-in DISC",
+      "item": [
+        {
+          "name": "Load built-in DISC questionnaire",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/applications/{{resume_application_id}}/disc-questionnaire",
+            "description": "Candidate-owned 28-group questionnaire, current submission and submission permission. No scoring key is configured."
+          }
+        },
+        {
+          "name": "Submit built-in DISC answers",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (String(pm.variables.get(\"allow_builtin_disc_submission\")) !== \"true\") { pm.execution.skipRequest(); return; }",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_application_id\")))) { pm.execution.skipRequest(); return; }",
+                  "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
+                  "  if (error || !response || response.code !== 200) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Sign in first. Could not obtain the current session CSRF token.\");",
+                  "  }",
+                  "  const token = response.json().csrf_token;",
+                  "  if (!/^[a-f0-9]{64}$/.test(token)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Unexpected CSRF token response.\");",
+                  "  }",
+                  "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
+                  "});",
+                  "// Automatically retain this operation's key for retries, including successful replays.",
+                  "{",
+                  "  const keyName = \"builtin_disc_request_key\";",
+                  "  const targetName = \"_target_\" + keyName;",
+                  "  const target = pm.variables.replaceIn(pm.request.url.toString());",
+                  "  const reset = String(pm.variables.get(\"new_idempotency_key\")) === \"true\";",
+                  "  let key = String(pm.variables.get(keyName) || \"\");",
+                  "  const previousTarget = pm.variables.get(targetName);",
+                  "  if (reset || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || (previousTarget && previousTarget !== target)) {",
+                  "    key = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "  }",
+                  "  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Could not generate an idempotency key.\");",
+                  "  }",
+                  "  function remember(name, value) {",
+                  "    pm.collectionVariables.set(name, value);",
+                  "    if (pm.environment.has(name)) pm.environment.set(name, value);",
+                  "    pm.variables.set(name, value);",
+                  "  }",
+                  "  remember(keyName, key);",
+                  "  remember(targetName, target);",
+                  "  pm.request.headers.upsert({key: \"Idempotency-Key\", value: key});",
+                  "  if (reset) remember(\"new_idempotency_key\", \"false\");",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/applications/{{resume_application_id}}/disc-questionnaire/submissions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{builtin_disc_request_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"questionnaire_id\": \"wehire-disc-1\",\n  \"answers\": [\n    {\n      \"group\": 1,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 2,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 3,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 4,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 5,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 6,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 7,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 8,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 9,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 10,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 11,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 12,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 13,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 14,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 15,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 16,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 17,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 18,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 19,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 20,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 21,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 22,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 23,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 24,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 25,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 26,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 27,\n      \"most_like\": 0,\n      \"least_like\": 1\n    },\n    {\n      \"group\": 28,\n      \"most_like\": 0,\n      \"least_like\": 1\n    }\n  ]\n}"
+            },
+            "description": "All 28 groups required, one most and one different least per group. Final submission returns custom deterministic scores and queues optional AI commentary when configured. The mapping is an assumption-based WeHire method, not the original 123test key. Scoring never uses an LLM."
+          }
+        },
+        {
+          "name": "Generate DISC commentary",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (String(pm.variables.get(\"allow_disc_commentary\")) !== \"true\") { pm.execution.skipRequest(); return; }",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"resume_application_id\")))) { pm.execution.skipRequest(); return; }",
+                  "const target = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "pm.sendRequest({ url: target + \"/auth/csrf\", method: \"GET\" }, function (error, response) {",
+                  "  if (error || !response || response.code !== 200) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Sign in first. Could not obtain the current session CSRF token.\");",
+                  "  }",
+                  "  const token = response.json().csrf_token;",
+                  "  if (!/^[a-f0-9]{64}$/.test(token)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Unexpected CSRF token response.\");",
+                  "  }",
+                  "  pm.request.headers.upsert({ key: \"X-CSRF-Token\", value: token });",
+                  "});",
+                  "// Automatically retain this operation's key for retries, including successful replays.",
+                  "{",
+                  "  const keyName = \"disc_commentary_request_key\";",
+                  "  const targetName = \"_target_\" + keyName;",
+                  "  const target = pm.variables.replaceIn(pm.request.url.toString());",
+                  "  const reset = String(pm.variables.get(\"new_idempotency_key\")) === \"true\";",
+                  "  let key = String(pm.variables.get(keyName) || \"\");",
+                  "  const previousTarget = pm.variables.get(targetName);",
+                  "  if (reset || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) || (previousTarget && previousTarget !== target)) {",
+                  "    key = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "  }",
+                  "  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {",
+                  "    pm.execution.skipRequest();",
+                  "    throw new Error(\"Could not generate an idempotency key.\");",
+                  "  }",
+                  "  function remember(name, value) {",
+                  "    pm.collectionVariables.set(name, value);",
+                  "    if (pm.environment.has(name)) pm.environment.set(name, value);",
+                  "    pm.variables.set(name, value);",
+                  "  }",
+                  "  remember(keyName, key);",
+                  "  remember(targetName, target);",
+                  "  pm.request.headers.upsert({key: \"Idempotency-Key\", value: key});",
+                  "  if (reset) remember(\"new_idempotency_key\", \"false\");",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/applications/{{resume_application_id}}/disc-questionnaire/report-jobs",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{disc_commentary_request_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "description": "Candidate-owned commentary generation for saved answers. May consume model tokens. Requires allow_disc_commentary=true. Scores are fixed backend values; the model writes self-reflection and illustrative activities/job titles only."
+          }
         }
       ]
     }

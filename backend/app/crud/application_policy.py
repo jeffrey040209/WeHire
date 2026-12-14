@@ -3,6 +3,7 @@ from sqlalchemy import select
 from app.models import Application, Document
 from app.models.assessment import AssessmentSubmission
 from app.models.eligibility import EligibilitySubmission
+from app.crud import disc
 
 
 def latest_application(db, candidate_id, vacancy_id):
@@ -12,8 +13,10 @@ def latest_application(db, candidate_id, vacancy_id):
 
 
 def submitted(db, application_id, kind):
+    if kind == "disc":
+        return disc.submission(db, application_id, include_deleted=True) is not None
     model = Document if kind == "resume" else EligibilitySubmission if kind == "answers" else AssessmentSubmission
     statement = select(model.id).where(model.application_id == application_id)
-    if kind in {"disc", "iq"}:
+    if kind == "iq":
         statement = statement.where(model.kind == kind)
     return db.scalar(statement.limit(1).execution_options(include_deleted=True)) is not None

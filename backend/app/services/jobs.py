@@ -1,5 +1,5 @@
 from app.crud import jobs as _persistence
-from app.services import discovery, candidate_discovery, review, rag_indexing, drafting, salary, quality, assessments
+from app.services import discovery, candidate_discovery, review, rag_indexing, drafting, salary, quality, assessments, disc_reports
 from app.services import recruitment_pipeline
 """Idempotent enqueue and fenced state transitions. No slow work inside transactions."""
 from dataclasses import dataclass, field
@@ -33,6 +33,8 @@ def demo_allowed(settings):
 
 
 def scope_valid(db, job):
+    if job.task_type == "disc.explain":
+        return disc_reports.scope_valid(db,job)
     user = store.user(db, job.requested_by_id)
     if user is None or not role_names(db, user.id).intersection({"hr", "hiring_manager"}):
         return False
@@ -111,7 +113,7 @@ FAILURE_MESSAGES = {
 def stored_result(job, result):
     if result is None or job.status != "succeeded":
         return None
-    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "resume.validate", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research", "assessment.interpret"}:
+    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "resume.validate", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research", "assessment.interpret", "disc.explain"}:
         return handlers.TASKS[job.task_type].result_schema.model_validate(result.data).model_dump(mode="json")
     return result.data
 
@@ -258,13 +260,13 @@ def complete(db, lease, data):
     if lease.task_type == "library.index":
         candidate = store.get(db, lease.job_id)
         if candidate is not None: rag_indexing.store.document(db, candidate.payload["document_id"], candidate.requested_by_id, lock=True)
-    if lease.task_type in {"discovery.retrieve", "discovery.evaluate", "candidate.index", "scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "resume.validate", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research", "assessment.interpret"}:
+    if lease.task_type in {"discovery.retrieve", "discovery.evaluate", "candidate.index", "scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "resume.validate", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research", "assessment.interpret", "disc.explain"}:
         # Global order is vacancy -> job (enqueue/apply use the same order).
         # Re-evaluate the lease using database time AFTER acquiring both locks.
         candidate = store.get(db, lease.job_id)
         if candidate is not None:
             _persistence.lock_job_vacancy(db, candidate)
-    if lease.task_type in {"candidate.index", "resume.extract", "resume.match", "resume.recommend", "resume.validate", "assessment.interpret"}:
+    if lease.task_type in {"candidate.index", "resume.extract", "resume.match", "resume.recommend", "resume.validate", "assessment.interpret", "disc.explain"}:
         candidate = store.get(db, lease.job_id)
         if candidate is not None:document_store.application(db,candidate.application_id,lock=True)
     if lease.task_type in drafting.store.TASKS:
@@ -300,6 +302,8 @@ def complete(db, lease, data):
         validated = quality.finish(db,job,validated)
     if job.task_type == "library.index":
         validated = rag_indexing.finish(db, job, validated)
+    if job.task_type == "disc.explain":
+        validated = disc_reports.finish(db,job,validated)
     if job.task_type == "assessment.interpret":
         validated = assessments.finish(db,job,validated)
     if job.task_type == "assistant.chat":
@@ -313,7 +317,7 @@ def complete(db, lease, data):
     succeed_existing(db, job, current)
     db.flush()
     if job.task_type in discovery.TASKS: discovery.on_job(db, job)
-    elif job.task_type not in {"library.index","assistant.chat","candidate.index"}: recruitment_pipeline.on_job(db,job)
+    elif job.task_type not in {"library.index","assistant.chat","candidate.index","disc.explain"}: recruitment_pipeline.on_job(db,job)
     # Caller commits result, terminal status and audit event in the SAME transaction.
     db.flush()
     return True

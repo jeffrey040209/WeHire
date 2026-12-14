@@ -9,7 +9,7 @@ from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import documents as store,eligibility as eligibility_store
 from app.schemas.document import DocumentView
-from app.services import audit, evidence, application_context, application_completion
+from app.services import audit, evidence, application_context, application_completion, application_policy
 from app.services.document_processing import preview
 
 MEDIA={"pdf":"application/pdf","docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
@@ -49,14 +49,16 @@ def contexts(db,user_id):
     for application in store.candidate_applications(db,user_id):
         vacancy,config,enabled=context(db,application)
         if enabled or store.versions(db,application.id) or eligibility_store.binding(db,application.id):
-            items.append({"application_id":application.id,"role_title":config.title if config else vacancy.title,"can_submit":enabled})
+            items.append({"application_id":application.id,"role_title":config.title if config else vacancy.title,"can_submit":enabled and application_policy.can_submit(db,application,"resume"),
+                "reapply_available_at":display_datetime(application_policy.reapply_at(application.created_at)),
+                "can_submit_assessments":{kind:enabled and application_policy.can_submit(db,application,kind) for kind in ("disc","iq")}})
     return {"items":items,"max_bytes":get_settings().resume_max_bytes}
 
 
 def list_documents(db,app_id,user_id,*,staff=False):
     application=owned(db,app_id,user_id,staff=staff)
     return {"items":[view(r) for r in store.versions(db,app_id)],"max_bytes":get_settings().resume_max_bytes,
-        "can_submit":context(db,application)[2] and not staff,"completion":application_completion.status(db,app_id)}
+        "can_submit":context(db,application)[2] and not staff and application_policy.can_submit(db,application,"resume"),"completion":application_completion.status(db,app_id)}
 
 
 def filename(value):
@@ -112,6 +114,8 @@ def upload(db,app_id,user_id,name,data,kind,key,*,text=None):
             raise DocumentError(409,"Upload key is reserved for a different or archived submission")
         audit.record(db,"resume.upload_replayed",actor_id=user_id,vacancy_id=application.vacancy_id,application_id=app_id,configuration_id=record.configuration_id)
         db.commit();return {"document":view(record),"created":False,"replayed":True,"duplicate":False,"completion":application_completion.status(db,app_id)}
+    if not application_policy.can_submit(db,application,"resume"):
+        raise DocumentError(409,"Your submitted resume is final. You may apply again to this vacancy after six months.")
     vacancy,config,enabled=context(db,application)
     if not enabled:raise DocumentError(409,"Resume submission requires an active approved vacancy")
     try:application_context.pin(db,application,config,user_id,"first_resume")

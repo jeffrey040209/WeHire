@@ -46,5 +46,5 @@ def test_concurrent_answer_replay_and_conflicting_update(queue,monkeypatch):
         with q.sessions() as db:
             try:eligibility.submit(db,app,uid,changed,"concurrent-answer-update-"+str(number));return 200
             except eligibility.EligibilityError as e:return e.status
-    with ThreadPoolExecutor(max_workers=2) as pool:assert sorted(pool.map(conflict,range(2)))==[200,409]
-    with q.sessions() as db:assert db.scalar(select(func.count()).select_from(EligibilitySubmission))==2
+    with ThreadPoolExecutor(max_workers=2) as pool:assert sorted(pool.map(conflict,range(2)))==[409,409]
+    with q.sessions() as db:assert db.scalar(select(func.count()).select_from(EligibilitySubmission))==1

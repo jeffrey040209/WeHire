@@ -2,7 +2,9 @@
 from sqlalchemy.exc import IntegrityError
 from app.crud import candidate_vacancies as store
 from app.schemas.candidate_vacancy import CandidateVacancy, SelfApplicationResult
-from app.services import audit,application_context
+from app.services import audit,application_context,application_policy
+from app.core.security import now
+from app.core.datetime_display import display_datetime
 
 class CandidateVacancyError(Exception):
     def __init__(self,status,detail):self.status,self.detail=status,detail
@@ -21,21 +23,22 @@ def detail(db, vacancy_id):
 
 def result(record, config, created):
     return SelfApplicationResult(application_id=record.id,vacancy_id=record.vacancy_id,
-        role_title=config.title,created=created,resume_url=f"/candidate/resume?application_id={record.id}")
+        role_title=config.title,created=created,reapply_available_at=display_datetime(application_policy.reapply_at(record.created_at)),resume_url=f"/candidate/resume?application_id={record.id}")
 
 def apply(db, auth, vacancy_id):
     # Same lock as approval, vacancy archival and resume uploads. Concurrent applications
-    # to this vacancy serialize; the existing database unique constraint is the final guard.
+    # to this vacancy serialize, including concurrent reapplications at the cutoff.
     if store.lock_vacancy(db,vacancy_id) is None:
         raise CandidateVacancyError(404,"Vacancy is unavailable or not accepting applications")
     config=store.approved(db,vacancy_id)
     if config is None:raise CandidateVacancyError(404,"Vacancy is unavailable or not accepting applications")
     existing=store.application(db,auth.user.id,vacancy_id)
-    if existing is not None and existing.deleted_at is not None:
-        raise CandidateVacancyError(409,"Your previous application is archived. Contact recruitment for assistance; it cannot be reopened automatically.")
-    created=existing is None
+    eligible = existing is None or now() >= application_policy.reapply_at(existing.created_at)
+    if existing is not None and existing.deleted_at is not None and not eligible:
+        raise CandidateVacancyError(409, f"You can apply again from {display_datetime(application_policy.reapply_at(existing.created_at))} (Asia/Kuala_Lumpur).")
+    created=eligible
     try:
-        record=existing if existing is not None else store.create(db,auth.user.id,vacancy_id)
+        record=store.create(db,auth.user.id,vacancy_id,created_at=now()) if created else existing
         if created:application_context.pin(db,record,config,auth.user.id,"self_application")
         pinned=application_context.pinned(db,record)
         config=pinned or config
@@ -43,12 +46,6 @@ def apply(db, auth, vacancy_id):
             vacancy_id=vacancy_id,application_id=record.id,configuration_id=config.id)
         db.commit()
     except IntegrityError:
-        # Defensive fallback for engines without row locking. Never treat other integrity
-        # failures as successful applications or restore archived ownership.
         db.rollback()
-        record=store.application(db,auth.user.id,vacancy_id)
-        config=store.approved(db,vacancy_id)
-        if record is None or record.deleted_at is not None or config is None:
-            raise CandidateVacancyError(409,"Application changed concurrently; refresh and try again") from None
-        return result(record,application_context.pinned(db,record) or config,False)
+        raise CandidateVacancyError(409,"Application changed concurrently; refresh and try again") from None
     return result(record,config,created)

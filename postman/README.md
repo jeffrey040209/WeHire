@@ -165,7 +165,7 @@ variables or endpoints are required; the status requests also validate the accou
 ## Resume submission (Step 8)
 
 The **Resumes** folder uses a candidate account and an owned application created/reused through Candidate Vacancies → Apply. Set `resume_application_id`; choose a local PDF/DOCX in
-Upload Resume → Body → file and enable `allow_resume_uploads=true`. The generated `resume_request_key` is retained for retrying the SAME file/name. Reset it before a replacement upload, including when the file path stays the same. Upload returns `resume_document_id`; list/download
+Upload Resume → Body → file and enable `allow_resume_uploads=true`. The generated `resume_request_key` is retained for retrying the SAME file/name. Submitted resumes are final: a new request key cannot replace them. Exact same-key retries remain safe. Upload returns `resume_document_id`; list/download
 requests are private. Staff Resumes/Staff Download require assigned staff login. Vacancy browsing is authenticated; applying creates/reuses ownership. Uploading does not trigger extraction or screening. Reset write opt-in
 after testing. Never commit real resumes, local file paths or populated credentials.
 
@@ -233,7 +233,7 @@ Use the same `resume_application_id` and base URL/cookies as resume submission.
    `question_id` values and `yes`, `no` or `need_to_discuss`. No answers are generated for you.
 4. Send Save Answers. It is a full snapshot: omitted questions become unanswered. The key and
    CSRF token are injected automatically; retries reuse the same payload, previous ID and key.
-5. For a new update, reload Questions, edit answers and set `new_idempotency_key=true` before Save.
+5. Submitted answers are final. Reload Questions to view them; changes with a new key return 409.
    POST deliberately does not update the previous-ID variable, so Send again remains a safe replay.
 6. Answer History shows retained candidate snapshots. Staff Login → Eligibility shows current
    per-rule All/Any states, reasons and historical evaluation snapshots for assigned staff only.
@@ -358,3 +358,14 @@ records. CSRF and Idempotency-Key are injected automatically; `discovery_run_id`
 same key for retries; set `new_idempotency_key=true` for an intentional new run. Automatic generation
 runs once per newly approved configuration, never on page reload. Runs are owner-private, and failed/
 unavailable outcomes have no fit category. No applications, outreach or hiring decisions are created.
+
+### Final candidate submissions and six-month reapplication
+
+Apply reuses the active application during the six-calendar-month cooldown. After that cutoff,
+Apply creates a fresh application pinned to the latest approved configuration; retain the returned
+application ID for uploads. Archived attempts still count toward the wait. The response includes
+`reapply_available_at` in Malaysia display time. Resume contexts expose separate per-kind assessment
+upload permissions, so submitting a resume does not close missing DISC/IQ uploads. Each input can
+be submitted only once; exact original-key retries are safe, replacements/new-key edits return 409.
+Apply migration `0034_application_reapplication` before testing; never modify timestamps in an
+existing database to simulate the cutoff (use the isolated mocked tests instead).

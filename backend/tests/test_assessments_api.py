@@ -5,7 +5,7 @@ from test_documents import setup
 from test_assessments import picture
 from test_vacancies import headers
 from app.services import assessments
-from app.models import Administrator
+from app.models import Administrator, AssessmentLink
 from test_documents import upload
 from app.models import Application
 from app.models.assessment import AssessmentExtraction, AssessmentInterpretation
@@ -119,12 +119,12 @@ def test_completion_exposes_latest_interpretation_failure_and_recovery(harness, 
     h.db.add(report);h.db.flush()
     h.db.add(AssessmentInterpretation(job_id=job.id,extraction_id=report.id,data={'summary_sentences':['Synthetic report.','Unverified result.']}));h.db.commit()
     assert h.client.get(endpoint).json()['completion']['processing']['disc']=='needs_review'
-    # A newer upload takes precedence over earlier jobs/history.
+    # A submitted assessment cannot be replaced, even when interpretation needs review.
     head['Idempotency-Key']='new-disc-status-002'
     replacement=h.client.post(endpoint+'/disc',headers=head,data={'provider':'123test'},
         files=[('files',('new-disc.png',picture(),'image/png'))])
-    assert replacement.status_code==201,replacement.text
-    assert h.client.get(endpoint).json()['completion']['processing']['disc']=='queued'
+    assert replacement.status_code==409,replacement.text
+    assert h.client.get(endpoint).json()['completion']['processing']['disc']=='needs_review'
 
 
 @pytest.mark.parametrize('kind', ['disc', 'iq'])
@@ -140,7 +140,6 @@ def test_other_provider_is_rejected_for_new_uploads(harness, monkeypatch, kind):
 
 
 def test_uploads_accept_administrator_managed_test_names(harness,monkeypatch):
-    from app.models import AssessmentLink
     h=harness;app,_,head=setup(h,monkeypatch)
     monkeypatch.setattr(assessments,'get_settings',lambda:h.settings)
     h.db.add(AssessmentLink(kind='iq',name='Mensa Norway',url='https://test.mensa.no/'));h.db.commit()

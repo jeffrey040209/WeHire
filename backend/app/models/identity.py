@@ -1,7 +1,7 @@
 """Single-company identity and access foundations with numeric IDs and soft deletion."""
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, SoftDeleteMixin
@@ -70,7 +70,8 @@ class VacancyAssignment(SoftDeleteMixin, Base):
 
 class Application(SoftDeleteMixin, Base):
     __tablename__ = "applications"
-    __table_args__ = (UniqueConstraint("candidate_user_id", "vacancy_id"), UniqueConstraint("id","vacancy_id",name="uq_application_vacancy_scope"))
+    __table_args__ = (UniqueConstraint("id","vacancy_id",name="uq_application_vacancy_scope"),
+        Index("ix_applications_candidate_vacancy_created", "candidate_user_id", "vacancy_id", "created_at"))
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
     candidate_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     vacancy_id: Mapped[int] = mapped_column(ForeignKey("vacancies.id", ondelete="RESTRICT"), index=True)

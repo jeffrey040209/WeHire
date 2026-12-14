@@ -33,7 +33,7 @@ function Thumb({file,onRemove,disabled}:{file:File;onRemove:()=>void;disabled:bo
 }
 
 export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity;kind:"disc"|"iq";initialApplicationId?:string}){
- const [contexts,setContexts]=useState<{application_id:number;role_title:string;can_submit:boolean}[]>([]),[application,setApplication]=useState("");
+ const [contexts,setContexts]=useState<{application_id:number;role_title:string;can_submit:boolean;can_submit_assessments?:Record<"disc"|"iq",boolean>}[]>([]),[application,setApplication]=useState("");
  const [files,setFiles]=useState<File[]>([]),[provider,setProvider]=useState("");
  const [links,setLinks]=useState<TestLink[]|null>(null);
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState("");const [refresh,setRefresh]=useState(0);
@@ -42,7 +42,8 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
  useEffect(()=>{let active=true;request<{items:typeof contexts}>("/candidate/resume-contexts").then(result=>{if(active){setContexts(result.items);setApplication(initialApplicationId?(result.items.some(row=>String(row.application_id)===initialApplicationId)?initialApplicationId:""):String(result.items[0]?.application_id||""));}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[initialApplicationId]);
  // Administrator-managed test catalogue; the chosen test's display name is the reported provider.
  useEffect(()=>{let active=true;request<Record<"disc"|"iq",TestLink[]>>("/candidate/assessment-links").then(result=>{if(!active)return;const list=result[kind]??[];setLinks(list);setProvider(current=>list.some(link=>link.name===current)?current:list[0]?.name??"");}).catch(()=>{if(active)setLinks([]);});return()=>{active=false;};},[kind]);
- const active=contexts.find(row=>String(row.application_id)===application);
+ const selectedContext=contexts.find(row=>String(row.application_id)===application);
+ const active=selectedContext?{...selectedContext,can_submit:selectedContext.can_submit_assessments?.[kind]??false}:undefined;
  const canPick=!busy&&!!active?.can_submit&&files.length<MAX_FILES;
  const copy=COPY[kind];
 
@@ -70,7 +71,7 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
    const csrf=await request<{csrf_token:string}>("/auth/csrf");const form=new FormData();form.append("provider",provider);files.forEach(file=>form.append("files",file));
    const response=await fetch(`${API_URL}/applications/${application}/assessments/${kind}`,{method:"POST",credentials:"include",headers:{"X-CSRF-Token":csrf.csrf_token,"Idempotency-Key":pending.current.key},body:form});
    const result=await response.json();if(!response.ok)throw new Error(typeof result.detail==="string"?result.detail:"Unable to upload these images.");
-   pending.current=null;setFiles([]);setRefresh(n=>n+1);
+   pending.current=null;setFiles([]);setContexts(rows=>rows.map(row=>String(row.application_id)===application?{...row,can_submit_assessments:{disc:row.can_submit_assessments?.disc??false,iq:row.can_submit_assessments?.iq??false,[kind]:false}}:row));setRefresh(n=>n+1);
   }catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
 
@@ -107,9 +108,9 @@ export function AssessmentUpload({user,kind,initialApplicationId}:{user:Identity
          className={cn("h-9 rounded-full px-4 text-sm font-medium ring-1 ring-inset transition",provider===name?"bg-brand-600 text-white ring-brand-600 shadow-brand":"bg-white/60 text-slate-600 ring-slate-200 hover:text-slate-900 hover:ring-slate-300")}>{name}</button>)}</div>
        </li>
 
-       <li><p className="text-xs font-semibold uppercase tracking-wider text-slate-400">3 · Add result screenshots</p>
-        {!active?.can_submit&&<Alert tone="info" className="mt-3">New uploads are closed for this application. Your earlier submissions remain available.</Alert>}
-        <input ref={input} type="file" hidden multiple accept={TYPES.join(",")} aria-label="Result screenshots" onChange={e=>{add(e.target.files);e.target.value="";}}/>
+       <li><p className="text-xs font-semibold uppercase tracking-wider text-slate-400">3 · Add result screenshots</p><p className="mt-2 text-sm leading-6 text-slate-500">Check all images before submitting. Each assessment can be submitted only once per application.</p>
+        {!active?.can_submit&&<Alert tone="info" className="mt-3">Submitted assessments are final. Your saved report remains available; missing assessments can still be submitted.</Alert>}
+        <input ref={input} type="file" hidden multiple disabled={!canPick} accept={TYPES.join(",")} aria-label="Result screenshots" onChange={e=>{add(e.target.files);e.target.value="";}}/>
         {files.length<MAX_FILES&&<button type="button" disabled={!canPick} onClick={()=>input.current?.click()} {...dragProps}
          className={cn("mt-3 flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-8 text-center transition duration-200 disabled:cursor-not-allowed disabled:opacity-50",
           drag?"border-emerald-400 bg-emerald-50/80 shadow-[0_0_0_6px_rgb(16_185_129/0.08)]":"border-slate-300/80 bg-white/40 enabled:hover:border-brand-300 enabled:hover:bg-brand-50/40")}>

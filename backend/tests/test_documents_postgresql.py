@@ -34,9 +34,12 @@ def test_concurrent_retries_and_replacements_are_atomic(queue):
         assert db.scalar(select(func.count()).select_from(DocumentContent))==1
         assert db.scalar(select(func.count()).select_from(ResumeUploadReceipt))==1
     def replace(i):
-        with q.sessions() as db:return documents.upload(db,app_id,user_id,"resume.pdf",pdf(pages=i+2),"pdf",f"replacement-request-{i}")["document"]["version"]
-    with ThreadPoolExecutor(max_workers=4) as pool:versions=list(pool.map(replace,range(4)))
-    assert sorted(versions)==[2,3,4,5]
+        with q.sessions() as db:
+            try:
+                documents.upload(db,app_id,user_id,"resume.pdf",pdf(pages=i+2),"pdf",f"replacement-request-{i}")
+            except documents.DocumentError as error:
+                return error.status
+    with ThreadPoolExecutor(max_workers=4) as pool:assert list(pool.map(replace,range(4)))==[409]*4
     with q.sessions() as db:
-        assert [r.version for r in documents.store.versions(db,app_id)]==[5,4,3,2,1]
-        assert db.scalar(select(func.count()).select_from(DocumentContent))==5
+        assert [r.version for r in documents.store.versions(db,app_id)]==[1]
+        assert db.scalar(select(func.count()).select_from(DocumentContent))==1

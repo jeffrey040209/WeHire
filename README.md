@@ -23,6 +23,41 @@ role and permission management remains administrator-only.
 support both assigned roles. Questionnaire publication requires explicit review confirmation;
 the backend checks staff role and vacancy assignment, and records the publishing user.
 
+## Candidate submission and reapplication policy
+
+Candidate inputs are final after their first successful submission **per application and item**:
+one résumé, one complete mandatory-answer set, and one DISC/IQ submission each (multiple
+images can belong to that first assessment submission). Missing items can still be completed.
+Exact retries with the original idempotency key return the original receipt; a new key does
+not permit replacement. Historical versions remain readable. Staff can still reprocess existing
+files; this can invalidate an earlier recommendation and does not let candidates edit inputs.
+This policy supersedes older replacement/update examples below.
+
+A candidate can start a separate application to the **same vacancy after six calendar months**
+from their latest application creation time (UTC comparison; month-end dates clamp to the last
+valid day). Before that time, Apply opens their existing active application without creating
+another; archived applications return 409 with the next eligible date. Archived attempts count
+toward the wait. New approved configuration versions do not reset the vacancy-level cooldown.
+After the cutoff, Apply creates a new application with the latest approved configuration; previous
+attempts/files/answers/scores/decisions stay intact. Older attempts cannot accept missing inputs
+once a newer attempt exists. Vacancy row locks serialize application and submission requests.
+The same apply API remains CSRF protected and uses the authenticated candidate identity.
+
+Deploy the forward migration before restarting the backend/workers:
+
+```bash
+# From backend/, against the intended database; never reset existing data.
+uv run --locked alembic upgrade head
+# Compose alternative from the repository root:
+docker compose exec backend uv run --locked alembic upgrade head
+```
+
+Migration `0034_application_reapplication` removes the former lifetime candidate/vacancy unique
+constraint and adds a lookup index; no historical data is rewritten. Its downgrade refuses to
+restore uniqueness when repeat applications exist. No environment changes or backfills are needed.
+Resume contexts expose independent `can_submit_assessments` flags and `reapply_available_at`;
+submitted mandatory answers return `can_answer=false`. POST apply returns the next eligible date.
+
 ## Current implementation
 
 This repository currently contains the **development scaffold, PostgreSQL foundation, custom authentication/access controls and role-brief entry, scorecard review/approval foundations and PostgreSQL background jobs/auditing**:

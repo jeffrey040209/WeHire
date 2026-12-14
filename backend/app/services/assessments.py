@@ -6,7 +6,7 @@ from app.crud import assessments as store, documents as document_store, jobs as 
 from app.models import Application
 from app.schemas.assessment import AssessmentSnapshot, AssessmentResult, PROVIDERS
 from app.crud import assessment_links as link_store
-from app.services import documents, jobs, audit, application_context, application_completion
+from app.services import documents, jobs, audit, application_context, application_completion, application_policy
 from app.services.assessment_images import preview
 from app.agents.assessment_common import validate_report
 from app.agents import disc_interpretation, iq_interpretation
@@ -82,6 +82,8 @@ def upload(db,app_id,user_id,kind,provider,images,key):
             row.original_filename!=image[0]['original_filename'] or store.content(db,row.id)!=image[1] for row,image in zip(old_images,images)):
             raise documents.DocumentError(409,'Upload key belongs to a different submission')
         return {'submission_id':old.id,'replayed':True,'completion':application_completion.status(db,app_id),'message':'Assessment received; screening is unaffected.'}
+    if not application_policy.can_submit(db,application,kind):
+        raise documents.DocumentError(409,"This assessment has already been submitted and is final. You may apply again after six months.")
     vacancy,config,enabled=documents.context(db,application)
     if not enabled:raise documents.DocumentError(409,'An active approved application is required')
     try:application_context.pin(db,application,config,user_id,'candidate_confirmation')

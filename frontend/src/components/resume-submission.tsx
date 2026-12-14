@@ -16,7 +16,7 @@ import { API_URL,type Identity } from "@/lib/api";
 import { adminRequest as request } from "@/lib/admin-api";
 import { formatDateTime } from "@/lib/datetime";
 
-type Binding={application_id:number;role_title:string;can_submit:boolean};
+type Binding={application_id:number;role_title:string;can_submit:boolean;reapply_available_at?:string};
 type Resume={id:number;version:number;original_filename:string;size_bytes:number;file_type:string;created_at:string};
 type TextPreview={document_id:number;extracted_text:string|null;text_status:string;text_truncated:boolean};
 type UploadResult={document:Resume;created:boolean;replayed:boolean;duplicate:boolean};
@@ -74,7 +74,7 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
     try{
       const csrf=await request<{csrf_token:string}>("/auth/csrf");
       const result=await transfer(`/applications/${application}/resumes`,file,pendingKey.current,csrf.csrf_token,setProgress);
-      const history=await request<{items:Resume[]}>(`/applications/${application}/resumes`);setVersions(history.items);
+      const history=await request<{items:Resume[]}>(`/applications/${application}/resumes`);setVersions(history.items);setBindings(rows=>rows.map(row=>String(row.application_id)===application?{...row,can_submit:false}:row));
       setNotice(result.duplicate?"This resume is already saved. No duplicate version was created.":"");
       pendingKey.current=null;setFile(null);setUploaded(true);
     }catch(e){setError((e as Error).message);}finally{setBusy(false);}
@@ -100,11 +100,11 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
       {application&&versions.length>0&&<div className="mt-5"><ApplicationCompletion key={application} applicationId={Number(application)} refresh={versions[0]?.id} roleTitle={selected?.role_title}/></div>}
       {loading?<div role="status" className="flex items-center gap-3 py-14"><Spinner/>Loading your submission options…</div>:!bindings.length?<section className={cn(cardClass,"mt-6 p-8 text-center")}><LockKeyhole aria-hidden className="mx-auto size-10 text-brand-500"/><h2 className="mt-4 text-lg font-semibold">Choose a vacancy to get started</h2><p className="mx-auto mt-2 max-w-lg text-sm leading-7 text-slate-500">Explore approved vacancies, choose a role and continue directly to resume upload.</p><Link href="/candidate/vacancies" className={buttonClass({className:"mt-5"})}>Explore vacancies</Link></section>:<div className="mt-6 grid gap-5 lg:grid-cols-[1.2fr_1fr]">
         <section className={cn(cardClass,"p-5 sm:p-7")}>
-          <h2 className="text-lg font-semibold">Upload your resume</h2><p className="mt-1 text-sm leading-6 text-slate-500">PDF or DOCX · maximum {(maxBytes/1048576).toFixed(0)} MB · no password protection</p>
-          <label className="mt-6 block text-sm font-medium" htmlFor="resume-application">Role for this submission</label><select id="resume-application" disabled={busy||answersPending} value={application} onChange={e=>{setApplication(e.target.value);setVersions([]);setPreview(null);choose(null);}} className={cn(inputClass,"mt-2 h-12")}><option value="" disabled>Choose your application</option>{bindings.map(b=><option key={b.application_id} value={b.application_id}>{b.role_title}</option>)}</select>{answersPending&&bindings.length>1&&<p className="mt-2 text-xs text-slate-500">Finish the mandatory questions below before switching roles.</p>}
-          {!selected?.can_submit&&<Alert tone="info" className="mt-4">New uploads are closed for this application. Your saved resumes remain available below.</Alert>}
+          <h2 className="text-lg font-semibold">Upload your resume</h2><p className="mt-1 text-sm leading-6 text-slate-500">PDF or DOCX · maximum {(maxBytes/1048576).toFixed(0)} MB · no password protection. Check your file carefully: submitted resumes cannot be replaced.</p>
+          <label className="mt-6 block text-sm font-medium" htmlFor="resume-application">Role for this submission</label><select id="resume-application" disabled={busy||answersPending} value={application} onChange={e=>{setApplication(e.target.value);setVersions([]);setPreview(null);choose(null);}} className={cn(inputClass,"mt-2 h-12")}><option value="" disabled>Choose your application</option>{bindings.map(b=><option key={b.application_id} value={b.application_id}>{b.role_title} · Application {b.application_id}</option>)}</select>{answersPending&&bindings.length>1&&<p className="mt-2 text-xs text-slate-500">Finish the mandatory questions below before switching roles.</p>}
+          {!selected?.can_submit&&<Alert tone="info" className="mt-4">Submitted resumes are final. Your saved resume remains available below. {selected?.reapply_available_at?`You may apply again from ${selected.reapply_available_at} (Malaysia time).`:"You may apply to this vacancy again after six months."}</Alert>}
           <UploadPill className="mt-3" label="Resume file" accept={[".pdf",".docx"]} hint="Drop your resume" file={file} progress={progress}
-            status={busy?"uploading":uploaded?"done":file?"ready":"idle"} disabled={busy||!selected?.can_submit} actionLabel={versions.length?"Submit replacement":"Submit resume"} doneLabel="Resume received"
+            status={busy?"uploading":uploaded?"done":file?"ready":"idle"} disabled={busy||!selected?.can_submit} actionLabel="Submit resume" doneLabel="Resume received"
             onFile={choose} onClear={()=>choose(null)} onUpload={()=>void submit()} onReject={setError} onDoneComplete={()=>setUploaded(false)}/>
           <p className="mt-4 flex items-start gap-2 text-xs leading-6 text-slate-500"><LockKeyhole aria-hidden className="mt-1 size-3 shrink-0"/>Only your account and authorised recruitment staff can access these files.</p>
         </section>

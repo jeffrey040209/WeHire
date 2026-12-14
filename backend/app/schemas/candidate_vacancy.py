@@ -32,3 +32,4 @@ class SelfApplicationResult(BaseModel):
     role_title: str
     created: bool
     resume_url: str
+    reapply_available_at: str

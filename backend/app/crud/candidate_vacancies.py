@@ -1,5 +1,6 @@
 """Approved-only discovery and candidate/vacancy ownership persistence."""
 from sqlalchemy import func, or_, select
+from app.crud.application_policy import latest_application
 from app.models import Application, Vacancy, VacancyConfiguration, VacancyLifecycle
 
 SAFE_FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode",
@@ -34,12 +35,11 @@ def lock_vacancy(db, vacancy_id):
     return db.scalar(select(Vacancy).where(Vacancy.id==vacancy_id).with_for_update(of=Vacancy).execution_options(populate_existing=True))
 
 def application(db, candidate_id, vacancy_id):
-    # The uniqueness constraint includes archived rows. Never silently restore an application.
-    return db.scalar(select(Application).where(Application.candidate_user_id==candidate_id,
-        Application.vacancy_id==vacancy_id).execution_options(include_deleted=True,populate_existing=True))
+    return latest_application(db, candidate_id, vacancy_id)
 
-def create(db, candidate_id, vacancy_id):
-    record=Application(candidate_user_id=candidate_id,vacancy_id=vacancy_id)
+
+def create(db, candidate_id, vacancy_id, *, created_at=None):
+    record=Application(candidate_user_id=candidate_id,vacancy_id=vacancy_id, **({"created_at":created_at} if created_at else {}))
     db.add(record)
     db.flush()
     return record

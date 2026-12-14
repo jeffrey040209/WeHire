@@ -78,23 +78,20 @@ def test_upload_original_download_and_context(harness,monkeypatch,kind):
     assert h.db.scalar(select(func.count()).select_from(ResumeUploadReceipt))==1
 
 
-def test_retry_conflict_duplicate_and_replacement_versions(harness,monkeypatch):
+def test_retry_conflict_and_final_resume(harness,monkeypatch):
     h=harness;application,path,head=setup(h,monkeypatch)
     first=upload(h,path,head).json()
     again=upload(h,path,head)
     assert again.status_code==200 and again.json()["replayed"]
     assert again.json()["document"]["id"]==first["document"]["id"]
     assert upload(h,path,head,pdf(pages=2)).status_code==409
-    duplicate=upload(h,path,{**head,"Idempotency-Key":"resume-duplicate-002"})
-    assert duplicate.status_code==200 and duplicate.json()["duplicate"]
-    second=upload(h,path,{**head,"Idempotency-Key":"resume-new-version-003"},docx(),"resume.docx")
-    assert second.status_code==201 and second.json()["document"]["version"]==2
-    history=h.client.get(path).json()["items"]
-    assert [r["version"] for r in history]==[2,1]
+    assert upload(h,path,{**head,"Idempotency-Key":"resume-duplicate-002"}).status_code==409
+    assert upload(h,path,{**head,"Idempotency-Key":"resume-new-version-003"},docx(),"resume.docx").status_code==409
+    assert [r["version"] for r in h.client.get(path).json()["items"]]==[1]
     assert h.client.get(path+f"/{first['document']['id']}/download").content==pdf()
-    assert h.db.scalar(select(func.count()).select_from(Document))==2
-    assert h.db.scalar(select(func.count()).select_from(DocumentContent))==2
-    assert h.db.scalar(select(func.count()).select_from(ResumeUploadReceipt))==3
+    assert h.db.scalar(select(func.count()).select_from(Document))==1
+    assert h.db.scalar(select(func.count()).select_from(DocumentContent))==1
+    assert h.db.scalar(select(func.count()).select_from(ResumeUploadReceipt))==1
 
 
 def test_candidate_staff_csrf_and_document_isolation(harness,monkeypatch):
@@ -261,6 +258,7 @@ def test_scanned_pdf_and_bounded_text_preview(harness,monkeypatch):
     result=upload(h,path,head)
     assert result.json()["document"]["text_status"]=="needs_ocr"
     assert h.client.get(path+f"/{result.json()['document']['id']}/text").json()["extracted_text"] is None
+    application,path,head=setup(h,monkeypatch)
     h.settings.resume_text_max_chars=1000
     long=docx(document=b'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>'+b'Candidate work experience. '*100+b'</w:t></w:r></w:p></w:body></w:document>')
     result=upload(h,path,{**head,"Idempotency-Key":"bounded-text-request"},long,"resume.docx")
@@ -283,7 +281,7 @@ def test_duplicate_with_different_filename_keeps_plain_retry_semantics(harness,m
     first=upload(h,path,head).json()["document"]
     second_head={**head,"Idempotency-Key":"renamed-same-bytes"}
     second=upload(h,path,second_head,name="renamed.pdf")
-    assert second.status_code==200 and second.json()["duplicate"]
-    assert second.json()["document"]["id"]==first["id"]
-    assert upload(h,path,second_head,name="renamed.pdf").json()["replayed"]
+    assert second.status_code==409
+    assert h.client.get(path).json()["items"][0]["id"]==first["id"]
+    assert upload(h,path,head).json()["replayed"]
     assert upload(h,path,second_head,name="other.pdf").status_code==409

@@ -4,7 +4,7 @@ from app.crud import eligibility as _persistence
 from app.agents.eligibility import evaluate
 from app.core.datetime_display import display_datetime
 from app.crud import eligibility as store,documents as documents_store,questionnaires as questionnaire_store,candidate_vacancies
-from app.services import audit,documents,application_context,questionnaires
+from app.services import audit,documents,application_context,questionnaires,application_policy
 
 
 class EligibilityError(Exception):
@@ -39,7 +39,7 @@ def data(db,application):
     file_mismatch=bool(binding and files and files[0].configuration_id!=binding.configuration_id)
     values={row.question_id:row.answer for row in store.answers(db,latest.id)} if latest and same else {}
     return dict(application=application,binding=binding,config=config,publication=publication,items=items,rules=required,
-        latest=latest,answers=values,available=available,consistent=same and not file_mismatch,
+        latest=latest,answers=values,answers_open=application_policy.can_submit(db,application,"answers"),available=available,consistent=same and not file_mismatch,
         file_mismatch=file_mismatch,requirements_changed=bool(binding and latest_config and latest_config.id!=binding.configuration_id))
 
 
@@ -56,7 +56,7 @@ def evaluation(info):
 
 def candidate_view(info):
     config=info["config"];publication=info["publication"];latest=info["latest"]
-    can_answer=bool(info["binding"] and info["available"] and publication and info["consistent"] and
+    can_answer=bool(latest is None and info["binding"] and info["available"] and publication and info["consistent"] and
         any(item.kind=="question" for item in info["items"]))
     questions=[{"question_id":item.id,"rule_id":item.rule_id,"question":item.question,
         "position":item.position,"combination":item.combination} for item in info["items"] if item.kind=="question"] if info["binding"] and publication else []
@@ -64,11 +64,11 @@ def candidate_view(info):
         "questionnaire_id":publication.id if publication else None,"previous_submission_id":latest.id if latest else None,
         "role_title":config.title if config else None,"role_context":{field:getattr(config,field) for field in ("location","employment_type","jd")} if config else None,"requires_configuration_confirmation":info["binding"] is None,
         "can_confirm_configuration":info["binding"] is None and info["available"],
-        "requirements_changed":info["requirements_changed"],"can_answer":can_answer,
+        "requirements_changed":info["requirements_changed"],"can_answer":can_answer and info.get("answers_open", True),
         "no_mandatory_rules":bool(info["binding"] and config and not info["rules"]),
         "blocked_rule_count":len({item.rule_id for item in info["items"] if item.kind=="review_flag"}),
         "questions":questions,"answers":[{"question_id":key,"answer":value} for key,value in sorted(info["answers"].items())],
-        "notice":"Your answers are candidate-reported confirmations. Every question needs an answer before you can save. Need to discuss responses remain unresolved for manual HR review.",
+        "notice":"Your answers are candidate-reported confirmations. Every question needs an answer before you can save. Submitted answers are final and cannot be edited. Need to discuss responses remain unresolved for manual HR review.",
         "timezone":"Asia/Kuala_Lumpur"}
 
 
@@ -105,6 +105,8 @@ def submit(db,application_id,user_id,payload,key):
         audit.record(db,"eligibility.answers_replayed",actor_id=user_id,vacancy_id=app.vacancy_id,
             application_id=app.id,configuration_id=receipt.configuration_id)
         db.commit();return {**candidate_view(data(db,app)),"submission_id":receipt.id,"replayed":True}
+    if not application_policy.can_submit(db,app,"answers"):
+        raise EligibilityError(409,"Submitted mandatory answers are final. You may apply again after six months.")
     info=data(db,app);publication=info["publication"];config=info["config"]
     if not info["binding"]:raise EligibilityError(409,"Confirm your application's requirements before answering")
     if not (info["available"] and info["consistent"] and publication and config and

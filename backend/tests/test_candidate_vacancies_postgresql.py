@@ -1,5 +1,6 @@
 """Real PostgreSQL row locks/uniqueness and application/archive races; no resets."""
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from types import SimpleNamespace
 import pytest
 from sqlalchemy import select,func
@@ -61,3 +62,20 @@ def test_vacancy_archive_and_apply_serialize(queue):
         assert service.listing(db,'',12,0)['total']==0
         with pytest.raises(service.CandidateVacancyError):service.apply(db,SimpleNamespace(user=db.get(User,uid)),vid)
         assert db.scalar(select(func.count()).select_from(Application).where(Application.vacancy_id==vid))<=1
+
+
+def test_concurrent_reapplication_after_six_months_creates_one_new_attempt(queue,monkeypatch):
+    q=queue;vid,uid=prepare(q)
+    with q.sessions() as db:
+        first=service.apply(db,SimpleNamespace(user=db.get(User,uid)),vid)
+        record=db.get(Application,first.application_id)
+        record.created_at=datetime(2025,1,31,12,tzinfo=UTC);db.commit()
+    monkeypatch.setattr(service,"now",lambda:datetime(2025,7,31,12,tzinfo=UTC))
+    def apply(_):
+        with q.sessions() as db:return service.apply(db,SimpleNamespace(user=db.get(User,uid)),vid)
+    with ThreadPoolExecutor(max_workers=6) as pool:results=list(pool.map(apply,range(6)))
+    assert sum(r.created for r in results)==1
+    assert len({r.application_id for r in results})==1
+    assert results[0].application_id!=first.application_id
+    with q.sessions() as db:
+        assert db.scalar(select(func.count()).select_from(Application).where(Application.vacancy_id==vid))==2

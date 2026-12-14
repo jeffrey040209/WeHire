@@ -18,9 +18,13 @@ export type Configuration = Brief & {
   approved_by: number | null; approved_at: string | null;
   created_at: string; updated_at: string; unknown_evidence: string; rating_to_points: string;
 };
+/** Advertised details for list cards: the approved version, else the draft (jd is a short preview). */
+export type VacancyDetails = Pick<Brief, "seniority" | "location" | "employment_type" | "work_mode" | "min_cgpa"
+  | "min_experience_years" | "salary_min" | "salary_max" | "salary_currency" | "salary_period" | "jd">;
 export type Vacancy = {
   id: number; title: string; status: "draft" | "approved" | "archived"; draft_id: number | null;
   approved_version_id: number | null; approved_version: number | null; versions?: Configuration[];
+  details?: VacancyDetails | null;
 };
 export function editableBrief(version: Configuration): Brief {
   return {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, ArrowRight, ArrowUp, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Pencil, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, type LucideIcon } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, ArrowUp, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Pencil, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, Laptop, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -21,7 +21,7 @@ import { Reveal, RollingNumber, popHidden, popShown, popSpring, popTransition } 
 import { buttonClass, cardClass, cn, inputClass, interactiveCardClass } from "@/components/ui/styles";
 import { adminRequest as request } from "@/lib/admin-api";
 import type { Identity } from "@/lib/api";
-import { SALARY_CURRENCIES, WORK_MODES, editableBrief, formatCgpa, formatExperience, formatSalary, workModeLabel, type Brief, type Configuration, type Vacancy } from "@/lib/vacancies";
+import { SALARY_CURRENCIES, WORK_MODES, editableBrief, formatCgpa, formatExperience, formatSalary, workModeLabel, type Brief, type Configuration, type Vacancy, type VacancyDetails } from "@/lib/vacancies";
 import { formatDateTime } from "@/lib/datetime";
 
 const base = "/staff/vacancies";
@@ -85,11 +85,13 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
           <span className="text-xs tabular-nums text-slate-500"><span className="sr-only" aria-live="polite">{total} assigned</span><span aria-hidden><RollingNumber value={total} delay={0} /> assigned</span></span>
         </div>
         {error && <Alert className="mt-4" action={<button className="underline" onClick={() => void reload()}>Retry</button>}>{error}</Alert>}
-        {loading ? <div role="status" className="flex items-center justify-center gap-3 py-20 text-sm text-slate-500"><Spinner />Loading vacancies…</div> : rows.length ? <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{rows.map((v, index) => <motion.button key={v.id} initial={{ opacity: 0, y: 32, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: Math.min(index, 8) * 0.08, opacity: { duration: 0.6, delay: Math.min(index, 8) * 0.08 } }} onClick={() => open(v.id)} className={cn(interactiveCardClass, "group overflow-hidden p-5 text-left")}>
+        {loading ? <div role="status" className="flex items-center justify-center gap-3 py-20 text-sm text-slate-500"><Spinner />Loading vacancies…</div> : rows.length ? <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{rows.map((v, index) => <motion.button key={v.id} initial={{ opacity: 0, y: 32, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: Math.min(index, 8) * 0.08, opacity: { duration: 0.6, delay: Math.min(index, 8) * 0.08 } }} onClick={() => open(v.id)} className={cn(interactiveCardClass, "group flex flex-col overflow-hidden p-5 text-left")}>
           <span aria-hidden className={cn("pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br to-transparent to-60% opacity-80", tints[index % tints.length])} />
           <div className="flex items-center justify-between"><span className="grid size-11 place-items-center rounded-2xl bg-white/70 text-slate-700 shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:text-white dark:ring-white/10"><BriefcaseBusiness aria-hidden className="size-5" /></span><Badge tone={statusTone[v.status]} dot>{v.status}</Badge></div>
-          <h2 className="mt-5 break-words text-lg font-semibold">{v.title}</h2><p className="mt-2 font-mono text-xs text-slate-500">VAC-{String(v.id).padStart(3, "0")}</p>
-          <div className="mt-6 flex items-center justify-between border-t border-slate-200/70 pt-4"><span className="text-xs text-slate-500">{v.approved_version ? `Approved v${v.approved_version}` : "Awaiting approval"}{v.draft_id ? " · Draft available" : ""}</span><ArrowRight aria-hidden className="size-4 text-brand-600 transition group-hover:translate-x-1" /></div>
+          <h2 className="mt-5 break-words text-lg font-semibold">{v.title}</h2><p className="mt-2 font-mono text-xs text-slate-500">VAC-{String(v.id).padStart(3, "0")}{v.details?.seniority && <span className="font-sans capitalize"> · {v.details.seniority}</span>}</p>
+          {v.details && <CardDetails details={v.details} />}
+          <div className="mt-auto pt-6" />
+          <div className="flex items-center justify-between border-t border-slate-200/70 pt-4"><span className="text-xs text-slate-500">{v.approved_version ? `Approved v${v.approved_version}` : "Awaiting approval"}{v.draft_id ? " · Draft available" : ""}</span><ArrowRight aria-hidden className="size-4 text-brand-600 transition group-hover:translate-x-1" /></div>
         </motion.button>)}</div> : <div className={cn(cardClass, "mt-5 px-6 py-16 text-center")}><BriefcaseBusiness aria-hidden className="mx-auto size-10 text-slate-400 motion-safe:animate-float" /><h2 className="mt-4 font-semibold">No matching vacancies</h2><p className="mt-2 text-sm text-slate-500">Create a vacancy to get started. You will be assigned automatically.</p></div>}
         {total > 12 && <div className="mt-5 flex justify-end gap-2"><button disabled={!offset || loading} onClick={() => setOffset(o => Math.max(0, o - 12))} className={buttonClass({ variant: "secondary" })}>Previous</button><button disabled={offset + 12 >= total || loading} onClick={() => setOffset(o => o + 12)} className={buttonClass({ variant: "secondary" })}>Next</button></div>}
       </>}
@@ -307,6 +309,24 @@ function VacancyEditor({ id, onBack }: { id: number; onBack: () => void }) {
 }
 
 const EDITOR_TABS = [["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye], ["questions", "Mandatory questions", ClipboardList], ["interview", "Interview questions", MessagesSquare]] as const;
+/** Role details on a list card, mirroring the candidate vacancy card; missing values are simply omitted. */
+function CardDetails({ details: d }: { details: VacancyDetails }) {
+  const salary = formatSalary(d);
+  const items: [LucideIcon, string][] = [
+    [MapPin, d.location],
+    [BriefcaseBusiness, d.employment_type.replaceAll("_", " ")],
+    [Laptop, workModeLabel(d.work_mode)],
+    [Wallet, salary],
+    [GraduationCap, d.min_cgpa != null ? `Min. CGPA ${formatCgpa(d.min_cgpa)}` : ""],
+    [Hourglass, d.min_experience_years != null ? (d.min_experience_years === 0 ? "No minimum experience" : `${formatExperience(d.min_experience_years)} experience`) : ""],
+  ];
+  const shown = items.filter(([, text]) => text);
+  return <>
+    {shown.length > 0 && <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-600">{shown.map(([Icon, text]) => <span key={text} className="inline-flex items-center gap-1.5"><Icon aria-hidden className="size-3.5 shrink-0 text-slate-500" /><span className="first-letter:uppercase">{text}</span></span>)}</div>}
+    {d.jd.trim() && <p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-500">{d.jd}</p>}
+  </>;
+}
+
 type EditorTab = (typeof EDITOR_TABS)[number][0];
 /** Bottom edge of the sticky app header; it wraps to two rows on narrower screens. */
 const headerOffset = () => Math.round(document.querySelector("header")?.getBoundingClientRect().bottom ?? 80);

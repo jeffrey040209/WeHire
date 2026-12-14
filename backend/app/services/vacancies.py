@@ -125,6 +125,18 @@ def version_view(db, record):
         **{key: display_datetime(getattr(record, key)) for key in ("approved_at", "created_at", "updated_at", "deleted_at")}}
 
 
+CARD_FIELDS = ("seniority", "location", "employment_type", "work_mode", "min_experience_years", *SALARY_FIELDS)
+
+
+def card_details(record):
+    """Advertised role details for list cards: the live approved version, else the draft."""
+    if record is None:
+        return None
+    return {**{name: getattr(record, name) for name in CARD_FIELDS},
+        "min_cgpa": None if record.min_cgpa is None else float(record.min_cgpa),
+        "jd": (record.jd or "")[:280]}
+
+
 def vacancy_view(db, vacancy, *, full=True):
     versions = store.configurations(db, vacancy.id)
     approved = next((v for v in versions if v.status == "approved"), None)
@@ -133,7 +145,8 @@ def vacancy_view(db, vacancy, *, full=True):
         "draft_id": draft.id if draft else None, "approved_version_id": approved.id if approved else None,
         "approved_version": approved.version if approved else None,
         "created_at": display_datetime(vacancy.created_at), "updated_at": display_datetime(vacancy.updated_at),
-        "deleted_at": display_datetime(vacancy.deleted_at), "timezone": "Asia/Kuala_Lumpur"}
+        "deleted_at": display_datetime(vacancy.deleted_at), "timezone": "Asia/Kuala_Lumpur",
+        "details": card_details(approved or draft)}
     if full:
         result["versions"] = [version_view(db, v) for v in versions]
     return result

@@ -9,9 +9,9 @@
     {
       "group": 1,
       "statements": [
-        "People look up to me",
+        "I can easily lift other people's spirits",
         "I tend to be a kind person",
-        "I accept life as it comes",
+        "I like to have all the facts before I decide",
         "People say I have a strong personality"
       ]
     },
@@ -27,7 +27,7 @@
     {
       "group": 3,
       "statements": [
-        "I tend to do what I am told",
+        "I am happy to go along with what others want",
         "I like things to be very neat and tidy",
         "People can't put me down",
         "I enjoy having fun"
@@ -56,15 +56,15 @@
       "statements": [
         "I am very contented with life",
         "I tend to trust people",
-        "I like peace and quiet",
-        "I have a very positive attitude"
+        "I like to work to a clear set of rules",
+        "I like to take charge of situations"
       ]
     },
     {
       "group": 7,
       "statements": [
         "I have a great deal of will power",
-        "I always take notice of what other people say",
+        "I like to know exactly what is expected of me",
         "I try to be obliging",
         "I am always cheerful"
       ]
@@ -72,9 +72,9 @@
     {
       "group": 8,
       "statements": [
-        "I am self-confident",
+        "I am an enthusiastic person",
         "People say I am a sympathetic type",
-        "I have a tolerant attitude towards life",
+        "I am careful and methodical",
         "I am an assertive person"
       ]
     },
@@ -101,7 +101,7 @@
       "statements": [
         "I enjoy competition",
         "I do not treat life too seriously",
-        "I always consider others",
+        "I like to plan things carefully in advance",
         "I am an agreeable type"
       ]
     },
@@ -110,7 +110,7 @@
       "statements": [
         "I am very persuasive",
         "I see myself as a gentle person",
-        "I am a very modest type",
+        "I take care to get the details right",
         "I often come up with original ideas"
       ]
     },
@@ -144,7 +144,7 @@
     {
       "group": 16,
       "statements": [
-        "I am very willing to change my opinion",
+        "I prefer tried and tested methods",
         "I like a good argument",
         "I tend to be an easy going type",
         "I always look on the bright side of life"
@@ -156,7 +156,7 @@
         "I am a very social sort of person",
         "I am very patient",
         "I am a very self-sufficient sort of person",
-        "I rarely raise my voice"
+        "I like my work to be of a high standard"
       ]
     },
     {
@@ -164,7 +164,7 @@
       "statements": [
         "I am always ready and willing",
         "I am always keen to try new things",
-        "I don't like arguments",
+        "I check my work thoroughly",
         "People describe me as high spirited"
       ]
     },
@@ -174,14 +174,14 @@
         "I enjoy taking a chance",
         "I tend to be very receptive to other people's ideas",
         "I am always polite and courteous",
-        "I am a moderate rather than an extreme person"
+        "I make friends easily"
       ]
     },
     {
       "group": 20,
       "statements": [
         "I tend to be a forgiving type",
-        "I am a sensitive person",
+        "I take a logical approach to problems",
         "I have a lot of energy and vigour",
         "I can mix with anybody"
       ]
@@ -209,7 +209,7 @@
       "statements": [
         "I like to handle things with diplomacy",
         "I am very daring",
-        "Most people find me acceptable",
+        "I enjoy meeting new people",
         "I feel satisfied with life"
       ]
     },
@@ -228,7 +228,7 @@
         "I tend to be an aggressive type",
         "I am good fun and have a lot of personality",
         "People tend to see me as an \"easy touch\"",
-        "I tend to be rather timid"
+        "I prefer to play it safe"
       ]
     },
     {
@@ -255,12 +255,12 @@
         "I am good at analysing situations",
         "I get restless quickly",
         "I think about how my decisions might affect others",
-        "People see me as relaxed and easy going"
+        "I love to entertain people"
       ]
     }
   ],
-  "questionnaire_id": "wehire-disc-1",
-  "attribution": "Questions supplied by the project owner from 123test.",
+  "questionnaire_id": "wehire-disc-2",
+  "attribution": "Questions adapted from 123test; WeHire revised some statements so each group offers one clear D, I, S and C statement.",
   "scoring_status": "custom_method",
-  "scoring_method_id": "wehire-disc-custom-v1"
+  "scoring_method_id": "wehire-disc-custom-v3"
 }

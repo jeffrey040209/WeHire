@@ -42,7 +42,7 @@ async function StaffWorkspace() {
   const nav = [
     { href: "/staff", label: "Workspace", icon: <LayoutDashboard />, current: true },
     { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness /> },
-    { href: "/staff/resumes", label: "Resumes", icon: <FileSearch /> },
+    { href: "/staff/resumes", label: "Applications", icon: <FileSearch /> },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
   ];
   const tints = ["from-violet-500/25", "from-amber-500/25", "from-sky-500/25", "from-emerald-500/25", "from-fuchsia-500/25"];

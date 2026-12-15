@@ -83,18 +83,18 @@ export function StaffResumeWorkspace({ user, initialVacancy, initialApplication 
   }
   function reload() { setLoading(true); setSelected(null); setListing(null); setRefresh(value => value + 1); }
   return <div className="min-h-dvh text-slate-900">
-    <AppHeader caption="Resume intelligence" account={<UserMenu user={user} />} nav={[
+    <AppHeader caption="Application review" account={<UserMenu user={user} />} nav={[
       { href: "/staff", label: "Workspace", icon: <LayoutDashboard /> },
       { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness /> },
-      { href: "/staff/resumes", label: "Resumes", icon: <FileSearch />, current: true },
+      { href: "/staff/resumes", label: "Applications", icon: <FileSearch />, current: true },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
     <main id="main" className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">
       <Reveal className="feature-panel relative overflow-hidden rounded-[2rem] p-7 text-white sm:p-10">
         <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 size-80 rounded-full bg-violet-400/20 blur-3xl" />
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-violet-200">Evidence before decisions</p>
-        <h1 className="relative mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Every resume. A clearer picture.</h1>
-        <p className="relative mt-3 max-w-xl text-sm leading-7 text-white/70">Read submitted files, extract professional evidence and inspect the sources behind each fact.</p>
+        <h1 className="relative mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Every application. A clearer picture.</h1>
+        <p className="relative mt-3 max-w-xl text-sm leading-7 text-white/70">Review applications, screening evidence and recommendations, then record your decisions.</p>
         <div className="mt-6 flex flex-wrap gap-2"><Badge className="bg-white/10 text-white ring-white/20">Assigned vacancies only</Badge><Badge className="bg-white/10 text-white ring-white/20">Human review</Badge></div>
       </Reveal>
       <div className={cn(cardClass, "mt-5 flex flex-wrap items-end gap-4 p-5")}>

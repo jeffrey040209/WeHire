@@ -73,7 +73,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
     <AppHeader caption="Recruitment studio" account={<UserMenu user={user} />} nav={[
       { href: "/staff", label: "Workspace", icon: <LayoutDashboard /> },
       { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness />, current: true },
-      { href: "/staff/resumes", label: "Resumes", icon: <FileText /> },
+      { href: "/staff/resumes", label: "Applications", icon: <FileText /> },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
     <main id="main" className="mx-auto max-w-[74rem] px-4 py-8 sm:px-6 sm:py-10">

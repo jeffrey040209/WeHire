@@ -183,6 +183,15 @@ function StatusBadge({ row }: { row: Row }) {
   return row.deleted_at ? <Badge tone="neutral" dot>Archived</Badge> : row.is_active === false ? <Badge tone="warning" dot>Disabled</Badge> : <Badge tone="success" dot>Active</Badge>;
 }
 
+function recordHref(row: Row, section: Section) {
+  if (row.deleted_at) return undefined;
+  if (section === "vacancies") return `/admin/vacancies/${row.id}`;
+  if (section === "applications" && row.vacancy_id != null) {
+    return `/staff/resumes?vacancy_id=${row.vacancy_id}&application_id=${row.id}`;
+  }
+  return undefined;
+}
+
 function RecordSummary({ row, section }: { row: Row; section: Section }) {
   return <div className="flex min-w-0 flex-1 items-start gap-3">
     {section === "users" && row.email ? <Avatar email={row.email} size="sm" className="mt-0.5 ring-0" /> : <span aria-hidden className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 [&_svg]:size-4">{section === "vacancies" ? <BriefcaseBusiness /> : section === "assignments" ? <UserRoundCheck /> : <FileStack />}</span>}
@@ -191,7 +200,7 @@ function RecordSummary({ row, section }: { row: Row; section: Section }) {
         <Link href={`/admin/vacancies/${row.id}`} className="rounded font-medium text-slate-900 underline-offset-4 [overflow-wrap:anywhere] hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{row.title}</Link>
         <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">Preview, mandatory &amp; interview questions<ChevronRight aria-hidden className="size-3.5 transition-transform group-hover/row:translate-x-0.5" /></p>
 
-      </> : <p className="font-medium text-slate-900 [overflow-wrap:anywhere]">{row.email ?? row.title}</p>}
+      </> : section === "applications" && recordHref(row, section) ? <Link href={recordHref(row, section)!} aria-label={`View screening results for ${row.email ?? `application ${row.id}`}`} className="rounded font-medium text-slate-900 underline-offset-4 [overflow-wrap:anywhere] hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{row.email ?? `Application ${row.id}`}</Link> : <p className="font-medium text-slate-900 [overflow-wrap:anywhere]">{row.email ?? row.title}</p>}
       {row.vacancy_title && <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-700"><BriefcaseBusiness aria-hidden className="size-3.5 shrink-0" /><span className="break-words">{row.vacancy_title}</span>{row.vacancy_id != null && <RecordId value={row.vacancy_id} className="text-[0.68rem]" />}</p>}
       {row.roles && <div className="mt-1.5 flex flex-wrap gap-1">{row.roles.map(role => <Badge key={role} tone="neutral" className="text-[0.7rem]">{roleLabel(role)}</Badge>)}{row.is_admin && <Badge tone="brand" className="text-[0.7rem]"><ShieldCheck aria-hidden className="size-3" />administrator</Badge>}</div>}
     </div>
@@ -202,11 +211,15 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
   const loadVersion = useRef(0);
   const router = useRouter();
   const [section, setSection] = useState<Section>(initialSection ?? "users");
-  // The whole vacancy row opens its read-only overview; controls inside the row keep their own behaviour.
-  const openVacancy = (row: Row) => section === "vacancies" && !row.deleted_at ? (event: { target: EventTarget }) => {
-    if ((event.target as HTMLElement).closest("a,button,input,select,textarea,[role=menu],[role=menuitem],[role=dialog]")) return;
-    router.push(`/admin/vacancies/${row.id}`);
-  } : undefined;
+  // Row navigation complements the keyboard-accessible name link; nested controls stay independent.
+  const openRecord = (row: Row) => {
+    const href = recordHref(row, section);
+    return href ? (event: { target: EventTarget; defaultPrevented: boolean }) => {
+      if (event.defaultPrevented || (event.target as HTMLElement).closest("a,button,input,select,textarea,[role=menu],[role=menuitem],[role=dialog]")) return;
+      if (window.getSelection()?.toString()) return;
+      router.push(href);
+    } : undefined;
+  };
   const [rows, setRows] = useState<Row[]>([]);
   const [summary, setSummary] = useState<Partial<Record<Section, number>>>({});
   const [total, setTotal] = useState(0);
@@ -406,7 +419,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
                 <tbody className="divide-y divide-slate-200/60">
                   {rows.map((row, index) => {
                     const created = splitDate(row.created_at);
-                    return <motion.tr key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} onClick={openVacancy(row)} className={cn("group/row align-middle transition-colors hover:bg-brand-50/50", row.deleted_at && "bg-slate-50", section==="vacancies"&&!row.deleted_at&&"cursor-pointer")}>
+                    return <motion.tr key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} onClick={openRecord(row)} className={cn("group/row align-middle transition-colors hover:bg-brand-50/50", row.deleted_at && "bg-slate-50", recordHref(row, section)&&"cursor-pointer")}>
                       <td className="px-5 py-4 text-sm font-semibold tabular-nums text-slate-600">{row.id}</td>
                       <td className="px-5 py-4"><RecordSummary row={row} section={section} /></td>
                       <td className="px-5 py-4"><StatusBadge row={row} />{row.deleted_at && <p className="mt-1.5 whitespace-nowrap text-[0.7rem] text-slate-600">{formatDateTime(row.deleted_at)}</p>}</td>
@@ -420,7 +433,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
             </div>
             {/* Mobile cards */}
             <ul className="divide-y divide-slate-200/60 md:hidden">
-              {rows.map((row, index) => <motion.li key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} onClick={openVacancy(row)} className={cn("group/row px-4 py-4", section==="vacancies"&&!row.deleted_at&&"cursor-pointer")}>
+              {rows.map((row, index) => <motion.li key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} onClick={openRecord(row)} className={cn("group/row px-4 py-4", recordHref(row, section)&&"cursor-pointer")}>
                 <div className="flex items-start justify-between gap-3"><RecordSummary row={row} section={section} />{renderActions(row)}</div>
                 {section==="applications"&&<div className="mt-3 space-y-2"><ApplicationScore row={row}/><ApplicationTones row={row}/><ApplicationArtifacts applicationId={row.id}/></div>}
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-11 text-xs text-slate-600"><StatusBadge row={row} /><RecordId value={row.id} /><span>Created {formatDateTime(row.created_at)}</span>{row.deleted_at && <span>Archived {formatDateTime(row.deleted_at)}</span>}</div>

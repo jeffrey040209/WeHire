@@ -17,7 +17,7 @@ async function Content({ searchParams }: { searchParams: Search }) {
       headers: { Cookie: `wehire_session=${token}` }, cache: "no-store",
     });
   } catch {
-    return <StatePanel icon={<CloudOff />} title="Resume review unavailable" message="Please try again shortly." retryHref="/staff/resumes" />;
+    return <StatePanel icon={<CloudOff />} title="Application review unavailable" message="Please try again shortly." retryHref="/staff/resumes" />;
   }
   if (response.status === 401) redirect("/sign-in");
   if (!response.ok) return <StatePanel icon={<CloudOff />} title="Unable to verify access" message="Please try again." retryHref="/staff/resumes" />;
@@ -30,5 +30,5 @@ async function Content({ searchParams }: { searchParams: Search }) {
     initialRecommendation={recommendation} initialDecision={decision} />;
 }
 export default function StaffResumesPage(props: { searchParams: Search }) {
-  return <Suspense fallback={<PageSkeleton label="Loading resume review…" />}><Content {...props} /></Suspense>;
+  return <Suspense fallback={<PageSkeleton label="Loading application review…" />}><Content {...props} /></Suspense>;
 }

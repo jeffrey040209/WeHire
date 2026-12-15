@@ -240,14 +240,19 @@ def job_status(db, user_id, identifier):
     }
 
 
+MAX_LIST_ITEMS = 25
+
+
 def bounded(value, depth=0):
     if isinstance(value, str):
         return value[:1500]
     if depth > 7:
         return {"truncated": True}
     if isinstance(value, list):
-        return [bounded(v, depth + 1) for v in value[:12]] + (
-            [{"truncated": True}] if len(value) > 12 else []
+        # Matches the largest tool page (25) so a requested page is never silently shortened,
+        # which would make next_offset skip records.
+        return [bounded(v, depth + 1) for v in value[:MAX_LIST_ITEMS]] + (
+            [{"truncated": True}] if len(value) > MAX_LIST_ITEMS else []
         )
     if isinstance(value, dict):
         return {k: bounded(v, depth + 1) for k, v in list(value.items())[:30]}

@@ -2,7 +2,7 @@
 
 from langchain_core.tools import StructuredTool
 from app.schemas.assistant import (
-    PageInput,
+    VacancyListInput,
     VacancyInput,
     ApplicationInput,
     ApplicationListInput,
@@ -22,8 +22,10 @@ CONTRACTS = {
         "No file bytes or file URLs are sent to the model. DISC/IQ are never suitability evidence.",
     ),
     "list_my_vacancies": (
-        PageInput,
-        "List my assigned vacancies, IDs and preparation statuses. Use this to resolve an ambiguous vacancy.",
+        VacancyListInput,
+        "List my assigned vacancies with IDs, status (approved/draft), application count and not-reviewed count. "
+        "Use it to resolve an ambiguous vacancy or answer which vacancies need attention. If has_more is true, "
+        "call again with next_offset before saying how many vacancies there are.",
     ),
     "get_vacancy_details": (
         VacancyInput,
@@ -31,15 +33,21 @@ CONTRACTS = {
     ),
     "list_applications": (
         ApplicationListInput,
-        "List applications for an assigned vacancy, with recommendation/decision filters and bounded pagination.",
+        "List applications with their vacancy, AI review category, staff decision and rubric points, filtered by "
+        "recommendation and/or decision. Omit vacancy_id to search ALL my assigned vacancies in one call (e.g. "
+        "'which applications haven't been reviewed?' -> decision=not_reviewed, no vacancy_id); pass vacancy_id only "
+        "when the staff member means one vacancy. Never call it once per vacancy. Follow has_more/next_offset for "
+        "more rows. Rows carry no candidate contact details.",
     ),
     "get_application_summary": (
         ApplicationInput,
-        "Read one application pinned configuration, screening summary and eligibility. Never guess an application ID.",
+        "Read one application: vacancy, AI review category, current staff decision, rubric totals and per-criterion "
+        "ratings, mandatory-requirement state, resume versions and its latest processing jobs. Never guess an application ID.",
     ),
     "get_screening_evidence": (
         ApplicationInput,
-        "Read saved criterion ratings, calculations, explanations and source passages. Missing evidence is unknown.",
+        "Read why each criterion got its rating: explanation, the meaning of the awarded rating, cited resume quotes "
+        "with their location, plus the extracted skills, experience, projects and education. Missing evidence is unknown.",
     ),
     "get_eligibility_results": (
         ApplicationInput,
@@ -51,7 +59,8 @@ CONTRACTS = {
     ),
     "get_processing_status": (
         VacancyInput,
-        "Read latest bounded processing job statuses and safe failure reasons for an assigned vacancy.",
+        "Read the latest 20 processing jobs for an assigned vacancy: application, task, status, safe failure reason "
+        "and time. For one application's jobs, use get_application_summary.",
     ),
     "get_dashboard_metrics": (
         MetricsInput,
@@ -67,7 +76,9 @@ CONTRACTS = {
     ),
     "get_assessment_summary": (
         ApplicationInput,
-        "Read separate candidate-supplied DISC/IQ reports ONLY when explicitly requested. Never use these for suitability or ranking.",
+        "Read separate candidate DISC/IQ results ONLY when explicitly requested: DISC factor shares and commentary, "
+        "IQ result, and any earlier uploaded reports. A result may be reused from the candidate's other application "
+        "within six months. Never use these for suitability or ranking.",
     ),
 }
 

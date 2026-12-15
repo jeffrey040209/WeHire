@@ -11,6 +11,11 @@ class PageInput(Input):
     offset: int = Field(default=0, ge=0, le=10000, strict=True)
 
 
+class VacancyListInput(PageInput):
+    # A staff member's whole assignment list normally fits on one page.
+    limit: int = Field(default=25, ge=1, le=25, strict=True)
+
+
 class VacancyInput(Input):
     vacancy_id: int = Field(gt=0, strict=True)
 
@@ -20,7 +25,9 @@ class ApplicationInput(Input):
 
 
 class ApplicationListInput(PageInput):
-    vacancy_id: int = Field(gt=0, strict=True)
+    limit: int = Field(default=25, ge=1, le=25, strict=True)
+    # Omitted: every assigned vacancy, so cross-vacancy questions take one call, not one per vacancy.
+    vacancy_id: int | None = Field(default=None, gt=0, strict=True)
     recommendation: Literal[
         "all",
         "priority_review",

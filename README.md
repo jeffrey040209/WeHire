@@ -1130,6 +1130,27 @@ rechecks current staff role/assignment; inaccessible records yield a safe unavai
 reads use PostgreSQL read-only transactions with a maximum five-second statement timeout.
 No separate intent classifier is used. The model may ask for clarification instead of selecting IDs.
 
+Read tool behaviour (later additions are `compare_applications` and `get_application_attachments`,
+plus six confirm-only action tools):
+
+- `list_applications` takes an optional `vacancy_id`. Omitted, it searches **every assigned
+  vacancy in one call**, so "which applications haven't been reviewed?" is one
+  `decision=not_reviewed` call rather than one call per vacancy (which exceeded the three-calls-
+  per-reply limit and failed the turn). Rows carry vacancy id/title, review category and decision
+  (the same labels as the staff/admin tables), current rubric points and created time, never
+  contact details. Default page 25.
+- `list_my_vacancies` returns each vacancy's application and not-reviewed counts; default page 25.
+- List results report `has_more`/`next_offset`. Result lists keep up to 25 items, matching the
+  largest page, so a requested page is never silently shortened.
+- `get_application_summary` adds the vacancy and current staff decision, and reads that
+  application's own latest jobs; criterion anchors moved to `get_vacancy_details`/evidence.
+- `get_screening_evidence` returns each criterion's explanation, the meaning of the awarded
+  rating and cited quotes with location, all skills in one line and up to 25 other facts.
+- `get_processing_status` names each job's application and time.
+- `get_eligibility_results` keeps the current evaluation and a compact submission history.
+- `get_assessment_summary` returns DISC factor shares/commentary, the IQ result and earlier uploaded
+  report summaries (marking reuse from another application), not raw answer sheets.
+
 Each turn uses the existing `assistant.chat` worker task, at most five model requests, eight tool
 executions (provider responses limited to three calls each), eight history messages, bounded tool
 results and existing job deadlines/retries/leases. Model output is validated; factual responses

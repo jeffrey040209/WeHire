@@ -77,6 +77,112 @@ def compare(db, user_id, args):
         "basis": "Rubric points measure resume evidence against weighted criteria. They are not hiring probabilities, and staff decide outcomes."}, refs
 
 
+def paging(total, args):
+    following = args.offset + args.limit
+    return {"limit": args.limit, "offset": args.offset, "has_more": following < total,
+        "next_offset": following if following < total else None}
+
+
+def applications(db, user_id, args):
+    """One vacancy, or (vacancy_id omitted) every assigned vacancy in a single call."""
+    vacancies = (dashboard_store.vacancies(db, user_id) if args.vacancy_id is None
+        else [dashboard.vacancy(db, user_id, args.vacancy_id)])
+    titles = {v.id: v.title for v in vacancies}
+    rows, total = (store.applications(db, titles, args.recommendation, args.decision, args.limit, args.offset)
+        if titles else ([], 0))
+    items = [{"application_id": row["id"], "vacancy_id": row["vacancy_id"], "vacancy_title": row["vacancy_title"],
+        "recommendation": row["recommendation"], "decision": row["decision"],
+        "rubric_points": (row["calculation"] or {}).get("final_total"),
+        "created_at": display_datetime(row["created_at"])} for row in rows]
+    shown = {row["vacancy_id"] for row in rows} | ({args.vacancy_id} if args.vacancy_id else set())
+    refs = ([scope_reference(db, user_id, "scope")] if args.vacancy_id is None else []) + [
+        reference("vacancy", identifier, identifier, titles[identifier]) for identifier in sorted(shown)] + [
+        reference("application", row["id"], row["vacancy_id"], f"Application {row['id']}") for row in rows]
+    return {"scope": "all_assigned_vacancies" if args.vacancy_id is None else "one_vacancy",
+        "vacancies_searched": len(titles),
+        "filters": {"recommendation": args.recommendation, "decision": args.decision},
+        "total": total, "items": items, **paging(total, args)}, refs
+
+
+def current_decision(detail):
+    latest = max(detail.get("decisions") or [], key=lambda item: item["id"], default=None)
+    if latest is None:
+        return {"outcome": "not_reviewed"}
+    return {"outcome": latest["outcome"], "decided_at": latest["created_at"],
+        "inputs_changed_since": latest.get("inputs_changed", False)}
+
+
+def calculation_summary(calculation, *, evidence=False, sources=None):
+    """Totals and per-criterion ratings; evidence adds the explanation, the meaning of the awarded
+    rating and cited quotes. The full anchor scale lives in get_vacancy_details."""
+    if not calculation:
+        return None
+    value = {key: calculation.get(key) for key in
+        ("status", "final_total", "earned_points", "assessed_weight", "unresolved_weight")}
+    criteria = []
+    for criterion in calculation.get("criteria", []):
+        item = {key: criterion.get(key) for key in ("name", "weight", "rating", "points", "state")}
+        if evidence:
+            item.update(
+                description=criterion.get("description"),
+                explanation=criterion.get("explanation"),
+                rating_meaning=next((anchor.get("description") for anchor in criterion.get("anchors") or []
+                    if anchor.get("rating") == criterion.get("rating")), None),
+                citations=[{"quote": cite.get("quote"), "location": (sources or {}).get(cite.get("source_id"))}
+                    for cite in (criterion.get("citations") or [])[:6]],
+            )
+        criteria.append(item)
+    value["criteria"] = criteria
+    return value
+
+
+def facts_summary(facts, sources):
+    """Every skill name in one line plus the other extracted facts (experience, projects, education)."""
+    skills = sorted({str(f.fields.get("name")) for f in facts if f.category == "skills" and f.fields.get("name")})
+    others = [f for f in facts if f.category != "skills"]
+    return {
+        "skills": ", ".join(skills) or None,
+        "facts": [{"category": f.category, "fields": f.fields,
+            "quotes": [cite.get("quote") for cite in (f.citations or [])[:2]],
+            "location": sources.get(((f.citations or [{}])[0]).get("source_id"))} for f in others[:25]],
+        "facts_total": len(others),
+    }
+
+
+def eligibility_summary(eligibility):
+    current = (eligibility or {}).get("current") or {}
+    return {"state": current.get("state"), "counts": current.get("counts"),
+        "rules": [{"name": rule.get("name"), "state": rule.get("state")} for rule in current.get("rules", [])],
+        "requirements_changed": (eligibility or {}).get("requirements_changed")}
+
+
+def assessment_summary(value):
+    """Scores, commentary and results only; raw answer sheets and per-question marks stay in the UI."""
+    disc, iq = value.get("builtin_disc"), value.get("builtin_iq")
+    scores = (disc or {}).get("scores") or {}
+    return {
+        "completion": value.get("completion"),
+        "disc": None if not disc else {
+            "submitted_at": disc.get("submitted_at"), "reused_from_another_application": disc.get("reused", False),
+            "factors": [{key: factor.get(key) for key in ("factor", "name", "percentage")}
+                for factor in scores.get("factors", [])],
+            "interpretation": scores.get("interpretation"), "validated": scores.get("validated"),
+            "commentary": disc.get("commentary"),
+            "commentary_status": (disc.get("report_job") or {}).get("status"),
+        },
+        "iq": None if not iq else {
+            "submitted_at": iq.get("submitted_at"), "reused_from_another_application": iq.get("reused", False),
+            "result": iq.get("result"),
+        },
+        "uploaded_reports": [{
+            "kind": item.get("kind"), "provider": item.get("provider"), "version": item.get("version"),
+            "status": item.get("status"), "report_status": item.get("report_status"), "created_at": item.get("created_at"),
+            "summary": (item.get("explanation") or {}).get("summary_sentences"),
+            "limitations": (item.get("explanation") or {}).get("limitations"),
+        } for item in value.get("items", [])[:10]],
+    }
+
+
 def read(db, user_id, name, args):
     dashboard.staff(db, user_id)
     refs = []
@@ -87,16 +193,21 @@ def read(db, user_id, name, args):
         return value, [scope_reference(db, user_id)]
     if name == "list_my_vacancies":
         rows = dashboard_store.vacancies(db, user_id)
+        page = rows[args.offset : args.offset + args.limit]
+        counts = store.vacancy_counts(db, [v.id for v in page])
         return {
             "total": len(rows),
             "items": [
-                {"id": v.id, "title": v.title, "status": v.status}
-                for v in rows[args.offset : args.offset + args.limit]
+                {"id": v.id, "title": v.title, "status": v.status,
+                    "applications": counts.get(v.id, (0, 0))[0], "not_reviewed": counts.get(v.id, (0, 0))[1]}
+                for v in page
             ],
+            **paging(len(rows), args),
         }, [scope_reference(db, user_id, "scope")] + [
-            reference("vacancy", v.id, v.id, v.title)
-            for v in rows[args.offset : args.offset + args.limit]
+            reference("vacancy", v.id, v.id, v.title) for v in page
         ]
+    if name == "list_applications":
+        return applications(db, user_id, args)
     if hasattr(args, "application_id"):
         app = documents.owned(db, args.application_id, user_id, staff=True)
         vacancy = dashboard.vacancy(db, user_id, app.vacancy_id)
@@ -106,23 +217,25 @@ def read(db, user_id, name, args):
             value, attachments = assistant_attachments.listing(db, user_id, args)
             return value, [*refs, *attachments]
         if name == "get_eligibility_results":
-            return eligibility.staff(db, app.id, user_id), refs
+            value = eligibility.staff(db, app.id, user_id)
+            history = (value.get("history") or {}).get("items", [])
+            return {**{key: val for key, val in value.items() if key != "history"},
+                "history": [{key: item.get(key) for key in ("id", "sequence", "previous_submission_id", "created_at")}
+                    for item in history][:10],
+                "history_total": len(history)}, refs
         if name == "get_assessment_summary":
             value = assessments.listing(db, app.id, user_id, staff=True)
-            return {"separate_from_suitability": True, "reports": value}, refs
+            return {"separate_from_suitability": True, **assessment_summary(value)}, refs
         detail = review.view(db, auth, app.id)
         if name == "get_application_summary":
             value = {
                 key: detail[key]
-                for key in [
-                    "application_id",
-                    "configuration_id",
-                    "category",
-                    "technical_issue",
-                    "calculation",
-                    "eligibility",
-                ]
+                for key in ["application_id", "configuration_id", "category", "technical_issue", "outdated"]
             }
+            value["vacancy"] = {"id": vacancy.id, "title": vacancy.title}
+            value["decision"] = current_decision(detail)
+            value["calculation"] = calculation_summary(detail["calculation"])
+            value["eligibility"] = eligibility_summary(detail["eligibility"])
             value["resumes"] = [
                 {
                     "id": d.id,
@@ -139,8 +252,7 @@ def read(db, user_id, name, args):
                     "status": j.status,
                     "failure_reason": jobs.FAILURE_MESSAGES.get(j.failure_code),
                 }
-                for j in store.jobs(db, vacancy.id)
-                if j.application_id == app.id
+                for j in store.jobs(db, vacancy.id, app.id, limit=10)
             ]
             return value, refs
         if name == "get_recommendation_history":
@@ -161,34 +273,15 @@ def read(db, user_id, name, args):
                 if screening
                 else next(iter(runs), None)
             )
+            sources = {s.id: s.location for s in evidence_store.sources(db, run.id)} if run else {}
             return {
-                "calculation": detail["calculation"],
+                "calculation": calculation_summary(detail["calculation"], evidence=True, sources=sources),
                 "screening_result_id": detail["screening_result_id"],
                 "technical_issue": detail["technical_issue"],
                 "outdated": detail["outdated"],
                 "extraction_id": run.id if run else None,
                 "document_id": run.document_id if run else None,
-                "facts": (
-                    [
-                        {
-                            "id": f.id,
-                            "category": f.category,
-                            "fields": f.fields,
-                            "citations": f.citations,
-                        }
-                        for f in evidence_store.facts(db, run.id)
-                    ]
-                    if run
-                    else []
-                ),
-                "sources": (
-                    [
-                        {"id": s.id, "location": s.location, "text": s.text}
-                        for s in evidence_store.sources(db, run.id)
-                    ]
-                    if run
-                    else []
-                ),
+                **facts_summary(evidence_store.facts(db, run.id) if run else [], sources),
             }, refs
         raise jobs.JobError(422, "Unsupported read tool")
     vacancy = dashboard.vacancy(db, user_id, args.vacancy_id)
@@ -198,30 +291,17 @@ def read(db, user_id, name, args):
             "items": [
                 {
                     "id": j.id,
+                    "application_id": j.application_id,
                     "task_type": j.task_type,
                     "status": j.status,
                     "failure_reason": jobs.FAILURE_MESSAGES.get(j.failure_code),
+                    "created_at": display_datetime(j.created_at),
                 }
                 for j in store.jobs(db, vacancy.id)
             ],
             "limit": 20,
+            "notice": "Latest 20 jobs for this vacancy, newest first.",
         }, refs
-    if name == "list_applications":
-        rows, total = store.applications(
-            db, vacancy.id, args.recommendation, args.decision, args.limit, args.offset
-        )
-        return {
-            "total": total,
-            "items": [
-                {"application_id": a.id, "created_at": display_datetime(a.created_at)}
-                for a in rows
-            ],
-            "limit": args.limit,
-            "offset": args.offset,
-        }, refs + [
-            reference("application", a.id, vacancy.id, f"Application {a.id}")
-            for a in rows
-        ]
     if name == "get_vacancy_details":
         configs = vacancy_store.configurations(db, vacancy.id)
         approved = next((c for c in configs if c.status == "approved"), None)

@@ -58,6 +58,24 @@ restore uniqueness when repeat applications exist. No environment changes or bac
 Resume contexts expose independent `can_submit_assessments` flags and `reapply_available_at`;
 submitted mandatory answers return `can_answer=false`. POST apply returns the next eligible date.
 
+### DISC and IQ reuse across roles
+
+Built-in DISC and IQ results describe the candidate, not the role, so a candidate takes each once
+per six months. An application with no DISC/IQ result of its own reuses the candidate's latest
+built-in result from another vacancy's live application, submitted on or after six calendar months
+before this application was created (results taken later, on a parallel application, also count).
+Reuse is computed at read time, so no rows are copied and existing per-application results stay
+as they are; an application's own result (including an archived one) always wins. A reapplication
+to the same vacancy never reuses, so it keeps its fresh attempt, and an archived source application
+is not reused. Legacy screenshot uploads are never reused.
+
+While a reused result applies, `can_submit_assessments` and the questionnaire/test `can_submit`
+are false, and draft, start and submit return 409 (`Your DISC result from <date> already counts
+for this application.`). Views, completion and the staff/candidate assessment results show the
+reused result with `"reused": true`, its original `submitted_at` and the viewed application's id.
+DISC commentary is general (built from scores only, never the vacancy), so it is shown as is; a
+commentary request from the reusing application is queued on the application the result came from.
+
 ## Current implementation
 
 This repository currently contains the **development scaffold, PostgreSQL foundation, custom authentication/access controls and role-brief entry, scorecard review/approval foundations and PostgreSQL background jobs/auditing**:

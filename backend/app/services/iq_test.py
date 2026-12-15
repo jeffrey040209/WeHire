@@ -73,13 +73,15 @@ def score(answers, *, timed_out, seconds):
         "marks": [{"question": n, "answered": n in chosen, "correct": marks[n]} for n in sorted(marks)]}
 
 
-def describe(record, *, staff=False):
+def describe(record, *, staff=False, application_id=None):
+    """application_id names the application being viewed; a result from another role is marked as reused."""
     if record is None:
         return None
     result = dict(record.result)
     marks = result.pop("marks")
-    value = {"id": record.id, "application_id": record.application_id, "questionnaire_id": record.questionnaire_id,
-        "submitted_at": display_datetime(record.created_at), "status": "submitted", "result": result}
+    reused = application_id is not None and record.application_id != application_id
+    value = {"id": record.id, "application_id": application_id or record.application_id, "questionnaire_id": record.questionnaire_id,
+        "submitted_at": display_datetime(record.created_at), "status": "submitted", "result": result, "reused": reused}
     if staff:
         value["marks"] = marks
     return value
@@ -107,16 +109,17 @@ def describe_attempt(db, row):
 
 def view(db, application_id, user_id):
     application = documents.owned(db, application_id, user_id)
-    submission = store.submission(db, application_id)
+    submission = application_policy.result(db, application, "iq")
     row = None if submission else store.draft(db, application_id)
     if row is not None and expired(db, row) and open_for_answers(db, application):
         expire(db, application_id, user_id)
         application = documents.owned(db, application_id, user_id)
-        submission = store.submission(db, application_id)
+        submission = application_policy.result(db, application, "iq")
         row = None if submission else store.draft(db, application_id)
     can_submit = open_for_answers(db, application)
     return {"application_id": application_id, "questionnaire": definition(), "can_submit": can_submit,
-        "submission": describe(submission), "attempt": describe_attempt(db, row) if can_submit else None}
+        "submission": describe(submission, application_id=application_id),
+        "attempt": describe_attempt(db, row) if can_submit else None}
 
 
 def lock(db, application_id, user_id):
@@ -161,6 +164,8 @@ def active_attempt(db, application, application_id, user_id, questionnaire_id):
         raise documents.DocumentError(409, "Your IQ test is already submitted and is final.")
     if questionnaire_id != definition()["questionnaire_id"]:
         raise documents.DocumentError(409, "The test changed. Reload to continue.")
+    if previous := application_policy.reused(db, application, "iq"):
+        raise documents.DocumentError(409, f"Your IQ result from {display_datetime(previous.created_at)} already counts for this application.")
     if not open_for_answers(db, application):
         raise documents.DocumentError(409, "The IQ test is closed for this application.")
     return store.draft(db, application_id)

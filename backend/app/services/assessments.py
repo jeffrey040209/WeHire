@@ -4,7 +4,7 @@ from app.core.datetime_display import display_datetime
 from app.crud import assessments as store, documents as document_store, jobs as job_store, administration
 from app.models import Application
 from app.schemas.assessment import AssessmentSnapshot, AssessmentResult
-from app.services import documents, jobs, audit, application_context, application_completion
+from app.services import documents, jobs, audit, application_context, application_completion, application_policy
 from app.services.assessment_images import preview
 from app.agents.assessment_common import validate_report
 from app.agents import disc_interpretation, iq_interpretation
@@ -22,8 +22,15 @@ def scope(db,app_id,user_id,*,staff=False,admin=False):
     return documents.owned(db,app_id,user_id,staff=staff)
 
 
+
+def builtin(db,application,app_id,kind):
+    if application is None:
+        return (disc_store if kind=='disc' else iq_store).submission(db,app_id)
+    return application_policy.result(db,application,kind)
+
+
 def listing(db,app_id,user_id,*,staff=False,admin=False):
-    scope(db,app_id,user_id,staff=staff,admin=admin)
+    application=scope(db,app_id,user_id,staff=staff,admin=admin)
     items=[]
     for submission in store.submissions(db,app_id):
         history=store.jobs(db,submission.id);job=history[0] if history else None
@@ -38,7 +45,7 @@ def listing(db,app_id,user_id,*,staff=False,admin=False):
                 interpretation_history=[{'job_id':old.id,'status':old.status,
                     'explanation':previous.data if (previous:=store.explanation(db,old.id)) else None} for old in history])
         items.append(item)
-    return {'builtin_disc':disc_questionnaire.describe(db,disc_store.submission(db,app_id)), 'builtin_iq':iq_test.describe(iq_store.submission(db,app_id),staff=staff or admin), 'items':items,'required':True,'completion':application_completion.status(db,app_id)}
+    return {'builtin_disc':disc_questionnaire.describe(db,builtin(db,application,app_id,'disc'),app_id), 'builtin_iq':iq_test.describe(builtin(db,application,app_id,'iq'),staff=staff or admin,application_id=app_id), 'items':items,'required':True,'completion':application_completion.status(db,app_id)}
 
 
 def enqueue(db,application,submission,user_id,key):

@@ -15,13 +15,20 @@ def definition():
     return json.loads((Path(__file__).resolve().parents[1] / "data" / "disc_questionnaire.json").read_text())
 
 
-def describe(db, record):
+def describe(db, record, application_id=None):
+    """application_id names the application being viewed; a result from another role is marked as reused."""
     if record is None:
         return None
-    return {"id": record.id, "application_id":record.application_id, "questionnaire_id": record.questionnaire_id,
+    reused = application_id is not None and record.application_id != application_id
+    return {"id": record.id, "application_id": application_id or record.application_id, "questionnaire_id": record.questionnaire_id,
         "submitted_at": display_datetime(record.created_at), "answers": record.answers,
-        "groups": record.questionnaire["groups"], "status": "submitted",
+        "groups": record.questionnaire["groups"], "status": "submitted", "reused": reused,
         **disc_reports.describe(db,record)}
+
+
+def refuse_if_reused(db, application):
+    if previous := application_policy.reused(db, application, "disc"):
+        raise documents.DocumentError(409, f"Your DISC result from {display_datetime(previous.created_at)} already counts for this application.")
 
 
 def open_for_answers(db, application):
@@ -37,9 +44,9 @@ def describe_draft(row, can_submit):
 def view(db, application_id, user_id):
     application = documents.owned(db, application_id, user_id)
     can_submit = open_for_answers(db, application)
-    submission = store.submission(db, application_id)
+    submission = application_policy.result(db, application, "disc")
     return {"application_id": application_id, "questionnaire": definition(), "can_submit": can_submit,
-        "submission": describe(db, submission),
+        "submission": describe(db, submission, application_id),
         "draft": None if submission else describe_draft(store.draft(db, application_id), can_submit)}
 
 
@@ -53,6 +60,7 @@ def save_draft(db, application_id, user_id, payload):
         raise documents.DocumentError(409, "Your DISC response is already submitted and is final.")
     if payload.questionnaire_id != definition()["questionnaire_id"]:
         raise documents.DocumentError(409, "The questionnaire changed. Reload to continue.")
+    refuse_if_reused(db, application)
     if not open_for_answers(db, application):
         raise documents.DocumentError(409, "DISC responses are closed for this application.")
     answers = [item.model_dump(exclude_none=True) for item in sorted(payload.answers, key=lambda item: item.group)]
@@ -81,6 +89,7 @@ def submit(db, application_id, user_id, payload, key):
         return {**view(db, application_id, user_id), "replayed": True}
     if payload.questionnaire_id != definition()["questionnaire_id"]:
         raise documents.DocumentError(409, "The questionnaire changed. Reload before submitting.")
+    refuse_if_reused(db, application)
     if not documents.context(db, application)[2] or not application_policy.can_submit(db, application, "disc"):
         raise documents.DocumentError(409, "DISC submission is closed for this application. A submitted DISC response cannot be replaced.")
     config = documents.context(db, application)[1]
@@ -106,11 +115,15 @@ def request_report(db, application_id, user_id, key):
     document_store.lock_application_vacancy(db,application)
     application = document_store.application(db,application_id,lock=True)
     documents.owned(db,application_id,user_id)
-    submission = store.submission(db,application_id)
+    submission = application_policy.result(db,application,"disc")
     if not submission:
         raise documents.DocumentError(409,"Complete your DISC questionnaire before generating commentary")
     if not documents.context(db,application)[2]:
         raise documents.DocumentError(409,"This application is read-only")
-    disc_reports.enqueue(db,application,submission,key)
+    # Commentary is general, so a reused result's report is generated once, on the application it came from.
+    source = application if submission.application_id == application.id else document_store.application(db,submission.application_id)
+    if source is None:
+        raise documents.DocumentError(409,"The application this DISC result came from is no longer available")
+    disc_reports.enqueue(db,source,submission,key)
     db.commit()
     return view(db,application_id,user_id)

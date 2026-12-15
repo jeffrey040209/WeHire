@@ -8,7 +8,7 @@ export type IqOutcome = {
   score: number; max_score: number; correct: number; answered: number; questions: number; bands: IqBand[];
   timed_out: boolean; duration_seconds: number;
 };
-export type SavedIq = { id: number; application_id: number; questionnaire_id: string; submitted_at: string; status: string; result: IqOutcome; marks?: IqMark[] };
+export type SavedIq = { id: number; application_id: number; questionnaire_id: string; submitted_at: string; status: string; result: IqOutcome; marks?: IqMark[]; reused?: boolean };
 
 export function ordinal(value: number) {
   // Decimals take the suffix of their last digit: 99.2nd, 0.1st, 99.9th.
@@ -78,7 +78,7 @@ export function IqResult({ value, staff = false }: { value: SavedIq; staff?: boo
       </li>)}</ul>
     </div>
     {staff && value.marks && <Marks marks={value.marks} />}
-    <p className="text-xs leading-5 text-slate-500">Submitted {value.submitted_at}. Indicative result from a timed 35-puzzle test, scored on WeHire&apos;s provisional scale (0–80 weighted points mapped to IQ {result.min}–{result.max}). It is not a clinical assessment and does not affect screening points, ranking or recommendations.</p>
+    <p className="text-xs leading-5 text-slate-500">{value.reused ? `Taken on ${value.submitted_at} for another application and reused here, as IQ results count for every role applied to within six months.` : `Submitted ${value.submitted_at}.`} Indicative result from a timed 35-puzzle test, scored on WeHire&apos;s provisional scale (0–80 weighted points mapped to IQ {result.min}–{result.max}). It is not a clinical assessment and does not affect screening points, ranking or recommendations.</p>
   </section>;
 }
 

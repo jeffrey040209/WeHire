@@ -1,5 +1,6 @@
 """Persistence only; caller holds vacancy/application locks and checks permissions."""
 from sqlalchemy import select
+from app.models import Application
 from app.models.disc import BuiltinDiscSubmission, BuiltinDiscDraft, BuiltinDiscReport
 
 
@@ -7,6 +8,15 @@ def submission(db, application_id, *, include_deleted=False):
     return db.scalar(select(BuiltinDiscSubmission).where(BuiltinDiscSubmission.application_id == application_id)
         .execution_options(include_deleted=include_deleted))
 
+
+
+def reusable(db, application, since):
+    """The candidate's latest result from another role's live application, submitted on or after since."""
+    return db.scalar(select(BuiltinDiscSubmission).join(Application, Application.id == BuiltinDiscSubmission.application_id)
+        .where(Application.candidate_user_id == application.candidate_user_id, Application.id != application.id,
+            Application.vacancy_id != application.vacancy_id, Application.deleted_at.is_(None),
+            BuiltinDiscSubmission.created_at >= since)
+        .order_by(BuiltinDiscSubmission.created_at.desc(), BuiltinDiscSubmission.id.desc()).limit(1))
 
 def add(db, **values):
     record = BuiltinDiscSubmission(**values)

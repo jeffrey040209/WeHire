@@ -175,7 +175,7 @@ class Recorder:
             record=store.get(db,identifier)
             if record is None or record.job_id!=self.lease.job_id or record.attempt!=self.lease.attempt:
                 raise CallLoggingError("llm_call_conflict")
-            store.add_run_log(db,{"llm_call_id":identifier,"http_status":http_status if type(http_status) is int else None,
+            store.add_run_log(db,{"llm_call_id":identifier,"agent_name":record.agent_name,"http_status":http_status if type(http_status) is int else None,
                 "error":error if isinstance(error,str) else None,
                 "request_payload":debug_payload(request),"response_payload":debug_payload(response) if response else None})
             db.commit()

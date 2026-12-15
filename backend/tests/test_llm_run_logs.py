@@ -64,6 +64,7 @@ def test_every_call_stores_its_request_and_raw_response(queue, monkeypatch):
         call = db.scalar(select(LLMCall).where(LLMCall.job_id == identifier))
         log = db.scalar(select(LLMRunLog).where(LLMRunLog.llm_call_id == call.id))
     assert log.http_status == 200 and log.error is None and log.response_payload == raw
+    assert log.agent_name == call.agent_name == "scorecard_drafting"
     assert log.request_payload["model"] == q.settings.llm_model and log.request_payload["messages"]
     assert q.settings.llm_api_key.get_secret_value() not in json.dumps(log.request_payload)
 

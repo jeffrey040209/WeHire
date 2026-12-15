@@ -81,6 +81,8 @@ class LLMRunLog(SoftDeleteMixin, Base):
     __tablename__ = "llm_run_logs"
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
     llm_call_id: Mapped[int] = mapped_column(ForeignKey("llm_calls.id", ondelete="RESTRICT"), unique=True)
+    # Copied from llm_calls so a row reads on its own (e.g. staff_assistant, matching, resume_ocr).
+    agent_name: Mapped[str] = mapped_column(String(100))
     http_status: Mapped[int | None] = mapped_column(Integer)
     # Provider failure detail (e.g. timeout, invalid_tool_calls) when the request did not succeed.
     error: Mapped[str | None] = mapped_column(String(40))

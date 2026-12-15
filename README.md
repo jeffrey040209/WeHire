@@ -313,10 +313,13 @@ candidate data are excluded from `llm_calls`.
 ### Debugging payloads (`llm_run_logs`)
 
 Migration `0041_llm_run_logs` adds one `llm_run_logs` row per `llm_calls` row (`llm_call_id`,
-unique) holding the developer copy of that call, recorded for every call with no setting:
+unique) holding the developer copy of that call, recorded for every call with no setting.
+Migration `0042_llm_run_log_agent` rebuilds the table to add `agent_name` before the timestamps,
+copying existing rows with their ids and filling the agent from `llm_calls`.
 
 | Column | Content |
 | --- | --- |
+| `agent_name` | Which agent made the call, copied from `llm_calls` (e.g. `staff_assistant`, `matching`, `resume_ocr`). |
 | `request_payload` | The exact request body: model, messages, tools, `tool_choice`, temperature, `max_tokens` and extra body options. The API key is sent as a header and never stored. Inline base64 images become `[inline image/png omitted, N characters]`; if a payload exceeds 2 MB, strings over 20,000 characters are cut. |
 | `response_payload` | The provider's raw JSON response (null when none arrived, e.g. a timeout). |
 | `http_status`, `error` | HTTP status and the provider failure detail (`timeout`, `invalid_tool_calls`, `missing_tool_call`, `tool_arguments_invalid`, …). |

@@ -2,7 +2,7 @@
 from sqlalchemy import func,select
 import pytest
 from test_auth import harness,ORIGIN  # noqa: F401
-from test_vacancies import created,approve,brief,BASE
+from test_vacancies import created,approve,brief,BASE,publish_questions
 from test_documents import upload,text_pdf
 from app.models import Application,Document,DocumentContent
 from app.db.soft_delete import soft_delete
@@ -16,6 +16,7 @@ SAFE={'id','title','jd','responsibilities','seniority','location','employment_ty
 def approved(h):
     vacancy,version,head=created(h,with_scorecard=True)
     assert approve(h,vacancy,version,head).status_code==200
+    publish_questions(h.db,vacancy['id'],version['id'],h.users['hr'].id)
     return vacancy,version,head
 
 def candidate(h,who='bob'):

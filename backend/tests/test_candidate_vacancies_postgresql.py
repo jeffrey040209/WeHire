@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select,func
 from test_jobs_postgresql import queue  # noqa: F401
 from test_admin_concurrency import isolated_admin_engine  # noqa: F401
-from test_vacancies import seed_scorecard,brief
+from test_vacancies import seed_scorecard,brief,publish_questions
 from app.crud import jobs as store
 from app.models import User,UserRole,Role,Application,VacancyConfiguration,AuditEvent
 from app.schemas.vacancy import RoleBriefInput
@@ -21,6 +21,7 @@ def prepare(q):
         seed_scorecard(db,vid,cid,q.user_id)
         config=db.get(VacancyConfiguration,cid)
         vacancies.approve(db,vacancies.scoped(db,vid,q.user_id),config,config.revision,q.user_id)
+        publish_questions(db,vid,cid,q.user_id)
         candidate=User(email='self-apply@example.com',password_hash='unused')
         db.add(candidate);db.flush()
         db.add(UserRole(user_id=candidate.id,role_id=db.scalar(select(Role.id).where(Role.name=='candidate'))));db.commit()

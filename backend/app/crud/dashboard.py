@@ -3,7 +3,7 @@
 from sqlalchemy import select, func
 from app.models import Vacancy, VacancyAssignment, Application, ProcessingJob
 from app.models.vacancy import VacancyConfiguration, VacancyLifecycle
-from app.crud.application_overview import labels
+from app.crud.application_overview import labels, contradicted_applications
 
 
 def assigned_ids(user_id):
@@ -60,7 +60,7 @@ def metrics(db, user_id, start, end, identifier=None):
             ).all()
         )
 
-    recommendation, decision = labels()
+    recommendation, decision = labels(contradicted_applications(db, apps))
     by_recommendation = groups(recommendation)
     by_decision = groups(decision)
     active = db.scalar(select(func.count()).select_from(Vacancy).where(Vacancy.id.in_(ids))) or 0

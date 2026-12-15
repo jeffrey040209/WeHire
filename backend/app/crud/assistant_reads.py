@@ -3,11 +3,12 @@
 from sqlalchemy import select, func, literal, null, Integer, cast, union_all
 from app.models import ProcessingJob, Application, Document
 from app.models.assessment import AssessmentSubmission, AssessmentImage
-from app.crud.application_overview import statement
+from app.crud.application_overview import statement, contradicted_applications
 
 
 def applications(db, vacancy_id, recommendation, decision, limit, offset):
-    query = statement(recommendation, decision).where(
+    scope = select(Application.id).where(Application.vacancy_id == vacancy_id)
+    query = statement(recommendation, decision, contradicted_applications(db, scope)).where(
         Application.vacancy_id == vacancy_id
     )
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0

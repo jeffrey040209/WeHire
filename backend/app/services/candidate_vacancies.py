@@ -17,7 +17,7 @@ def listing(db, query, limit, offset):
     return {"items":[view(row) for row in rows],"total":total,"limit":limit,"offset":offset}
 
 def detail(db, vacancy_id):
-    record=store.approved(db,vacancy_id)
+    record=store.open_for_applications(db,vacancy_id)
     if record is None:raise CandidateVacancyError(404,"Vacancy is unavailable or not accepting applications")
     return view(record)
 
@@ -30,7 +30,7 @@ def apply(db, auth, vacancy_id):
     # to this vacancy serialize, including concurrent reapplications at the cutoff.
     if store.lock_vacancy(db,vacancy_id) is None:
         raise CandidateVacancyError(404,"Vacancy is unavailable or not accepting applications")
-    config=store.approved(db,vacancy_id)
+    config=store.open_for_applications(db,vacancy_id)
     if config is None:raise CandidateVacancyError(404,"Vacancy is unavailable or not accepting applications")
     existing=store.application(db,auth.user.id,vacancy_id)
     eligible = existing is None or now() >= application_policy.reapply_at(existing.created_at)

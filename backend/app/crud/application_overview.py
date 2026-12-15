@@ -1,13 +1,27 @@
 """Latest screening/decision labels for global application-table filtering.
 Assessment records are intentionally absent from these expressions.
 """
-from sqlalchemy import select,func,case,and_,cast,Numeric
-from app.models import ApplicationScreeningContext,VacancyConfiguration,Vacancy,EvidenceExtraction,Application,ScreeningRecommendation,ScreeningDecision,ScreeningResult,Document,EligibilitySubmission,ProcessingJob
+from sqlalchemy import select,func,case,and_,cast,Numeric,exists
+from sqlalchemy.orm import aliased
+from app.models import ApplicationScreeningContext,VacancyConfiguration,Vacancy,EvidenceExtraction,Application,ScreeningRecommendation,ScreeningDecision,ScreeningResult,Document,EligibilitySubmission,ProcessingJob,ScreeningValidation
+from app.schemas.quality import contradicted as answer_contradicted
 
 def latest(model,field):
     return select(field).where(model.application_id==Application.id).order_by(model.id.desc()).limit(1).correlate(Application).scalar_subquery()
 
-def labels():
+def contradicted_applications(db, application_ids=None):
+    """Applications whose current recommendation's latest quality check found a mandatory answer contradicted by the
+    resume. The review page treats these as a requirement check (services/review.view), so counts and filters must too.
+    Evaluated with the same rule in Python: the issue list is JSON and is not portable to filter in SQL."""
+    newer=aliased(ScreeningRecommendation);later=aliased(ScreeningValidation)
+    query=select(ScreeningValidation).join(ScreeningRecommendation,ScreeningRecommendation.id==ScreeningValidation.recommendation_id).where(
+        ~exists().where(newer.application_id==ScreeningRecommendation.application_id,newer.id>ScreeningRecommendation.id,newer.deleted_at.is_(None)),
+        ~exists().where(later.recommendation_id==ScreeningValidation.recommendation_id,later.id>ScreeningValidation.id,later.deleted_at.is_(None)))
+    if application_ids is not None:query=query.where(ScreeningValidation.application_id.in_(application_ids))
+    return {row.application_id for row in db.scalars(query) if answer_contradicted(row)}
+
+def labels(contradicted=()):
+    """contradicted: IDs from contradicted_applications(); a current recommendation for them reads as requirement_check."""
     category=latest(ScreeningRecommendation,ScreeningRecommendation.category)
     current=and_(category.is_not(None),
         latest(ScreeningRecommendation,ScreeningRecommendation.screening_result_id)==latest(ScreeningResult,ScreeningResult.id),
@@ -16,17 +30,20 @@ def labels():
     status=select(ProcessingJob.status).where(ProcessingJob.application_id==Application.id,
         ProcessingJob.task_type.in_(['resume.extract','resume.match','resume.recommend','resume.validate'])).order_by(ProcessingJob.id.desc()).limit(1).correlate(Application).scalar_subquery()
     recommendation=case((and_(current,func.coalesce(status,'succeeded')=='succeeded'),category),else_='processing_issue')
+    if contradicted:
+        # Processing issues keep precedence, as on the review page.
+        recommendation=case((and_(Application.id.in_(sorted(contradicted)),recommendation!='processing_issue'),'requirement_check'),else_=recommendation)
     decision=func.coalesce(latest(ScreeningDecision,ScreeningDecision.outcome),'not_reviewed')
     return recommendation,decision
 
-def statement(recommendation,decision):
-    r,d=labels();query=select(Application)
+def statement(recommendation,decision,contradicted=()):
+    r,d=labels(contradicted);query=select(Application)
     if recommendation!='all':query=query.where(r==recommendation)
     if decision!='all':query=query.where(d==decision)
     return query
 
 def for_application(db,identifier):
-    r,d=labels()
+    r,d=labels(contradicted_applications(db,[identifier]))
     return db.execute(select(r.label('recommendation'),d.label('decision')).select_from(Application).where(Application.id==identifier).execution_options(include_deleted=True)).mappings().one()
 
 
@@ -57,8 +74,8 @@ def score_expression():
     ).order_by(ScreeningResult.id.desc()).limit(1).correlate(Application).scalar_subquery()
 
 
-def scored_statement(recommendation, decision, configuration_id=None, score_order="default"):
-    query = statement(recommendation, decision)
+def scored_statement(recommendation, decision, configuration_id=None, score_order="default", contradicted=()):
+    query = statement(recommendation, decision, contradicted)
     if configuration_id is not None:
         query = query.where(Application.id.in_(select(ApplicationScreeningContext.application_id).where(
             ApplicationScreeningContext.configuration_id == configuration_id,

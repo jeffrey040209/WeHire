@@ -36,6 +36,33 @@ def seed_scorecard(db, vacancy_id, version_id, actor_id, payload=None):
         UpdateConfigurationInput(**(payload or scorecard()), revision=version.revision))
 
 
+def publish_questions(db, vacancy_id, configuration_id, user_id):
+    """Publish a synthetic one-question-per-rule questionnaire so an approved version is open to candidates."""
+    from types import SimpleNamespace
+    from pydantic import SecretStr
+    from app.core.config import get_settings
+    from app.crud import jobs as job_store
+    from app.schemas.questionnaire import GenerationRequest, PublishRequest, QuestionnaireSnapshot
+    from app.services import jobs, questionnaires
+    auth = SimpleNamespace(user=SimpleNamespace(id=user_id), roles=frozenset({"hr"}))
+    settings = get_settings().model_copy(update={"llm_api_key": SecretStr("synthetic-only")})
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(questionnaires, "get_settings", lambda: settings)
+        job_id = questionnaires.enqueue(db, auth, vacancy_id, configuration_id, GenerationRequest(), f"questions-{configuration_id}")["id"]
+    job = job_store.get(db, job_id)
+    snapshot = QuestionnaireSnapshot.model_validate(job.payload)
+    questions = [{"rule_id": rule.rule_id, "question": f"Can you confirm {rule.name}?", "combination": "all"} for rule in snapshot.rules]
+    result = {"configuration_id": configuration_id, "source_revision": snapshot.source_revision, "draft": {"questions": questions, "review_flags": []},
+        "provider": snapshot.provider, "model": snapshot.model, "model_calls": 1}
+    finished = questionnaires.finish(db, job, result)
+    # Close the job the way a worker would, so it never waits in the queue of the calling test.
+    job_store.add_result(db, job.id, finished)
+    jobs.succeed_existing(db, job, job_store.clock(db))
+    db.commit()
+    questionnaire_id = finished["questionnaire_id"]
+    questionnaires.publish(db, auth, vacancy_id, configuration_id, questionnaire_id, PublishRequest(review_confirmed=True))
+
+
 def headers(h, who="hr"):
     assert h.login(who=who).status_code == 200
     return {"Origin": ORIGIN, "X-CSRF-Token": h.client.get("/auth/csrf").json()["csrf_token"]}

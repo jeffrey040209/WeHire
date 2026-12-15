@@ -45,7 +45,17 @@ def setup(h,monkeypatch,*,publish=True,rules=True):
         if publish:
             response=h.client.post(f"/staff/vacancies/{vacancy['id']}/versions/{version['id']}/questionnaires/{qid}/publish",headers=head,json={"review_confirmed":True});assert response.status_code==200,response.text
     head=candidate_headers(h)
-    response=h.client.post(f"/candidate/vacancies/{vacancy['id']}/apply",headers=head,json={});assert response.status_code==201,response.text
+    if rules and not publish:
+        # Candidates cannot see or apply until the mandatory questions are published.
+        assert vacancy["id"] not in [item["id"] for item in h.client.get("/candidate/vacancies").json()["items"]]
+        assert h.client.get(f"/candidate/vacancies/{vacancy['id']}").status_code==404
+        assert h.client.post(f"/candidate/vacancies/{vacancy['id']}/apply",headers=head,json={}).status_code==404
+    with pytest.MonkeyPatch.context() as legacy:
+        if rules and not publish:
+            # Applications saved before that gate existed still have to resolve safely.
+            from app.crud import candidate_vacancies as listing
+            legacy.setattr(listing,"open_for_applications",listing.approved)
+        response=h.client.post(f"/candidate/vacancies/{vacancy['id']}/apply",headers=head,json={});assert response.status_code==201,response.text
     appid=response.json()["application_id"]
     return appid,version["id"],qid,head,vacancy
 

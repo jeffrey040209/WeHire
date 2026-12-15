@@ -19,7 +19,12 @@ from app.services import quality
 def setup(h,monkeypatch):
     app,doc,ext,base,head,wid=matching_setup(h,monkeypatch)
     monkeypatch.setattr(review,'get_settings',lambda:h.settings)
-    jid=enqueue(h,base,head,ext.id).json()['id'];lease=jobs.claim(h.db,wid);h.db.commit()
+    jid=enqueue(h,base,head,ext.id).json()['id']
+    # Candidate indexing runs independently of screening; keep it out of this worker's queue.
+    from app.db.soft_delete import soft_delete
+    from app.models import ProcessingJob
+    for job in h.db.scalars(select(ProcessingJob).where(ProcessingJob.task_type=='candidate.index',ProcessingJob.status=='queued')):soft_delete(h.db,job)
+    lease=jobs.claim(h.db,wid);h.db.commit();assert lease.job_id==jid
     snap=MatchingSnapshot.model_validate(lease.payload)
     assert jobs.complete(h.db,lease,{'output':response(snap),'model_calls':1});h.db.commit()
     row=h.db.scalar(select(ScreeningResult));return app,base,head,wid,row
@@ -117,3 +122,35 @@ def test_quality_validation_job_flags_issues_without_rerun(harness,monkeypatch):
     assert detail['quality_jobs'][0]['task_type']=='resume.validate'
     with pytest.raises(ValueError):saved.verdict='passed';h.db.flush()
     h.db.rollback()
+
+
+def test_answer_contradiction_reads_as_requirement_check_on_every_list(harness,monkeypatch):
+    """The dashboard, admin and assistant filters must show the same category as the review page."""
+    from test_vacancies import publish_questions
+    from test_eligibility_api import candidate_headers,body,send
+    from app.crud import application_overview as overview
+    h=harness;app,base,head,wid,row=setup(h,monkeypatch);url=f'/staff/applications/{app.id}'
+    monkeypatch.setattr(quality,'get_settings',lambda:h.settings)
+    publish_questions(h.db,app.vacancy_id,row.configuration_id,h.users['hr'].id)
+    bob=candidate_headers(h);assert send(h,app.id,bob,body(h,app.id)).status_code==200
+    head=headers(h)
+    def listed(category):return app.id in h.db.scalars(overview.statement(category,'all',overview.contradicted_applications(h.db)).with_only_columns(overview.Application.id)).all()
+    assert h.client.post(url+'/recommendation-jobs',headers={**head,'Idempotency-Key':'review-contradiction-001'},json={'screening_result_id':row.id}).status_code==202
+    lease=jobs.claim(h.db,wid);h.db.commit();assert lease.task_type=='resume.recommend'
+    assert jobs.complete(h.db,lease,{'output':{'category':'standard_review','rationale':'Supported rubric findings require staff review.','strengths':[],'gaps':[],'human_review_required':True},'model_calls':1});h.db.commit()
+    detail=h.client.get(url+'/review').json()
+    assert detail['eligibility']['current']['state']=='met' and detail['category']=='standard_review'
+    assert overview.for_application(h.db,app.id)['recommendation']=='standard_review' and listed('standard_review')
+    queued=h.client.post(url+'/quality-jobs',headers={**head,'Idempotency-Key':'quality-contradiction-001'},json={'recommendation_id':detail['recommendation']['id']})
+    assert queued.status_code==202,queued.text
+    lease=jobs.claim(h.db,wid);h.db.commit();snap=QualitySnapshot.model_validate(lease.payload)
+    rule=snap.eligibility['current']['rules'][0]['rule_id']
+    cite={'evidence_id':snap.evidence[0].evidence_id,'source_id':snap.sources[0].source_id,'quote':'Python developer'}
+    issue={'kind':'answer_contradiction','severity':'critical','rule_id':rule,'summary':'The resume does not show the required certification.','citations':[cite]}
+    assert jobs.complete(h.db,lease,{'output':{'issues':[issue]},'model_calls':1});h.db.commit()
+    assert h.client.get(url+'/review').json()['category']=='requirement_check'
+    assert overview.contradicted_applications(h.db)=={app.id} and overview.contradicted_applications(h.db,[app.id+1000])==set()
+    assert overview.for_application(h.db,app.id)['recommendation']=='requirement_check'
+    assert listed('requirement_check') and not listed('standard_review')
+    counts=h.client.get(f'/staff/vacancies/{app.vacancy_id}/review-queue').json()['counts']
+    assert counts['requirement_check']==1 and counts['standard_review']==0

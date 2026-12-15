@@ -1,7 +1,7 @@
 """Approved-only discovery and candidate/vacancy ownership persistence."""
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 from app.crud.application_policy import latest_application
-from app.models import Application, Vacancy, VacancyConfiguration, VacancyLifecycle
+from app.models import Application, EligibilityRule, Questionnaire, Vacancy, VacancyConfiguration, VacancyLifecycle
 
 SAFE_FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode",
     "min_cgpa", "min_experience_years",
@@ -20,7 +20,7 @@ def published():
         VacancyConfiguration.status=="approved", VacancyConfiguration.deleted_at.is_(None))
 
 def page(db, query, limit, offset):
-    statement=published()
+    statement=accepting()
     if query:
         statement=statement.where(or_(VacancyConfiguration.title.icontains(query,autoescape=True),
             VacancyConfiguration.location.icontains(query,autoescape=True)))
@@ -30,6 +30,17 @@ def page(db, query, limit, offset):
 
 def approved(db, vacancy_id):
     return db.scalar(published().where(VacancyConfiguration.vacancy_id==vacancy_id))
+
+def accepting():
+    """Approved versions candidates may see and apply to: mandatory rules need their published questionnaire,
+    otherwise applicants would have no eligibility questions to answer."""
+    rules = exists().where(EligibilityRule.configuration_id==VacancyConfiguration.id, EligibilityRule.deleted_at.is_(None))
+    questions = exists().where(Questionnaire.configuration_id==VacancyConfiguration.id,
+        Questionnaire.status=="published", Questionnaire.deleted_at.is_(None))
+    return published().where(or_(~rules, questions))
+
+def open_for_applications(db, vacancy_id):
+    return db.scalar(accepting().where(VacancyConfiguration.vacancy_id==vacancy_id))
 
 def lock_vacancy(db, vacancy_id):
     return db.scalar(select(Vacancy).where(Vacancy.id==vacancy_id).with_for_update(of=Vacancy).execution_options(populate_existing=True))

@@ -303,7 +303,7 @@ def applications(include_archived: bool = False, recommendation: Literal["all","
                  score_order: Literal["default", "desc", "asc"] = "default", db: Session = Depends(get_db_session)) -> dict:
     if score_order != "default" and configuration_id is None:
         raise HTTPException(422, "Select a vacancy scorecard configuration before sorting scores")
-    records, total = page(db, application_overview.scored_statement(recommendation,decision,configuration_id,score_order), Application, include_archived, limit, offset)
+    records, total = page(db, application_overview.scored_statement(recommendation,decision,configuration_id,score_order,application_overview.contradicted_applications(db)), Application, include_archived, limit, offset)
     items = []
     for record in records:
         user = get_record(db, User, record.candidate_user_id, archived=True)

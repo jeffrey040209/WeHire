@@ -67,6 +67,6 @@ export function ApplicationCompletion({applicationId,refresh=0,current,roleTitle
     <ArrowRight aria-hidden className="size-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand-500"/>
    </Link></li>;})}</ul>}
   <SubmissionAcknowledgement open={acknowledge} onClose={closeAcknowledgement} applicationId={applicationId} roleTitle={roleTitle}/>
-  <p className="mt-4 text-xs leading-5 text-slate-500">File upload and AI interpretation are separate. An uploaded screenshot does not mean interpretation succeeded. Failed interpretation needs staff attention; screening points remain separate.</p>
+  <p className="mt-4 text-xs leading-5 text-slate-500">DISC and IQ are completed here in WeHire; no screenshots are needed. DISC commentary is prepared separately, and none of these affect screening points.</p>
  </section>;
 }

@@ -6,7 +6,7 @@ from sqlalchemy import select,func
 from test_jobs_postgresql import queue  # noqa: F401
 from test_admin_concurrency import isolated_admin_engine  # noqa: F401
 from test_evidence_postgresql import prepare
-from test_assessments import picture,extracted,explanation
+from test_assessments import picture,extracted,explanation,legacy
 from app.agents.model_client import AlibabaProvider
 from app.services import assessments,documents,recruitment_pipeline,jobs
 from app.services.assessment_images import validate
@@ -22,17 +22,15 @@ def setup(q,monkeypatch):
     return case
 
 
-def test_upload_images_interpret_and_preserve_screening_separation(queue,monkeypatch):
+def test_legacy_images_interpret_and_preserve_screening_separation(queue,monkeypatch):
     q=queue;case=setup(q,monkeypatch)
     responses=iter([extracted(),explanation()])
     def generate(self,snap,messages,ctx):
         ctx.record_response({'usage':{'prompt_tokens':10,'completion_tokens':20,'total_tokens':30},'model':snap.model})
         return json.dumps(next(responses))
     monkeypatch.setattr(AlibabaProvider,'generate',generate)
-    images=[validate(picture(),'result.png')]
     with q.sessions() as db:
-        result=assessments.upload(db,case.app,case.candidate,'iq','mensa',images,'assessment-upload-001')
-        assert assessments.upload(db,case.app,case.candidate,'iq','mensa',images,'assessment-upload-001')['replayed']
+        legacy(db,case.app,case.candidate,key='assessment-upload-001')
         assert db.scalar(select(func.count()).select_from(AssessmentSubmission))==1
         assert db.scalar(select(func.count()).select_from(ProcessingJob))==1
         assert db.scalar(select(func.count()).select_from(AssessmentImageContent))==1
@@ -57,19 +55,16 @@ def test_upload_images_interpret_and_preserve_screening_separation(queue,monkeyp
         assert assessments.download(db,case.app,staff['id'],image['id'],case.candidate)[0]==picture()
 
 
-def test_limits_cross_candidate_idempotency_and_versions(queue,monkeypatch):
-    q=queue;case=setup(q,monkeypatch);images=[validate(picture(),'result.png')]
+def test_new_uploads_are_retired_and_legacy_versions_are_kept(queue,monkeypatch):
+    q=queue;case=setup(q,monkeypatch)
     with q.sessions() as db:
-        with pytest.raises(documents.DocumentError):assessments.upload(db,case.app,case.candidate,'iq','mensa',images*4,'too-many-001')
-        db.rollback()
-        with pytest.raises(documents.DocumentError):assessments.upload(db,case.app,q.user_id,'iq','mensa',images,'wrong-owner-001')
-        db.rollback()
-        first=assessments.upload(db,case.app,case.candidate,'iq','mensa',images*3,'three-images-001')
-        with pytest.raises(documents.DocumentError):assessments.upload(db,case.app,case.candidate,'iq','mensa',images,'three-images-001')
-        db.rollback()
+        legacy(db,case.app,case.candidate,count=3,key='three-images-001')
         with pytest.raises(documents.DocumentError) as error:
-            assessments.upload(db,case.app,case.candidate,'iq','mensa',images,'replace-images-001')
-        assert error.value.status==409
+            assessments.upload(db,case.app,case.candidate,'iq','mensa',[validate(picture(),'result.png')],'replace-images-001')
+        assert error.value.status==410 and error.value.detail==assessments.RETIRED
+        db.rollback()
+        with pytest.raises(documents.DocumentError) as error:assessments.upload(db,case.app,q.user_id,'iq','mensa',[],'wrong-owner-001')
+        assert error.value.status==404
         db.rollback()
         assert [row.version for row in assessments.store.submissions(db,case.app,'iq')]==[1]
         assert db.scalar(select(func.count()).select_from(AssessmentImage))==3

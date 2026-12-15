@@ -1,4 +1,4 @@
-import { ArrowUpRight, CloudOff } from "lucide-react";
+import { CloudOff } from "lucide-react";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -14,9 +14,7 @@ import { SERVER_API_URL } from "@/lib/server-api";
 
 const serif = { fontFamily: 'Georgia, "Times New Roman", ui-serif, serif' } as const;
 
-type TestLinks = Record<"iq", { name: string; url: string }[]>;
-
-const steps: { label: string; tag: string; text: string; actions: { href: string; label: string }[]; kind?: keyof TestLinks }[] = [
+const steps: { label: string; tag: string; text: string; actions: { href: string; label: string }[] }[] = [
   { label: "Resume submission", tag: "Start here", text: "Explore approved vacancies, choose a role and upload your PDF or DOCX resume.",
     actions: [{ href: "/candidate/vacancies", label: "Explore vacancies" }, { href: "/candidate/resume", label: "Your uploads" }] },
   { label: "DISC questionnaire", tag: "After your resume", text: "Answer all 28 groups in the built-in WeHire DISC questionnaire for the same application.",
@@ -36,13 +34,6 @@ async function CandidateAccount() {
   if (!response.ok) return <StatePanel theme="candidate" icon={<CloudOff />} title="Account unavailable" message="Unable to verify your account. Please try again." retryHref="/candidate" />;
   const user: Identity = await response.json();
   if (user.roles.length !== 1 || user.roles[0] !== "candidate") redirect("/access-denied");
-  // Administrator-managed test links; the page still works (without links) if they cannot be loaded.
-  let links: TestLinks = { iq: [] };
-  try {
-    const result = await fetch(`${SERVER_API_URL}/candidate/assessment-links`, { headers: { Cookie: `wehire_session=${token}` }, cache: "no-store" });
-    if (result.ok) links = await result.json();
-  } catch { /* keep empty links */ }
-  const rows = steps.map(step => ({ ...step, tests: step.kind && links[step.kind]?.length ? links[step.kind] : undefined }));
 
   return <div data-theme="candidate" className="min-h-dvh text-slate-900">
     <AppHeader caption="Candidate account" account={<UserMenu user={user} />} />
@@ -71,14 +62,11 @@ async function CandidateAccount() {
           </div>
         </Item>
         <Stagger as="ol" className="mt-8 border-b border-slate-200/80 dark:border-white/10" delay={0.4} gap={0.08}>
-          {rows.map((step, index) => <Item as="li" key={step.label} className="grid gap-x-6 gap-y-4 border-t border-slate-200/80 py-7 sm:grid-cols-[3.25rem_1fr_auto] sm:items-start dark:border-white/10">
+          {steps.map((step, index) => <Item as="li" key={step.label} className="grid gap-x-6 gap-y-4 border-t border-slate-200/80 py-7 sm:grid-cols-[3.25rem_1fr_auto] sm:items-start dark:border-white/10">
             <span aria-hidden style={serif} className="text-[2rem] leading-none text-brand-700 dark:text-[#cfc6ff]">{String(index + 1).padStart(2, "0")}</span>
             <div className="min-w-0">
               <h3 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base font-semibold text-slate-900">{step.label}<span className="text-xs font-normal text-slate-400">{step.tag}</span></h3>
               <p className="mt-1.5 max-w-lg text-sm leading-6 text-slate-500">{step.text}</p>
-              {step.tests && <p className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1 text-[0.8rem] text-slate-400">Free tests:{step.tests.map((link, i) => <span key={link.url} className="inline-flex items-center">
-                <a href={link.url} target="_blank" rel="noopener noreferrer" className="ml-1 inline-flex items-center gap-0.5 font-medium text-slate-600 underline decoration-slate-300 underline-offset-[3px] transition hover:text-slate-900 hover:decoration-slate-500 dark:decoration-white/20">{link.name}<ArrowUpRight aria-hidden className="size-3" /><span className="sr-only"> (opens in a new tab)</span></a>{i < step.tests!.length - 1 && <span aria-hidden className="ml-1">·</span>}
-              </span>)}</p>}
             </div>
             <div className="flex flex-wrap gap-2 sm:w-44 sm:flex-col sm:items-stretch">
               {step.actions.map((action, i) => <Link key={action.href} href={action.href} className={buttonClass({ size: "sm", variant: index === 0 && i === 0 ? "primary" : "secondary", className: "justify-center" })}>{action.label}</Link>)}

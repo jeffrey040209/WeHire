@@ -1,12 +1,10 @@
-"""Required assessment uploads and independent interpretation lifecycle."""
+"""Assessment results (built-in DISC/IQ and earlier screenshot uploads) and their interpretation lifecycle."""
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
-from app.core.security import role_names
 from app.crud import assessments as store, documents as document_store, jobs as job_store, administration
 from app.models import Application
-from app.schemas.assessment import AssessmentSnapshot, AssessmentResult, PROVIDERS
-from app.crud import assessment_links as link_store
-from app.services import documents, jobs, audit, application_context, application_completion, application_policy
+from app.schemas.assessment import AssessmentSnapshot, AssessmentResult
+from app.services import documents, jobs, audit, application_context, application_completion
 from app.services.assessment_images import preview
 from app.agents.assessment_common import validate_report
 from app.agents import disc_interpretation, iq_interpretation
@@ -40,7 +38,7 @@ def listing(db,app_id,user_id,*,staff=False,admin=False):
                 interpretation_history=[{'job_id':old.id,'status':old.status,
                     'explanation':previous.data if (previous:=store.explanation(db,old.id)) else None} for old in history])
         items.append(item)
-    return {'builtin_disc':disc_questionnaire.describe(db,disc_store.submission(db,app_id)), 'builtin_iq':iq_test.describe(iq_store.submission(db,app_id),staff=staff or admin), 'items':items,'links':links(db),'max_images':3,'max_image_bytes':5*1024*1024,'required':True,'completion':application_completion.status(db,app_id)}
+    return {'builtin_disc':disc_questionnaire.describe(db,disc_store.submission(db,app_id)), 'builtin_iq':iq_test.describe(iq_store.submission(db,app_id),staff=staff or admin), 'items':items,'required':True,'completion':application_completion.status(db,app_id)}
 
 
 def enqueue(db,application,submission,user_id,key):
@@ -64,41 +62,13 @@ def enqueue(db,application,submission,user_id,key):
     return job
 
 
-def links(db):
-    """Active external IQ test links only; legacy DISC links are never offered."""
-    grouped={"iq":[]}
-    for link in link_store.active(db):grouped[link.kind].append({"name":link.name,"url":link.url})
-    return grouped
+RETIRED="Screenshot uploads are retired. Complete the built-in DISC questionnaire and IQ test in WeHire."
 
 
-def upload(db,app_id,user_id,kind,provider,images,key):
-    application=scope(db,app_id,user_id)
-    document_store.lock_application_vacancy(db,application)
-    application=document_store.application(db,app_id,lock=True)
+def upload(db,app_id,user_id,*_):
+    """Retired: DISC and IQ are completed in WeHire. Earlier uploads stay readable for staff."""
     scope(db,app_id,user_id)
-    if kind != "iq":
-        raise documents.DocumentError(410,"External DISC uploads are retired. Complete the built-in DISC questionnaire.")
-    if not (provider in PROVIDERS[kind] or link_store.named(db,kind,provider)) or not 1<=len(images)<=3:raise documents.DocumentError(422,'Choose an assessment provider and one to three images')
-    old=store.receipt(db,app_id,key)
-    if old:
-        old_images=store.images(db,old.id)
-        if old.deleted_at or old.kind!=kind or old.provider!=provider or len(old_images)!=len(images) or any(
-            row.original_filename!=image[0]['original_filename'] or store.content(db,row.id)!=image[1] for row,image in zip(old_images,images)):
-            raise documents.DocumentError(409,'Upload key belongs to a different submission')
-        return {'submission_id':old.id,'replayed':True,'completion':application_completion.status(db,app_id),'message':'Assessment received; screening is unaffected.'}
-    if not application_policy.can_submit(db,application,kind):
-        raise documents.DocumentError(409,"This assessment has already been submitted and is final. You may apply again after six months.")
-    vacancy,config,enabled=documents.context(db,application)
-    if not enabled:raise documents.DocumentError(409,'An active approved application is required')
-    try:application_context.pin(db,application,config,user_id,'candidate_confirmation')
-    except application_context.ContextError as error:raise documents.DocumentError(error.status,error.detail) from None
-    submission=store.add_submission(db,application_id=app_id,configuration_id=config.id,kind=kind,provider=provider,uploaded_by=user_id,idempotency_key=key)
-    for position,image in enumerate(images,1):store.add_image(db,submission.id,position,image)
-    actor=next((u for u in store.assigned_users(db,application.vacancy_id) if role_names(db,u.id).intersection({'hr','hiring_manager'})),None)
-    if actor:enqueue(db,application,submission,actor.id,'upload')
-    audit.record(db,'assessment.submitted',actor_id=user_id,vacancy_id=application.vacancy_id,application_id=app_id,configuration_id=config.id)
-    db.commit()
-    return {'submission_id':submission.id,'replayed':False,'completion':application_completion.status(db,app_id),'message':'Assessment received. Interpretation runs separately; screening is unaffected.'}
+    raise documents.DocumentError(410,RETIRED)
 
 
 def download(db,app_id,submission_id,image_id,user_id,*,staff=False,admin=False):

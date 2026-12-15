@@ -18,8 +18,8 @@ const ITEMS = [
 export const acknowledgementKey = (applicationId: number) => `wehire.acknowledged.${applicationId}`;
 
 /**
- * Centred confirmation shown once every required document is uploaded and the DISC and IQ
- * screenshots have been interpreted successfully. Staff review happens afterwards.
+ * Centred confirmation shown once the resume is uploaded and the built-in DISC questionnaire and
+ * IQ test are complete. Staff review happens afterwards.
  */
 export function SubmissionAcknowledgement({ open, onClose, applicationId, roleTitle }: {
   open: boolean; onClose: () => void; applicationId: number; roleTitle?: string;

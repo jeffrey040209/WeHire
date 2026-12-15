@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowRight, Brain, BriefcaseBusiness, FileStack, FileText, Fingerprint, History, Library, ListChecks, MessageCircleQuestion,
+  ArrowRight, BriefcaseBusiness, FileStack, FileText, Fingerprint, History, Library, ListChecks, MessageCircleQuestion,
   MessagesSquare, Route, Scale, ScanText, ShieldCheck, Target, TextQuote, UserRoundCheck, Wallet, BellOff,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -35,8 +35,7 @@ const stages: Stage[] = [
     features: [
       { name: "Resume reading", body: "A vision model transcribes PDF and scanned resumes, recording which page each line came from.", icon: <ScanText /> },
       { name: "Evidence extraction", body: "Pulls exact quotes that support each scorecard criterion.", icon: <TextQuote /> },
-      { name: "DISC interpretation", body: "Reads uploaded DISC reports and explains the results in plain language.", icon: <Fingerprint /> },
-      { name: "IQ interpretation", body: "Reads uploaded IQ reports and summarises the scores they state.", icon: <Brain /> },
+      { name: "DISC commentary", body: "Explains built-in DISC questionnaire scores in plain language.", icon: <Fingerprint /> },
     ],
   },
   {

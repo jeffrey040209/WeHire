@@ -47,7 +47,7 @@ from test_evidence_postgresql import mock
 from test_evidence import output as extracted_evidence
 from test_matching_postgresql import response as ratings
 from test_documents import text_pdf
-from test_assessments import picture, extracted, explanation
+from test_assessments import picture, extracted, explanation, legacy
 from test_auth import ORIGIN
 
 
@@ -313,14 +313,20 @@ def test_candidate_api_to_checkpointed_screening_and_independent_assessments(
                     call.call_purpose != "repair" for call in calls
                 )
             head = login("acceptance@example.com", password)
+            retired = client.post(
+                f"/applications/{aid}/assessments/iq",
+                headers={**head, "Idempotency-Key": "acceptance-retired"},
+                data={"provider": "mensa"},
+                files=[("files", ("synthetic.png", picture(), "image/png"))],
+            )
+            assert retired.status_code == 410, retired.text
             for kind, provider in [("disc", "123test"), ("iq", "mensa")]:
-                uploaded = client.post(
-                    f"/applications/{aid}/assessments/{kind}",
-                    headers={**head, "Idempotency-Key": "acceptance-" + kind},
-                    data={"provider": provider},
-                    files=[("files", ("synthetic.png", picture(), "image/png"))],
-                )
-                assert uploaded.status_code == 201, uploaded.text
+                # Screenshot uploads are retired; legacy submissions are still interpreted.
+                with q.sessions() as db:
+                    candidate_id = db.scalar(
+                        select(User.id).where(User.email == "acceptance@example.com")
+                    )
+                    legacy(db, aid, candidate_id, kind, provider, key="acceptance-" + kind)
                 report, summary = extracted(), explanation()
                 if kind == "iq":
                     report = {

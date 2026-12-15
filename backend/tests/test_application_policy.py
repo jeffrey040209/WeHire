@@ -6,7 +6,7 @@ from test_auth import harness  # noqa: F401
 from test_documents import setup, upload, pdf
 from test_candidate_vacancies import approved, candidate
 from test_eligibility_api import setup as answers_setup, body, send
-from test_assessments import picture
+from test_assessments import picture, legacy
 from app.models import Application, Document
 from app.db.soft_delete import soft_delete
 from app.services import candidate_vacancies, application_policy, assessments
@@ -36,18 +36,14 @@ def test_resume_final_and_missing_assessments_remain_open(harness, monkeypatch):
     assert upload(h,path,{**head,"Idempotency-Key":"after-archive"}).status_code==409
 
 
-def test_assessments_final_per_kind_and_idempotent(harness,monkeypatch):
+def test_legacy_iq_screenshot_still_closes_the_iq_slot(harness,monkeypatch):
     h=harness;app,_,head=setup(h,monkeypatch)
     monkeypatch.setattr(assessments,"get_settings",lambda:h.settings)
-    path=f"/applications/{app.id}/assessments/iq"
-    def submit(key, kind="iq"):
-        return h.client.post(f"/applications/{app.id}/assessments/{kind}",headers={**head,"Idempotency-Key":key},
-            data={"provider":"mensa" if kind=="iq" else "123test"},files=[("files",("result.png",picture(),"image/png"))])
-    first=submit("first-iq");assert first.status_code==201,first.text
-    assert submit("first-iq").json()["replayed"]
-    assert submit("second-iq").status_code==409
-    assert submit("first-disc","disc").status_code==422
-    assert submit("second-disc","disc").status_code==422
+    legacy(h.db,app.id,h.users["bob"].id)
+    for kind,status in [("iq",410),("disc",422)]:
+        response=h.client.post(f"/applications/{app.id}/assessments/{kind}",headers={**head,"Idempotency-Key":"new-"+kind},
+            data={"provider":"mensa"},files=[("files",("result.png",picture(),"image/png"))])
+        assert response.status_code==status,response.text
     context=next(x for x in h.client.get("/candidate/resume-contexts").json()["items"] if x["application_id"]==app.id)
     assert context["can_submit"] and context["can_submit_assessments"]=={"disc":True,"iq":False}
 

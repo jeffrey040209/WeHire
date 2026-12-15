@@ -117,7 +117,7 @@ def test_start_resume_submit_and_final(harness, monkeypatch, clock):
     assert context["can_submit_assessments"]["iq"] is False
     upload = h.client.post(f"/applications/{app.id}/assessments/iq", headers=head, data={"provider": "mensa"},
         files=[("files", ("iq.png", picture(), "image/png"))])
-    assert upload.status_code == 409
+    assert upload.status_code == 410 and upload.json()["detail"] == assessments.RETIRED
 
 
 def test_late_submission_keeps_only_answers_saved_in_time(harness, monkeypatch, clock):

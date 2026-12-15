@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from langchain_core.messages import AIMessage, ToolMessage
 from test_auth import harness  # noqa: F401
 from test_documents import setup, upload, docx
-from test_assessments import picture
+from test_assessments import legacy
 from test_assistant import Recorder, context, snapshot
 from test_vacancies import headers
 from app.agents import staff_assistant
@@ -25,10 +25,7 @@ def attachment_fixture(h, monkeypatch):
     resume = upload(h, path, head)
     assert resume.status_code == 201, resume.text
     for kind, provider in [('disc', '123test'), ('iq', 'mensa')]:
-        response = h.client.post(f'/applications/{application.id}/assessments/{kind}',
-            headers={**head, 'Idempotency-Key': f'chat-files-{kind}-001'}, data={'provider': provider},
-            files=[('files', (f'{kind}-{i}.png', picture(), 'image/png')) for i in range(3)])
-        assert response.status_code == 201, response.text
+        legacy(h.db, application.id, h.users['bob'].id, kind, provider, count=3, key=f'chat-files-{kind}-001')
     headers(h, 'hr')
     return application
 

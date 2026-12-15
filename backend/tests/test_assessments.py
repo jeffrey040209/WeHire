@@ -102,3 +102,23 @@ def test_repair_prompt_names_failing_path_and_call_records_it():
     with pytest.raises(ProviderError):interpret(SimpleNamespace(check=lambda:None,llm_recorder=Recorder()),snapshot(),['data:image/png;base64,x'],'123test',provider=Provider())
     assert len(seen)==2
     assert finished[1]==('failed',[{'type':'too_short','path':['summary_sentences']}])
+
+
+def legacy(db,app_id,user_id,kind='iq',provider='mensa',count=1,key=None,interpret=True):
+    """Seed a pre-retirement screenshot submission the way the old upload stored it; returns the submission."""
+    from app.crud import documents as document_store
+    from app.core.security import role_names
+    from app.services import application_context, assessments, documents
+    from app.services.assessment_images import validate
+    application=document_store.application(db,app_id)
+    config=documents.context(db,application)[1]
+    application_context.pin(db,application,config,user_id,'candidate_confirmation')
+    submission=assessments.store.add_submission(db,application_id=app_id,configuration_id=config.id,kind=kind,provider=provider,
+        uploaded_by=user_id,idempotency_key=key or f'legacy-{kind}-{app_id}')
+    for position in range(1,count+1):
+        assessments.store.add_image(db,submission.id,position,validate(picture(),f'{kind}-{position}.png'))
+    actor=next((u for u in assessments.store.assigned_users(db,application.vacancy_id)
+        if role_names(db,u.id).intersection({'hr','hiring_manager'})),None)
+    if interpret and actor:assessments.enqueue(db,application,submission,actor.id,'upload')
+    db.commit()
+    return submission

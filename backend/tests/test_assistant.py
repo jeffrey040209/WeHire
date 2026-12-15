@@ -514,17 +514,6 @@ def test_all_tools_use_scoped_read_services_without_mutations(harness, monkeypat
         (
             json.dumps(
                 {
-                    "kind": "clarification",
-                    "answer": "Which role?",
-                    "reference_ids": ["vacancy:1"],
-                }
-            ),
-            "assistant_references_not_allowed",
-            ["reference_ids"],
-        ),
-        (
-            json.dumps(
-                {
                     "kind": "factual",
                     "answer": "Fact",
                     "reference_ids": ["vacancy:1", "vacancy:1"],
@@ -602,3 +591,16 @@ def test_mixed_final_and_read_calls_do_not_execute_reads():
     with pytest.raises(ProviderError):staff_assistant.run(context(recorder),snapshot(),[],lambda *_:pytest.fail('Mixed reply executed a read'),provider=Provider())
     assert len(recorder.calls)==1
     assert recorder.calls[0]['validation_errors'][0]['type']=='assistant_mixed_answer_tools'
+
+
+def test_clarification_may_cite_verified_records_and_unsupported_drops_citations():
+    refs = {"vacancy:1": {}}
+    clarification = staff_assistant.validate_answer(
+        json.dumps({"kind": "clarification", "answer": "Which role?", "reference_ids": ["vacancy:1"]}), refs)
+    assert clarification.reference_ids == ["vacancy:1"]
+    unsupported = staff_assistant.validate_answer(
+        json.dumps({"kind": "unsupported", "answer": "I can't do that.", "reference_ids": ["vacancy:1"]}), refs)
+    assert unsupported.reference_ids == []
+    with pytest.raises(staff_assistant.AnswerValidationError):
+        staff_assistant.validate_answer(
+            json.dumps({"kind": "clarification", "answer": "Which role?", "reference_ids": ["vacancy:9"]}), refs)

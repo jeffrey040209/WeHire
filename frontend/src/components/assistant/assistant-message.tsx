@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Check, Copy } from "lucide-react";
+import { Check, CircleAlert, Copy } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AssistantAction, ChatMessage, Reference } from "@/components/assistant/contracts";
 import { ActionCards } from "./action-card";
@@ -10,6 +10,7 @@ import { AttachmentCards } from "./attachment-cards";
 import { LogoGlyph } from "@/components/ui/brand";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { cn } from "@/components/ui/styles";
+import type { Thinking } from "./thinking";
 
 const enter = { type: "spring", stiffness: 420, damping: 30, mass: 0.7 } as const;
 
@@ -111,14 +112,38 @@ export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }
   </motion.li>;
 }
 
-/** Three softly bouncing dots; static under reduced motion. */
-export function TypingIndicator() {
+/** Seconds since the indicator appeared, like "Working · 6s". */
+function useElapsed() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => { const start = Date.now(); const timer = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000); return () => clearInterval(timer); }, []);
+  return seconds;
+}
+
+/**
+ * What the assistant is doing right now, then the steps it has finished (checked vacancies,
+ * read the application, prepared a card…). Steps come from the backend's own audit trail.
+ */
+export function ThinkingIndicator({ thinking }: { thinking: Thinking | null }) {
   const reduce = useReducedMotion();
-  return <motion.li initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4, transition: { duration: 0.15 } }} transition={enter} className="flex items-center gap-2" aria-label="Assistant is typing">
+  const seconds = useElapsed();
+  const current = thinking?.current ?? "Understanding your request";
+  const done = thinking?.done ?? [];
+  return <motion.li initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4, transition: { duration: 0.15 } }} transition={enter} className="flex items-start gap-2.5">
     <AssistantAvatar />
-    <span className="flex h-8 items-center gap-1 rounded-full bg-white/80 px-3.5 ring-1 ring-inset ring-slate-200/80 dark:bg-white/[0.05]">
-      {[0, 1, 2].map(i => <motion.span key={i} className="size-1.5 rounded-full bg-slate-500 dark:bg-white/60"
-        animate={reduce ? undefined : { y: [0, -3, 0], opacity: [0.4, 1, 0.4] }} transition={reduce ? undefined : { duration: 0.9, repeat: Infinity, ease: "easeInOut", delay: i * 0.15 }} />)}
-    </span>
+    <div className="min-w-0 pt-1">
+      <p role="status" className="flex items-baseline gap-2 text-[0.84rem]">
+        <span className={cn("font-medium", reduce ? "text-slate-600 dark:text-white/75"
+          : "bg-[linear-gradient(90deg,#64748b_0%,#64748b_35%,#a78bfa_50%,#64748b_65%,#64748b_100%)] bg-[length:200%_100%] bg-clip-text text-transparent animate-shimmer dark:bg-[linear-gradient(90deg,#cbd5e1_0%,#cbd5e1_35%,#ddd3ff_50%,#cbd5e1_65%,#cbd5e1_100%)]")}>{current}…</span>
+        {seconds >= 2 && <span aria-hidden className="text-[0.7rem] tabular-nums text-slate-400">{seconds}s</span>}
+      </p>
+      {done.length > 0 && <ol aria-label="Steps completed" className="mt-2 space-y-1 border-l border-slate-200/80 pl-3 dark:border-white/10">
+        <AnimatePresence initial={false}>{done.map((step, index) => <motion.li key={`${index}-${step.label}`} layout={!reduce}
+          initial={reduce ? false : { opacity: 0, x: -4 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2 }}
+          className={cn("flex items-center gap-1.5 text-[0.75rem] leading-5", step.failed ? "text-amber-700 dark:text-amber-300" : "text-slate-500 dark:text-white/55")}>
+          {step.failed ? <CircleAlert aria-hidden className="size-3 shrink-0" /> : <Check aria-hidden strokeWidth={2.5} className="size-3 shrink-0 text-brand-500 dark:text-[#b9a5ff]" />}
+          {step.label}{step.count > 1 && <span className="tabular-nums text-slate-400"> ×{step.count}</span>}
+        </motion.li>)}</AnimatePresence>
+      </ol>}
+    </div>
   </motion.li>;
 }

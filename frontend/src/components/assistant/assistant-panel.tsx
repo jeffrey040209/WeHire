@@ -3,7 +3,8 @@
 import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps, type MotionValue } from "motion/react";
 import { ArrowRight, ArrowUp, ChartColumn, Check, ChevronDown, FileText, GripVertical, History, Inbox, ListChecks, MessageSquareText, Minus, RotateCcw, Square, SquarePen, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { MessageBubble, TypingIndicator } from "@/components/assistant/assistant-message";
+import { MessageBubble, ThinkingIndicator } from "@/components/assistant/assistant-message";
+import type { Thinking } from "@/components/assistant/thinking";
 import { MAX_PROMPT, SUGGESTIONS, type AssistantAction, type ChatMessage, type ChatPhase } from "@/components/assistant/contracts";
 import { LogoGlyph } from "@/components/ui/brand";
 import { cn } from "@/components/ui/styles";
@@ -108,6 +109,8 @@ export type PanelProps = {
   moved: boolean;
   messages: ChatMessage[];
   phase: ChatPhase;
+  /** Live steps while a reply is being prepared. */
+  thinking?: Thinking | null;
   history: ConversationHistory;
   diagnostics?: ReactNode;
   /** Desktop-only resize handles, rendered inside the panel frame. */
@@ -276,7 +279,7 @@ export function AssistantPanel(props: PanelProps) {
           <ol role="log" aria-live="polite" aria-busy={phase !== "idle"} aria-label="Conversation" className="flex flex-col gap-5">
             <li aria-hidden className="flex items-center gap-3 text-[0.65rem] font-medium uppercase tracking-[0.14em] text-slate-400"><span className="h-px flex-1 bg-slate-200/80" />Today<span className="h-px flex-1 bg-slate-200/80" /></li>
             {messages.map((message, index) => <MessageBubble key={message.id} message={message} delay={index < initialCount ? Math.min(index, 8) * 0.05 : 0} onAnnounce={onAnnounce} onActionChange={onActionChange} />)}
-            <AnimatePresence>{phase === "typing" && <TypingIndicator key="typing" />}</AnimatePresence>
+            <AnimatePresence>{phase === "typing" && <ThinkingIndicator key="typing" thinking={props.thinking ?? null} />}</AnimatePresence>
           </ol>}
       </div>
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="110pt" height="110pt" viewBox="0 0 110 110">
+<path fill="none" stroke-width="1.6" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 31.265625 31.265625 L 78.734375 31.265625 L 78.734375 78.734375 L 31.265625 78.734375 Z M 31.265625 31.265625 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 25.519531 55 L 84.480469 55 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 55 25.519531 L 55 84.480469 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+</svg>

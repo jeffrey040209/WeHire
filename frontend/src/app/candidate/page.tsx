@@ -21,8 +21,8 @@ const steps: { label: string; tag: string; text: string; actions: { href: string
     actions: [{ href: "/candidate/vacancies", label: "Explore vacancies" }, { href: "/candidate/resume", label: "Your uploads" }] },
   { label: "DISC questionnaire", tag: "After your resume", text: "Answer all 28 groups in the built-in WeHire DISC questionnaire for the same application.",
     actions: [{ href: "/candidate/assessments/disc", label: "Complete DISC questionnaire" }] },
-  { label: "IQ test result", tag: "After your resume", text: "Complete an IQ test, then upload screenshots of your result for the same application.",
-    actions: [{ href: "/candidate/assessments/iq", label: "Upload IQ result" }], kind: "iq" },
+  { label: "IQ test", tag: "After your resume", text: "Solve 35 pattern puzzles in the built-in WeHire test. You have 25 minutes once you start, and your result appears straight away.",
+    actions: [{ href: "/candidate/assessments/iq", label: "Take the IQ test" }] },
 ];
 
 async function CandidateAccount() {
@@ -67,7 +67,7 @@ async function CandidateAccount() {
         <Item>
           <div className="max-w-xl">
             <h2 id="ready-heading" className="text-[1.65rem] font-semibold leading-tight tracking-tight text-slate-900">Your account is ready</h2>
-            <p className="mt-2 text-[0.95rem] leading-7 text-slate-500">Three steps complete an application. Start with your resume for an approved vacancy, then add your DISC and IQ results to the same application.</p>
+            <p className="mt-2 text-[0.95rem] leading-7 text-slate-500">Three steps complete an application. Start with your resume for an approved vacancy, then complete the DISC questionnaire and the IQ test for the same application.</p>
           </div>
         </Item>
         <Stagger as="ol" className="mt-8 border-b border-slate-200/80 dark:border-white/10" delay={0.4} gap={0.08}>

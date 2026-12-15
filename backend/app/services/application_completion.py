@@ -1,5 +1,5 @@
-"""Receipt is separate from interpretation; DISC requires the built-in questionnaire."""
-from app.crud import assessments, documents, disc, jobs
+"""Receipt is separate from interpretation; DISC and IQ use the built-in questionnaire and test."""
+from app.crud import assessments, documents, disc, iq, jobs
 
 
 def status(db, application_id):
@@ -11,9 +11,12 @@ def status(db, application_id):
         job = jobs.get(db,report.job_id) if report and report.job_id else None
         processing["disc"] = "succeeded" if report and report.commentary else job.status if job else "awaiting_commentary"
     submission = assessments.latest_submission(db,application_id,"iq")
-    received["iq"] = submission is not None
+    builtin_iq = iq.submission(db,application_id)
+    received["iq"] = builtin_iq is not None or submission is not None
     state = "not_uploaded"
-    if submission is not None:
+    if builtin_iq is not None:
+        state = "succeeded"  # Scored on receipt; legacy uploads below still need interpretation.
+    elif submission is not None:
         history = assessments.jobs(db,submission.id)
         job = history[0] if history else None
         state = job.status if job else "awaiting_staff"

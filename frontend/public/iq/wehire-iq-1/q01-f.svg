@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="110pt" height="110pt" viewBox="0 0 110 110">
+<path fill="none" stroke-width="1.7" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 21.558594 21.558594 L 21.558594 88.441406 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.7" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 21.558594 21.558594 L 88.441406 21.558594 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.7" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 43.851562 21.558594 L 43.851562 88.441406 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.7" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 21.558594 43.851562 L 88.441406 43.851562 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.7" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 66.148438 21.558594 L 66.148438 88.441406 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.7" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 21.558594 66.148438 L 88.441406 66.148438 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.7" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 88.441406 21.558594 L 88.441406 88.441406 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.7" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 21.558594 88.441406 L 88.441406 88.441406 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill-rule="evenodd" fill="rgb(0%, 0%, 0%)" fill-opacity="1" d="M 47.867188 62.132812 L 62.132812 62.132812 L 62.132812 47.867188 L 47.867188 47.867188 Z M 47.867188 62.132812 "/>
+</svg>

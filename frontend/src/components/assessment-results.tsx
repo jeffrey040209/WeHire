@@ -5,6 +5,7 @@ import { adminRequest as request } from "@/lib/admin-api";
 import { API_URL } from "@/lib/api";
 import { Brain, Check, CircleAlert, FileText, Files, Fingerprint, ImageOff, LoaderCircle, RefreshCw } from "lucide-react";
 import { DiscResponse, type SavedDisc } from "@/components/disc-response";
+import { IqResult, type SavedIq } from "@/components/iq-result";
 import { Dialog } from "@/components/ui/dialog";
 import { FileCard } from "@/components/ui/file-card";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
@@ -15,7 +16,7 @@ const words=(value?:string|null)=>value?value.replaceAll("_"," "):"";
 
 type Explanation={summary_sentences:string[];highlights:string[];limitations:string[]};
 type Submission={interpretation_history?:{job_id:number;status:string;explanation:Explanation|null}[];report_status?:string;id:number;kind:"disc"|"iq";version:number;provider:string;status:string;failure_reason:string|null;images:{id:number;position:number;original_filename:string}[];extracted?:{status:string;fields:{label:string;value:string;image:number;quote:string}[]};explanation?:Explanation};
-type Data={builtin_disc?:SavedDisc|null;completion?:{complete:boolean;missing:string[];received?:Record<string,boolean>;processing?:Record<string,string>};items:Submission[];resumes?:{id:number;original_filename:string;version:number;file_type?:string;size_bytes?:number;created_at?:string}[]};
+type Data={builtin_disc?:SavedDisc|null;builtin_iq?:SavedIq|null;completion?:{complete:boolean;missing:string[];received?:Record<string,boolean>;processing?:Record<string,string>};items:Submission[];resumes?:{id:number;original_filename:string;version:number;file_type?:string;size_bytes?:number;created_at?:string}[]};
 
 function BoldSummary({value}:{value:Explanation}){
  const highlights=[...new Set(value.highlights)].sort((a,b)=>b.length-a.length);
@@ -61,8 +62,8 @@ export function AssessmentResults({applicationId,mode="staff",kind,focus}:{appli
   {(["disc","iq"] as const).filter(type=>!kind||type===kind).map(type=>{
    const rows=data?.items.filter(item=>item.kind===type)||[];const item=rows[0];
    const Icon=type==="disc"?Fingerprint:Brain;const working=item&&["queued","running"].includes(item.status);
-   return <section key={type} data-artifact={type} className="scroll-mt-2 rounded-2xl border border-slate-200/80 bg-white/60 p-4 sm:p-5"><div className="flex items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-500/10 text-brand-600"><Icon aria-hidden className="size-[18px]"/></span><h3 className="min-w-0 flex-1 font-semibold">{type==="disc"?"DISC report":"IQ challenge / test result"}</h3><button type="button" onClick={()=>void load()} aria-label={`Refresh ${type.toUpperCase()} results`} className={buttonClass({variant:"ghost",size:"sm",className:"size-8 px-0"})}><RefreshCw aria-hidden/></button></div>
-    {type==="disc"&&data?.builtin_disc?<div className="mt-4"><DiscResponse value={data.builtin_disc} canRequest={mode==="candidate"} onRefresh={load}/></div>:!item?<div className="mt-4 flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-7 text-center">{data?<><ImageOff aria-hidden className="size-7 text-slate-300"/><p className="text-sm font-medium text-slate-600">No result uploaded yet</p><p className="text-xs text-slate-400">Required for this application.</p></>:<p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Spinner/>Loading results…</p>}</div>:<div className="mt-4 space-y-3">
+   return <section key={type} data-artifact={type} className="scroll-mt-2 rounded-2xl border border-slate-200/80 bg-white/60 p-4 sm:p-5"><div className="flex items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-500/10 text-brand-600"><Icon aria-hidden className="size-[18px]"/></span><h3 className="min-w-0 flex-1 font-semibold">{type==="disc"?"DISC report":data?.builtin_iq?"IQ test":"IQ challenge / test result"}</h3><button type="button" onClick={()=>void load()} aria-label={`Refresh ${type.toUpperCase()} results`} className={buttonClass({variant:"ghost",size:"sm",className:"size-8 px-0"})}><RefreshCw aria-hidden/></button></div>
+    {type==="disc"&&data?.builtin_disc?<div className="mt-4"><DiscResponse value={data.builtin_disc} canRequest={mode==="candidate"} onRefresh={load}/></div>:type==="iq"&&data?.builtin_iq?<div className="mt-4"><IqResult value={data.builtin_iq} staff={mode!=="candidate"}/></div>:!item?<div className="mt-4 flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-7 text-center">{data?<><ImageOff aria-hidden className="size-7 text-slate-300"/><p className="text-sm font-medium text-slate-600">{type==="iq"?"IQ test not taken yet":"No result uploaded yet"}</p><p className="text-xs text-slate-400">Required for this application.</p></>:<p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Spinner/>Loading results…</p>}</div>:<div className="mt-4 space-y-3">
      <div className="flex flex-wrap items-center gap-1.5"><Badge tone={STATUS_TONE[item.status]??"neutral"} dot={!working}>{working&&<Spinner className="size-3"/>}{words(item.status)}</Badge><Badge tone="brand">Version {item.version}</Badge><Badge>{item.provider}</Badge>{item.report_status&&<Badge>{words(item.report_status)}</Badge>}<span className="text-xs text-slate-400">Candidate-uploaded · unverified</span></div>
      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{item.images.map(image=><a key={image.id} href={`${API_URL}${base}/assessments/${item.id}/images/${image.id}`} target="_blank" rel="noreferrer" className="group block overflow-hidden rounded-xl border border-slate-200/80 bg-white/70 transition hover:-translate-y-px hover:shadow-lift"><Image unoptimized src={`${API_URL}${base}/assessments/${item.id}/images/${image.id}`} alt={`${type.toUpperCase()} result screenshot ${image.position}`} width={160} height={120} className="aspect-[4/3] h-auto w-full bg-slate-50 object-contain"/><span className="block truncate border-t border-slate-200/70 px-2.5 py-1.5 text-[0.7rem] text-slate-500 group-hover:text-brand-700">{image.original_filename}</span></a>)}</div>
      {item.explanation&&mode!=="candidate"&&<><BoldSummary value={item.explanation}/><details className="text-xs text-slate-500"><summary className="cursor-pointer">Reported fields and limitations</summary><dl className="mt-2 space-y-1">{item.extracted?.fields.map((field,i)=><div key={i}><dt className="font-medium">{field.label}: {field.value}</dt><dd>Image {field.image} · “{field.quote}”</dd></div>)}</dl><ul className="mt-2 list-disc pl-4">{item.explanation.limitations.map((text,i)=><li key={i}>{text}</li>)}</ul></details></>}
@@ -72,7 +73,7 @@ export function AssessmentResults({applicationId,mode="staff",kind,focus}:{appli
     </div>}
    </section>;
   })}
-  <p className={cn("text-xs leading-5 text-slate-500",mode==="candidate"&&"pt-1")}>Required uploads; candidate-reported results only. DISC and IQ do not affect eligibility, screening points, recommendations, ranking or routing. Online challenge results do not verify intelligence or Mensa membership.</p>
+  <p className={cn("text-xs leading-5 text-slate-500",mode==="candidate"&&"pt-1")}>DISC and IQ do not affect eligibility, screening points, recommendations, ranking or routing. The built-in IQ test gives an indicative score; it does not verify intelligence or Mensa membership.</p>
  </section>;
 }
 
@@ -112,7 +113,7 @@ export function ApplicationArtifacts({applicationId}:{applicationId:number}){
     </button>
    </li>;})}
   </ul>
-  <Dialog open={open!==null} onClose={()=>setOpen(null)} size="lg" icon={<Files/>} title={`Application ${applicationId}${label?` · ${label}`:""}`} description="Resume, DISC and IQ uploads with their AI reading. Candidate-uploaded and unverified.">
+  <Dialog open={open!==null} onClose={()=>setOpen(null)} size="lg" icon={<Files/>} title={`Application ${applicationId}${label?` · ${label}`:""}`} description="Resume, DISC questionnaire and IQ test results for this application.">
    {open&&<AssessmentResults key={open} applicationId={applicationId} mode="admin" focus={open}/>}
   </Dialog>
  </>;

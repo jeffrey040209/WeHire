@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="110pt" height="110pt" viewBox="0 0 110 110">
+<path fill-rule="evenodd" fill="rgb(100%, 100%, 100%)" fill-opacity="1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 18.742188 45.144531 L 38.457031 45.144531 L 38.457031 64.855469 L 18.742188 64.855469 Z M 18.742188 45.144531 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill-rule="evenodd" fill="rgb(0%, 0%, 0%)" fill-opacity="1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 55 64.855469 L 64.855469 46.128906 L 45.144531 46.128906 Z M 55 64.855469 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill-rule="evenodd" fill="rgb(0%, 0%, 0%)" fill-opacity="1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 91.257812 55 C 91.257812 60.441406 86.84375 64.855469 81.398438 64.855469 C 75.957031 64.855469 71.542969 60.441406 71.542969 55 C 71.542969 49.558594 75.957031 45.144531 81.398438 45.144531 C 86.84375 45.144531 91.257812 49.558594 91.257812 55 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+</svg>

@@ -11,7 +11,7 @@ const ease = [0.22, 1, 0.36, 1] as const;
 const ITEMS = [
   { label: "Resume", icon: FileText, status: "Received" },
   { label: "DISC result", icon: Fingerprint, status: "Processed" },
-  { label: "IQ result", icon: Brain, status: "Processed" },
+  { label: "IQ test", icon: Brain, status: "Completed" },
 ];
 
 /** Remembers per browser that the candidate has seen the acknowledgement for an application. */

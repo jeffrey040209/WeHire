@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="110pt" height="110pt" viewBox="0 0 110 110">
+<path fill="none" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 55 55 L 86.679688 55 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 55 55 L 77.402344 77.402344 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 55 55 L 32.597656 77.402344 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 55 55 L 23.320312 55 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 55 55 L 32.597656 32.597656 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 55 55 L 77.402344 32.597656 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill-rule="evenodd" fill="rgb(0%, 0%, 0%)" fill-opacity="1" stroke-width="1.6" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 57.289062 55 C 57.289062 56.261719 56.261719 57.289062 55 57.289062 C 53.738281 57.289062 52.710938 56.261719 52.710938 55 C 52.710938 53.738281 53.738281 52.710938 55 52.710938 C 56.261719 52.710938 57.289062 53.738281 57.289062 55 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+</svg>

@@ -95,10 +95,11 @@ def validate_answer(content, allowed_refs):
         seen.add(identifier)
     if answer.kind == "factual" and not answer.reference_ids:
         raise AnswerValidationError("assistant_references_required", ["reference_ids"])
-    if answer.kind != "factual" and answer.reference_ids:
-        raise AnswerValidationError(
-            "assistant_references_not_allowed", ["reference_ids"]
-        )
+    # A clarification may cite the verified records it asks staff to choose between (for example
+    # "which of these vacancies?"). An unsupported-request reply makes no claims, so any citations
+    # are dropped instead of failing the whole turn.
+    if answer.kind == "unsupported" and answer.reference_ids:
+        answer = answer.model_copy(update={"reference_ids": []})
     if (
         "http://" in answer.answer
         or "https://" in answer.answer

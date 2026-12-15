@@ -2,11 +2,12 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, Banknote, Check, ClipboardCheck, Clock3, MessagesSquare, PenLine, RefreshCw, UserSearch, X } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { Spinner } from "@/components/ui/feedback";
+import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { autoTextareaClass, buttonClass, cn, inputClass } from "@/components/ui/styles";
-import type { ActionTool, AssistantAction } from "./contracts";
+import type { ActionProgress, ActionTool, AssistantAction, SalaryOutcome } from "./contracts";
 
 const ICONS: Record<ActionTool, ReactNode> = {
   record_decision: <ClipboardCheck />,
@@ -118,13 +119,129 @@ function invalid(action: AssistantAction, edits: Edits) {
   return false;
 }
 
+const READY: Partial<Record<ActionTool, string>> = {
+  reassess_matching: "Reassessment complete",
+  draft_interview_questions: "Questions ready to review",
+  revise_vacancy_draft: "Revision ready to review",
+  start_salary_research: "Salary research complete",
+  find_potential_candidates: "Search complete",
+};
+const RUNNING: Partial<Record<ActionTool, string>> = {
+  reassess_matching: "Reassessing…",
+  draft_interview_questions: "Generating questions…",
+  revise_vacancy_draft: "Drafting the revision…",
+  start_salary_research: "Searching public salary sources…",
+  find_potential_candidates: "Searching and evaluating past applicants…",
+};
+const working = (action: AssistantAction) => !!action.progress && ["queued", "running"].includes(action.progress.status);
+
 function outcomeSummary(action: AssistantAction) {
   const edits = action.result?.edits ?? {};
   if (action.tool === "record_decision") {
     const label = OUTCOMES.find(o => o.value === edits.outcome)?.done ?? DONE.record_decision;
     return edits.remark ? `${label} · ${String(edits.remark)}` : label;
   }
-  return DONE[action.tool];
+  const progress = action.progress;
+  if (!progress) return DONE[action.tool];
+  if (working(action)) return RUNNING[action.tool] ?? DONE[action.tool];
+  if (progress.status === "succeeded") return READY[action.tool] ?? DONE[action.tool];
+  return progress.failure_reason ?? "This run did not finish. Open the page to retry.";
+}
+
+const money = (value: number) => value.toLocaleString("en-MY", { maximumFractionDigits: 0 });
+
+const panel = "mx-4 mt-3 rounded-2xl bg-brand-50/70 px-3.5 py-3 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:ring-brand-400/20";
+const eyebrow = "text-[10.5px] font-medium text-brand-700 dark:text-[#ddd3ff]";
+const REVIEW: Record<string, string> = { priority_review: "Priority review", standard_review: "Standard review", lower_match: "Lower match", requirement_check: "Requirement check", processing_issue: "Processing issue" };
+const FIT: Record<string, string> = { strong_potential: "Strong potential", potential_fit: "Potential fit", limited_fit: "Limited fit" };
+const score = (value: string | null | undefined) => value == null ? "—" : Number(value).toLocaleString("en-MY", { maximumFractionDigits: 1 });
+
+/** Generated questions, numbered; the first five show, the rest expand. */
+function QuestionsResult({ value }: { value: NonNullable<ActionProgress["questions"]> }) {
+  const item = (q: { question: string; topic: string }, i: number) => <li key={i} className="flex gap-2.5 text-[12.5px] leading-5 text-slate-700 dark:text-white/80">
+    <span aria-hidden className="mt-0.5 grid size-[1.1rem] shrink-0 place-items-center rounded-full bg-white text-[10px] font-semibold tabular-nums text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-white/10 dark:text-[#ddd3ff]">{i + 1}</span>
+    <span className="min-w-0">{q.question}{q.topic && <span className="ml-1.5 whitespace-nowrap text-[10.5px] text-slate-400">· {q.topic}</span>}</span>
+  </li>;
+  return <div className={panel}>
+    <p className={eyebrow}>{value.length} interview {value.length === 1 ? "question" : "questions"} · draft</p>
+    <ol className="mt-2 space-y-2">{value.slice(0, 5).map(item)}</ol>
+    {value.length > 5 && <details className="mt-2"><summary className="cursor-pointer text-[11.5px] font-medium text-brand-700 dark:text-[#ddd3ff]">Show {value.length - 5} more</summary>
+      <ol start={6} className="mt-2 space-y-2">{value.slice(5).map((q, i) => item(q, i + 5))}</ol></details>}
+    <p className="mt-2.5 text-[11.5px] text-slate-500">Review, edit and save them in the Interview tab.</p>
+  </div>;
+}
+
+function VacancyResult({ value }: { value: NonNullable<ActionProgress["vacancy"]> }) {
+  const list = (label: string, items: string[], total: number) => items.length > 0 && <div className="mt-2.5">
+    <p className="text-[10.5px] font-medium text-slate-500">{label}</p>
+    <ul className="mt-1 space-y-1">{items.map((text, i) => <li key={i} className="flex gap-2 text-[12px] leading-5 text-slate-700 dark:text-white/80"><span aria-hidden className="mt-[0.55rem] size-1 shrink-0 rounded-full bg-brand-400" />{text}</li>)}</ul>
+    {total > items.length && <p className="mt-1 text-[11px] text-slate-400">+{total - items.length} more</p>}
+  </div>;
+  return <div className={panel}>
+    <p className={eyebrow}>Revised draft · not applied</p>
+    <p className="mt-0.5 text-[14px] font-semibold text-slate-900 dark:text-white">{value.title}</p>
+    {value.about && <p className="mt-1 text-[12px] leading-5 text-slate-600 dark:text-white/70">{value.about}</p>}
+    {list("Responsibilities", value.responsibilities, value.responsibility_count)}
+    {list("Essential requirements", value.requirements, value.requirement_count)}
+    <p className="mt-2.5 text-[11.5px] text-slate-500">Compare and apply it in the vacancy studio.</p>
+  </div>;
+}
+
+function RecommendationResult({ value }: { value: NonNullable<ActionProgress["recommendation"]> }) {
+  return <div className={panel}>
+    <p className={eyebrow}>New AI recommendation · needs your review</p>
+    <p className="mt-0.5 text-[15px] font-semibold text-slate-900 dark:text-white">{REVIEW[value.category ?? ""] ?? "Recommendation ready"}</p>
+    {value.rationale && <p className="mt-1 text-[12px] leading-5 text-slate-600 dark:text-white/70"><EmphasizedText text={value.rationale} /></p>}
+    <p className="mt-2 text-[11.5px] text-slate-500">{value.strengths} {value.strengths === 1 ? "strength" : "strengths"} · {value.gaps} {value.gaps === 1 ? "gap" : "gaps"} cited</p>
+  </div>;
+}
+
+function MatchingResult({ value }: { value: NonNullable<ActionProgress["matching"]> }) {
+  const complete = value.final_total != null;
+  return <div className={panel}>
+    <p className={eyebrow}>New screening score</p>
+    <p className="mt-0.5 text-xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">{score(complete ? value.final_total : value.earned_points)}<span className="ml-1 text-xs font-medium text-slate-500">/ 100</span></p>
+    <p className="mt-1 text-[11.5px] text-slate-500">{complete ? `All ${value.criteria} criteria assessed.` : `Partial: ${score(value.assessed_weight)}% of criteria weight assessed so far.`} Scores support review; they don&apos;t decide.</p>
+  </div>;
+}
+
+function CandidatesResult({ value }: { value: NonNullable<ActionProgress["candidates"]> }) {
+  if (value.evaluated === 0) return <div className="mx-4 mt-3 rounded-2xl bg-slate-50/80 px-3.5 py-3 text-[12.5px] leading-5 text-slate-600 ring-1 ring-inset ring-slate-200/60 dark:bg-white/[0.03] dark:text-white/70 dark:ring-white/10">
+    No past applicants with comparable evidence were evaluated for this vacancy.</div>;
+  return <div className={panel}>
+    <p className={eyebrow}>{value.evaluated} of {value.total} past applicants evaluated</p>
+    <div className="mt-1.5 flex flex-wrap gap-1.5">{Object.entries(value.counts).filter(([, n]) => n > 0).map(([key, n]) =>
+      <span key={key} className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-inset ring-slate-200/80 dark:bg-white/10 dark:text-white/80 dark:ring-white/10">{FIT[key] ?? key} <span className="tabular-nums text-slate-400">{n}</span></span>)}</div>
+    <ol className="mt-2.5 space-y-1.5">{value.top.map(row => <li key={row.application_id} className="flex items-center justify-between gap-3 text-[12.5px]">
+      <span className="min-w-0 truncate text-slate-700 dark:text-white/80">Application {row.application_id} <span className="text-[11px] text-slate-400">· {FIT[row.category ?? ""] ?? "Unrated"}</span></span>
+      <span className="shrink-0 font-semibold tabular-nums text-slate-900 dark:text-white">{score(row.score)}<span className="text-[10.5px] font-normal text-slate-400">/100</span></span>
+    </li>)}</ol>
+    <p className="mt-2.5 text-[11.5px] text-slate-500">Provisional evidence comparison. Interest and availability are unconfirmed.</p>
+  </div>;
+}
+
+/** The output of whatever the card started, once it is ready. */
+function Outcome({ progress }: { progress: ActionProgress }) {
+  if (progress.salary) return <SalaryResult value={progress.salary} />;
+  if (progress.questions) return <QuestionsResult value={progress.questions} />;
+  if (progress.vacancy) return <VacancyResult value={progress.vacancy} />;
+  if (progress.recommendation) return <RecommendationResult value={progress.recommendation} />;
+  if (progress.matching) return <MatchingResult value={progress.matching} />;
+  if (progress.candidates) return <CandidatesResult value={progress.candidates} />;
+  return null;
+}
+
+/** The researched range, shown in the card once the job finishes. */
+function SalaryResult({ value }: { value: SalaryOutcome }) {
+  if (value.status !== "proposal" || value.minimum == null || value.maximum == null) return <div className="mx-4 mt-3 rounded-2xl bg-amber-50/80 px-3.5 py-3 text-[12.5px] leading-5 text-amber-900 ring-1 ring-inset ring-amber-200/70 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20">
+    Not enough comparable base-pay evidence was found to estimate a range. Try a wider experience range or check again later.
+  </div>;
+  return <div className="mx-4 mt-3 rounded-2xl bg-brand-50/70 px-3.5 py-3 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:ring-brand-400/20">
+    <p className="text-[10.5px] font-medium text-brand-700 dark:text-[#ddd3ff]">Estimated market range · base pay</p>
+    <p className="mt-0.5 text-xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">{value.currency} {money(value.minimum)}–{money(value.maximum)}<span className="ml-1 text-xs font-medium text-slate-500">/ {value.period}</span></p>
+    <p className="mt-1 text-[11.5px] text-slate-500">AI estimate from {value.sources} comparable public {value.sources === 1 ? "source" : "sources"}{value.as_of ? ` · ${value.as_of}` : ""}. Review and apply it in the vacancy studio.</p>
+    {value.summary && <p className="mt-2 text-[12px] leading-5 text-slate-600 dark:text-white/70"><EmphasizedText text={value.summary} /></p>}
+  </div>;
 }
 
 export function ActionCard({ action, onChange }: { action: AssistantAction; onChange: (action: AssistantAction) => void }) {
@@ -134,6 +251,23 @@ export function ActionCard({ action, onChange }: { action: AssistantAction; onCh
   const inflight = useRef(false);
   const open = action.status === "proposed";
   const set = (key: string, value: string | number | null) => { setEdits(previous => ({ ...previous, [key]: value })); setError(""); };
+  const running = working(action);
+  const changed = useRef(onChange);
+  useEffect(() => { changed.current = onChange; });
+  // Follow the job a confirmed card started until it finishes, then show its outcome here.
+  useEffect(() => {
+    if (!running) return;
+    let active = true;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      request<AssistantAction>(`/staff/assistant/actions/${action.id}`).then(next => {
+        if (!active) return;
+        changed.current(next);
+        if (next.progress && !["queued", "running"].includes(next.progress.status)) window.dispatchEvent(new Event("wehire:workflow-updated"));
+      }).catch(() => {});
+    }, 2500);
+    return () => { active = false; clearInterval(timer); };
+  }, [running, action.id]);
 
   async function send(kind: "confirm" | "dismiss") {
     if (inflight.current) return;
@@ -156,7 +290,6 @@ export function ActionCard({ action, onChange }: { action: AssistantAction; onCh
   return <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 380, damping: 32 }}
     className={cn("relative overflow-hidden rounded-[1.35rem] border bg-white shadow-[0_1px_2px_rgb(40_24_80/0.05),0_18px_36px_-26px_rgb(76_29_149/0.45)] dark:bg-white/[0.04]",
       open ? "border-brand-200/80 dark:border-brand-400/25" : "border-slate-200/80 dark:border-white/10")}>
-    {open && <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-[linear-gradient(90deg,#c4b5fd,#7c3aed,#c4b5fd)]" />}
     <div className="flex items-start gap-3 px-4 pb-3 pt-4">
       <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-xl [&_svg]:size-[18px]",
         open ? "bg-[linear-gradient(135deg,#a78bfa,#6d28d9)] text-white shadow-[0_8px_16px_-8px_rgb(109_40_217/0.8),inset_0_1px_0_rgb(255_255_255/0.25)]" : "bg-slate-100 text-slate-500 dark:bg-white/5")}>
@@ -186,12 +319,16 @@ export function ActionCard({ action, onChange }: { action: AssistantAction; onCh
           <button type="button" disabled={!!busy || invalid(action, edits)} onClick={() => void send("confirm")} className={buttonClass({ size: "sm" })}>{busy === "confirm" ? <Spinner /> : null}{CONFIRM[action.tool]}</button>
         </div>
       </motion.div>
-      : <motion.div key="closed" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-center justify-between gap-3 px-4 pb-4 pt-3">
-        <p className="min-w-0 text-[12.5px] leading-5 text-slate-600 dark:text-white/70">
+      : <motion.div key="closed" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+        {action.progress && <Outcome progress={action.progress} />}
+        <div className="flex items-center justify-between gap-3 px-4 pb-4 pt-3">
+        <p role="status" className={cn("flex min-w-0 items-center gap-2 text-[12.5px] leading-5", action.progress?.status === "failed" ? "text-red-700 dark:text-red-300" : "text-slate-600 dark:text-white/70")}>
+          {running && <Spinner />}
           {action.status === "confirmed" ? outcomeSummary(action) : action.status === "expired" ? "This card expired. Ask again for a fresh one." : "Nothing was changed."}
         </p>
         {action.status === "confirmed" && /^\/staff(?:[/?]|$)/.test(action.url) && <a href={action.url}
           className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand-700 underline decoration-brand-200 underline-offset-4 hover:decoration-brand-500 dark:text-[#ddd3ff]">{OPEN[action.tool]}<ArrowUpRight aria-hidden className="size-3.5" /></a>}
+        </div>
       </motion.div>}
     </AnimatePresence>
   </motion.li>;

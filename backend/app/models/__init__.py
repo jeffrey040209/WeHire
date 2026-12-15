@@ -1,5 +1,6 @@
 """Register all models and their ORM soft-delete policy."""
 from app.models.disc import BuiltinDiscSubmission, BuiltinDiscDraft, BuiltinDiscReport
+from app.models.iq import BuiltinIqSubmission, BuiltinIqDraft
 from app.models.review import ScreeningRecommendation, ScreeningDecision, ScreeningValidation
 from app.models.pipeline import RecruitmentRun, GraphCheckpoint
 from app.models.screening import ScreeningResult

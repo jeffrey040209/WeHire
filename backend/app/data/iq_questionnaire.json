@@ -1,0 +1,158 @@
+{
+ "questionnaire_id": "wehire-iq-1",
+ "title": "WeHire pattern reasoning test",
+ "time_limit_seconds": 1500,
+ "image_base": "/iq/wehire-iq-1",
+ "options": [
+  "A",
+  "B",
+  "C",
+  "D",
+  "E",
+  "F"
+ ],
+ "instruction": "Each puzzle is a 3 × 3 grid with the bottom-right cell missing. Choose the option that completes the pattern across the rows and down the columns. Puzzles get harder as you go.",
+ "attribution": "Puzzles redrawn from the Mensa Norway online IQ test for WeHire's internal use.",
+ "questions": [
+  {
+   "question": 1,
+   "points": 1
+  },
+  {
+   "question": 2,
+   "points": 1
+  },
+  {
+   "question": 3,
+   "points": 1
+  },
+  {
+   "question": 4,
+   "points": 1
+  },
+  {
+   "question": 5,
+   "points": 1
+  },
+  {
+   "question": 6,
+   "points": 1
+  },
+  {
+   "question": 7,
+   "points": 1
+  },
+  {
+   "question": 8,
+   "points": 1
+  },
+  {
+   "question": 9,
+   "points": 1
+  },
+  {
+   "question": 10,
+   "points": 1
+  },
+  {
+   "question": 11,
+   "points": 2
+  },
+  {
+   "question": 12,
+   "points": 2
+  },
+  {
+   "question": 13,
+   "points": 2
+  },
+  {
+   "question": 14,
+   "points": 2
+  },
+  {
+   "question": 15,
+   "points": 2
+  },
+  {
+   "question": 16,
+   "points": 2
+  },
+  {
+   "question": 17,
+   "points": 2
+  },
+  {
+   "question": 18,
+   "points": 2
+  },
+  {
+   "question": 19,
+   "points": 2
+  },
+  {
+   "question": 20,
+   "points": 2
+  },
+  {
+   "question": 21,
+   "points": 3
+  },
+  {
+   "question": 22,
+   "points": 3
+  },
+  {
+   "question": 23,
+   "points": 3
+  },
+  {
+   "question": 24,
+   "points": 3
+  },
+  {
+   "question": 25,
+   "points": 3
+  },
+  {
+   "question": 26,
+   "points": 3
+  },
+  {
+   "question": 27,
+   "points": 3
+  },
+  {
+   "question": 28,
+   "points": 3
+  },
+  {
+   "question": 29,
+   "points": 3
+  },
+  {
+   "question": 30,
+   "points": 3
+  },
+  {
+   "question": 31,
+   "points": 4
+  },
+  {
+   "question": 32,
+   "points": 4
+  },
+  {
+   "question": 33,
+   "points": 4
+  },
+  {
+   "question": 34,
+   "points": 4
+  },
+  {
+   "question": 35,
+   "points": 4
+  }
+ ]
+}

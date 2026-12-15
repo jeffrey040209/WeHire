@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="110pt" height="110pt" viewBox="0 0 110 110">
+<path fill-rule="evenodd" fill="rgb(0%, 0%, 0%)" fill-opacity="1" d="M 27.28125 82.71875 L 27.28125 27.28125 L 82.71875 27.28125 Z M 27.28125 82.71875 "/>
+<path fill="none" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 27.28125 27.28125 L 82.71875 27.28125 L 82.71875 82.71875 L 27.28125 82.71875 Z M 27.28125 27.28125 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 27.28125 27.28125 L 82.71875 82.71875 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+</svg>

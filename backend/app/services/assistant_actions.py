@@ -365,14 +365,87 @@ def link(row):
     return row.proposal["url"]
 
 
-def describe(row):
+def clip(text, limit=320):
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def discovery_progress(db, row):
+    """Potential-candidate search: run state, then the top evaluated candidates by score."""
+    run_id = (row.result or {}).get("run_id")
+    if not isinstance(run_id, int):
+        return None
+    try:
+        view = discovery.detail(db, row.owner_id, row.vacancy_id, run_id)
+    except domain_errors():
+        return None
+    status = {"ready": "succeeded"}.get(view["status"], view["status"])
+    value = {"status": status, "failure_reason": view.get("failure_reason") if status == "failed" else None}
+    if status == "succeeded":
+        scored = [item for item in view["items"] if item["status"] == "succeeded" and item["data"]]
+        value["candidates"] = {"evaluated": len(scored), "total": view["progress"]["total"],
+            "counts": {key: sum(item["category"] == key for item in scored) for key in discovery.CATEGORY_LABELS},
+            "top": [{"application_id": item["application_id"], "category": item["category"],
+                "score": item["data"]["calculation"].get("final_total") or item["data"]["calculation"].get("earned_points")}
+                for item in scored[:5]]}
+    return value
+
+
+def job_outcome(db, row, job):
+    """A compact, display-ready summary of a finished job, per card type."""
+    result = job_store.result(db, job.id)
+    data = result.data if result else {}
+    if row.tool == "start_salary_research":
+        calculation, interpretation = data.get("calculation") or {}, data.get("interpretation") or {}
+        return {"salary": {key: calculation.get(key) for key in ("status", "minimum", "maximum", "currency", "period")} | {
+            "sources": len(calculation.get("included") or []), "summary": interpretation.get("summary"), "as_of": data.get("as_of")}}
+    if row.tool == "draft_interview_questions":
+        questions = (data.get("proposal") or {}).get("questions") or []
+        return {"questions": [{"question": clip(q.get("question"), 400), "topic": clip(q.get("topic"), 80)} for q in questions[:15]]}
+    if row.tool == "revise_vacancy_draft":
+        proposal = data.get("proposal") or {}
+        return {"vacancy": {"title": clip(proposal.get("title"), 200), "about": clip(proposal.get("about_role"), 360),
+            "responsibilities": [clip(item, 160) for item in (proposal.get("responsibilities") or [])[:3]],
+            "requirements": [clip(item, 160) for item in (proposal.get("essential_requirements") or [])[:3]],
+            "responsibility_count": len(proposal.get("responsibilities") or []),
+            "requirement_count": len(proposal.get("essential_requirements") or [])}}
+    if row.tool == "reassess_matching" and job.task_type == "resume.recommend":
+        output = data.get("output") or {}
+        return {"recommendation": {"category": output.get("category"), "rationale": clip(output.get("rationale"), 360),
+            "strengths": len(output.get("strengths") or []), "gaps": len(output.get("gaps") or [])}}
+    if row.tool == "reassess_matching":
+        screening = matching.store.result(db, job.id)
+        calculation = screening.calculation if screening else {}
+        return {"matching": {"status": calculation.get("status"), "final_total": calculation.get("final_total"),
+            "earned_points": calculation.get("earned_points"), "assessed_weight": calculation.get("assessed_weight"),
+            "criteria": len(calculation.get("criteria") or [])}}
+    return {}
+
+
+def progress(db, row):
+    """Live state of the work a confirmed card started, so the card can show its outcome."""
+    if row.status != "confirmed":
+        return None
+    if row.tool == "find_potential_candidates":
+        return discovery_progress(db, row)
+    job_id = (row.result or {}).get("job_id")
+    job = job_store.get(db, job_id) if isinstance(job_id, int) else None
+    if job is None or job.vacancy_id != row.vacancy_id:
+        return None
+    value = {"status": job.status, "failure_reason": jobs.FAILURE_MESSAGES.get(job.failure_code) if job.status == "failed" else None}
+    if job.status == "succeeded":
+        value |= job_outcome(db, row, job)
+    return value
+
+
+def describe(row, live=None):
     proposal = row.proposal
     return {
         "id": row.id, "tool": row.tool, "title": proposal["title"], "subject": proposal["subject"],
         "details": proposal["details"], "note": proposal["note"], "defaults": proposal["defaults"],
         "url": link(row), "status": "expired" if expired(row) else row.status,
         "options": {"revisable": bool(proposal["params"].get("parent_job_id"))} if row.tool == "draft_interview_questions" else {},
-        "result": row.result, "created_at": display_datetime(row.created_at),
+        "result": row.result, "created_at": display_datetime(row.created_at), "progress": live,
     }
 
 
@@ -381,7 +454,7 @@ def for_messages(db, user_id, messages):
     grouped = {}
     for row in store.actions_for(db, [message.id for message in messages]):
         if row.owner_id == user_id and visible(db, user_id, row.proposal):
-            grouped.setdefault(row.message_id, []).append(describe(row))
+            grouped.setdefault(row.message_id, []).append(describe(row, progress(db, row)))
     return grouped
 
 
@@ -459,7 +532,7 @@ def card(db, user_id, identifier, *, lock=False):
 def confirm(db, auth, identifier, payload):
     row = card(db, auth.user.id, identifier, lock=True)
     if row.status == "confirmed":
-        return describe(row)
+        return describe(row, progress(db, row))
     if row.status == "dismissed":
         raise jobs.JobError(409, "This card was dismissed. Ask the assistant again for a new one.")
     if expired(row):
@@ -485,7 +558,12 @@ def confirm(db, auth, identifier, payload):
         audit.record(db, "assistant.action_confirmed", actor_id=auth.user.id, vacancy_id=row.vacancy_id,
             application_id=row.application_id, job_id=result.get("job_id"))
         db.commit()
-    return describe(row)
+    return describe(row, progress(db, row))
+
+
+def read(db, user_id, identifier):
+    row = card(db, user_id, identifier)
+    return describe(row, progress(db, row))
 
 
 def dismiss(db, user_id, identifier):

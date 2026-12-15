@@ -77,6 +77,16 @@ def status(
     return call(assistant.job_status, db, auth.user.id, job_id)
 
 
+@router.get("/assistant/actions/{action_id}")
+def read_action(
+    action_id: Identifier,
+    auth: AuthContext = Depends(require_staff),
+    db: Session = Depends(get_db_session),
+):
+    """A card with the live state of the work it started; polled while that work runs."""
+    return call(assistant_actions.read, db, auth.user.id, action_id)
+
+
 @router.post("/assistant/actions/{action_id}/confirm")
 def confirm_action(
     action_id: Identifier,

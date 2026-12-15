@@ -11,7 +11,8 @@ from app.services.assessment_images import preview
 from app.agents.assessment_common import validate_report
 from app.agents import disc_interpretation, iq_interpretation
 from app.services import recruitment_pipeline, disc_questionnaire
-from app.crud import disc as disc_store
+from app.crud import disc as disc_store, iq as iq_store
+from app.services import iq_test
 from app.services.document_processing import ProcessingError
 
 
@@ -39,7 +40,7 @@ def listing(db,app_id,user_id,*,staff=False,admin=False):
                 interpretation_history=[{'job_id':old.id,'status':old.status,
                     'explanation':previous.data if (previous:=store.explanation(db,old.id)) else None} for old in history])
         items.append(item)
-    return {'builtin_disc':disc_questionnaire.describe(db,disc_store.submission(db,app_id)), 'items':items,'links':links(db),'max_images':3,'max_image_bytes':5*1024*1024,'required':True,'completion':application_completion.status(db,app_id)}
+    return {'builtin_disc':disc_questionnaire.describe(db,disc_store.submission(db,app_id)), 'builtin_iq':iq_test.describe(iq_store.submission(db,app_id),staff=staff or admin), 'items':items,'links':links(db),'max_images':3,'max_image_bytes':5*1024*1024,'required':True,'completion':application_completion.status(db,app_id)}
 
 
 def enqueue(db,application,submission,user_id,key):

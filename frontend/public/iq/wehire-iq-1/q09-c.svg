@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="110pt" height="110pt" viewBox="0 0 110 110">
+<path fill="none" stroke-width="1.7" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 23.320312 55 L 86.679688 55 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.7" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 55 23.320312 L 55 86.679688 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill="none" stroke-width="1.6" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 64.1875 64.1875 L 80.660156 64.1875 L 80.660156 80.660156 L 64.1875 80.660156 Z M 64.1875 64.1875 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+<path fill-rule="evenodd" fill="rgb(0%, 0%, 0%)" fill-opacity="1" stroke-width="1.6" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 76.382812 37.574219 C 76.382812 39.761719 74.609375 41.535156 72.425781 41.535156 C 70.238281 41.535156 68.464844 39.761719 68.464844 37.574219 C 68.464844 35.390625 70.238281 33.617188 72.425781 33.617188 C 74.609375 33.617188 76.382812 35.390625 76.382812 37.574219 " transform="matrix(1, 0, 0, -1, 0, 110)"/>
+</svg>

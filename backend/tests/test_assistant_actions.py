@@ -151,6 +151,34 @@ def test_reassessment_card_queues_one_recommendation_job(harness, monkeypatch):
     assert h.db.scalar(select(func.count()).select_from(ProcessingJob)) == before + 1
 
 
+def test_confirmed_card_reports_job_progress_and_salary_range(harness, monkeypatch):
+    """A confirmed card follows the job it started, so the chat can show the outcome (e.g. the salary range)."""
+    from app.models.workflow import JobResult
+    h = harness
+    app, head = recommended(h, monkeypatch)
+    monkeypatch.setattr(assistant_actions, "get_settings", lambda: h.settings)
+    monkeypatch.setattr(assistant_actions, "configured", lambda settings: True)
+    monkeypatch.setattr(review, "configured", lambda settings: True)
+    row, _ = card(h, h.users["hr"], ReassessInput(application_id=app.id, scope="recommendation"), "reassess_matching")
+    url = f"/staff/assistant/actions/{row.id}"
+    assert h.client.get(url).json()["progress"] is None  # nothing started yet
+    confirmed = h.client.post(url + "/confirm", headers=head, json={}).json()
+    assert confirmed["progress"] == {"status": "queued", "failure_reason": None}
+    job = h.db.get(ProcessingJob, confirmed["result"]["job_id"])
+    # Treat the same job as a finished salary run to check the range the card displays.
+    stored = h.db.get(AssistantAction, row.id); h.db.refresh(stored); stored.tool = "start_salary_research"
+    job.status = "succeeded"
+    h.db.add(JobResult(job_id=job.id, data={"as_of": "2026-12-14", "interpretation": {"summary": "Junior roles cluster near MYR 5k."},
+        "calculation": {"status": "proposal", "minimum": 4500.0, "maximum": 5500.0, "currency": "MYR", "period": "month",
+            "included": [{"source_id": "source-4"}, {"source_id": "source-6"}, {"source_id": "source-7"}]}}))
+    h.db.commit()
+    progress = h.client.get(url).json()["progress"]
+    assert progress["status"] == "succeeded" and progress["salary"] == {"status": "proposal", "minimum": 4500.0, "maximum": 5500.0,
+        "currency": "MYR", "period": "month", "sources": 3, "summary": "Junior roles cluster near MYR 5k.", "as_of": "2026-12-14"}
+    h.login("carol")
+    assert h.client.get(url).status_code in {403, 404}
+
+
 def test_compare_reads_one_vacancy_without_assessments(harness, monkeypatch):
     h = harness
     app, _ = recommended(h, monkeypatch)
@@ -217,3 +245,26 @@ def test_agent_collects_proposals_without_exposing_parameters():
     provider = AlibabaProvider(Settings(_env_file=None, llm_api_key="synthetic"), transport=httpx.MockTransport(respond))
     result = staff_assistant.run(context(recorder), snapshot(), [{"role": "user", "content": "Decide on 7"}], execute, provider=provider)
     assert len(result["actions"]) == 1 and result["actions"][0]["params"] == proposal["params"]
+
+
+@pytest.mark.parametrize("tool,task,data,screening,expected", [
+    ("draft_interview_questions", "interview.generate",
+     {"proposal": {"questions": [{"question": "Walk me through a pipeline you built.", "topic": "Pipelines"}]}}, None,
+     {"questions": [{"question": "Walk me through a pipeline you built.", "topic": "Pipelines"}]}),
+    ("revise_vacancy_draft", "vacancy.revise",
+     {"proposal": {"title": "Junior Data Engineer", "about_role": "Build pipelines.", "responsibilities": ["a", "b", "c", "d"], "essential_requirements": ["SQL"]}}, None,
+     {"vacancy": {"title": "Junior Data Engineer", "about": "Build pipelines.", "responsibilities": ["a", "b", "c"], "requirements": ["SQL"],
+                  "responsibility_count": 4, "requirement_count": 1}}),
+    ("reassess_matching", "resume.recommend",
+     {"output": {"category": "priority_review", "rationale": "Strong pipeline evidence.", "strengths": [{}, {}], "gaps": [{}]}}, None,
+     {"recommendation": {"category": "priority_review", "rationale": "Strong pipeline evidence.", "strengths": 2, "gaps": 1}}),
+    ("reassess_matching", "resume.match", {}, {"status": "complete", "final_total": "72.50", "earned_points": "72.50", "assessed_weight": "100.00", "criteria": [{}, {}]},
+     {"matching": {"status": "complete", "final_total": "72.50", "earned_points": "72.50", "assessed_weight": "100.00", "criteria": 2}}),
+])
+def test_finished_job_outcome_is_summarised_for_each_card(monkeypatch, tool, task, data, screening, expected):
+    from types import SimpleNamespace
+    from app.services import matching
+    monkeypatch.setattr(assistant_actions.job_store, "result", lambda db, job_id: SimpleNamespace(data=data))
+    monkeypatch.setattr(matching.store, "result", lambda db, job_id: SimpleNamespace(calculation=screening) if screening else None)
+    row, job = SimpleNamespace(tool=tool), SimpleNamespace(id=1, task_type=task)
+    assert assistant_actions.job_outcome(None, row, job) == expected

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { adminRequest as request } from "@/lib/admin-api";
 import type { ChatMessage, ChatPhase, Reference, Attachment, AssistantAction } from "./contracts";
+import { deriveThinking, type Thinking, type ToolCallReceipt } from "./thinking";
 
 type Conversation = { id: number; created_at: string };
 type History = {
@@ -22,6 +23,7 @@ export type DiagnosticCall = {
   call_purpose: string;
   validation_errors?: { type: string; path?: (string | number)[] }[] | null;
   validation_status: string;
+  status: string;
 };
 type Status = {
   llm_calls?: DiagnosticCall[];
@@ -29,6 +31,7 @@ type Status = {
   status: string;
   failure_reason: string | null;
   result: { answer: string; references: Reference[] } | null;
+  tool_calls?: ToolCallReceipt[];
 };
 export function useConversation() {
   const [messages, setMessages] = useState<ChatMessage[]>([]),
@@ -38,6 +41,7 @@ export function useConversation() {
     [error, setError] = useState("");
   const [diagnostics, setDiagnostics] = useState<DiagnosticCall[]>([]);
   const [jobId, setJobId] = useState<number | null>(null);
+  const [thinking, setThinking] = useState<Thinking | null>(null);
   const alive = useRef(true),
     pending = useRef(false),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null),
@@ -71,9 +75,12 @@ export function useConversation() {
           (job.llm_calls ?? []).filter((c) => c.validation_status === "failed"),
         );
         if (["queued", "running"].includes(job.status)) {
-          timer.current = setTimeout(() => void pollJob(id, cid), 2000);
+          setThinking(deriveThinking(job));
+          // Short interval so each step shows as it happens; the request is a cheap indexed read.
+          timer.current = setTimeout(() => void pollJob(id, cid), 900);
           return;
         }
+        setThinking(null);
         if (job.status === "succeeded" && job.result) await load(cid);
         else
           setError(
@@ -87,6 +94,7 @@ export function useConversation() {
         if (alive.current) {
           setError((e as Error).message);
           pending.current = false;
+          setThinking(null);
           setPhase("idle");
         }
       }
@@ -125,6 +133,7 @@ export function useConversation() {
     if (!text || pending.current) return;
     pending.current = true;
     setPhase("typing");
+    setThinking({ current: "Understanding your request", done: [] });
     setError("");
     setDiagnostics([]);
     setJobId(null);
@@ -165,6 +174,7 @@ export function useConversation() {
     setError("");
     setDiagnostics([]);
     setJobId(null);
+    setThinking(null);
     void (async () => {
       await load(id);
       const h = await request<History>(
@@ -203,6 +213,7 @@ export function useConversation() {
     error,
     diagnostics,
     jobId,
+    thinking,
     updateAction,
   };
 }

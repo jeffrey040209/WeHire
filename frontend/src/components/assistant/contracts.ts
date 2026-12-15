@@ -17,6 +17,22 @@ export type AssistantAction = {
   status: "proposed" | "confirmed" | "dismissed" | "expired";
   result: (Record<string, unknown> & { edits?: Record<string, unknown> }) | null;
   created_at: string;
+  /** Live state of the job a confirmed card started; absent for cards that start no job. */
+  progress?: ActionProgress | null;
+};
+export type SalaryOutcome = {
+  status: "proposal" | "insufficient_evidence" | null; minimum: number | null; maximum: number | null;
+  currency: string | null; period: "month" | "year" | null; sources: number; summary: string | null; as_of: string | null;
+};
+export type ActionProgress = {
+  status: "queued" | "running" | "succeeded" | "failed" | "cancelled" | string;
+  failure_reason: string | null;
+  salary?: SalaryOutcome;
+  questions?: { question: string; topic: string }[];
+  vacancy?: { title: string; about: string; responsibilities: string[]; requirements: string[]; responsibility_count: number; requirement_count: number };
+  recommendation?: { category: string | null; rationale: string; strengths: number; gaps: number };
+  matching?: { status: string | null; final_total: string | null; earned_points: string | null; assessed_weight: string | null; criteria: number };
+  candidates?: { evaluated: number; total: number; counts: Record<string, number>; top: { application_id: number; category: string | null; score: string | null }[] };
 };
 export type ChatMessage = {
   id: string;

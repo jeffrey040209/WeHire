@@ -13,7 +13,7 @@ type Kind = "resume"|"disc"|"iq";
 const STEPS: {kind:Kind;label:string;icon:typeof FileText}[] = [
  {kind:"resume",label:"Resume",icon:FileText},
  {kind:"disc",label:"DISC response",icon:Fingerprint},
- {kind:"iq",label:"IQ result",icon:Brain},
+ {kind:"iq",label:"IQ test",icon:Brain},
 ];
 
 export function ApplicationCompletion({applicationId,refresh=0,current,roleTitle}:{applicationId:number;refresh?:number;current?:Kind;roleTitle?:string}) {
@@ -45,7 +45,7 @@ export function ApplicationCompletion({applicationId,refresh=0,current,roleTitle
  return <section aria-label="Required application items" className={cn(cardClass,"p-5 sm:p-6")}>
   <div className="flex flex-wrap items-end justify-between gap-3">
    <div><h2 className="text-lg font-semibold">{error?"Status unavailable":!value?"Checking application status":!value.complete?"Complete your application":attention?"Required items received · interpretation needs attention":pending?"Required items received · interpretation in progress":unscored?"Required items received · DISC commentary unavailable":"All required items received"}</h2>
-    <p className="mt-1 text-sm text-slate-500">Each application needs a resume, the built-in DISC questionnaire, and an IQ result screenshot.</p></div>
+    <p className="mt-1 text-sm text-slate-500">Each application needs a resume, the built-in DISC questionnaire and the built-in IQ test.</p></div>
    {value&&<p className="text-sm font-semibold tabular-nums text-slate-700">{done}<span className="text-slate-400"> / {STEPS.length} items received</span></p>}
   </div>
   {value&&<div aria-hidden className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-200/70"><div className={cn("h-full rounded-full transition-[width] duration-700 ease-out",attention?"bg-amber-500":"bg-gradient-to-r from-brand-500 to-emerald-500")} style={{width:`${done/STEPS.length*100}%`}}/></div>}
@@ -57,7 +57,7 @@ export function ApplicationCompletion({applicationId,refresh=0,current,roleTitle
    const problem=state&&["failed","needs_review","awaiting_staff"].includes(state);
    const successful=received&&(kind==="resume"||state==="succeeded");
    const labels:Record<string,string>={failed:"Interpretation failed",queued:"Interpretation queued",running:"Interpreting…",awaiting_staff:"Awaiting staff processing",needs_review:"Report needs review",awaiting_scoring:"Answers saved · scoring not configured",awaiting_commentary:"Scores ready · AI commentary unavailable",succeeded:"Interpretation complete"};
-   const statusLabel=!received?(kind==="disc"?"Questionnaire required":"Upload required"):kind==="resume"?"File uploaded":labels[state||""]||"Uploaded · processing unconfirmed";
+   const statusLabel=!received?(kind==="disc"?"Questionnaire required":kind==="iq"?"Test required":"Upload required"):kind==="resume"?"File uploaded":kind==="iq"&&state==="succeeded"?"Test complete":labels[state||""]||"Uploaded · processing unconfirmed";
    return <li key={kind}><Link aria-current={here?"page":undefined} href={kind==="resume"?`/candidate/resume?application_id=${applicationId}`:`/candidate/assessments/${kind}?application_id=${applicationId}`}
     className={cn("group flex h-full items-center gap-3 rounded-2xl border p-3 transition duration-200 hover:-translate-y-px hover:shadow-lift",
      problem?"border-amber-300 bg-amber-50/70":here?"border-brand-300 bg-brand-50/70 ring-2 ring-brand-100":successful?"border-emerald-200/80 bg-emerald-50/50":"border-slate-200/80 bg-white/50")}>

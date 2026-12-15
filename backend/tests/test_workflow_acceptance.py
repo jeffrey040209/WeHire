@@ -356,10 +356,10 @@ def test_candidate_api_to_checkpointed_screening_and_independent_assessments(
             complete = client.get(f"/applications/{aid}/assessments").json()[
                 "completion"
             ]
-            assert complete["complete"] and complete["processing"] == {
-                "disc": "succeeded",
-                "iq": "succeeded",
-            }
+            # Both legacy screenshots are interpreted (two interpretations below); a legacy IQ
+            # screenshot still fills the IQ slot, but only the built-in DISC test fills the DISC slot.
+            assert not complete["complete"] and complete["missing"] == ["disc"]
+            assert complete["processing"] == {"disc": "not_submitted", "iq": "succeeded"}
             with q.sessions() as db:
                 assert (
                     db.scalar(
@@ -384,8 +384,8 @@ def test_candidate_api_to_checkpointed_screening_and_independent_assessments(
             exported = BytesIO()
             writer.write(exported)
             replacement = upload(exported.getvalue(), "acceptance-replacement")
-            assert replacement.status_code == 201, replacement.text
-            assert replacement.json()["document"]["version"] == 2
+            # A submitted resume is final: the replacement is refused and screening keeps the original.
+            assert replacement.status_code == 409, replacement.text
             assert client.get(path + f"/{did}/download").content == original
             with q.sessions() as db:
                 assert db.get(RecruitmentRun, rid).document_id == did
@@ -398,7 +398,7 @@ def test_candidate_api_to_checkpointed_screening_and_independent_assessments(
                             RecruitmentRun.kind == "screening",
                         )
                     )
-                    == 2
+                    == 1
                 )
     finally:
         app.dependency_overrides.clear()

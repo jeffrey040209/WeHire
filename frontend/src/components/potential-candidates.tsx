@@ -134,7 +134,7 @@ export function PotentialCandidates({ vacancyId, configurationId, approved }: { 
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Historical candidate</p>
                 <h3 className="mt-1.5 text-[17px] font-semibold leading-7">Candidate #{item.candidate_id}</h3>
-                <p className="mt-0.5 text-xs text-slate-500">Source application #{item.application_id} · Résumé v{item.document_version ?? "—"} · Extraction #{item.extraction_id}</p>
+                <p className="mt-0.5 text-xs text-slate-500">Source application #{item.application_id} · Resume v{item.document_version ?? "—"} · Extraction #{item.extraction_id}</p>
               </div>
               <div className="text-right">
                 {item.category ? <Badge tone={tones[item.category]}>{item.category_label}</Badge>

@@ -397,3 +397,5 @@ are illustrative self-reflection suggestions, separate from recruitment decision
 ### Built-in DISC only
 
 Candidates now complete DISC only through the 28-group WeHire questionnaire. External DISC test links and report uploads are retired (the multipart DISC upload route rejects new requests). The external test catalogue and its administration accept IQ links only. Historical DISC reports and images remain available through existing authorised history/media APIs, but do not satisfy DISC completion or prevent a first built-in questionnaire response. IQ uploads and links are unchanged. No new migration or environment setting is required for this retirement.
+
+External resume screening: use the External vacancy switch at creation, approve its scorecard, then set `external_vacancy_id`. The new folder supports listing, single-file upload (batch through the UI) and explicit Start. CSRF and upload keys are generated automatically; set `new_idempotency_key=true` for a different file and `allow_external_screening_jobs=true` before Start. Set `external_application_ids` to a JSON array of up to 20 uploaded IDs.

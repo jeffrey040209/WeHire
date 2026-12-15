@@ -16,7 +16,7 @@ def published():
     return select(VacancyConfiguration).join(Vacancy, Vacancy.id==VacancyConfiguration.vacancy_id).join(
         VacancyLifecycle, VacancyLifecycle.vacancy_id==Vacancy.id).join(latest,
         (latest.c.vacancy_id==Vacancy.id)&(latest.c.version==VacancyConfiguration.version)).where(
-        Vacancy.deleted_at.is_(None), VacancyLifecycle.deleted_at.is_(None), VacancyLifecycle.status=="approved",
+        Vacancy.deleted_at.is_(None), VacancyLifecycle.deleted_at.is_(None), VacancyLifecycle.status=="approved", VacancyLifecycle.is_external.is_(False),
         VacancyConfiguration.status=="approved", VacancyConfiguration.deleted_at.is_(None))
 
 def page(db, query, limit, offset):

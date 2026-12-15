@@ -19,12 +19,7 @@ from app.services import quality
 def setup(h,monkeypatch):
     app,doc,ext,base,head,wid=matching_setup(h,monkeypatch)
     monkeypatch.setattr(review,'get_settings',lambda:h.settings)
-    jid=enqueue(h,base,head,ext.id).json()['id']
-    # Candidate indexing runs independently of screening; keep it out of this worker's queue.
-    from app.db.soft_delete import soft_delete
-    from app.models import ProcessingJob
-    for job in h.db.scalars(select(ProcessingJob).where(ProcessingJob.task_type=='candidate.index',ProcessingJob.status=='queued')):soft_delete(h.db,job)
-    lease=jobs.claim(h.db,wid);h.db.commit();assert lease.job_id==jid
+    jid=enqueue(h,base,head,ext.id).json()['id'];lease=jobs.claim(h.db,wid);h.db.commit();assert lease.job_id==jid
     snap=MatchingSnapshot.model_validate(lease.payload)
     assert jobs.complete(h.db,lease,{'output':response(snap),'model_calls':1});h.db.commit()
     row=h.db.scalar(select(ScreeningResult));return app,base,head,wid,row

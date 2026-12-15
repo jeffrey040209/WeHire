@@ -30,14 +30,14 @@ const showing = new Set<string>();
  * role has mandatory rules) and an interview question set is saved. Re-checked whenever a panel
  * reports a workflow change.
  */
-export function useVacancyReadiness(vacancyId: number, approvedVersionId: number | null) {
+export function useVacancyReadiness(vacancyId: number, approvedVersionId: number | null, isExternal = false) {
   const [state, setState] = useState<{ versionId: number; value: Readiness } | null>(null);
   const check = useCallback(async () => {
     if (approvedVersionId === null) return;
     const base = `/staff/vacancies/${vacancyId}/versions/${approvedVersionId}`;
     try {
       const [questions, interviews] = await Promise.all([
-        request<QuestionnaireOverview>(`${base}/questionnaires`),
+        isExternal ? Promise.resolve<QuestionnaireOverview>({ published_id: null, rules: [], questionnaires: [], jobs: [] }) : request<QuestionnaireOverview>(`${base}/questionnaires`),
         request<InterviewJobs>(`${base}/drafting/interview/jobs`),
       ]);
       const published = questions.questionnaires.find(item => item.id === questions.published_id);
@@ -56,7 +56,7 @@ export function useVacancyReadiness(vacancyId: number, approvedVersionId: number
         mandatoryState, interviewState,
       } });
     } catch { /* Readiness is informational; panels surface their own errors. */ }
-  }, [vacancyId, approvedVersionId]);
+  }, [vacancyId, approvedVersionId, isExternal]);
   useEffect(() => {
     const timer = setTimeout(() => void check(), 0);
     const refresh = () => void check();

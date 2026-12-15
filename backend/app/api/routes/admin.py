@@ -1,7 +1,8 @@
 """Explicit administrator-only metadata and account management."""
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from app.models import Application, User, Vacancy, VacancyAssignment
+from app.models import Application, User, Vacancy, VacancyAssignment, VacancyLifecycle
 from app.crud import administration as _persistence, application_overview
 from typing import Annotated, Literal
 
@@ -16,7 +17,7 @@ from app.db.session import get_db_session
 from app.services.identity import add_role
 from app.services import vacancies as vacancy_service
 from app.services import vacancy_overview
-from app.schemas.vacancy import RoleBriefInput
+from app.schemas.vacancy import CreateVacancyInput
 from app.api.errors import vacancy_call
 
 router = APIRouter(prefix="/admin", tags=["administration"], dependencies=[Depends(require_admin)])
@@ -45,6 +46,10 @@ class PasswordInput(BaseModel):
 
 class VacancyInput(BaseModel):
     title: str = Field(min_length=1, max_length=200)
+
+
+class CreateVacancyAdminInput(VacancyInput):
+    is_external: bool = Field(default=False, strict=True)
 
 
 class AssignmentInput(BaseModel):
@@ -109,9 +114,16 @@ def protect_last_admin(db, user):
 
 @router.get("/summary")
 def summary(db: Session = Depends(get_db_session)) -> dict:
-    return {name: _persistence.record_count(db, model) for name, model in [
-        ("users", User), ("vacancies", Vacancy), ("applications", Application), ("assignments", VacancyAssignment),
+    counts = {name: _persistence.record_count(db, model) for name, model in [
+        ("users", User), ("applications", Application), ("assignments", VacancyAssignment),
     ]}
+    # Match the vacancy list: staff-archived (read-only) vacancies count as archived too.
+    return {**counts, "vacancies": db.scalar(select(func.count()).select_from(not_archived(select(Vacancy)).subquery()))}
+
+
+def not_archived(statement):
+    """Hide staff-archived vacancies; admin-archived (soft-deleted) ones are already hidden by default."""
+    return statement.where(~Vacancy.lifecycle.has(VacancyLifecycle.status == "archived"))
 
 
 @router.get("/users")
@@ -227,8 +239,10 @@ def vacancies(q: str = Query(default="", max_length=200), include_archived: bool
               limit: int = Query(default=25, ge=1, le=100), offset: int = Query(default=0, ge=0),
               db: Session = Depends(get_db_session)) -> dict:
     statement = _persistence.vacancy_statement(q)
+    if not include_archived:
+        statement = not_archived(statement)
     records, total = page(db, statement, Vacancy, include_archived, limit, offset)
-    return envelope([{"id": record.id, "title": record.title, **dates(record)} for record in records], total)
+    return envelope([{"id": record.id, "title": record.title, "is_external": record.is_external, "vacancy_status": record.status, **dates(record)} for record in records], total)
 
 
 @router.get("/vacancies/{vacancy_id}/overview")
@@ -239,13 +253,13 @@ def vacancy_details(vacancy_id: RecordId, version_id: int | None = Query(default
 
 
 @router.post("/vacancies", status_code=201)
-def create_vacancy(payload: VacancyInput, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> dict:
+def create_vacancy(payload: CreateVacancyAdminInput, auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> dict:
     title = payload.title.strip()
     if not title:
         raise HTTPException(422, "Enter a vacancy title")
-    result = vacancy_call(vacancy_service.create, db, RoleBriefInput(title=title), auth.user.id)
+    result = vacancy_call(vacancy_service.create, db, CreateVacancyInput(title=title, is_external=payload.is_external), auth.user.id)
     record = get_record(db, Vacancy, result["id"])
-    return {"id": record.id, "title": record.title, **dates(record)}
+    return {"id": record.id, "title": record.title, "is_external": record.is_external, **dates(record)}
 
 
 @router.patch("/vacancies/{vacancy_id}")
@@ -306,9 +320,9 @@ def applications(include_archived: bool = False, recommendation: Literal["all","
     records, total = page(db, application_overview.scored_statement(recommendation,decision,configuration_id,score_order,application_overview.contradicted_applications(db)), Application, include_archived, limit, offset)
     items = []
     for record in records:
-        user = get_record(db, User, record.candidate_user_id, archived=True)
+        user = get_record(db, User, record.candidate_user_id, archived=True) if record.candidate_user_id else None
         vacancy = get_record(db, Vacancy, record.vacancy_id, archived=True)
-        items.append({"id": record.id, "candidate_user_id": user.id, "email": user.email, "vacancy_id": vacancy.id, "vacancy_title": vacancy.title, **dates(record), **application_overview.for_application(db,record.id)})
+        items.append({"id": record.id, "candidate_user_id": user.id if user else None, "email": user.email if user else record.external_name, "is_external": record.candidate_user_id is None, "vacancy_id": vacancy.id, "vacancy_title": vacancy.title, **dates(record), **application_overview.for_application(db,record.id)})
     for item in items:
         calculation = application_overview.score_for_application(db, item["id"])
         item["screening_score"] = ({"final_total": calculation.get("final_total"),

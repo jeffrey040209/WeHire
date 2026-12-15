@@ -1,0 +1,164 @@
+"""External intake API isolation, idempotency and existing screening integration; no live providers."""
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+from sqlalchemy import func, select
+from pydantic import ValidationError, SecretStr
+import pytest
+from test_auth import harness, ORIGIN
+from test_vacancies import created, brief, scorecard, seed_scorecard, headers
+from test_scorecards import output
+from app.agents import model_client
+from app.models import RecruitmentRun, LLMCall, Application, ProcessingJob, ExternalResumeReceipt, VacancyConfiguration
+from test_jobs_postgresql import queue
+from test_admin_concurrency import isolated_admin_engine
+from test_evidence_postgresql import mock
+from test_evidence import output as evidence_output
+from test_matching_postgresql import response
+from test_documents import text_pdf
+from app.crud import jobs as job_store
+from app.workers.process_jobs import Worker
+from app.schemas.matching import MatchingSnapshot
+from app.schemas.vacancy import CreateVacancyInput
+from app.schemas.scorecard import ExternalProposal
+from app.prompts.scorecard_drafting import system_prompt
+from app.schemas.external_screening import StartScreening
+from app.services import evidence, matching, review, quality, discovery, external_screening, documents, vacancies, eligibility, application_completion, recruitment_pipeline, candidate_vacancies
+
+
+def prepare(h):
+    vacancy, version, head = created(h, {**brief(), "is_external": True})
+    seed_scorecard(h.db, vacancy['id'], version['id'], h.users['hr'].id, {**scorecard(), "mandatory_rules": []})
+    config = h.db.get(VacancyConfiguration, version['id'])
+    vacancies.approve(h.db, vacancies.scoped(h.db, vacancy['id'], h.users['hr'].id), config, config.revision, h.users['hr'].id)
+    return vacancy, config, head
+
+
+def test_mode_rules_and_candidate_isolation(harness):
+    h = harness
+    vacancy, config, head = prepare(h)
+    assert vacancy['is_external'] is True
+    assert candidate_vacancies.listing(h.db, '', 100, 0)['total'] == 0
+    with pytest.raises(candidate_vacancies.CandidateVacancyError): candidate_vacancies.detail(h.db, vacancy['id'])
+    h.login('bob')
+    with pytest.raises(candidate_vacancies.CandidateVacancyError):
+        candidate_vacancies.apply(h.db, SimpleNamespace(user=h.users['bob']), vacancy['id'])
+    assert h.client.get(f"/staff/vacancies/{vacancy['id']}/external-screening").status_code == 403
+    head = headers(h)
+    update = h.client.put(f"/staff/vacancies/{vacancy['id']}/versions/{config.id}", headers=head,
+        json={**brief(), 'revision': config.revision, 'is_external':False})
+    assert update.status_code == 422
+
+
+def test_upload_does_not_start_jobs_replays_and_scope(harness, monkeypatch):
+    h = harness; vacancy, config, head = prepare(h)
+    monkeypatch.setattr(documents, 'validate', lambda data, name: 'pdf')
+    monkeypatch.setattr(documents, 'extract_text', lambda data, kind: {'text':'Synthetic resume', 'status':'extracted', 'truncated':False})
+    url = f"/staff/vacancies/{vacancy['id']}/external-screening"
+    assert h.client.post(url+'/uploads', files={'file':('resume.pdf',b'fake')}, headers={'Origin':ORIGIN, 'Idempotency-Key':'upload-one'}).status_code == 403
+    uploaded = h.client.post(url+'/uploads', files={'file':('resume.pdf',b'fake')}, headers={**head, 'Idempotency-Key':'upload-one'})
+    assert uploaded.status_code == 201, uploaded.text
+    app_id = uploaded.json()['application_id']
+    application = h.db.get(Application, app_id)
+    assert application.candidate_user_id is None and application.external_name == 'resume'
+    assert h.db.scalar(select(func.count()).select_from(ProcessingJob).where(ProcessingJob.application_id==app_id)) == 0
+    replay = h.client.post(url+'/uploads', files={'file':('resume.pdf',b'fake')}, headers={**head, 'Idempotency-Key':'another-key'})
+    assert replay.json()['application_id'] == app_id and replay.json()['replayed']
+    assert h.db.scalar(select(func.count()).select_from(ExternalResumeReceipt)) == 1
+    assert application_completion.status(h.db, app_id)['complete']
+    assert eligibility.staff(h.db, app_id, h.users['hr'].id)['current']['state'] == 'no_mandatory_checks'
+    assert h.client.get(f"/staff/vacancies/{vacancy['id']}/applications").json()['items'][0]['candidate_email'] == 'resume'
+    assert h.client.get(url).json()['items'][0]['progress'] is None
+    headers(h, 'manager')
+    assert h.client.get(url).status_code == 404
+    headers(h, 'bob')
+    assert h.client.get(f'/applications/{app_id}/resumes').status_code == 404
+
+
+def test_start_is_explicit_scoped_and_idempotent(harness, monkeypatch):
+    h = harness; vacancy, config, head = prepare(h)
+    auth = SimpleNamespace(user=h.users['hr'], roles=frozenset({'hr'}))
+    result = external_screening.upload(h.db, vacancy['id'], auth, 'test-upload', 'resume.pdf', b'fake', 'pdf', {'text':None,'status':'extraction_failed','truncated':False})
+    app_id = result['application_id']; calls=[]
+    monkeypatch.setattr(recruitment_pipeline, 'enabled', lambda: True)
+    monkeypatch.setattr(recruitment_pipeline, 'advance', lambda db, run: calls.append(run.id))
+    request = StartScreening(application_ids=[app_id])
+    external_screening.start(h.db, vacancy['id'], auth, request)
+    external_screening.start(h.db, vacancy['id'], auth, request)
+    assert len(calls) == 1
+    with pytest.raises(documents.DocumentError):
+        external_screening.start(h.db, vacancy['id'], auth, StartScreening(application_ids=[h.applications['carol'].id]))
+    with pytest.raises(ValidationError): StartScreening(application_ids=list(range(1,22)))
+
+
+def test_external_prompt_and_schema_do_not_generate_mandatory_rules(monkeypatch):
+    # Dynamic contract is enforced independently of whether the provider follows instructions.
+    assert 'empty list' in system_prompt(is_external=True)
+    ExternalProposal.model_validate(output())
+    with pytest.raises(ValidationError): ExternalProposal.model_validate({**output(), 'mandatory_rules':scorecard()['mandatory_rules']})
+
+
+def test_external_worker_pipeline_and_accounting(queue, monkeypatch):
+    q=queue
+    q.settings.llm_api_key=SecretStr('synthetic-key')
+    q.settings.recruitment_automation_enabled=True
+    q.settings.demo_jobs_enabled=False
+    for module in (recruitment_pipeline,evidence,matching,review,quality,model_client):
+        monkeypatch.setattr(module,'get_settings',lambda:q.settings)
+    # This test covers screening, independently of historical discovery and interview preparation.
+    monkeypatch.setattr(discovery,'on_approval',lambda *args:None)
+    monkeypatch.setattr(recruitment_pipeline,'on_approval',lambda *args:None)
+    with q.sessions() as db:
+        auth=SimpleNamespace(user=job_store.user(db,q.user_id),roles=frozenset({'hr'}))
+        v=vacancies.create(db,CreateVacancyInput(**{**brief(),'is_external':True}),q.user_id)
+        vid=v['id'];cid=v['versions'][0]['id']
+        seed_scorecard(db,vid,cid,q.user_id,{**scorecard(),'mandatory_rules':[]})
+        config=db.get(VacancyConfiguration,cid)
+        vacancies.approve(db,vacancies.scoped(db,vid,q.user_id),config,config.revision,q.user_id)
+        item=external_screening.upload(db,vid,auth,'external-worker-001','resume.pdf',text_pdf(),'pdf',{'text':'Original preview','status':'extracted','truncated':False})
+        aid=item['application_id']
+        external_screening.start(db,vid,auth,StartScreening(application_ids=[aid]))
+        rid=db.scalar(select(RecruitmentRun.id).where(RecruitmentRun.application_id==aid))
+    worker=Worker(sessions=q.sessions);worker.register()
+    mock(monkeypatch,[evidence_output()]);assert worker.tick()
+    with q.sessions() as db:
+        stage=job_store.get(db,db.get(RecruitmentRun,rid).stage_job_id)
+        assert stage.task_type=='resume.match'
+        snap=MatchingSnapshot.model_validate(stage.payload)
+    mock(monkeypatch,[response(snap)]);assert worker.tick()
+    mock(monkeypatch,[{'category':'standard_review','rationale':'Evidence supports staff review.','strengths':[],'gaps':[],'human_review_required':True}]);assert worker.tick()
+    mock(monkeypatch,[{'issues':[]}]);assert worker.tick()
+    with q.sessions() as db:
+        run=db.get(RecruitmentRun,rid)
+        assert run.status=='ready',run.state
+        calls=list(db.scalars(select(LLMCall)))
+        assert len(calls)==4 and sum(row.total_tokens for row in calls)==500
+        assert all(row.validation_status=='passed' for row in calls)
+        assert db.scalar(select(func.count()).select_from(Application))==1
+
+
+def test_concurrent_upload_and_start_create_one_record(queue, monkeypatch):
+    q=queue
+    monkeypatch.setattr(discovery,'on_approval',lambda *args:None)
+    monkeypatch.setattr(recruitment_pipeline,'on_approval',lambda *args:None)
+    with q.sessions() as db:
+        v=vacancies.create(db,CreateVacancyInput(**{**brief(),'is_external':True}),q.user_id)
+        vid=v['id'];cid=v['versions'][0]['id']
+        seed_scorecard(db,vid,cid,q.user_id,{**scorecard(),'mandatory_rules':[]})
+        config=db.get(VacancyConfiguration,cid)
+        vacancies.approve(db,vacancies.scoped(db,vid,q.user_id),config,config.revision,q.user_id)
+    def upload_once(_):
+        with q.sessions() as db:
+            auth=SimpleNamespace(user=job_store.user(db,q.user_id))
+            return external_screening.upload(db,vid,auth,'same-upload-key','resume.pdf',b'synthetic','pdf',{'text':None,'status':'extraction_failed','truncated':False})['application_id']
+    with ThreadPoolExecutor(max_workers=3) as pool: identifiers=list(pool.map(upload_once,range(3)))
+    assert len(set(identifiers))==1
+    monkeypatch.setattr(recruitment_pipeline,'enabled',lambda:True)
+    monkeypatch.setattr(recruitment_pipeline,'advance',lambda *args:None)
+    def start_once(_):
+        with q.sessions() as db:
+            external_screening.start(db,vid,SimpleNamespace(user=job_store.user(db,q.user_id)),StartScreening(application_ids=[identifiers[0]]))
+    with ThreadPoolExecutor(max_workers=3) as pool: list(pool.map(start_once,range(3)))
+    with q.sessions() as db:
+        assert db.scalar(select(func.count()).select_from(Application))==1
+        assert db.scalar(select(func.count()).select_from(ExternalResumeReceipt))==1
+        assert db.scalar(select(func.count()).select_from(RecruitmentRun))==1

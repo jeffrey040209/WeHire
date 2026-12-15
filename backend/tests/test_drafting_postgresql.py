@@ -237,7 +237,15 @@ def test_apply_legacy_role_details_cannot_fill_or_replace_staff_settings(queue, 
         # Use the apply boundary with a historical view; do not alter append-only job results.
         original_result=job_store.result
         monkeypatch.setattr(job_store,'result',lambda db,job_id: SimpleNamespace(data=data) if job_id==identifier else original_result(db,job_id))
-        view=drafting.apply(db,auth(q,db),vid,cid,identifier,ReviewRequest(revision=rev,review_confirmed=True))
+        if not settings['seniority']:
+            # Blank staff settings are never filled from model metadata; the incomplete brief is refused.
+            with pytest.raises(jobs.JobError) as refused:
+                drafting.apply(db,auth(q,db),vid,cid,identifier,ReviewRequest(revision=rev,review_confirmed=True))
+            assert refused.value.status==422 and 'seniority' in refused.value.detail
+            db.rollback()
+            view=vacancies.vacancy_view(db,vacancies.scoped(db,vid,q.user_id))
+        else:
+            view=drafting.apply(db,auth(q,db),vid,cid,identifier,ReviewRequest(revision=rev,review_confirmed=True))
         config=next(c for c in view['versions'] if c['id']==cid)
         assert all(config[key]==value for key,value in settings.items())
 
@@ -255,8 +263,15 @@ def test_unsaved_role_context_is_snapshotted_and_applied_atomically(queue, monke
         assert config.revision == revision
         assert job_store.get(db, identifier).payload["brief"]["location"] == "Penang"
     run(q)
-    # Staff can also edit the form after generation; explicit review applies the current controls.
-    current_form = unsaved.model_copy(update={"location": "Ipoh", "min_experience_years": 2})
+    with q.sessions() as db:
+        # The proposal only fills the form: viewing it saves nothing.
+        rendered = drafting.view(db, auth(q, db), job_store.get(db, identifier))["rendered"]
+        assert rendered["title"] == proposal()["title"] and proposal()["about_role"] in rendered["jd"]
+        assert proposal()["responsibilities"][0] in rendered["responsibilities"]
+        assert vacancy_store.configuration(db, vid, cid).revision == revision and store.receipt(db, identifier) is None
+    # Staff edit the filled form (settings and AI wording alike), then Save role brief applies exactly that form.
+    edited = rendered["responsibilities"] + "\n• Mentor new interns."
+    current_form = unsaved.model_copy(update={**rendered, "responsibilities": edited, "location": "Ipoh", "min_experience_years": 2})
     with q.sessions() as db:
         result = drafting.apply(db, auth(q, db), vid, cid, identifier,
             ApplyVacancyRequest(revision=revision, review_confirmed=True, brief=current_form))
@@ -264,9 +279,7 @@ def test_unsaved_role_context_is_snapshotted_and_applied_atomically(queue, monke
         assert saved["location"] == "Ipoh" and saved["work_mode"] == "hybrid"
         assert (saved["salary_min"], saved["salary_max"], saved["min_experience_years"]) == (4000, 6500, 2)
         assert saved["min_cgpa"] == 3.2 and saved["status"] == "draft"
-        assert saved["title"] == proposal()["title"]
-        assert proposal()["about_role"] in saved["jd"]
-        assert proposal()["responsibilities"][0] in saved["responsibilities"]
+        assert (saved["title"], saved["jd"], saved["responsibilities"]) == (rendered["title"], rendered["jd"], edited)
         assert store.receipt(db, identifier).applied_revision == saved["revision"]
 
 
@@ -281,19 +294,22 @@ def test_standalone_apply_and_later_brief_save_automatically_queue_one_scorecard
     identifier = enqueue(q, vid, cid, revision, brief=form)
     run(q)
     with q.sessions() as db:
-        result = drafting.apply(db, auth(q, db), vid, cid, identifier,
-            ApplyVacancyRequest(revision=revision, review_confirmed=True, brief=form))
-        saved = next(item for item in result['versions'] if item['id'] == cid)
         cards = lambda: list(db.scalars(select(job_store.ProcessingJob).where(job_store.ProcessingJob.task_type == 'scorecard.generate')))
-        assert len(cards()) == (1 if complete else 0)
+        if not complete:
+            # An incomplete brief is refused before anything is saved or prepared.
+            with pytest.raises(jobs.JobError) as refused:
+                drafting.apply(db, auth(q, db), vid, cid, identifier,
+                    ApplyVacancyRequest(revision=revision, review_confirmed=True, brief=form))
+            assert refused.value.status == 422 and 'location' in refused.value.detail
+            db.rollback()
+            assert cards() == [] and vacancy_store.configuration(db, vid, cid).revision == revision
+            form = form.model_copy(update={'location': 'Penang'})
+        drafting.apply(db, auth(q, db), vid, cid, identifier,
+            ApplyVacancyRequest(revision=revision, review_confirmed=True, brief=form))
+        assert len(cards()) == 1
         # Applying the same proposal again never queues duplicate preparation.
         drafting.apply(db, auth(q, db), vid, cid, identifier,
             ApplyVacancyRequest(revision=revision, review_confirmed=True, brief=form))
-        if not complete:
-            vacancy = vacancies.scoped(db, vid, q.user_id)
-            config = vacancy_store.configuration(db, vid, cid)
-            vacancies.save_brief(db, vacancy, config,
-                UpdateRoleBriefInput(**{**{key: saved[key] for key in vacancies.BRIEF_FIELDS}, 'revision': saved['revision'], 'location': 'Penang'}), actor_id=q.user_id)
         assert len(cards()) == 1
         preparation = db.scalar(select(RecruitmentRun).where(RecruitmentRun.scope_key == f'vacancy:{cid}'))
         assert preparation.status == 'processing' and preparation.stage_job_id == cards()[0].id
@@ -301,3 +317,23 @@ def test_standalone_apply_and_later_brief_save_automatically_queue_one_scorecard
         recruitment_pipeline.on_brief(db, vacancies.scoped(db, vid, q.user_id), config, q.user_id)
         db.commit()
         assert len(cards()) == 1 and config.status == 'draft'
+
+
+def test_stale_proposal_still_saves_the_reviewed_form(queue, monkeypatch):
+    q = queue
+    vid, cid, revision = setup(q, monkeypatch)
+    model(monkeypatch, proposal())
+    identifier = enqueue(q, vid, cid, revision)
+    run(q)
+    # The proposal goes stale after staff placed it in the form (for example, a source document changed).
+    monkeypatch.setattr(drafting, 'current', lambda db, job: False)
+    form = RoleBriefInput(**{**brief(), 'title': 'Reviewed title', 'responsibilities': 'Edited by staff.'})
+    with q.sessions() as db:
+        view = drafting.apply(db, auth(q, db), vid, cid, identifier,
+            ApplyVacancyRequest(revision=revision, review_confirmed=True, brief=form))
+        saved = next(item for item in view['versions'] if item['id'] == cid)
+        assert (saved['title'], saved['responsibilities']) == ('Reviewed title', 'Edited by staff.')
+        assert saved['revision'] == revision + 1 and store.receipt(db, identifier) is None
+        # Callers that do not send the form still cannot apply a stale proposal.
+        with pytest.raises(jobs.JobError):
+            drafting.apply(db, auth(q, db), vid, cid, identifier, ReviewRequest(revision=saved['revision'], review_confirmed=True))

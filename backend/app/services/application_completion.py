@@ -3,6 +3,10 @@ from app.crud import assessments, documents, disc, iq, jobs
 
 
 def status(db, application_id):
+    application = documents.application(db, application_id)
+    if application and application.candidate_user_id is None and application.external_name:
+        received = {"resume": bool(documents.versions(db, application_id))}
+        return {"complete": received["resume"], "received": received, "missing": [] if received["resume"] else ["resume"], "processing": {}}
     builtin = disc.submission(db,application_id)
     received = {"resume":bool(documents.versions(db,application_id)),"disc":builtin is not None}
     processing = {"disc":"not_submitted"}

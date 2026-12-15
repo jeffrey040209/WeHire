@@ -141,7 +141,7 @@ def vacancy_view(db, vacancy, *, full=True):
     versions = store.configurations(db, vacancy.id)
     approved = next((v for v in versions if v.status == "approved"), None)
     draft = next((v for v in versions if v.status == "draft"), None)
-    result = {"id": vacancy.id, "title": vacancy.title, "status": vacancy.status,
+    result = {"id": vacancy.id, "title": vacancy.title, "status": vacancy.status, "is_external": vacancy.is_external,
         "draft_id": draft.id if draft else None, "approved_version_id": approved.id if approved else None,
         "approved_version": approved.version if approved else None,
         "created_at": display_datetime(vacancy.created_at), "updated_at": display_datetime(vacancy.updated_at),
@@ -153,7 +153,7 @@ def vacancy_view(db, vacancy, *, full=True):
 
 
 def create(db, payload, actor_id):
-    vacancy = store.create(db, payload.title, actor_id)
+    vacancy = store.create(db, payload.title, actor_id, is_external=getattr(payload, "is_external", False))
     record = store.new_configuration(db, vacancy, actor_id, payload.model_dump(include=set(FIELDS)))
     audit.record(db, "vacancy.created", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
     recruitment_pipeline.on_brief(db,vacancy,record,actor_id)
@@ -180,13 +180,15 @@ def replace_draft(db, vacancy, record, payload):
     ensure_draft(record, payload.revision)
     if vacancy.status == "draft":
         _persistence.assign_value(vacancy, ('title',), payload.title)
+    if vacancy.is_external and payload.mandatory_rules:
+        raise VacancyError(422, "External vacancies cannot have mandatory rules")
     store.replace_contents(db, record, payload.model_dump(include=set(FIELDS)),
         [r.model_dump() for r in payload.mandatory_rules], [c.model_dump() for c in payload.criteria])
     commit(db)
     return vacancy_view(db, vacancy)
 
 
-def save_brief(db, vacancy, record, payload, *, actor_id=None):
+def save_brief(db, vacancy, record, payload, *, actor_id=None, require_complete=True):
     """Save human role details without requiring or accepting any scorecard fields.
 
     Changed role context invalidates only this draft's scorecard; archived content and
@@ -195,6 +197,10 @@ def save_brief(db, vacancy, record, payload, *, actor_id=None):
     editable(vacancy)
     ensure_draft(record, payload.revision)
     values = payload.model_dump(include=set(BRIEF_FIELDS))
+    errors = brief_errors(values)
+    # Staff saves need the complete brief; an administrator title rename changes only the title.
+    if errors and require_complete:
+        raise VacancyError(422, "; ".join(errors))
     # Only role-context changes invalidate the scorecard; a salary-only edit keeps it.
     changed = any(getattr(record, key) != values[key] for key in CONTEXT_FIELDS)
     store.save_brief(db, vacancy, record, values, invalidate_scorecard=changed)
@@ -233,13 +239,15 @@ def rename_title(db, vacancy_id, actor_id, title):
         draft = start_draft(db, vacancy, actor_id)
     values = {field: getattr(draft, field) for field in BRIEF_FIELDS}
     values["title"] = title
-    save_brief(db, vacancy, draft, UpdateRoleBriefInput(**values, revision=draft.revision), actor_id=actor_id)
+    save_brief(db, vacancy, draft, UpdateRoleBriefInput(**values, revision=draft.revision), actor_id=actor_id, require_complete=False)
     return vacancy
 
 
 def approve(db, vacancy, record, revision, actor_id):
     editable(vacancy)
     ensure_draft(record, revision)
+    if vacancy.is_external and store.rules(db, record.id):
+        raise VacancyError(422, "External vacancies cannot have mandatory rules")
     errors = approval_errors(content(db, record))
     if errors:
         raise VacancyError(422, "; ".join(errors))
@@ -257,8 +265,15 @@ def discard(db, vacancy, record, revision, *, actor_id=None):
     ensure_draft(record, revision)
     store.discard(db, record)
     audit.record(db, "vacancy.draft_discarded", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
+    # A vacancy that was never approved is nothing but this draft: discarding it archives the vacancy too,
+    # exactly like the administrator archive, so no empty "active" vacancy is left behind.
+    discarded = not store.configurations(db, vacancy.id)
+    if discarded:
+        store.archive_record(db, vacancy)
+        audit.record(db, "vacancy.archived", actor_id=actor_id, vacancy_id=vacancy.id)
+    view = vacancy_view(db, vacancy)
     commit(db)
-    return vacancy_view(db, vacancy)
+    return {**view, "discarded": discarded}
 
 
 def archive(db, vacancy, *, actor_id=None):

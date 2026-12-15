@@ -149,6 +149,6 @@ def staff_applications(db,vacancy_id,user_id,limit,offset):
     if vacancy is None:raise DocumentError(404,"Vacancy not found")
     rows,total=store.staff_applications(db,vacancy_id,limit,offset)
     return {"vacancy":{"id":vacancy.id,"title":vacancy.title,"status":vacancy.status},
-        "items":[{"application_id":row.id,"candidate_email":row.email,
+        "items":[{"application_id":row.id,"candidate_email":row.email,"is_external":row.candidate_user_id is None,
             "created_at":display_datetime(row.created_at)} for row in rows],
         "total":total,"limit":limit,"offset":offset}

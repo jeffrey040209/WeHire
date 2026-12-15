@@ -31,8 +31,9 @@ def list_assigned(db: Session, user_id: int, q: str, status: str | None, limit: 
     return list(db.scalars(statement.order_by(Vacancy.id.desc()).limit(limit).offset(offset))), total
 
 
-def create(db: Session, title: str, creator_id: int):
+def create(db: Session, title: str, creator_id: int, *, is_external=False):
     vacancy = Vacancy(title=title, status="draft")
+    vacancy.lifecycle.is_external = is_external
     db.add(vacancy)
     db.flush()
     db.add(VacancyAssignment(user_id=creator_id, vacancy_id=vacancy.id))
@@ -104,6 +105,10 @@ def mark_approved(vacancy, record, actor_id, approved_at):
 
 def discard(db: Session, record):
     soft_delete(db, record)
+
+
+def archive_record(db: Session, vacancy):
+    soft_delete(db, vacancy)
 
 
 def archive(vacancy):

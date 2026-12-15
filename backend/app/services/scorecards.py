@@ -68,7 +68,7 @@ def enqueue(db, auth, vacancy_id, config_id, request, key,*,commit=True):
         if parent.status != "succeeded" or result is None or not usable:
             raise jobs.JobError(409, "Parent proposal is unavailable or stale; generate a fresh proposal")
         previous = GenerationResult.model_validate(result.data).proposal
-    payload = GenerationSnapshot(configuration_id=config.id, source_revision=config.revision,
+    payload = GenerationSnapshot(configuration_id=config.id, source_revision=config.revision, is_external=vacancy.is_external,
         brief={key: getattr(config, key) for key in vacancies.CONTEXT_FIELDS},
         model=settings.llm_model, base_url=settings.llm_base_url,
          timeout_seconds=settings.scorecard_timeout_seconds,
@@ -92,6 +92,8 @@ def finish(db, job, validated):
     for key in ("configuration_id", "source_revision", "provider", "model"):
         if getattr(result, key) != getattr(snapshot, key):
             raise ValueError("Result provenance does not match source")
+    if snapshot.is_external and result.proposal.mandatory_rules:
+        raise ValueError("External scorecards cannot contain mandatory rules")
     result.stale_at_completion = not current(db, job)
     audit.record(db, "scorecard.proposal_saved", actor_id=job.requested_by_id, vacancy_id=job.vacancy_id,
         configuration_id=snapshot.configuration_id, job_id=job.id, worker_id=job.worker_id, attempt=job.attempts)
@@ -114,6 +116,8 @@ def apply(db, auth, vacancy_id, config_id, job_id, request):
     if job.status != "succeeded" or result is None or not current(db, job):
         raise jobs.JobError(409, "Proposal is unavailable or stale; generate again")
     proposal = GenerationResult.model_validate(result.data).proposal
+    if vacancy.is_external and proposal.mandatory_rules:
+        raise jobs.JobError(422, "External scorecards cannot contain mandatory rules")
     vacancy_store.replace_contents(db, config, {}, [r.model_dump() for r in proposal.mandatory_rules],
         [c.model_dump() for c in proposal.criteria])
     store.save_receipt(db, job_id, config.id, config.revision, auth.user.id)

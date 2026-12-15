@@ -44,6 +44,8 @@ def data(db,application):
 
 
 def evaluation(info):
+    if info["application"].candidate_user_id is None and info["application"].external_name and info["config"] and not info["rules"]:
+        return {"state":"no_mandatory_checks", "counts":{"met":0,"not_met":0,"unknown":0}, "rules":[], "basis":"external_screening", "notice":"External resume screening; mandatory eligibility checks do not apply."}
     result=evaluate([rule.model_dump() for rule in info["rules"]],
         [{key:getattr(item,key) for key in ("id","rule_id","kind","question","position","combination")} for item in info["items"]],
         info["answers"],available=info["available"],published=info["publication"] is not None,consistent=info["consistent"])

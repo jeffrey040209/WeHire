@@ -54,3 +54,12 @@ def postgres_engine():
             yield engine
         finally:
             engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def candidate_discovery_off_by_default(monkeypatch):
+    """Discovery is enabled by default in Settings and queues a job on every approval; most tests
+    count jobs exactly, so it is off unless a test opts in (test_discovery patches its own settings)."""
+    from app.core.config import get_settings
+    from app.services import discovery
+    monkeypatch.setattr(discovery, "get_settings", lambda: get_settings().model_copy(update={"candidate_discovery_enabled": False}))

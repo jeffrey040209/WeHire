@@ -1,0 +1,176 @@
+"use client";
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import Link from "next/link";
+import { FileText, Inbox, RefreshCw, UploadCloud, X } from "lucide-react";
+import { API_URL } from "@/lib/api";
+import { adminRequest } from "@/lib/admin-api";
+import { Alert } from "@/components/ui/feedback";
+import { buttonClass, cardClass, cn } from "@/components/ui/styles";
+
+type Intake = { application_id: number; name: string; document: { original_filename: string } | null; progress: { id: number; status: string; stage: string | null; failure_code?: string | null } | null };
+
+const LIMIT = 20;
+const ACCEPT = [".pdf", ".docx"];
+const STAGES: Record<string, string> = {
+  "resume.extract": "Reading the resume", "resume.match": "Scoring against the scorecard",
+  "resume.recommend": "Preparing the recommendation", "resume.validate": "Checking quality",
+};
+const TONES = {
+  idle: "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300",
+  active: "bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200",
+  done: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+  attention: "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200",
+};
+const DOTS = { idle: "bg-slate-400", active: "bg-brand-500 motion-safe:animate-pulse", done: "bg-emerald-500", attention: "bg-amber-500" };
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const size = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+/** Plain-language state for one uploaded resume. */
+function describe(progress: Intake["progress"]): { tone: keyof typeof TONES; label: string; detail: string } {
+  if (!progress) return { tone: "idle", label: "Ready to screen", detail: "Uploaded, not screened yet" };
+  if (progress.status === "failed" || progress.status === "blocked")
+    return { tone: "attention", label: "Needs attention", detail: progress.failure_code ? `Screening stopped: ${progress.failure_code.replaceAll("_", " ")}` : "Screening stopped" };
+  if (progress.status === "ready" || progress.status === "finished") return { tone: "done", label: "Screened", detail: "Results are ready in Applications" };
+  return { tone: "active", label: "Screening", detail: (progress.stage && STAGES[progress.stage]) || "Queued for screening" };
+}
+
+export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; approved: boolean }) {
+  const base = `/staff/vacancies/${vacancyId}/external-screening`;
+  const [rows, setRows] = useState<Intake[]>([]), [offset, setOffset] = useState(0);
+  const [selected, setSelected] = useState<number[]>([]), [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [drag, setDrag] = useState(false);
+  const input = useRef<HTMLInputElement>(null), depth = useRef(0);
+  const load = useCallback(async () => {
+    if (!approved) return;
+    try { const data = await adminRequest<{ items: Intake[] }>(`${base}?limit=${LIMIT}&offset=${offset}`); setRows(data.items); }
+    catch (e) { setError((e as Error).message); }
+  }, [approved, base, offset]);
+  useEffect(() => { const timer = setTimeout(() => void load(), 0), poll = setInterval(() => void load(), 5000); return () => { clearTimeout(timer); clearInterval(poll); }; }, [load]);
+
+  function take(list: FileList | null) {
+    const picked = Array.from(list ?? []);
+    const valid = picked.filter(file => ACCEPT.some(ext => file.name.toLowerCase().endsWith(ext)));
+    const known = new Set(files.map(file => `${file.name}:${file.size}`));
+    const next = [...files, ...valid.filter(file => !known.has(`${file.name}:${file.size}`))];
+    if (next.length > LIMIT) { setError(`Choose up to ${LIMIT} resumes per batch.`); return; }
+    setFiles(next);
+    setError(valid.length < picked.length ? "Only PDF and DOCX files can be uploaded; other files were skipped." : "");
+  }
+  const dropzone = {
+    onDragEnter: (e: DragEvent) => { e.preventDefault(); depth.current += 1; if (!busy) setDrag(true); },
+    onDragLeave: (e: DragEvent) => { e.preventDefault(); depth.current = Math.max(0, depth.current - 1); if (!depth.current) setDrag(false); },
+    onDragOver: (e: DragEvent) => { e.preventDefault(); e.dataTransfer.dropEffect = busy ? "none" : "copy"; },
+    onDrop: (e: DragEvent) => { e.preventDefault(); depth.current = 0; setDrag(false); if (!busy) take(e.dataTransfer.files); },
+  };
+
+  async function upload() {
+    setBusy(true); setError("");
+    const pending: File[] = [], failures: string[] = [];
+    try {
+      const csrf = await fetch(`${API_URL}/auth/csrf`, { credentials: "include", cache: "no-store" });
+      if (!csrf.ok) throw new Error("Unable to verify your session.");
+      const token = (await csrf.json()).csrf_token;
+      for (const file of files) {
+        const form = new FormData(); form.append("file", file);
+        try {
+          const response = await fetch(`${API_URL}${base}/uploads`, { method: "POST", credentials: "include", headers: { "X-CSRF-Token": token, "Idempotency-Key": crypto.randomUUID() }, body: form });
+          if (!response.ok) { const result = await response.json().catch(() => ({})); throw new Error(typeof result.detail === "string" ? result.detail : "Upload failed"); }
+        } catch (e) { pending.push(file); failures.push(`${file.name}: ${(e as Error).message}`); }
+      }
+      setFiles(pending); setError(failures.join(" · ")); await load();
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  async function start() {
+    setBusy(true); setError("");
+    try { await adminRequest(`${base}/start`, "POST", { application_ids: selected }); setSelected([]); await load(); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  async function retry(runId: number) {
+    setBusy(true); setError("");
+    try { await adminRequest(`/staff/vacancies/${vacancyId}/pipeline-runs/${runId}/resume`, "POST"); await load(); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  const selectable = rows.filter(row => !row.progress).map(row => row.application_id);
+  const allSelected = selectable.length > 0 && selectable.every(id => selected.includes(id));
+  const paged = offset > 0 || rows.length === LIMIT;
+
+  return <section className={cn(cardClass, "p-5 sm:p-8")}>
+    <h2 className="text-2xl font-semibold tracking-tight">External screening</h2>
+    <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Upload resumes received through LinkedIn, JobStreet or any other source, then screen them against this vacancy&apos;s scorecard. Results appear in Applications. Mandatory questions, DISC and IQ are skipped for these candidates.</p>
+
+    {!approved ? <div className="mt-6 rounded-2xl bg-slate-50 px-5 py-4 text-sm leading-6 text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-white/5 dark:text-slate-300 dark:ring-white/10">Approve this vacancy and its scorecard first. Uploading opens once the configuration is approved.</div> : <>
+      <div {...dropzone} className={cn("mt-6 flex flex-col items-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors",
+        drag ? "border-brand-500 bg-brand-100/60 dark:bg-brand-500/15" : "border-brand-200 bg-brand-50/40 hover:border-brand-300 dark:border-brand-500/30 dark:bg-brand-500/5")}>
+        <span aria-hidden className="grid size-12 place-items-center rounded-2xl bg-white text-brand-600 shadow-[0_6px_16px_-8px_var(--color-accent-glow)] ring-1 ring-brand-200 dark:bg-white/10 dark:text-brand-300 dark:ring-brand-500/30"><UploadCloud className="size-5" /></span>
+        <p className="mt-4 text-sm font-medium text-slate-800 dark:text-slate-100">Drop resumes here, or <button type="button" disabled={busy} onClick={() => input.current?.click()} className="font-semibold text-brand-700 underline-offset-4 hover:underline focus-visible:underline disabled:opacity-50 dark:text-brand-300">browse files</button></p>
+        <p className="mt-1 text-xs text-slate-500">PDF or DOCX · up to {LIMIT} per batch</p>
+        <input ref={input} type="file" accept={ACCEPT.join(",")} multiple hidden aria-label="Choose resumes to upload" onChange={event => { take(event.target.files); event.target.value = ""; }} />
+      </div>
+
+      {files.length > 0 && <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/70 dark:border-white/10 dark:bg-white/5">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200/70 px-4 py-2.5 dark:border-white/10">
+          <p className="text-sm font-medium">{plural(files.length, "resume")} ready to upload</p>
+          <button type="button" disabled={busy} onClick={() => { setFiles([]); setError(""); }} className={buttonClass({ variant: "ghost", size: "sm" })}>Clear</button>
+        </div>
+        <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto dark:divide-white/5">{files.map(file => <li key={`${file.name}:${file.size}`} className="flex items-center gap-3 px-4 py-2.5">
+          <FileText aria-hidden className="size-4 shrink-0 text-brand-500" />
+          <span className="min-w-0 flex-1 truncate text-sm" title={file.name}>{file.name}</span>
+          <span className="shrink-0 text-xs tabular-nums text-slate-400">{size(file.size)}</span>
+          <button type="button" disabled={busy} aria-label={`Remove ${file.name}`} onClick={() => setFiles(list => list.filter(item => item !== file))} className="grid size-7 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:hover:bg-white/10"><X aria-hidden className="size-3.5" /></button>
+        </li>)}</ul>
+        <div className="flex justify-end border-t border-slate-200/70 px-4 py-3 dark:border-white/10">
+          <button type="button" disabled={busy} onClick={() => void upload()} className={buttonClass()}>{busy ? "Uploading…" : `Upload ${plural(files.length, "resume")}`}</button>
+        </div>
+      </div>}
+
+      {error && <Alert className="mt-4">{error}</Alert>}
+
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+        <h3 className="font-semibold tracking-tight">Uploaded resumes{rows.length > 0 && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600 dark:bg-white/10 dark:text-slate-300">{rows.length}</span>}</h3>
+        <div className="flex items-center gap-2">
+          <button type="button" disabled={busy} onClick={() => void load()} aria-label="Refresh screening progress" className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden /></button>
+          <button type="button" disabled={busy || !selected.length} onClick={() => void start()} className={buttonClass({ variant: selected.length ? "primary" : "secondary", size: "sm" })}>{selected.length ? `Screen ${plural(selected.length, "resume")}` : "Select resumes to screen"}</button>
+        </div>
+      </div>
+
+      <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/60 dark:border-white/10 dark:bg-white/5">
+        {rows.length > 0 ? <>
+          <div className="flex items-center gap-4 border-b border-slate-200/70 bg-slate-50/70 px-4 py-2 text-xs font-medium text-slate-500 dark:border-white/10 dark:bg-white/5">
+            <input type="checkbox" aria-label="Select all resumes ready to screen" checked={allSelected} disabled={busy || !selectable.length} onChange={event => setSelected(event.target.checked ? selectable : [])} className="size-4 accent-brand-600" />
+            <span className="flex-1">Resume</span><span className="hidden w-36 sm:block">Status</span><span className="hidden w-40 sm:block" />
+          </div>
+          <ul className="divide-y divide-slate-100 dark:divide-white/5">{rows.map(row => {
+            const state = describe(row.progress);
+            return <li key={row.application_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-brand-50/40 dark:hover:bg-white/5">
+              <input type="checkbox" aria-label={`Select ${row.document?.original_filename ?? row.name}`} checked={selected.includes(row.application_id)} disabled={busy || !!row.progress}
+                onChange={event => setSelected(values => event.target.checked ? [...values, row.application_id] : values.filter(id => id !== row.application_id))} className="size-4 accent-brand-600 disabled:opacity-30" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium" title={row.document?.original_filename ?? row.name}>{row.document?.original_filename ?? row.name}</p>
+                <p className={cn("mt-0.5 text-xs", state.tone === "attention" ? "text-amber-700 dark:text-amber-300" : "text-slate-500")}>{state.detail}</p>
+              </div>
+              <span className="w-36"><span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", TONES[state.tone])}><span aria-hidden className={cn("size-1.5 rounded-full", DOTS[state.tone])} />{state.label}</span></span>
+              <span className="flex w-40 justify-end gap-2">
+                {state.tone === "attention" && row.progress && <button type="button" disabled={busy} onClick={() => void retry(row.progress!.id)} className={buttonClass({ variant: "secondary", size: "sm" })}>Retry</button>}
+                {row.progress && <Link href={`/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}`} className={buttonClass({ variant: "ghost", size: "sm" })}>View results</Link>}
+              </span>
+            </li>;
+          })}</ul>
+        </> : <div className="flex flex-col items-center px-6 py-12 text-center">
+          <span aria-hidden className="grid size-11 place-items-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-white/10"><Inbox className="size-5" /></span>
+          <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-200">No resumes uploaded yet</p>
+          <p className="mt-1 text-xs text-slate-500">Uploaded files appear here, ready to screen.</p>
+        </div>}
+      </div>
+
+      {paged && <div className="mt-4 flex justify-end gap-2">
+        <button type="button" disabled={busy || offset === 0} onClick={() => { setOffset(value => Math.max(0, value - LIMIT)); setSelected([]); }} className={buttonClass({ variant: "ghost", size: "sm" })}>Previous</button>
+        <button type="button" disabled={busy || rows.length < LIMIT} onClick={() => { setOffset(value => value + LIMIT); setSelected([]); }} className={buttonClass({ variant: "ghost", size: "sm" })}>Next</button>
+      </div>}
+    </>}
+  </section>;
+}

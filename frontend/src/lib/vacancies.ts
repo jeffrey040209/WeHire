@@ -22,6 +22,9 @@ export type Configuration = Brief & {
 export type VacancyDetails = Pick<Brief, "seniority" | "location" | "employment_type" | "work_mode" | "min_cgpa"
   | "min_experience_years" | "salary_min" | "salary_max" | "salary_currency" | "salary_period" | "jd">;
 export type Vacancy = {
+  is_external?: boolean;
+  /** Set by discard when the vacancy was never approved, so the vacancy itself was archived. */
+  discarded?: boolean;
   id: number; title: string; status: "draft" | "approved" | "archived"; draft_id: number | null;
   approved_version_id: number | null; approved_version: number | null; versions?: Configuration[];
   details?: VacancyDetails | null;

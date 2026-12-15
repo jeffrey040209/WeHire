@@ -242,3 +242,18 @@ def test_admin_vacancy_overview_is_read_only_and_unscoped(administrator):
     assert h.client.get(f"/admin/vacancies/{vacancy['id']}/overview?version_id=999999").status_code == 404
     h.login(who="manager")
     assert h.client.get(f"/admin/vacancies/{vacancy['id']}/overview").status_code == 403
+
+
+def test_staff_archived_vacancies_are_hidden_unless_archived_are_included(administrator):
+    h = administrator
+    from app.services import vacancies as vacancy_service
+    identifier = h.client.post("/admin/vacancies", headers=h.headers, json={"title": "Read-only vacancy"}).json()["id"]
+    listed = lambda query="": [row["id"] for row in h.client.get(f"/admin/vacancies{query}").json()["items"]]
+    count = lambda: h.client.get("/admin/summary").json()["vacancies"]
+    before = count()
+    assert identifier in listed()
+    # Staff archive makes the vacancy read-only without soft-deleting it.
+    vacancy_service.archive(h.db, vacancy_service.administered(h.db, identifier, lock=True), actor_id=h.users["hr"].id)
+    assert identifier not in listed() and count() == before - 1
+    archived = [row for row in h.client.get("/admin/vacancies?include_archived=true").json()["items"] if row["id"] == identifier]
+    assert archived and archived[0]["vacancy_status"] == "archived" and archived[0]["deleted_at"] is None

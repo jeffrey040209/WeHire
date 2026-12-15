@@ -104,18 +104,20 @@ def test_handler_has_no_open_transaction_and_heartbeats_keep_lease(queue, monkey
 
 def test_worker_reports_safe_retry_and_permanent_failure(queue):
     q = queue
-    identifier = enqueue(q, transient_failures=2)
+    # Jobs get job_max_attempts (default 2) tries: one transient failure is retried, then succeeds.
+    assert q.settings.job_max_attempts == 2
+    identifier = enqueue(q, transient_failures=1)
     worker = process_jobs.Worker(sessions=q.sessions); worker.register()
-    for attempt in range(3):
+    for attempt in range(2):
         assert worker.tick()
         with q.sessions() as db:
             row = store.get(db, identifier)
-            if attempt < 2:
+            if attempt < 1:
                 assert row.status == "queued"
                 row.available_at = store.clock(db) - timedelta(seconds=1); db.commit()
     with q.sessions() as db:
         assert store.get(db, identifier).status == "succeeded"
-        assert store.get(db, identifier).attempts == 3
+        assert store.get(db, identifier).attempts == 2
     other = enqueue(q, "permanent-request", permanent_failure=True)
     assert worker.tick()
     with q.sessions() as db:

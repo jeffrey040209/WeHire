@@ -311,8 +311,12 @@ def test_missing_provider_or_incomplete_brief(harness,monkeypatch):
     h.settings.llm_api_key=None
     assert h.client.post(base+"/scorecard-jobs",headers=head,json={"revision":1}).status_code==503
     h.settings.llm_api_key=SecretStr("synthetic-key")
-    assert h.client.put(base,headers=head,json={"title":"Developer","revision":1}).status_code==200
-    assert h.client.post(base+"/scorecard-jobs",headers=head,json={"revision":2}).status_code==422
+    # An incomplete brief cannot be saved, so it can never reach scorecard preparation.
+    assert h.client.put(base,headers=head,json={"title":"Developer","revision":1}).status_code==422
+    # A newly created vacancy holds only its title until staff complete the brief.
+    draft,draft_version,fresh=created(h,{"title":"Developer"})
+    assert draft_version["role_brief_errors"]
+    assert h.client.post(f"/staff/vacancies/{draft['id']}/versions/{draft_version['id']}/scorecard-jobs",headers={**fresh,"Idempotency-Key":"scorecard-incomplete-001"},json={"revision":draft_version["revision"]}).status_code==422
 
 
 def test_database_snapshot_and_receipt_guards(harness,monkeypatch):

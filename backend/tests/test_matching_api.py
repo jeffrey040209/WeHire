@@ -8,6 +8,7 @@ from test_auth import harness,ORIGIN
 from test_documents import setup as document_setup,upload,text_pdf
 from test_vacancies import headers,seed_scorecard,approve
 from test_matching_postgresql import response
+from job_helpers import skip_indexing
 from app.crud import jobs as job_store,evidence as evidence_store
 from app.models import ScreeningResult,VacancyAssignment,VacancyConfiguration,Application,JobResult,ScreeningCriterion
 from app.schemas.matching import MatchingSnapshot
@@ -30,6 +31,7 @@ def setup(h,monkeypatch):
         'segments':[{'key':'s000001','location':'pdf/page/1','page':1,'method':'parser','text':'Python developer building APIs.'}],
         'evidence':{'skills':[{'name':'Python','citations':[{'segment_key':'s000001','quote':'Python developer'}]}],'employment':[],'projects':[],'education':[]},'model_calls':1}
     assert jobs.complete(h.db,lease,data);h.db.commit()
+    skip_indexing(h.db);h.db.commit()
     extraction=evidence_store.runs(h.db,uploaded['id'])[0]
     return application,uploaded,extraction,f"/staff/applications/{application.id}/resumes/{uploaded['id']}",staff,worker.id
 

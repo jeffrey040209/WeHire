@@ -12,7 +12,7 @@ class ApplicationScreeningContext(SoftDeleteMixin,Base):
         UniqueConstraint("application_id","configuration_id",name="uq_application_context_scope"),
         ForeignKeyConstraint(["application_id","vacancy_id"],["applications.id","applications.vacancy_id"],ondelete="RESTRICT"),
         ForeignKeyConstraint(["configuration_id","vacancy_id"],["vacancy_configurations.id","vacancy_configurations.vacancy_id"],ondelete="RESTRICT"),
-        CheckConstraint("basis IN ('self_application','first_resume','candidate_confirmation','legacy_resume')",name="application_context_basis"),)
+        CheckConstraint("basis IN ('self_application','first_resume','candidate_confirmation','legacy_resume','staff_external')",name="application_context_basis"),)
     id:Mapped[int]=mapped_column(Integer,Identity(start=1),primary_key=True)
     application_id:Mapped[int]=mapped_column(Integer)
     vacancy_id:Mapped[int]=mapped_column(Integer)

@@ -144,7 +144,7 @@
       "key": "registration_password",
       "value": "",
       "type": "string",
-      "description": "Original candidate password, 6–128 characters; set privately and never export it."
+      "description": "Original candidate password, 6\u2013128 characters; set privately and never export it."
     },
     {
       "key": "allow_vacancy_changes",
@@ -590,6 +590,21 @@
     {
       "key": "disc_commentary_request_key",
       "value": ""
+    },
+    {
+      "key": "external_vacancy_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "external_application_ids",
+      "value": "[]",
+      "type": "string"
+    },
+    {
+      "key": "allow_external_screening_jobs",
+      "value": "false",
+      "type": "string"
     }
   ],
   "item": [
@@ -2092,7 +2107,8 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base_url}}/admin/vacancies"
+            "url": "{{base_url}}/admin/vacancies",
+            "description": "Lists vacancies with vacancy_status (draft/approved/archived). Without include_archived=true, soft-deleted and staff-archived vacancies are hidden."
           },
           "response": [],
           "event": [
@@ -3173,7 +3189,7 @@
               }
             ],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}",
-            "description": "Role fields only: title, jd, responsibilities, seniority, location, employment_type, optional work_mode (on_site/hybrid/remote), optional min_cgpa (0-4, 2 decimals) and min_experience_years (0-50), and optional salary_min, salary_max, salary_currency (ISO code, default MYR), salary_period (month/year). Save Brief also needs revision. Salary-only edits keep the draft scorecard. Scorecard fields are rejected. Scorecard generation is planned.",
+            "description": "Role fields only: title, jd, responsibilities, seniority, location, employment_type, optional work_mode (on_site/hybrid/remote), optional min_cgpa (0-4, 2 decimals) and min_experience_years (0-50), and optional salary_min, salary_max, salary_currency (ISO code, default MYR), salary_period (month/year). Save Brief also needs revision. Every required field (title, jd, responsibilities, seniority, location, employment_type) must be non-blank or the save returns 422. Salary-only edits keep the draft scorecard. Scorecard fields are rejected.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"title\": \"Senior Backend Engineer\",\n  \"jd\": \"Build reliable internal APIs.\",\n  \"responsibilities\": \"Own API design and delivery.\",\n  \"seniority\": \"senior\",\n  \"location\": \"Kuala Lumpur\",\n  \"employment_type\": \"full_time\",\n  \"work_mode\": \"hybrid\",\n  \"min_cgpa\": 3.0,\n  \"min_experience_years\": 2,\n  \"salary_min\": 8000,\n  \"salary_max\": 12000,\n  \"salary_currency\": \"MYR\",\n  \"salary_period\": \"month\",\n  \"revision\": {{draft_revision}}\n}",
@@ -3298,7 +3314,7 @@
               }
             ],
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}",
-            "description": "Assigned staff only; approval requires assigned HR or hiring manager. Review target IDs and current revision. Writes require allow_vacancy_changes=true. No screening is executed.",
+            "description": "Assigned staff only; approval requires assigned HR or hiring manager. Review target IDs and current revision. Writes require allow_vacancy_changes=true. No screening is executed. When the discarded draft was the vacancy's only version (never approved), the vacancy is archived too and the response includes \"discarded\": true.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"revision\": {{draft_revision}}\n}",
@@ -3896,7 +3912,7 @@
     },
     {
       "name": "AI Scorecards",
-      "description": "Generate → poll Proposals/Status → review → optionally Revise → explicitly Apply → existing HR Approve. Source changes require fresh generation. Writes disabled by default.",
+      "description": "Generate \u2192 poll Proposals/Status \u2192 review \u2192 optionally Revise \u2192 explicitly Apply \u2192 existing HR Approve. Source changes require fresh generation. Writes disabled by default.",
       "item": [
         {
           "name": "Staff Login",
@@ -5316,7 +5332,7 @@
     },
     {
       "name": "Mandatory Answers",
-      "description": "Candidate Login → Questions → Confirm Requirements only if unbound → Questions → edit eligibility_answers → Save Answers → History. Then Staff Login → Eligibility. Set allow_mandatory_answers=true for intentional writes. New updates: Questions first, edit answers, new_idempotency_key=true. Retries keep the original payload, previous ID and key. No paid provider calls.",
+      "description": "Candidate Login \u2192 Questions \u2192 Confirm Requirements only if unbound \u2192 Questions \u2192 edit eligibility_answers \u2192 Save Answers \u2192 History. Then Staff Login \u2192 Eligibility. Set allow_mandatory_answers=true for intentional writes. New updates: Questions first, edit answers, new_idempotency_key=true. Retries keep the original payload, previous ID and key. No paid provider calls.",
       "item": [
         {
           "name": "Login",
@@ -6509,7 +6525,7 @@
               "raw": "{\n  \"document_id\": {{library_document_id}}\n}"
             },
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/context-documents",
-            "description": "Assigned HR/hiring manager only. Selections reference the caller's own library documents; other staff see a redacted private entry. Approved/archived versions return 409. Pins the latest library version. Re-selecting is idempotent. Upload through Documents → Upload first; no file is copied."
+            "description": "Assigned HR/hiring manager only. Selections reference the caller's own library documents; other staff see a redacted private entry. Approved/archived versions return 409. Pins the latest library version. Re-selecting is idempotent. Upload through Documents \u2192 Upload first; no file is copied."
           },
           "event": [
             {
@@ -6630,7 +6646,7 @@
     },
     {
       "name": "AI Drafting",
-      "description": "Generate → poll Status/History → review → revise or explicitly Apply/Save. Interview uses an approved configuration. Request keys retained for retries; set new_idempotency_key=true for a different operation or payload.",
+      "description": "Generate \u2192 poll Status/History \u2192 review \u2192 revise or explicitly Apply/Save. Interview uses an approved configuration. Request keys retained for retries; set new_idempotency_key=true for a different operation or payload.",
       "item": [
         {
           "name": "Vacancy Generate",
@@ -6701,7 +6717,7 @@
             "method": "GET",
             "url": "{{base_url}}/staff/vacancies/{{vacancy_id}}/versions/{{version_id}}/drafting/vacancy/jobs/{{drafting_job_id}}",
             "header": [],
-            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation."
+            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation. A succeeded job includes \"rendered\" {title, jd, responsibilities}: the wording Apply places in the role-brief form; nothing is saved until Save role brief."
           },
           "response": [],
           "event": []
@@ -6769,7 +6785,7 @@
                 "value": "application/json"
               }
             ],
-            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation.",
+            "description": "Assigned HR/hiring manager. Explicit review; no automatic publication or candidate evaluation. Called by Save role brief with the whole form as \"brief\": the form is saved as sent (edits to the AI wording kept), all required fields must be filled (422), and a proposal that went stale is saved as an ordinary role-brief save without a receipt. Without \"brief\", the AI wording is applied to the snapshot settings and stale proposals are refused.",
             "body": {
               "mode": "raw",
               "raw": "{\"revision\": {{revision}}, \"review_confirmed\": true}",
@@ -7195,7 +7211,7 @@
     },
     {
       "name": "DISC and IQ results",
-      "description": "Optional reports, separate from screening. Choose 1–3 PNG/JPEG/WebP files; enable extra files entries when needed. CSRF/request keys are automatic. reuse_assessment_request_key=true replays unchanged work.",
+      "description": "Optional reports, separate from screening. Choose 1\u20133 PNG/JPEG/WebP files; enable extra files entries when needed. CSRF/request keys are automatic. reuse_assessment_request_key=true replays unchanged work.",
       "item": [
         {
           "name": "My assessment results",
@@ -7844,6 +7860,132 @@
             },
             "description": "Candidate-owned commentary generation for saved answers. May consume model tokens. Requires allow_disc_commentary=true. Scores are fixed backend values; the model writes self-reflection and illustrative activities/job titles only."
           }
+        }
+      ]
+    },
+    {
+      "name": "External resume screening",
+      "item": [
+        {
+          "name": "List external uploads",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{external_vacancy_id}}/external-screening?limit=20&offset=0",
+            "description": "Assigned staff only. Create vacancy with is_external=true, review scorecard and approve first. Upload one PDF/DOCX; no screening until Start. Select a fresh upload key for each changed file using new_idempotency_key=true; keys persist for retries. Set external_application_ids to a JSON integer array."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const base = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"external_vacancy_id\")))) { pm.execution.skipRequest(); throw new Error(\"Set external_vacancy_id to an approved, assigned external vacancy.\"); }",
+                  "if (pm.request.method === \"POST\") {",
+                  "  if (pm.info.requestName === \"Start external screening\" && String(pm.variables.get(\"allow_external_screening_jobs\")) !== \"true\") { pm.execution.skipRequest(); throw new Error(\"Set allow_external_screening_jobs=true to permit provider-backed screening jobs.\"); }",
+                  "  const keyName = \"external_upload_request_key\";",
+                  "  if (!pm.collectionVariables.get(keyName) || String(pm.variables.get(\"new_idempotency_key\")) === \"true\") {",
+                  "    pm.collectionVariables.set(keyName, pm.variables.replaceIn(\"{{$guid}}\")); pm.collectionVariables.set(\"new_idempotency_key\", \"false\");",
+                  "  }",
+                  "  pm.request.headers.upsert({key:\"Idempotency-Key\",value:pm.collectionVariables.get(keyName)});",
+                  "  pm.request.headers.upsert({key:\"Origin\",value:String(pm.variables.get(\"origin\"))});",
+                  "  pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},(err,res)=>{",
+                  "    if (err || res.code !== 200) { pm.execution.skipRequest(); throw new Error(\"Staff login/CSRF unavailable\"); }",
+                  "    pm.request.headers.upsert({key:\"X-CSRF-Token\",value:res.json().csrf_token});",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upload external resume",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{external_vacancy_id}}/external-screening/uploads",
+            "description": "Assigned staff only. Create vacancy with is_external=true, review scorecard and approve first. Upload one PDF/DOCX; no screening until Start. Select a fresh upload key for each changed file using new_idempotency_key=true; keys persist for retries. Set external_application_ids to a JSON integer array.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const base = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"external_vacancy_id\")))) { pm.execution.skipRequest(); throw new Error(\"Set external_vacancy_id to an approved, assigned external vacancy.\"); }",
+                  "if (pm.request.method === \"POST\") {",
+                  "  if (pm.info.requestName === \"Start external screening\" && String(pm.variables.get(\"allow_external_screening_jobs\")) !== \"true\") { pm.execution.skipRequest(); throw new Error(\"Set allow_external_screening_jobs=true to permit provider-backed screening jobs.\"); }",
+                  "  const keyName = \"external_upload_request_key\";",
+                  "  if (!pm.collectionVariables.get(keyName) || String(pm.variables.get(\"new_idempotency_key\")) === \"true\") {",
+                  "    pm.collectionVariables.set(keyName, pm.variables.replaceIn(\"{{$guid}}\")); pm.collectionVariables.set(\"new_idempotency_key\", \"false\");",
+                  "  }",
+                  "  pm.request.headers.upsert({key:\"Idempotency-Key\",value:pm.collectionVariables.get(keyName)});",
+                  "  pm.request.headers.upsert({key:\"Origin\",value:String(pm.variables.get(\"origin\"))});",
+                  "  pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},(err,res)=>{",
+                  "    if (err || res.code !== 200) { pm.execution.skipRequest(); throw new Error(\"Staff login/CSRF unavailable\"); }",
+                  "    pm.request.headers.upsert({key:\"X-CSRF-Token\",value:res.json().csrf_token});",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start external screening",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/staff/vacancies/{{external_vacancy_id}}/external-screening/start",
+            "description": "Assigned staff only. Create vacancy with is_external=true, review scorecard and approve first. Upload one PDF/DOCX; no screening until Start. Select a fresh upload key for each changed file using new_idempotency_key=true; keys persist for retries. Set external_application_ids to a JSON integer array.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"application_ids\": {{external_application_ids}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const base = String(pm.variables.get(\"base_url\")).replace(/\\/$/, \"\");",
+                  "if (!/^[1-9]\\d*$/.test(String(pm.variables.get(\"external_vacancy_id\")))) { pm.execution.skipRequest(); throw new Error(\"Set external_vacancy_id to an approved, assigned external vacancy.\"); }",
+                  "if (pm.request.method === \"POST\") {",
+                  "  if (pm.info.requestName === \"Start external screening\" && String(pm.variables.get(\"allow_external_screening_jobs\")) !== \"true\") { pm.execution.skipRequest(); throw new Error(\"Set allow_external_screening_jobs=true to permit provider-backed screening jobs.\"); }",
+                  "  const keyName = \"external_upload_request_key\";",
+                  "  if (!pm.collectionVariables.get(keyName) || String(pm.variables.get(\"new_idempotency_key\")) === \"true\") {",
+                  "    pm.collectionVariables.set(keyName, pm.variables.replaceIn(\"{{$guid}}\")); pm.collectionVariables.set(\"new_idempotency_key\", \"false\");",
+                  "  }",
+                  "  pm.request.headers.upsert({key:\"Idempotency-Key\",value:pm.collectionVariables.get(keyName)});",
+                  "  pm.request.headers.upsert({key:\"Origin\",value:String(pm.variables.get(\"origin\"))});",
+                  "  pm.sendRequest({url:base+\"/auth/csrf\",method:\"GET\"},(err,res)=>{",
+                  "    if (err || res.code !== 200) { pm.execution.skipRequest(); throw new Error(\"Staff login/CSRF unavailable\"); }",
+                  "    pm.request.headers.upsert({key:\"X-CSRF-Token\",value:res.json().csrf_token});",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

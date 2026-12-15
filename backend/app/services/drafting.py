@@ -7,6 +7,7 @@ from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import drafting as store, jobs as job_store, vacancies as vacancy_store, library as library_store
 from app.schemas.drafting import DraftSnapshot, DraftResult, VacancyProposal, InterviewProposal
+from app.schemas.vacancy import UpdateRoleBriefInput
 from app.services import jobs, vacancies, vacancy_context, application_context, recruitment_pipeline, audit
 from app.services.document_processing import ProcessingError
 from app.workers import handlers
@@ -65,7 +66,17 @@ def view(db, auth, job):
     data.update(stale=not current(db, job), applied_revision=receipt.applied_revision if receipt else None,
         saved=bool(question_set and question_set.saved_by),
         saved_at=display_datetime(question_set.saved_at) if question_set else None)
+    # The role-brief wording this proposal fills in; staff review it in the form and save it themselves.
+    result = job_store.result(db, job.id) if job.payload.get("kind") == "vacancy" and job.status == "succeeded" else None
+    data["rendered"] = proposal_fields(job, result) if result else None
     return data
+
+
+def proposal_fields(job, result):
+    snapshot = DraftSnapshot.model_validate(job.payload)
+    proposal = VacancyProposal.model_validate(DraftResult.model_validate(result.data).proposal)
+    return {"title": proposal.title, "jd": render_vacancy(proposal, snapshot),
+        "responsibilities": "\n".join(f"• {x}" for x in proposal.responsibilities)}
 
 
 def record(db, auth, vacancy_id, config_id, kind, job_id, *, lock=False):
@@ -223,21 +234,32 @@ def apply(db, auth, vacancy_id, config_id, job_id, request):
         return vacancies.vacancy_view(db, vacancy)
     vacancies.ensure_draft(config, request.revision)
     result = job_store.result(db, job.id)
+    staff_brief = getattr(request, "brief", None)
+    if staff_brief is not None and job.status == "succeeded" and result is not None and not receipt and not current(db, job):
+        # The proposal went stale after staff placed it in the form (e.g. its source documents changed).
+        # The reviewed form is still theirs to keep: save it as an ordinary role-brief save, without
+        # recording the stale proposal as applied.
+        return vacancies.save_brief(db, vacancy, config, UpdateRoleBriefInput(**staff_brief.model_dump(), revision=config.revision), actor_id=auth.user.id)
     if not current(db, job) or job.status != "succeeded" or result is None or receipt:
         raise jobs.JobError(409, "Draft is unavailable, stale or already applied")
     snapshot = DraftSnapshot.model_validate(job.payload)
-    proposal = VacancyProposal.model_validate(DraftResult.model_validate(result.data).proposal)
-    jd = render_vacancy(proposal, snapshot)
-    responsibilities = "\n".join(f"• {x}" for x in proposal.responsibilities)
-    if len(jd) > 20000 or len(responsibilities) > 20000:
-        raise jobs.JobError(422, "Draft exceeds vacancy field limits; request a shorter revision")
-    # Save the current staff form and reviewed AI prose together, without a separate brief-save request.
-    # Older callers omit brief and retain their original immutable snapshot behaviour.
-    staff_brief = getattr(request, "brief", None) or snapshot.brief
-    values = {**staff_brief.model_dump(), "title": proposal.title, "jd": jd, "responsibilities": responsibilities}
+    if staff_brief is not None:
+        # Staff placed the proposal into the role-brief form, reviewed (and possibly edited) it, then saved:
+        # the form is authoritative, including its title, description and responsibilities.
+        values = staff_brief.model_dump()
+    else:
+        # Older callers omit brief and keep the original behaviour: snapshot settings plus the AI prose.
+        fields = proposal_fields(job, result)
+        if len(fields["jd"]) > 20000 or len(fields["responsibilities"]) > 20000:
+            raise jobs.JobError(422, "Draft exceeds vacancy field limits; request a shorter revision")
+        values = {**snapshot.brief.model_dump(), **fields}
     # Seniority, location, employment type and work mode belong to staff.
     # Ignore legacy model role_details even when a staff field is blank.
     # Advertised salary is edited by staff or applied through the researched salary workflow.
+    # Same rule as saving the role brief: every required field must be filled before anything is saved.
+    missing = vacancies.brief_errors(values)
+    if missing:
+        raise jobs.JobError(422, "; ".join(missing) + " before saving the role brief")
     vacancy_store.save_brief(db, vacancy, config, values, invalidate_scorecard=True)
     store.create_receipt(db, job_id=job.id, configuration_id=config.id,
         applied_revision=config.revision, applied_by=auth.user.id)

@@ -19,7 +19,10 @@ type InterviewProposal = { questions: Question[]; assumptions: string[] };
 type Job = { inputs?: { short_brief: string; facts?: { company_information: string; contract_type: string; work_mode: string; working_days: string; benefits: string[] } }; id: number; status: string; stale: boolean; saved: boolean; applied_revision: number | null; failure_reason: string | null;
   llm_calls?: { id: number; attempt: number; call_number: number; call_purpose: string; failure_reason?: string | null; validation_errors: { type: string; path?: (string | number)[] }[] | null }[];
   llm_usage?: { reported_totals: { total_tokens: number | null } };
-  result: null | { kind: string; proposal: VacancyProposal | InterviewProposal; source_references: { chunk_id: number; document_id: number; location: string }[] } };
+  result: null | { kind: string; proposal: VacancyProposal | InterviewProposal; source_references: { chunk_id: number; document_id: number; location: string }[] };
+  /** Role-brief wording the vacancy proposal fills in; nothing is saved until staff save the role brief. */
+  rendered?: ProposalFields | null };
+export type ProposalFields = { title: string; jd: string; responsibilities: string };
 
 function Notes({ title, items }: { title: string; items: string[] }) {
   return items.length ? <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-4"><h4 className="text-sm font-semibold">{title}</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6">{items.map((item, i) => <li key={i}>{item}</li>)}</ul></section> : null;
@@ -62,16 +65,14 @@ function TechStack({ project, common, legacy = [] }: { project: string[]; common
       <span className="shrink-0 text-xs tabular-nums text-slate-400">{items.length}</span>
     </div>
     <p className="mt-1 text-xs text-slate-400">{note}</p>
-    <ul aria-label={label} className="mt-3 flex flex-wrap gap-1.5">{items.map(item => {
+    <ul aria-label={label} className="mt-3 flex flex-wrap gap-2">{items.map(item => {
       // "Tool (e.g. A or B)": the term leads, the examples sit quieter beside it.
       const [, term, examples] = item.match(/^(.*?)\s*(\(e\.g\..*\))$/) ?? [, item, ""];
-      return <li key={item} className={cn("inline-flex items-center gap-2 rounded-lg px-2.5 py-1 text-[13px] leading-5 ring-1 ring-inset shadow-[0_1px_2px_rgb(60_40_140/0.06),0_6px_12px_-10px_rgb(60_40_140/0.35)] transition-colors", sourced
-        ? "bg-[linear-gradient(135deg,#ede6ff,#f8f5ff)] font-medium text-[#3b1d7a] ring-[#cdbafc] hover:ring-[#a78bfa] dark:bg-[linear-gradient(135deg,rgb(139_92_246/0.24),rgb(139_92_246/0.1))] dark:text-[#ece6ff] dark:ring-[rgb(167_139_250/0.4)]"
-        : "bg-[linear-gradient(135deg,#eef4ff,#f4f1ff)] text-[#26305c] ring-[#c9d5fb] hover:ring-[#9fb2f5] dark:bg-[linear-gradient(135deg,rgb(99_132_245/0.13),rgb(139_92_246/0.08))] dark:text-[#dde5ff] dark:ring-[rgb(147_170_255/0.24)]")}>
-        {sourced
-          ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[#8b5cf6] shadow-[0_0_0_3px_rgb(139_92_246/0.18),0_0_6px_rgb(139_92_246/0.6)]" />
-          : <span aria-hidden className="size-1.5 shrink-0 rounded-full ring-[1.5px] ring-[#7b93ee] dark:ring-[#9fb2f5]" />}
-        <span>{term}{examples && <span className={cn("ml-1 font-normal", sourced ? "text-[#8a72c4] dark:text-[#b9a8ec]" : "text-[#7282b4] dark:text-[#9aa8d8]")}>{examples}</span>}</span>
+      return <li key={item} className={cn("inline-flex items-center gap-2 rounded-full py-1 pl-2.5 pr-3 text-[13px] font-medium leading-5 transition-colors", sourced
+        ? "bg-brand-600 text-white shadow-[0_6px_14px_-6px_var(--color-accent-glow)] hover:bg-brand-700 dark:bg-brand-500 dark:hover:bg-brand-600"
+        : "bg-brand-100 text-brand-700 hover:bg-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:hover:bg-brand-500/25")}>
+        <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", sourced ? "bg-white" : "bg-brand-500 dark:bg-brand-300")} />
+        <span>{term}{examples && <span className={cn("ml-1 font-normal", sourced ? "text-white/70" : "text-brand-500 dark:text-brand-300/80")}>{examples}</span>}</span>
       </li>;
     })}</ul>
   </div> : null;
@@ -95,8 +96,10 @@ function ProposalDetails({ proposal, version }: { proposal: VacancyProposal; ver
   </ul>;
 }
 
-export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBrief, contextReady = true, onApplied }: {
+export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBrief, contextReady = true, onApplied, onFill, filledJobId = null }: {
   vacancyId: number; version: Configuration; kind: "vacancy" | "interview"; dirty?: boolean; formBrief?: Brief | null; contextReady?: boolean; onApplied?: (record: Vacancy) => void;
+  /** Vacancy proposals fill the role-brief form; Save role brief then applies it. */
+  onFill?: (jobId: number, fields: ProposalFields) => void; filledJobId?: number | null;
 }) {
   const base = `/staff/vacancies/${vacancyId}/versions/${version.id}/drafting`;
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -110,6 +113,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
   const setReviewed = (value: boolean) => setReviewedFor(value ? current?.id ?? null : null);
   const running = jobs.some(j => ["queued", "running"].includes(j.status));
   const locked = (kind !== "vacancy" && dirty) || !contextReady || (kind === "vacancy" ? version.status !== "draft" : version.status !== "approved");
+  const filled = Boolean(current && filledJobId === current.id && !current.applied_revision);
   const load = useCallback(async () => {
     try { const data = await request<{ items: Job[] }>(`${base}/${kind}/jobs`); setJobs(data.items); }
     catch (e) { setError((e as Error).message); }
@@ -206,7 +210,10 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
           <span>I reviewed the wording and source context. <span className="text-slate-500">This does not approve a vacancy or evaluate a candidate.</span></span>
         </label>
         <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
-          <button type="button" disabled={busy || locked || !reviewed || current.stale || !!current.applied_revision || current.saved} onClick={() => void act(kind === "vacancy" ? "apply" : "save")} className={buttonClass()}>{current.applied_revision || current.saved ? <Check /> : <Save />}{kind === "vacancy" ? (current.applied_revision ? "Applied to draft" : "Apply proposal to draft") : current.saved ? "Question set saved" : "Save question set"}</button>
+          {filled && <p role="status" className="text-xs leading-5 text-slate-500 sm:mr-auto">Added to the role brief. Review the wording, then click Save role brief to keep it.</p>}
+          <button type="button" disabled={busy || locked || !reviewed || current.stale || !!current.applied_revision || current.saved || filled || (kind === "vacancy" && !(onFill && current.rendered))}
+            onClick={() => { if (kind === "vacancy") { if (current.rendered) onFill?.(current.id, current.rendered); } else void act("save"); }} className={buttonClass()}>
+            {current.applied_revision || current.saved || filled ? <Check /> : <Save />}{kind === "vacancy" ? (current.applied_revision ? "Applied to draft" : filled ? "Added to role brief" : "Apply proposal to draft") : current.saved ? "Question set saved" : "Save question set"}</button>
         </div>
       </section>
     </div>}

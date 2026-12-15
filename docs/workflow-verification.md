@@ -69,7 +69,7 @@ docker compose ps
 
 The new connected acceptance test uses real FastAPI HTTP requests/session cookies and the actual
 PostgreSQL worker. It rebuilds the worker between stages, then verifies the persisted quality result,
-human decision, separate assessment interpretation and retained original after résumé replacement.
+human decision, separate assessment interpretation and retained original after resume replacement.
 The original-file upload acknowledgement does not wait for AI processing.
 
 ## Interpreting runtime states

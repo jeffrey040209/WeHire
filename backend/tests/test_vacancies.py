@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from test_auth import harness, ORIGIN  # noqa: F401
 from app.db.soft_delete import soft_delete
-from app.models import Administrator, EligibilityRule, RatingAnchor, ScreeningCriterion, VacancyAssignment, VacancyConfiguration
+from app.models import Administrator, EligibilityRule, Vacancy, RatingAnchor, ScreeningCriterion, VacancyAssignment, VacancyConfiguration
 from app.schemas.vacancy import ConfigurationInput, UpdateConfigurationInput
 from app.services import vacancies as service
 
@@ -153,11 +153,21 @@ def test_revision_conflict_archive_and_discard(harness):
     vacancy, version, head = created(h)
     path = f"{BASE}/{vacancy['id']}/versions/{version['id']}"
     assert h.client.put(path, headers=head, json={**brief(), "revision": 99}).status_code == 409
+    # Discarding the only draft of a never-approved vacancy archives the vacancy as well.
     deleted = h.client.request("DELETE", path, headers=head, json={"revision": 1})
-    assert deleted.status_code == 200 and deleted.json()["versions"] == []
+    assert deleted.status_code == 200 and deleted.json()["versions"] == [] and deleted.json()["discarded"]
     assert h.db.scalar(select(VacancyConfiguration).where(VacancyConfiguration.id == version["id"]).execution_options(include_deleted=True)).deleted_at
+    assert h.db.scalar(select(Vacancy).where(Vacancy.id == vacancy["id"]).execution_options(include_deleted=True)).deleted_at
+    assert h.client.get(f"{BASE}/{vacancy['id']}").status_code == 404
+    assert vacancy["id"] not in [item["id"] for item in h.client.get(BASE).json()["items"]]
+    # With approved history, discarding a draft keeps the vacancy and its approved version.
+    vacancy, version, head = created(h, with_scorecard=True)
+    assert approve(h, vacancy, version, head).status_code == 200
+    draft = h.client.post(f"{BASE}/{vacancy['id']}/drafts", headers=head, json={}).json()["versions"][0]
+    kept = h.client.request("DELETE", f"{BASE}/{vacancy['id']}/versions/{draft['id']}", headers=head, json={"revision": draft["revision"]})
+    assert kept.status_code == 200 and not kept.json()["discarded"] and [v["status"] for v in kept.json()["versions"]] == ["approved"]
     cloned = h.client.post(f"{BASE}/{vacancy['id']}/drafts", headers=head, json={}).json()
-    assert cloned["versions"][0]["version"] == 2
+    assert cloned["versions"][0]["version"] == 3
     assert h.client.post(f"{BASE}/{vacancy['id']}/archive", headers=head).json()["status"] == "archived"
     assert h.client.get(f"{BASE}/{vacancy['id']}").status_code == 200
     assert h.client.get(BASE + "?status=archived").json()["total"] == 1
@@ -306,3 +316,23 @@ def test_cgpa_and_experience_are_optional_validated_role_context(harness):
     # Thresholds are role context: like other requirement edits they retire the draft scorecard.
     assert (saved["min_cgpa"], saved["min_experience_years"]) == (3.26, 2) and saved["criteria"] == []
     assert saved["role_brief_errors"] == []
+
+
+@pytest.mark.parametrize("field", ["title", "jd", "responsibilities", "seniority", "location", "employment_type"])
+@pytest.mark.parametrize("missing", [False, True])
+def test_save_brief_requires_complete_role_context(harness, monkeypatch, field, missing):
+    h = harness
+    vacancy, version, head = created(h, {"title": "AI Engineer"})
+    calls = []
+    monkeypatch.setattr(service.recruitment_pipeline, "on_brief", lambda *args: calls.append(args))
+    payload = {**brief(), "revision": version["revision"]}
+    if missing:
+        payload.pop(field)
+    else:
+        payload[field] = "   "
+    response = h.client.put(f"{BASE}/{vacancy['id']}/versions/{version['id']}", headers=head, json=payload)
+    assert response.status_code == 422
+    assert calls == []
+    saved = h.client.get(f"{BASE}/{vacancy['id']}").json()["versions"][0]
+    assert saved["revision"] == version["revision"]
+    assert saved["jd"] == version["jd"]

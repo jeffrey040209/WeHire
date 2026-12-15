@@ -26,7 +26,7 @@ the backend checks staff role and vacancy assignment, and records the publishing
 ## Candidate submission and reapplication policy
 
 Candidate inputs are final after their first successful submission **per application and item**:
-one résumé, one complete mandatory-answer set, and one DISC/IQ submission each (multiple
+one resume, one complete mandatory-answer set, and one DISC/IQ submission each (multiple
 images can belong to that first assessment submission). Missing items can still be completed.
 Exact retries with the original idempotency key return the original receipt; a new key does
 not permit replacement. Historical versions remain readable. Staff can still reprocess existing
@@ -496,8 +496,9 @@ This is an internal workspace; it neither publishes jobs nor runs screening.
 1. HR or a hiring manager creates a vacancy. The backend assigns the creator atomically.
    An administrator assigns additional staff and the HR reviewer through **Staff assignments**.
 2. Enter the role title, JD, responsibilities, seniority, location and employment type.
-   **Save role brief** works without any scorecard. Partial briefs may be saved with a valid
-   title; incomplete details block final approval, not saving.
+   **Save role brief** works without any scorecard, but every required field (title, JD,
+   responsibilities, seniority, location, employment type) must be filled before it can be saved;
+   the backend rejects an incomplete brief with 422. Administrator title renames are the only exception.
 3. Open **Scorecard → Generate scorecard** after saving seniority and a description or
    responsibilities. The PostgreSQL worker calls Alibaba Model Studio and returns a structured
    proposal: mandatory rules, weighted criteria, five anchors (0–4), assumptions and unsupported
@@ -518,7 +519,9 @@ This is an internal workspace; it neither publishes jobs nor runs screening.
    as screening-ready. Hiring managers and unassigned administrators cannot bypass approval.
 8. Approved snapshots remain immutable, including PostgreSQL trigger protection. Create a
    new draft for changes. Current revisions and vacancy-row locks prevent stale/concurrent
-   edits. Draft discard retains rows, and version numbers are never reused.
+   edits. Draft discard retains rows, and version numbers are never reused. Discarding the only
+   draft of a vacancy that was never approved archives the vacancy as well (administrator soft
+   deletion) and the response carries `"discarded": true`; vacancies with approved history keep it.
 9. Studio **Archive** makes a vacancy read-only while retaining assignment-based history
    access. Administrator **soft deletion** additionally revokes assignment/application access;
    configuration history remains stored. Neither action physically deletes records.
@@ -566,7 +569,7 @@ does not bypass scope. No candidate-facing vacancy endpoints were added.
 | `POST /staff/vacancies/{id}/drafts` | Clone a chosen same-vacancy `source_version_id`, or latest retained configuration; blank setup if none. |
 | `PUT /staff/vacancies/{id}/versions/{version_id}` | Save role details using current `revision`, independently of scorecards. Changed context retires draft scorecard contents. |
 | `POST /staff/vacancies/{id}/versions/{version_id}/approve` | Assigned HR or hiring manager validates and approves using current `revision`. |
-| `DELETE /staff/vacancies/{id}/versions/{version_id}` | Discard a draft using a JSON body containing current `revision`. |
+| `DELETE /staff/vacancies/{id}/versions/{version_id}` | Discard a draft using a JSON body containing current `revision`. Returns the vacancy with `discarded: true` when the vacancy itself was archived because it had no other version. |
 | `POST /staff/vacancies/{id}/archive` | Operational archive, preserving scoped read access to history. |
 
 ### Setup and verification
@@ -696,7 +699,7 @@ platforms and their integrations are outside this task. WeHire does not provide 
 public job board, application-tracking dashboard, candidate
 chatbot, profile-management area or candidate screening-result page.
 
-Candidates browse approved vacancies while signed in and self-apply to the selected vacancy. The backend creates/reuses their owned application; arbitrary application IDs never confer access.
+Candidates browse approved vacancies while signed in and self-apply to the selected vacancy. An approved version with mandatory rules is listed, viewable and open for applications only once its mandatory questionnaire is published; approving a new version with rules hides the vacancy again until that version's questions are published. Versions without mandatory rules, and external vacancies (never listed), are unaffected. The backend creates/reuses their owned application; arbitrary application IDs never confer access.
 Backend authentication or application-bound secure access must still verify the
 candidate and ownership for uploads and replies. A hidden form field alone is
 not authorisation. Show submission acknowledgements and validation errors inline;
@@ -2126,7 +2129,7 @@ conversion migration; do not reset it or blindly reuse this revised revision.
 | `PATCH /admin/users/{id}/status`, `PUT /admin/users/{id}/password` | Enable/disable accounts or set a password; disabling/password changes revoke sessions. |
 | `POST /admin/users/{id}/roles`, `DELETE /admin/users/{id}/roles/{role}` | Explicit role grant/revocation, including safe restoration of an archived role link. |
 | `DELETE /admin/users/{id}` | Soft-delete account and related access. |
-| `GET/POST /admin/vacancies`, `PATCH/DELETE /admin/vacancies/{id}` | Admin metadata list/create; creation assigns the creator. Title edits and soft deletion require assignment. Title edits create/reuse drafts and preserve approved snapshots. |
+| `GET/POST /admin/vacancies`, `PATCH/DELETE /admin/vacancies/{id}` | Admin metadata list/create; creation assigns the creator. Title edits and soft deletion require assignment. Title edits create/reuse drafts and preserve approved snapshots. List rows include `vacancy_status` (`draft`/`approved`/`archived`); without `include_archived=true`, both soft-deleted and staff-archived vacancies are hidden (the summary count matches). |
 | `GET/POST /admin/assignments`, `DELETE /admin/assignments/{id}` | Staff-vacancy assignment management. |
 | `GET /admin/applications`, `DELETE /admin/applications/{id}` | Review retained candidate-submitted ownership records and soft deletion; POST creation has been removed. |
 
@@ -3042,9 +3045,11 @@ is required: prompts/schema/source checks do not establish semantic accuracy or 
 
 Generate → monitor queued/running/failed status → inspect proposal and assumptions
 and quotations → request plain-language revisions → confirm review → **Apply proposal to draft**.
-Applying writes a structured, readable JD and responsibilities using existing fields, clears this
-draft's old scorecard and records a receipt. It never changes an approved configuration.
-With `RECRUITMENT_AUTOMATION_ENABLED=true`, applying a standalone vacancy proposal automatically
+Apply only places the proposal's title, structured JD and responsibilities into the role-brief form
+(nothing is saved); staff review or edit the wording and click **Save role brief**. That save applies
+the proposal: it saves the form as-is, clears this draft's old scorecard and records a receipt.
+It never changes an approved configuration.
+With `RECRUITMENT_AUTOMATION_ENABLED=true`, saving an applied vacancy proposal automatically
 queues scorecard drafting through the existing LangGraph once title, JD, responsibilities, seniority,
 location and employment type are complete. Saving a complete manual role brief uses the same path.
 If details are missing, complete them and Save role brief; no separate preparation button is needed.
@@ -3537,10 +3542,14 @@ never reset or removed. The fixtures apply/check migrations themselves.
 ### Apply a vacancy proposal without saving the form first
 
 Vacancy drafting accepts the current role form as optional `brief` input. Generation freezes it in
-the job snapshot without saving the role. After reviewing a successful proposal, Apply saves the
-current staff-controlled details and AI title/JD/responsibilities together; no prior Save role brief
-click is required. The apply endpoint accepts optional `brief` alongside `revision` and
-`review_confirmed: true`. Requests omitting it retain the original snapshot-based behaviour.
+the job snapshot without saving the role. A successful vacancy job's status includes `rendered`
+(`title`, `jd`, `responsibilities`): the exact role-brief wording the proposal fills in. The UI places
+it in the form; **Save role brief** then calls the apply endpoint with the whole form as `brief`
+alongside `revision` and `review_confirmed: true`. With `brief`, the form is saved exactly as sent
+(staff edits to the AI wording are kept) and every required field must be filled (422 otherwise).
+If the proposal went stale after it was placed in the form, the form is saved as an ordinary role-brief
+save and the proposal is not recorded as applied. Requests omitting `brief` keep the original
+snapshot-based behaviour: snapshot settings plus the AI wording, refused when stale.
 Permissions, source/configuration freshness and explicit vacancy approval still apply. Interview
 question generation continues to use the saved approved configuration only.
 
@@ -3593,14 +3602,14 @@ obtain diagnostics; reproduce using mocks first or retry deliberately through ex
 
 Part 1 is the retrieval foundation. Part 2 below adds a separate provisional evaluation workflow and
 staff UI; it does not change Part 1 indexing or execute historical backfill automatically.
-Successful résumé evidence extraction atomically queues a separate `candidate.index` job. This job uses
+Successful resume evidence extraction atomically queues a separate `candidate.index` job. This job uses
 the existing worker leases, retry limits and result fencing, without advancing the screening graph.
 Index failures do not block the matching/recommendation path. Existing documents and project RAG remain separate.
 
 `candidate_evidence_indexes` and `candidate_evidence_chunks` retain immutable profile-bound professional
 fact windows and vectors. Provenance resolves through extraction → document/version → application → candidate,
 with fact and source IDs on every chunk. Only allowlisted skills, job titles/work descriptions,
-project names/descriptions/technologies and education qualifications/fields are indexed. Raw résumé
+project names/descriptions/technologies and education qualifications/fields are indexed. Raw resume
 paragraphs, citation quotations, filenames, contact fields, employer/institution identity, dates and
 DISC/IQ records are not embedding inputs. Email/URL/telephone and labelled sensitive clauses are redacted
 from free text defensively; this is not a general-purpose PII classifier. Existing extraction quality still
@@ -3608,7 +3617,7 @@ matters, so use reviewed synthetic fixtures when assessing privacy and retrieval
 
 Staff need **both the target vacancy assignment and source vacancy assignments**; administrator status
 alone does not expand access. Inactive candidates, archived/deleted vacancies/applications/assignments,
-old résumé versions and old extractions are excluded in the scoped SQL query before similarity filtering
+old resume versions and old extractions are excluded in the scoped SQL query before similarity filtering
 and limiting. People already applying to the target vacancy are excluded. Results are grouped by candidate,
 with duplicate text removed across applications/versions. Access/current source inputs are checked again
 around model calls; changes fail closed. No original files are read during retrieval.
@@ -3716,7 +3725,7 @@ The backend maps provisional earned points to transparent discovery categories:
 
 Partial/legacy calculations, when present, keep their assessed/unresolved weights and are not promoted
 to Strong potential without a complete total. New matching output assesses each criterion 0–4; a zero
-for absent supporting evidence describes a résumé gap, not proven inability. All labels/scores remain
+for absent supporting evidence describes a resume gap, not proven inability. All labels/scores remain
 **provisional**: interest, availability and eligibility for the new role are **unconfirmed**. DISC/IQ
 cannot influence these scores/categories. Concise explanations and evidence gaps reuse the model's
 validated criterion explanations, with safe bold emphasis; category/score arithmetic is backend-owned.
@@ -3730,11 +3739,11 @@ have a unique configuration constraint. Refresh keys replay the same run without
 History is paginated (20 runs/page, `before_id` cursor). Source access is rechecked before generation,
 at completion and on each read; file previews/downloads recheck normal source permissions again.
 Removed source access hides those results. New approved target versions, changed scorecards, and newer
-résumés/extractions flag saved results as stale; they are excluded from fresh ranking. Evaluation of
+resumes/extractions flag saved results as stale; they are excluded from fresh ranking. Evaluation of
 changed/unavailable inputs is withheld. Old snapshots/results remain retained for history.
 
 The page shows progress, run history, category filters, Decimal scores descending among fresh successful
-results, coverage/unresolved weight, gaps, criterion ratings/citations and authenticated résumé cards.
+results, coverage/unresolved weight, gaps, criterion ratings/citations and authenticated resume cards.
 Failures/unavailable/stale results are distinct. Motion honours reduced-motion preference; model text
 is escaped and supports bold only, never raw HTML/model-supplied URLs. No outreach, contact workflow,
 automatic applications, eligibility decisions or hiring decisions are added.
@@ -3810,7 +3819,7 @@ statement indexes). Staff/admin assessment views can inspect the candidate's sel
 `awaiting_scoring` means answers were received, not that interpretation succeeded; the submission
 acknowledgement requiring successful interpretations is not shown for this state.
 
-The first built-in DISC response locks the application's questionnaire item. Missing résumé, IQ or
+The first built-in DISC response locks the application's questionnaire item. Missing resume, IQ or
 mandatory answers stay independent. Original-key exact retries are safe; changed answers, new-key
 retakes, ownership injection and incomplete/duplicate groups are rejected. The submission holds the
 existing vacancy/application locks, and built-in rows are unique per application. Archived built-in
@@ -3884,7 +3893,7 @@ attempts) and atomic completion. There are no automatic repair calls or hidden S
 
 `app/prompts/disc_profile.py` and `app/agents/disc_profile.py` use **one accounted provider call per
 attempt**. Only backend-calculated factor counts/shares/rank ties are supplied—no names, contact
-details, résumé, vacancy, eligibility answers or recruitment results. The output schema contains
+details, resume, vacancy, eligibility answers or recruitment results. The output schema contains
 reflection prose, work-preference statements, illustrative activities/role examples and reflection
 questions; it cannot replace scores. It must not infer qualifications, expertise or job suitability.
 Role examples are personal exploration ideas, not actual vacancies, adverts, hiring recommendations
@@ -3934,3 +3943,29 @@ experience (new research), and the compatible saved salary reference. An unrelat
 revision does not invalidate research. The configured expiry still applies. Applying salary
 rechecks these inputs and the latest draft revision under lock and preserves the scorecard.
 No migration, environment change, automatic regeneration or paid verification call is required.
+
+
+### External vacancies and staff resume intake
+
+At vacancy creation, enable **External vacancy** for roles advertised outside WeHire. This choice is fixed for that vacancy. Existing vacancies remain candidate-portal vacancies. Paste the advertised role brief, prepare and review the weighted scorecard, and approve it. External scorecards must contain no mandatory rules; their questionnaire routes are unavailable and candidate portal listing/detail/self-application excludes them. Interview preparation and historical discovery retain their existing settings.
+
+Assigned HR/hiring managers can open **External screening** in the vacancy studio or Administration → Vacancies → vacancy detail. Select up to 20 PDF/DOCX resumes per batch. Each file is validated and saved separately, with per-file errors and vacancy-scoped content/key deduplication. Uploading alone does not start screening. Select uploaded records and choose **Start screening** to use the existing leased extraction → matching → recommendation → quality workflow. Failed runs offer explicit retry; reloads only read saved progress. Recruitment automation must be enabled.
+
+Each resume creates a dedicated application-like screening record without a candidate login account. The approved configuration is pinned; existing applications/results are not changed. Results appear in **Applications**, labelled **External screening**. Mandatory eligibility is not applicable; DISC/IQ are not required. These records are not added to the historical candidate vector index because they have no candidate account identity. File names provide display names; staff do not answer questions on behalf of candidates. No notifications or outreach are sent.
+
+Scoped API (staff assignment required on every request):
+
+- `POST /staff/vacancies` accepts `is_external: true` at creation only.
+- `GET /staff/vacancies/{id}/external-screening?limit=20&offset=0` lists uploads and workflow progress.
+- `POST /staff/vacancies/{id}/external-screening/uploads` accepts one multipart `file` and an `Idempotency-Key`; the UI batches files.
+- `POST /staff/vacancies/{id}/external-screening/start` accepts `{ "application_ids": [123, 124] }` (1–20 IDs).
+- Existing `POST /staff/vacancies/{id}/pipeline-runs/{run_id}/resume` explicitly retries a failed run. Mutations preserve CSRF.
+
+Apply the forward migration before starting updated services (never reset database volumes):
+
+```bash
+docker compose build backend worker frontend
+docker compose run --rm backend uv run --locked alembic upgrade head
+docker compose up -d --scale worker=2
+```
+No new environment variables are required. Two workers improve throughput; one worker processes queued tasks sequentially. Local tests: `uv run --locked pytest tests/test_external_screening.py`; PostgreSQL coverage requires `TEST_DATABASE_URL` pointing to a separate, empty test database.

@@ -6,7 +6,7 @@ JSON Object mode is deliberately portable; Pydantic performs strict domain check
 
 from pydantic import ValidationError
 from app.core.config import get_settings
-from app.schemas.scorecard import GenerationResult, Proposal
+from app.schemas.scorecard import GenerationResult, Proposal, ExternalProposal
 from app.prompts.scorecard_drafting import PROMPT, system_prompt, synthetic_example
 from app.prompts.rendering import render_prompt
 
@@ -30,6 +30,7 @@ class AlibabaProvider(SharedAlibabaProvider):
 def draft(context, snapshot, *, provider=None):
     provider = provider or AlibabaProvider()
     # Salary is advertised pay, not scorecard evidence; keep it out of the scorecard prompt.
+    proposal_schema = ExternalProposal if snapshot.is_external else Proposal
     content = render_prompt(
         PROMPT,
         brief=snapshot.brief.model_dump(
@@ -41,11 +42,11 @@ def draft(context, snapshot, *, provider=None):
             if snapshot.previous_proposal
             else None
         ),
-        output_schema=Proposal.model_json_schema(),
-        synthetic_example=synthetic_example(),
+        output_schema=proposal_schema.model_json_schema(),
+        synthetic_example={**synthetic_example(), **({"mandatory_rules": []} if snapshot.is_external else {})},
     )
     messages = [
-        {"role": "system", "content": system_prompt()},
+        {"role": "system", "content": system_prompt(is_external=snapshot.is_external)},
         {"role": "user", "content": content},
     ]
     recorder = getattr(context, "llm_recorder", None)
@@ -58,7 +59,7 @@ def draft(context, snapshot, *, provider=None):
         raw = provider.generate(snapshot, messages, observed)
         observed.record_response({})
         context.check()
-        proposal = Proposal.model_validate_json(raw)
+        proposal = proposal_schema.model_validate_json(raw)
         observed.finish("completed", "passed")
         return GenerationResult(
             proposal=proposal,

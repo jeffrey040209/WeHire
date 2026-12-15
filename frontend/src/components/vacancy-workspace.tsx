@@ -14,6 +14,8 @@ import { QuestionnairePanel } from "@/components/questionnaire-panel";
 import { ScorecardReview } from "@/components/scorecard-review";
 import { ScorecardGenerator } from "@/components/scorecard-generator";
 import { UserMenu } from "@/components/user-menu";
+import { ExternalScreening } from "@/components/external-screening";
+import { ExternalVacancySwitch } from "@/components/external-vacancy-switch";
 import { VacancyReadyAcknowledgement, useVacancyReadiness, type StepState } from "@/components/vacancy-ready";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
@@ -48,6 +50,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
   if (urlId !== seenUrlId) { setSeenUrlId(urlId); setActive(urlId && /^\d+$/.test(urlId) ? Number(urlId) : null); }
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState("");
+  const [isExternal, setIsExternal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -65,8 +68,8 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
   async function create() {
     setBusy(true); setError("");
     try {
-      const record = await request<Vacancy>(base, "POST", { title: title.trim() });
-      setCreateOpen(false); setTitle(""); open(record.id);
+      const record = await request<Vacancy>(base, "POST", { title: title.trim(), is_external: isExternal });
+      setCreateOpen(false); setTitle(""); setIsExternal(false); open(record.id);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <div className="min-h-dvh text-slate-900">
@@ -79,7 +82,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
     <main id="main" className="mx-auto max-w-[74rem] px-4 py-8 sm:px-6 sm:py-10">
       {active !== null ? <VacancyEditor key={`${active}:${focus.version}:${focus.tab}:${focus.section}`} id={active} focus={String(active) === urlId ? focus : undefined} onBack={() => open(null)} /> : <>
         <Reveal className="flex flex-wrap items-end justify-between gap-5">
-          <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Manual setup · Internal only</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review it and route the draft to HR for approval.</p></div>
+          <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Vacancy setup</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review it and route the draft to HR for approval.</p></div>
           <button onClick={() => setCreateOpen(true)} className={buttonClass()}><Plus aria-hidden />New vacancy</button>
         </Reveal>
         <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -99,8 +102,8 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
         {total > 12 && <div className="mt-5 flex justify-end gap-2"><button disabled={!offset || loading} onClick={() => setOffset(o => Math.max(0, o - 12))} className={buttonClass({ variant: "secondary" })}>Previous</button><button disabled={offset + 12 >= total || loading} onClick={() => setOffset(o => o + 12)} className={buttonClass({ variant: "secondary" })}>Next</button></div>}
       </>}
     </main>
-    <Dialog open={createOpen} onClose={() => { if (!busy) setCreateOpen(false); }} dismissible={!busy} title="Create an internal vacancy" description="Start with a role title. You can complete the brief and scorecard in your draft." icon={<BriefcaseBusiness />}>
-      <form onSubmit={e => { e.preventDefault(); void create(); }} className="space-y-5"><label className={labelClass}>Role title<input autoFocus required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Senior Backend Engineer" className={cn(inputClass, "mt-2 h-12")} /></label><p className="text-xs leading-5 text-slate-500">Your account is assigned automatically. An administrator can assign HR or additional hiring managers.</p>{error && <Alert>{error}</Alert>}<button disabled={busy || !title.trim()} className={buttonClass({ className: "w-full" })}>{busy ? <Spinner /> : <Plus aria-hidden />}Create draft</button></form>
+    <Dialog open={createOpen} onClose={() => { if (!busy) setCreateOpen(false); }} dismissible={!busy} title="Create a vacancy" description="Start with a role title. You can complete the brief and scorecard in your draft." icon={<BriefcaseBusiness />}>
+      <form onSubmit={e => { e.preventDefault(); void create(); }} className="space-y-5"><label className={labelClass}>Role title<input autoFocus required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Senior Backend Engineer" className={cn(inputClass, "mt-2 h-12")} /></label><ExternalVacancySwitch checked={isExternal} onChange={setIsExternal} disabled={busy} /><p className="text-xs leading-5 text-slate-500">Your account is assigned automatically. An administrator can assign HR or additional hiring managers.</p>{error && <Alert>{error}</Alert>}<button disabled={busy || !title.trim()} className={buttonClass({ className: "w-full" })}>{busy ? <Spinner /> : <Plus aria-hidden />}Create draft</button></form>
     </Dialog>
   </div>;
 }
@@ -119,15 +122,19 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [contextReady, setContextReady] = useState(false);
+  // The AI proposal placed in the form; saving the role brief applies it (one save, one scorecard run).
+  const [proposalJobId, setProposalJobId] = useState<number | null>(null);
   const [confirm, confirmation] = useConfirm();
   const version = vacancy?.versions?.find(v => v.id === versionId);
   const locked = version?.status !== "draft" || vacancy?.status === "archived";
   const approvedId = version?.status === "approved" && vacancy?.status !== "archived" ? version.id : null;
-  const readiness = useVacancyReadiness(id, approvedId);
+  const readiness = useVacancyReadiness(id, approvedId, Boolean(vacancy?.is_external));
+  const editorTabs = EDITOR_TABS.filter(([key]) => vacancy?.is_external ? key !== "questions" : key !== "external");
   function accept(record: Vacancy, preferred?: number | null) {
     setVacancy(record);
+    setTab(current => record.is_external && current === "questions" ? "brief" : current);
     const chosen = record.versions?.find(v => v.id === preferred) ?? record.versions?.find(v => v.id === record.draft_id) ?? record.versions?.[0];
-    setVersionId(chosen?.id ?? null); setBrief(chosen ? editableBrief(chosen) : null); setDirty(false);
+    setVersionId(chosen?.id ?? null); setBrief(chosen ? editableBrief(chosen) : null); setDirty(false); setProposalJobId(null);
   }
   // A linked version and section apply once, on the first load; later reloads keep the staff member's choice.
   const linked = useRef(focus ?? null);
@@ -186,7 +193,8 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
   const salaryError = brief && brief.salary_min != null && brief.salary_max != null && brief.salary_min > brief.salary_max ? "Minimum salary cannot exceed the maximum." : "";
   const cgpaError = brief?.min_cgpa != null && brief.min_cgpa > 4 ? "CGPA must be between 0.00 and 4.00." : "";
   const experienceError = brief?.min_experience_years != null && brief.min_experience_years > 50 ? "Enter 50 years or fewer." : "";
-  const validInputs = Boolean(brief?.title.trim()) && !salaryError && !cgpaError && !experienceError;
+  const missingBriefFields = ([['title', 'Role title'], ['seniority', 'Seniority'], ['employment_type', 'Employment type'], ['location', 'Location'], ['jd', 'Job description'], ['responsibilities', 'Responsibilities']] as const).filter(([key]) => !brief?.[key]?.trim()).map(([, label]) => label);
+  const validInputs = missingBriefFields.length === 0 && !salaryError && !cgpaError && !experienceError;
   // Salary is advertised pay, not scorecard evidence: only role-context edits retire the scorecard.
   const contextDirty = Boolean(dirty && brief && version && (["title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode", "min_cgpa", "min_experience_years"] as const).some(key => brief[key] !== editableBrief(version)[key]));
   const approveReady = !dirty && version && !version.approval_errors.length && !locked;
@@ -205,8 +213,8 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
     <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_290px] xl:gap-8">
       <div className="min-w-0">
         <div ref={tabsRef} className="glass mb-6 flex flex-wrap items-center gap-1 rounded-[1.75rem] p-1.5 xl:flex-nowrap xl:rounded-full" role="tablist" aria-label="Vacancy editor">
-          {EDITOR_TABS.map(([value, label, Icon]) => <button key={value} id={`tab-${value}`} role="tab" aria-controls={`panel-${value}`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onKeyDown={event => {
-            const tabs = EDITOR_TABS.map(([key]) => key);
+          {editorTabs.map(([value, label, Icon]) => <button key={value} id={`tab-${value}`} role="tab" aria-controls={`panel-${value}`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onKeyDown={event => {
+            const tabs = editorTabs.map(([key]) => key);
             const index = tabs.indexOf(value);
             const next = event.key === "ArrowRight" ? tabs[(index + 1) % tabs.length] : event.key === "ArrowLeft" ? tabs[(index + tabs.length - 1) % tabs.length] : event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length - 1] : null;
             if (next) { event.preventDefault(); setTab(next); document.getElementById(`tab-${next}`)?.focus(); }
@@ -218,15 +226,16 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
           {tab === "brief" && <div className="space-y-6">
           {version && <>
             <ProjectContext key={version.id} vacancyId={id} versionId={version.id} onReady={setContextReady} />
-            <DraftingPanel vacancyId={id} version={version} kind="vacancy" dirty={dirty} formBrief={brief} contextReady={contextReady} onApplied={record => accept(record, version.id)} />
+            <DraftingPanel vacancyId={id} version={version} kind="vacancy" dirty={dirty} formBrief={brief} contextReady={contextReady} filledJobId={proposalJobId}
+              onFill={(jobId, fields) => { change(fields); setProposalJobId(jobId); }} />
           </>}
           <fieldset disabled={locked || busy} className={cn(cardClass, "min-w-0 space-y-6 p-5 sm:p-7")}>
             <div><h2 className="text-lg font-semibold">Define the role</h2><p className="mt-1 text-sm text-slate-500">Be specific about the work and the level of ownership.</p></div>
-            <Field label="Role title"><input aria-label="Role title" value={brief.title} maxLength={200} onChange={e => change({ title: e.target.value })} className={cn(inputClass, "h-11")} /></Field>
+            <Field label="Role title"><input aria-label="Role title" required value={brief.title} maxLength={200} onChange={e => change({ title: e.target.value })} className={cn(inputClass, "h-11")} /></Field>
             <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
-              <Field label="Seniority"><select aria-label="Seniority" value={brief.seniority} onChange={e => change({ seniority: e.target.value })} className={selectClass}><option value="">Choose level</option>{["intern", "junior", "mid", "senior", "lead", "manager"].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</select></Field>
-              <Field label="Employment type"><select aria-label="Employment type" value={brief.employment_type} onChange={e => change({ employment_type: e.target.value })} className={selectClass}><option value="">Choose type</option>{["full_time", "part_time", "contract", "internship", "temporary"].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1).replaceAll("_", " ")}</option>)}</select></Field>
-              <Field label="Location"><input aria-label="Location" value={brief.location} maxLength={200} onChange={e => change({ location: e.target.value })} placeholder="e.g. Kuala Lumpur" className={cn(inputClass, "h-11")} /></Field>
+              <Field label="Seniority"><select aria-label="Seniority" required value={brief.seniority} onChange={e => change({ seniority: e.target.value })} className={selectClass}><option value="">Choose level</option>{["intern", "junior", "mid", "senior", "lead", "manager"].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</select></Field>
+              <Field label="Employment type"><select aria-label="Employment type" required value={brief.employment_type} onChange={e => change({ employment_type: e.target.value })} className={selectClass}><option value="">Choose type</option>{["full_time", "part_time", "contract", "internship", "temporary"].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1).replaceAll("_", " ")}</option>)}</select></Field>
+              <Field label="Location"><input aria-label="Location" required value={brief.location} maxLength={200} onChange={e => change({ location: e.target.value })} placeholder="e.g. Kuala Lumpur" className={cn(inputClass, "h-11")} /></Field>
               <Field label="Work mode" hint="Optional"><select aria-label="Work mode" value={brief.work_mode} onChange={e => change({ work_mode: e.target.value })} className={selectClass}><option value="">Choose work mode</option>{WORK_MODES.map(([v, text]) => <option key={v} value={v}>{text}</option>)}</select></Field>
             </div>
             <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
@@ -234,16 +243,19 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
               <Field label="Minimum years of experience" hint="Optional" error={experienceError}><input aria-label="Minimum years of experience" inputMode="numeric" placeholder="e.g. 2" value={brief.min_experience_years ?? ""} aria-invalid={Boolean(experienceError)} onChange={e => { const digits = e.target.value.replace(/\D/g, "").slice(0, 3); change({ min_experience_years: digits ? Number(digits) : null }); }} className={cn(inputClass, "h-11 tabular-nums")} /></Field>
             </div>
             <SalaryField brief={brief} error={salaryError} onChange={change} />
-            <Field label="Job description"><textarea aria-label="Job description" value={brief.jd} maxLength={20000} rows={6} onChange={e => change({ jd: e.target.value })} placeholder="Describe the purpose of this role and its contribution to the team…" className={textareaClass} /></Field>
-            <Field label="Responsibilities"><textarea aria-label="Responsibilities" value={brief.responsibilities} maxLength={20000} rows={5} onChange={e => change({ responsibilities: e.target.value })} placeholder="What will this person own and deliver?" className={textareaClass} /></Field>
+            <Field label="Job description"><textarea aria-label="Job description" required value={brief.jd} maxLength={20000} rows={6} onChange={e => change({ jd: e.target.value })} placeholder="Describe the purpose of this role and its contribution to the team…" className={textareaClass} /></Field>
+            <Field label="Responsibilities"><textarea aria-label="Responsibilities" required value={brief.responsibilities} maxLength={20000} rows={5} onChange={e => change({ responsibilities: e.target.value })} placeholder="What will this person own and deliver?" className={textareaClass} /></Field>
             <div className="flex flex-col gap-4 border-t border-slate-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs leading-5 text-slate-500">Junior and senior roles should use different responsibilities, criteria and evidence anchors.</p>
-              {!locked && version && <button type="button" disabled={busy || !validInputs || !dirty} onClick={() => void run(`/versions/${version.id}`, "PUT", { ...brief!, revision: version.revision })} className={buttonClass({ className: "shrink-0 self-end sm:self-auto" })}>{busy ? <Spinner /> : <Save aria-hidden />}Save role brief</button>}
+              <p className="text-xs leading-5 text-slate-500">Junior and senior roles should use different responsibilities, criteria and evidence anchors.{!locked && missingBriefFields.length > 0 && <span className="mt-2 block" role="status">Complete before saving: {missingBriefFields.join(", ")}.</span>}{!locked && !dirty && missingBriefFields.length === 0 && <span className="mt-2 block" role="status">All changes are saved. Edit any field to save again.</span>}</p>
+              {!locked && version && <button type="button" disabled={busy || !validInputs || !dirty} onClick={() => void (proposalJobId
+                ? run(`/versions/${version.id}/drafting/vacancy/jobs/${proposalJobId}/apply`, "POST", { revision: version.revision, review_confirmed: true, brief }).then(() => window.dispatchEvent(new Event("wehire:workflow-updated")))
+                : run(`/versions/${version.id}`, "PUT", { ...brief!, revision: version.revision }))} className={buttonClass({ className: "shrink-0 self-end sm:self-auto" })}>{busy ? <Spinner /> : dirty || missingBriefFields.length ? <Save aria-hidden /> : <Check aria-hidden />}{dirty || missingBriefFields.length ? "Save role brief" : "Role brief saved"}</button>}
             </div>
           </fieldset>
           {version && <SalaryResearchPanel key={`salary-${version.id}`} vacancyId={id} version={version} dirty={dirty} onApplied={record => accept(record, version.id)} />}
           </div>}
 
+          {tab === "external" && vacancy.is_external && <ExternalScreening vacancyId={id} approved={version?.status === "approved"} />}
           {tab === "interview" && (version?.status === "approved" ? <DraftingPanel vacancyId={id} version={version} kind="interview" /> : <Alert tone="info">Approve a vacancy configuration before drafting interview questions.</Alert>)}
           {tab === "scorecard" && <div className="space-y-3">
             {version && <>
@@ -273,14 +285,14 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
               <div aria-hidden className="mt-3.5 grid grid-cols-4 gap-1.5">{steps.map((state, index) => <span key={index} className={cn("h-1 rounded-full transition-colors duration-500", state === "done" ? "bg-emerald-500" : state === "attention" ? "bg-amber-400" : "bg-slate-200")} />)}</div>
             </div>
             <ol className="px-5 pt-4">
-              <ReadinessItem icon={FileText} title="Role brief" state={briefState} live detail={dirty ? "Unsaved changes" : version?.role_brief_errors.length ? "Draft saved · details can be completed later" : "Saved and complete"} />
+              <ReadinessItem icon={FileText} title="Role brief" state={briefState} live detail={dirty ? "Unsaved changes" : version?.role_brief_errors.length ? "Fill in the required fields and save" : "Saved and complete"} />
               <ReadinessItem icon={ClipboardCheck} title="Scorecard" state={scoreState} detail={dirty ? "Save role changes before review" : version?.scorecard_state === "ready" ? "Ready for review" : version?.scorecard_state === "needs_review" ? "Saved scorecard needs validation" : "Awaiting AI generation"}>
                 {!dirty && version?.scorecard_state === "ready" && <div className="mt-2.5">
                   <div className="flex items-center justify-between text-[11px] text-slate-500"><span>Weight allocated</span><span className="font-medium tabular-nums text-slate-700">{Number(version.weight_total)}%</span></div>
                   <div aria-hidden className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[linear-gradient(90deg,#8b5cf6,#6366f1)] transition-[width] duration-700" style={{ width: `${weight}%` }} /></div>
                 </div>}
               </ReadinessItem>
-              <ReadinessItem icon={ClipboardList} title="Mandatory questions" state={mandatoryState} live detail={mandatoryDetail} />
+              {!vacancy.is_external && <ReadinessItem icon={ClipboardList} title="Mandatory questions" state={mandatoryState} live detail={mandatoryDetail} />}
               <ReadinessItem icon={MessagesSquare} title="Interview questions" state={interviewState} live last detail={interviewDetail} />
             </ol>
             <div className="px-5 pb-5">
@@ -289,8 +301,12 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
               {!dirty && version && version.scorecard_state !== "awaiting_generation" && version.approval_errors.length > 0 && <ul className="mt-4 space-y-2">{version.approval_errors.map(e => <li key={e} className="flex gap-2 text-xs leading-5 text-slate-500"><ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 text-amber-500" />{e}</li>)}</ul>}
               {!locked && version?.scorecard_state === "awaiting_generation" && <p className="mt-3 text-xs leading-5 text-slate-500">Approval unlocks after a complete scorecard is available and validated.</p>}
               {!locked && <p className="mt-4 text-xs leading-5 text-slate-500">Any assigned HR or hiring manager can approve the completed configuration. Candidates can apply once its mandatory questions are published, or straight after approval if it has none.</p>}
-              {!locked && version ? <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: "This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.", confirmLabel: "Approve version" })) void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision }); }} className={buttonClass({ className: "mt-4 w-full" })}><ShieldCheck aria-hidden />Approve version</button> :
-                locked && <p className="mt-1 flex items-center gap-2.5 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs leading-5 text-emerald-800 ring-1 ring-inset ring-emerald-200/70"><LockKeyhole aria-hidden className="size-3.5 shrink-0" />{vacancy.status === "archived" ? "Archived · read-only" : readiness.mandatoryState === "done" || readiness.mandatoryState === "not_required" ? "Approved · open to candidates" : readiness.mandatoryState === "locked" ? "Approved · locked" : "Approved. Candidates can apply once the mandatory questions are published."}</p>}
+              {!locked && version ? <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: `This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.${version.mandatory_rules.length && !vacancy.is_external
+                ? vacancy.approved_version_id
+                  ? " Candidates will stop seeing this vacancy until the mandatory questions for this version are published."
+                  : " Candidates can see and apply once its mandatory questions are published."
+                : ""}`, confirmLabel: "Approve version" })) void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision }); }} className={buttonClass({ className: "mt-4 w-full" })}><ShieldCheck aria-hidden />Approve version</button> :
+                locked && <p className="mt-1 flex items-center gap-2.5 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs leading-5 text-emerald-800 ring-1 ring-inset ring-emerald-200/70"><LockKeyhole aria-hidden className="size-3.5 shrink-0" />{vacancy.status === "archived" ? "Archived · read-only" : vacancy.is_external ? "Approved · external screening only" : readiness.mandatoryState === "done" || readiness.mandatoryState === "not_required" ? "Approved · open to candidates" : readiness.mandatoryState === "locked" ? "Approved · locked" : "Approved. Candidates can apply once the mandatory questions are published."}</p>}
             </div>
           </section>;
         })()}
@@ -316,20 +332,30 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
         </section>
 
         <nav aria-label="Vacancy actions" className={cn(cardClass, "space-y-0.5 overflow-hidden p-1.5")}>
-          {vacancy.status !== "archived" && !locked && version && <SideAction icon={Trash2} label="Discard draft" hint="Approved history is kept" tone="danger" disabled={busy} onClick={async () => { if (await confirm({ title: "Discard this draft?", message: "The draft is soft-deleted. Approved history is preserved.", confirmLabel: "Discard draft", tone: "danger" })) void run(`/versions/${version.id}`, "DELETE", { revision: version.revision }); }} />}
+          {vacancy.status !== "archived" && !locked && version && <SideAction icon={Trash2} label="Discard draft" hint="Approved history is kept" tone="danger" disabled={busy} onClick={async () => {
+            const only = !vacancy.approved_version_id && (vacancy.versions?.length ?? 0) <= 1;
+            if (!await confirm(only
+              ? { title: "Discard this vacancy?", message: "This vacancy has never been approved, so discarding its only draft removes the vacancy from your workspace and the candidate portal. Administrators can still see it under archived vacancies.", confirmLabel: "Discard vacancy", tone: "danger" }
+              : { title: "Discard this draft?", message: "The draft is removed. Approved versions stay as they are.", confirmLabel: "Discard draft", tone: "danger" })) return;
+            setBusy(true); setError("");
+            try {
+              const record = await request<Vacancy>(`${base}/${id}/versions/${version.id}`, "DELETE", { revision: version.revision });
+              if (record.discarded) onBack(); else accept(record);
+            } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+          }} />}
           {vacancy.status !== "archived" && <SideAction icon={Archive} label="Archive vacancy" hint="Make this vacancy read-only" tone="danger" disabled={busy} onClick={async () => { if (await confirm({ title: "Archive this vacancy?", message: "The vacancy becomes read-only. All versions and assignments remain available to authorised staff.", confirmLabel: "Archive vacancy", tone: "danger" })) void run("/archive", "POST"); }} />}
           <SideAction icon={ArrowLeft} label="Recruitment workspace" hint="Back to your vacancies" href="/staff" />
         </nav>
       </aside>
     </div>
-    <AnimatePresence>{docked && <DockedTabs key="dock" tab={tab} onSelect={value => jumpTo(value)} onTop={() => jumpTo(null)} />}</AnimatePresence>
-    <VacancyReadyAcknowledgement vacancyId={id} versionId={approvedId} version={version?.version} title={brief?.title || vacancy.title}
-      readiness={readiness} onPreview={() => jumpTo("preview")} />
+    <AnimatePresence>{docked && <DockedTabs external={Boolean(vacancy?.is_external)} key="dock" tab={tab} onSelect={value => jumpTo(value)} onTop={() => jumpTo(null)} />}</AnimatePresence>
+    {!vacancy?.is_external && <VacancyReadyAcknowledgement vacancyId={id} versionId={approvedId} version={version?.version} title={brief?.title || vacancy.title}
+      readiness={readiness} onPreview={() => jumpTo("preview")} />}
     {confirmation}
   </>;
 }
 
-const EDITOR_TABS = [["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye], ["questions", "Mandatory questions", ClipboardList], ["interview", "Interview questions", MessagesSquare]] as const;
+const EDITOR_TABS = [["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye], ["questions", "Mandatory questions", ClipboardList], ["interview", "Interview questions", MessagesSquare], ["external", "External screening", FileText]] as const;
 /** Role details on a list card, mirroring the candidate vacancy card; missing values are simply omitted. */
 function CardDetails({ details: d }: { details: VacancyDetails }) {
   const salary = formatSalary(d);
@@ -362,7 +388,7 @@ function useWideRail() {
 }
 
 /** Section tabs docked to the left gutter (or the bottom edge on narrower screens) once the tab bar scrolls away. */
-function DockedTabs({ tab, onSelect, onTop }: { tab: EditorTab; onSelect: (value: EditorTab) => void; onTop: () => void }) {
+function DockedTabs({ tab, onSelect, onTop, external = false }: { external?: boolean; tab: EditorTab; onSelect: (value: EditorTab) => void; onTop: () => void }) {
   const wide = useWideRail();
   const reduce = useReducedMotion();
   const offset = (distance: number) => reduce ? {} : wide ? { x: -distance } : { y: distance };
@@ -383,7 +409,7 @@ function DockedTabs({ tab, onSelect, onTop }: { tab: EditorTab; onSelect: (value
     className={cn("pointer-events-none fixed z-30 flex", wide ? "inset-y-0 items-center" : "inset-x-0 bottom-5 justify-center")}
     style={wide ? { left: "max(0.75rem, calc((100vw - 74rem) / 2 - 3.75rem))" } : undefined}>
     <nav aria-label="Vacancy sections" className={cn("glass-solid pointer-events-auto relative flex gap-1 rounded-full p-1.5", wide ? "flex-col" : "flex-row")}>
-      {EDITOR_TABS.map(([value, label, Icon]) => {
+      {EDITOR_TABS.filter(([key]) => external ? key !== "questions" : key !== "external").map(([value, label, Icon]) => {
         const active = tab === value;
         return <motion.button key={value} type="button" variants={item} onClick={() => onSelect(value)} aria-label={label} aria-current={active ? "page" : undefined}
           className={cn(button, active ? "text-white dark:text-[#111114]" : "text-slate-500 hover:text-slate-900")}>

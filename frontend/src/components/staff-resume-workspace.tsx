@@ -134,13 +134,13 @@ function ApplicationReview({ application, vacancyStatus }: { application: StaffA
   }, [application.application_id, refresh]);
   const active = documents[0];
   return <section aria-label="Application resume review" className={cn(cardClass, "min-w-0 p-5 sm:p-7")}>
-    <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-brand-600">Resume review</p><h2 className="mt-2 break-all text-lg font-semibold">{application.candidate_email}</h2></div><button onClick={() => { setLoading(true); setRefresh(value => value + 1); }} disabled={loading} className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden />Refresh files</button></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-brand-600">Resume review</p><h2 className="mt-2 break-all text-lg font-semibold">{application.candidate_email}</h2>{application.is_external && <Badge tone="neutral">External screening</Badge>}</div><button onClick={() => { setLoading(true); setRefresh(value => value + 1); }} disabled={loading} className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden />Refresh files</button></div>
     {error && <div className="mt-4"><Alert>{error}</Alert></div>}
     {loading ? <p role="status" className="mt-6 flex items-center gap-2 text-sm"><Spinner />Loading resume files…</p> : !active ? <div className="mt-6 rounded-2xl bg-slate-50 p-8 text-center"><FileText aria-hidden className="mx-auto size-9 text-slate-400" /><p className="mt-3 text-sm text-slate-500">This candidate has not submitted a resume yet.</p></div> : <>
       <DocumentReview key={active.id} document={active} latest={active.id === documents[0]?.id} canExtract={vacancyStatus === "approved"} />
     </>}
-    <div className="my-6"><AssessmentResults applicationId={application.application_id}/></div>
-    <EligibilityReview key={application.application_id} applicationId={application.application_id} />
+    <div className="my-6">{!application.is_external && <AssessmentResults applicationId={application.application_id}/>}</div>
+    {application.is_external ? <p className="mt-6 border-t border-slate-200/70 pt-5 text-sm text-slate-500">External resume screening · Mandatory eligibility, DISC and IQ are not required.</p> : <EligibilityReview key={application.application_id} applicationId={application.application_id} />}
   </section>;
 }
 

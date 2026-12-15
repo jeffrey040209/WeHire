@@ -32,6 +32,10 @@ class Proposal(Input):
         return self
 
 
+class ExternalProposal(Proposal):
+    mandatory_rules: list[RuleInput] = Field(max_length=0)
+
+
 class GenerationRequest(RevisionInput):
     parent_job_id: int | None = Field(default=None, gt=0, strict=True)
     instruction: str = Field(default="", max_length=4000)
@@ -47,6 +51,7 @@ class GenerationSnapshot(Input, StoredAICompatibility):
     configuration_id: int = Field(gt=0, strict=True)
     source_revision: int = Field(gt=0, strict=True)
     brief: RoleBriefInput
+    is_external: bool = False
     provider: Literal["alibaba"] = "alibaba"
     model: str = Field(min_length=1, max_length=100)
     base_url: str = Field(min_length=1, max_length=500)

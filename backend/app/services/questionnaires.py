@@ -15,6 +15,8 @@ from app.services import audit,jobs,vacancies
 
 def source(db,auth,vacancy_id,configuration_id,*,lock=False):
     vacancy=vacancies.scoped(db,vacancy_id,auth.user.id,lock=lock)
+    if vacancy.is_external:
+        raise jobs.JobError(409, "Mandatory questions do not apply to external vacancies")
     return vacancy,vacancies.get_version(db,vacancy,configuration_id)
 
 def rules(db,configuration_id):

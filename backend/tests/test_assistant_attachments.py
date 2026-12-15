@@ -74,7 +74,11 @@ def test_history_versions_archived_files_and_empty_kind(harness,monkeypatch):
     h=harness;app=attachment_fixture(h,monkeypatch)
     headers(h,'bob')
     head=headers(h,'bob')
-    replacement=upload(h,f'/applications/{app.id}/resumes',{**head,'Idempotency-Key':'chat-docx-version'},docx(),'resume.docx')
+    # Submitted resumes are final now; applications from before that rule can still hold two versions.
+    from app.services import application_policy
+    with pytest.MonkeyPatch.context() as legacy_rules:
+        legacy_rules.setattr(application_policy,'can_submit',lambda *args:True)
+        replacement=upload(h,f'/applications/{app.id}/resumes',{**head,'Idempotency-Key':'chat-docx-version'},docx(),'resume.docx')
     assert replacement.status_code==201,replacement.text
     headers(h,'hr')
     latest,_=assistant_attachments.listing(h.db,h.users['hr'].id,AttachmentListInput(application_id=app.id,kind='resume'))

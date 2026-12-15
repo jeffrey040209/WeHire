@@ -8,14 +8,14 @@ export const SCAN = { delay: 0.35, duration: 2.1, every: 8 };
 
 const ROWS = 26;
 
-/** Deterministic pseudo-random numbers so server and client render the same résumé lines. */
+/** Deterministic pseudo-random numbers so server and client render the same resume lines. */
 function seeded(seed: number) {
   let value = seed;
   return () => { value = (value * 16807) % 2147483647; return (value - 1) / 2147483646; };
 }
 
 type Bar = { width: number; match: boolean };
-/** Each row reads like a line of a résumé: a few segments of varying length; some are "evidence" the scan picks out. */
+/** Each row reads like a line of a resume: a few segments of varying length; some are "evidence" the scan picks out. */
 const LINES: Bar[][] = (() => {
   const random = seeded(20261210);
   return Array.from({ length: ROWS }, () => {
@@ -25,7 +25,7 @@ const LINES: Bar[][] = (() => {
 })();
 
 /**
- * A receding plane of résumé lines that drifts slowly. A band of light sweeps it on a loop and the
+ * A receding plane of resume lines that drifts slowly. A band of light sweeps it on a loop and the
  * "evidence" lines flare as it passes, then settle to a soft glow. Static when `still` (reduced motion).
  */
 export function EvidenceField({ still, className }: { still: boolean; className?: string }) {

@@ -2,7 +2,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, Numeric, String, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, SoftDeleteMixin
@@ -15,6 +15,7 @@ class VacancyLifecycle(SoftDeleteMixin, Base):
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
     vacancy_id: Mapped[int] = mapped_column(ForeignKey("vacancies.id", ondelete="RESTRICT"), unique=True)
     status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
+    is_external: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
 class VacancyConfiguration(SoftDeleteMixin, Base):

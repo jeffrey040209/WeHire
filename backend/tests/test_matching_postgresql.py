@@ -20,6 +20,7 @@ from app.models import Application,VacancyConfiguration,ScreeningResult,JobResul
 from app.schemas.matching import MatchingRequest,MatchingSnapshot
 from app.services import matching,jobs,application_context
 from app.workers.process_jobs import Worker
+from job_helpers import skip_indexing
 
 
 def prepare(q,monkeypatch):
@@ -33,6 +34,7 @@ def prepare(q,monkeypatch):
     worker=Worker(sessions=q.sessions);worker.register();assert worker.tick()
     with q.sessions() as db:
         case.extraction=evidence_store.runs(db,case.document)[0].id
+        skip_indexing(db);db.commit()
     return case
 
 

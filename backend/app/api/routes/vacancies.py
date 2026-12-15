@@ -9,7 +9,7 @@ from app.core.permissions import require_staff
 from app.core.security import AuthContext, require_csrf
 from app.crud import vacancies as store
 from app.db.session import get_db_session
-from app.schemas.vacancy import CloneInput, RoleBriefInput, RevisionInput, UpdateRoleBriefInput
+from app.schemas.vacancy import CloneInput, CreateVacancyInput, RevisionInput, UpdateRoleBriefInput
 from app.services import vacancies as service
 
 router = APIRouter(prefix="/staff/vacancies", tags=["vacancies"], dependencies=[Depends(require_staff)])
@@ -33,7 +33,7 @@ def list_vacancies(q: str = Query(default="", max_length=200), status: Literal["
 
 
 @router.post("", status_code=201)
-def create_vacancy(payload: RoleBriefInput, auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):
+def create_vacancy(payload: CreateVacancyInput, auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):
     return call(service.create, db, payload, auth.user.id)
 
 

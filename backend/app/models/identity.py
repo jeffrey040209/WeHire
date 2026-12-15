@@ -49,6 +49,10 @@ class Vacancy(SoftDeleteMixin, Base):
     lifecycle: Mapped["VacancyLifecycle | None"] = relationship("VacancyLifecycle", uselist=False, lazy="selectin")
 
     @property
+    def is_external(self) -> bool:
+        return bool(self.lifecycle and self.lifecycle.is_external)
+
+    @property
     def status(self) -> str:
         return self.lifecycle.status if self.lifecycle is not None else "draft"
 
@@ -73,8 +77,9 @@ class Application(SoftDeleteMixin, Base):
     __table_args__ = (UniqueConstraint("id","vacancy_id",name="uq_application_vacancy_scope"),
         Index("ix_applications_candidate_vacancy_created", "candidate_user_id", "vacancy_id", "created_at"))
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
-    candidate_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    candidate_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     vacancy_id: Mapped[int] = mapped_column(ForeignKey("vacancies.id", ondelete="RESTRICT"), index=True)
+    external_name: Mapped[str | None] = mapped_column(String(255))
 
 
 class LoginRateLimit(SoftDeleteMixin, Base):

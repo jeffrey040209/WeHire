@@ -1,0 +1,76 @@
+"""Scoped external resume intake; file receipt and explicit screening are separate actions."""
+from hashlib import sha256
+from pathlib import Path
+from app.crud import external_screening as store, documents as files
+from app.services import vacancies, documents, application_context, audit, recruitment_pipeline, jobs
+
+
+def scoped(db, vacancy_id, actor_id, *, lock=False):
+    vacancy = vacancies.scoped(db, vacancy_id, actor_id, lock=lock)
+    if not vacancy.is_external:
+        raise jobs.JobError(409, "External uploads require an external vacancy")
+    if vacancy.status != "approved":
+        raise jobs.JobError(409, "Approve this external vacancy and scorecard before uploading resumes")
+    return vacancy
+
+
+def upload(db, vacancy_id, auth, key, name, data, kind, text):
+    vacancy = scoped(db, vacancy_id, auth.user.id, lock=True)
+    digest = sha256(data).hexdigest()
+    request_key = sha256(key.encode()).hexdigest()
+    receipt = store.receipt(db, vacancy.id, request_key, digest)
+    if receipt:
+        app = files.application(db, receipt.application_id)
+        doc = store.latest_document(db, receipt.application_id)
+        if receipt.deleted_at is not None or app is None or doc is None or receipt.content_hash != digest:
+            raise jobs.JobError(409, "Upload key or file belongs to an archived or different submission")
+        db.commit()
+        return {"application_id": app.id, "document": documents.view(doc), "replayed": True}
+    config = files.approved_configuration(db, vacancy.id)
+    if config is None:
+        raise jobs.JobError(409, "Approved scorecard unavailable")
+    app = store.add_application(db, vacancy.id, Path(name).stem[:255])
+    application_context.pin(db, app, config, auth.user.id, "staff_external")
+    doc = files.add(db, app.id, config.id, auth.user.id, name, kind, documents.MEDIA[kind], data, text)
+    store.add_receipt(db, vacancy_id=vacancy.id, application_id=app.id, uploaded_by=auth.user.id,
+        request_key=request_key, content_hash=digest)
+    audit.record(db, "external.resume_uploaded", actor_id=auth.user.id, vacancy_id=vacancy.id,
+        application_id=app.id, configuration_id=config.id)
+    db.commit()
+    return {"application_id": app.id, "document": documents.view(doc), "replayed": False}
+
+
+def listing(db, vacancy_id, auth, limit=20, offset=0):
+    scoped(db, vacancy_id, auth.user.id)
+    items = []
+    for app in store.page(db, vacancy_id, limit, offset):
+        doc = store.latest_document(db, app.id)
+        run = store.run(db, doc.id) if doc else None
+        items.append({"application_id": app.id, "name": app.external_name,
+            "document": documents.view(doc) if doc else None,
+            "progress": recruitment_pipeline.summary(db, run) if run else None})
+    return {"items": items, "limit": limit, "offset": offset}
+
+
+def start(db, vacancy_id, auth, payload):
+    scoped(db, vacancy_id, auth.user.id, lock=True)
+    if not recruitment_pipeline.enabled():
+        raise jobs.JobError(409, "Enable recruitment automation before starting external screening")
+    # Validate every selected record before queuing anything.
+    sources = []
+    for identifier in dict.fromkeys(payload.application_ids):
+        app = documents.owned(db, identifier, auth.user.id, staff=True)
+        if app.vacancy_id != vacancy_id or app.candidate_user_id is not None or not app.external_name:
+            raise jobs.JobError(404, "External submission not found")
+        doc = store.latest_document(db, app.id)
+        if doc is None: raise jobs.JobError(409, "Resume unavailable")
+        sources.append((app, doc))
+    for app, doc in sources:
+        run = store.run(db, doc.id)
+        if run is None:
+            run = recruitment_pipeline.new(db, "screening", vacancy_id, doc.configuration_id, auth.user.id, document=doc)
+            # Errors roll the whole enqueue transaction back; no successful acknowledgement for failed dispatch.
+            recruitment_pipeline.advance(db, run)
+        # Existing runs are never restarted by double clicks or another request key.
+    db.commit()
+    return {"accepted": len(sources)}

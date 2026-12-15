@@ -60,6 +60,11 @@ class RoleBriefInput(Input):
         return self
 
 
+class CreateVacancyInput(RoleBriefInput):
+    """The intake channel is fixed at creation; updates cannot change it."""
+    is_external: bool = Field(default=False, strict=True)
+
+
 class UpdateRoleBriefInput(RoleBriefInput):
     revision: int = Field(gt=0, strict=True)
 

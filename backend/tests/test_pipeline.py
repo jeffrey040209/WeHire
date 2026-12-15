@@ -9,7 +9,7 @@ from app.models import RecruitmentRun,GraphCheckpoint,ProcessingJob
 from app.services import recruitment_pipeline as pipeline,jobs
 from app.crud import jobs as job_store
 from pydantic import SecretStr
-from app.services import drafting, salary
+from app.services import drafting, salary, discovery
 from app.schemas.drafting import ReviewRequest, DraftRequest
 from test_drafting_postgresql import setup, auth, model
 from test_drafting import proposal
@@ -52,6 +52,8 @@ from app.workers.process_jobs import Worker
 
 
 def test_upload_graph_extract_match_and_atomic_checkpoint(queue,monkeypatch):
+    # Keep this screening test independent of the separately tested discovery approval trigger.
+    monkeypatch.setattr(discovery, 'on_approval', lambda *args: None)
     q=queue;case=prepare_resume(q,monkeypatch);q.settings.recruitment_automation_enabled=True
     monkeypatch.setattr(pipeline,'get_settings',lambda:q.settings)
     monkeypatch.setattr(matching,'get_settings',lambda:q.settings)
@@ -241,7 +243,8 @@ def test_manual_drafting_uses_auxiliary_graph_without_auto_applying(queue,monkey
         run=db.get(RecruitmentRun,rid);assert run.status=='awaiting_vacancy_review'
         drafting.apply(db,auth(q,db),vid,cid,job['id'],ReviewRequest(revision=revision,review_confirmed=True))
         assert run.status=='ready'
-        assert db.scalar(select(func.count()).select_from(ProcessingJob))==1
+        # The proposal is never auto-applied; once staff apply it, the complete brief queues exactly one scorecard.
+        assert [(j.task_type,j.status) for j in db.scalars(select(ProcessingJob).order_by(ProcessingJob.id))]==[('vacancy.generate','succeeded'),('scorecard.generate','queued')]
 
 
 def test_new_preparation_does_not_duplicate_pending_manual_work(queue,monkeypatch):

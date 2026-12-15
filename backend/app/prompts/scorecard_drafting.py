@@ -109,14 +109,21 @@ Return exactly one JSON object matching the supplied Pydantic schema. No Markdow
 extra keys. Every rating anchor is one concise sentence. Backend Decimal and rubric validation remains authoritative.
 """
 
-def system_prompt():
+EXTERNAL_RULES = """This is an external vacancy for staff-uploaded resume screening only.
+Return mandatory_rules as an empty list. Do not generate eligibility gates or candidate questions,
+even when the brief mentions minimum requirements. Use seniority and experience to calibrate
+professional capability anchors, without turning eligibility thresholds into weighted criteria.
+"""
+
+
+def system_prompt(*, is_external=False):
     return f"""Role: WeHire scorecard drafting assistant
 
 Instructions:
 {INSTRUCTIONS}
 
 Mandatory rule format:
-{MANDATORY_RULES}
+{EXTERNAL_RULES if is_external else MANDATORY_RULES}
 
 Constraints:
 {CONSTRAINTS}

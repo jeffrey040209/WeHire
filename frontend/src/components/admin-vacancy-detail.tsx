@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import { ArrowLeft, BriefcaseBusiness, Check, ChevronDown, ClipboardList, Eye, LayoutDashboard, MessagesSquare, PencilLine, UsersRound, ShieldAlert, ShieldCheck, type LucideIcon } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
 import { UserMenu } from "@/components/user-menu";
+import { ExternalScreening } from "@/components/external-screening";
 import { PotentialCandidates } from "@/components/potential-candidates";
 import { VacancyPreview } from "@/components/vacancy-workspace";
 import { Alert, Badge, Skeleton } from "@/components/ui/feedback";
@@ -23,12 +24,12 @@ type Questionnaire = { id: number; status: "draft" | "published"; created_at: st
 type Question = { question: string; topic: string; purpose: string; criterion_ids: number[]; expected_indicators: string[]; follow_ups: string[] };
 type InterviewSet = { id: number; application_id: number | null; saved: boolean; saved_at: string | null; created_at: string; questions: Question[]; assumptions: string[] };
 type Overview = {
-  id: number; title: string; status: "draft" | "approved" | "archived";
+  id: number; title: string; is_external?: boolean; status: "draft" | "approved" | "archived";
   versions: { id: number; version: number; status: "draft" | "approved" }[];
   configuration: Configuration | null; rules: Rule[]; questionnaire: Questionnaire | null;
   interview_sets: InterviewSet[]; criterion_names: Record<string, string>;
 };
-type Tab = "preview" | "questions" | "interview" | "potential";
+type Tab = "preview" | "questions" | "interview" | "potential" | "external";
 
 const statusTone = { draft: "warning", approved: "success", archived: "neutral" } as const;
 const back = "/admin?section=vacancies";
@@ -49,12 +50,15 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
   const config = data?.configuration ?? null;
   const questions = data?.questionnaire?.items.filter(item => item.kind === "question").length ?? 0;
   const savedSets = data?.interview_sets.filter(set => set.saved).length ?? 0;
-  const tabs: [Tab, string, LucideIcon, string | null][] = [
+  const allTabs: [Tab, string, LucideIcon, string | null][] = [
     ["preview", "Preview", Eye, config ? `v${config.version}` : null],
     ["questions", "Mandatory questions", ClipboardList, data?.questionnaire ? String(questions) : null],
     ["interview", "Interview questions", MessagesSquare, data?.interview_sets.length ? String(data.interview_sets[0]?.questions.length ?? 0) : null],
     ["potential", "Potential candidates", UsersRound, null],
+    ["external", "External screening", BriefcaseBusiness, null],
   ];
+
+  const tabs = allTabs.filter(([key]) => key === "external" ? data?.is_external : key === "questions" ? !data?.is_external : true);
 
   return <div className="min-h-dvh text-slate-900">
     <AppHeader caption="Administration" account={<UserMenu user={user} />} nav={[
@@ -70,7 +74,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
       {data && <>
         <Reveal className="mt-5 flex flex-wrap items-end justify-between gap-5">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2"><p className="font-mono text-xs text-slate-400">VAC-{String(data.id).padStart(3, "0")}</p><Badge tone={statusTone[data.status]} dot>{data.status}</Badge><Badge tone="neutral">Read-only</Badge></div>
+            <div className="flex flex-wrap items-center gap-2"><p className="font-mono text-xs text-slate-400">VAC-{String(data.id).padStart(3, "0")}</p><Badge tone={statusTone[data.status]} dot>{data.status}</Badge><Badge tone="neutral">{data.is_external ? "External vacancy" : "Candidate portal"}</Badge></div>
             <h1 className="mt-3 break-words text-3xl font-semibold tracking-tight sm:text-4xl">{config?.title || data.title}</h1>
             <p className="mt-2 text-sm text-slate-500">{config ? `${config.status === "approved" ? "Approved" : "Draft"} configuration · version ${config.version}` : "No configuration yet"}</p>
           </div>
@@ -97,6 +101,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
           <motion.div key={`${tab}-${config?.id}`} initial={popHidden} animate={popShown} transition={popTransition()}>
             {!config ? <Empty icon={BriefcaseBusiness} title="No configuration yet" body="This vacancy has no role brief. Staff assigned to it can start one in the vacancy studio." />
               : tab === "preview" ? <VacancyPreview brief={editableBrief(config)} version={config} />
+              : tab === "external" ? <ExternalScreening vacancyId={vacancyId} approved={data.status === "approved" && config.status === "approved"} />
               : tab === "potential" ? <PotentialCandidates key={config.id} vacancyId={vacancyId} configurationId={config.id} approved={config.status === "approved"} />
               : tab === "questions" ? <MandatoryQuestions rules={data.rules} questionnaire={data.questionnaire} approved={config.status === "approved"} />
               : <InterviewQuestions sets={data.interview_sets} names={data.criterion_names} approved={config.status === "approved"} savedCount={savedSets} />}

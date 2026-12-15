@@ -1,5 +1,7 @@
 "use client";
 
+import { ExternalVacancySwitch } from "@/components/external-vacancy-switch";
+
 import {
   Archive, ArrowLeft, BriefcaseBusiness, CheckCircle2, ChevronLeft, ChevronRight, FileStack, KeyRound, LayoutDashboard,
   Link2, Mail, Pencil, Plus, RefreshCw, Search, ShieldCheck, ShieldOff, UserCog, UserMinus, UserPlus, UserRoundCheck,
@@ -30,7 +32,7 @@ import { RecordId } from "@/components/ui/record-id";
 export type Section = "users" | "vacancies" | "assignments" | "applications";
 type ScreeningScore = { final_total: string | null; earned_points: string; assessed_weight: string; status: string };
 type ScoreScope = { configuration_id: number; vacancy_id: number; title: string; version: number };
-type Row = { screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
+type Row = { vacancy_status?: "draft" | "approved" | "archived"; screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number | null; is_external?: boolean; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
 type Page = { items: Row[]; total: number; score_scopes?: ScoreScope[] };
 
 function ApplicationScore({ row }: { row: Row }) {
@@ -122,7 +124,7 @@ function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolea
           else await adminRequest(`/admin/users/${state.row!.id}/roles/${value("role")}`, "DELETE");
           break;
         case "vacancy": {
-          const created = await adminRequest<{ id: number }>("/admin/vacancies", "POST", { title: value("title") });
+          const created = await adminRequest<{ id: number }>("/admin/vacancies", "POST", { title: value("title"), is_external: values.get("is_external") === "on" });
           // A new vacancy is only a title; continue straight into the studio to set up its brief, scorecard and approval.
           if (studio) { leaving = true; router.push(`/staff/vacancies?id=${created.id}`); return; }
           break;
@@ -165,6 +167,7 @@ function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolea
             <label className="block"><span className={fieldLabel}>Role</span><select name="role" className={selectClass}><option value="hr">HR</option><option value="hiring_manager">Hiring manager</option><option value="candidate">Candidate</option></select></label>
           </div>
         </>}
+        {state.mode === "vacancy" && <ExternalVacancySwitch disabled={pending} />}
         {["vacancy", "edit-vacancy"].includes(state.mode) && <TextField name="title" label="Vacancy title" icon={<BriefcaseBusiness />} required maxLength={200} defaultValue={state.row?.title ?? ""} hint={state.mode === "vacancy" ? studio ? "Next, you will set up the job description, scorecard and approval in the vacancy studio." : "Staff assigned to this vacancy set up the job description, scorecard and approval in the vacancy studio." : "Changes the vacancy title only."} />}
         {state.mode === "assignment" && <RecordPicker name="user_id" label="Staff member" resource="users" kind="staff" />}
         {state.mode === "assignment" && <RecordPicker name="vacancy_id" label="Vacancy" resource="vacancies" />}
@@ -180,7 +183,9 @@ function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolea
 }
 
 function StatusBadge({ row }: { row: Row }) {
-  return row.deleted_at ? <Badge tone="neutral" dot>Archived</Badge> : row.is_active === false ? <Badge tone="warning" dot>Disabled</Badge> : <Badge tone="success" dot>Active</Badge>;
+  // Vacancies: staff archive (read-only) and never-approved drafts are not "Active".
+  return row.deleted_at || row.vacancy_status === "archived" ? <Badge tone="neutral" dot>Archived</Badge>
+    : row.vacancy_status === "draft" ? <Badge tone="warning" dot>Draft</Badge> : row.is_active === false ? <Badge tone="warning" dot>Disabled</Badge> : <Badge tone="success" dot>Active</Badge>;
 }
 
 function recordHref(row: Row, section: Section) {
@@ -202,6 +207,7 @@ function RecordSummary({ row, section }: { row: Row; section: Section }) {
 
       </> : section === "applications" && recordHref(row, section) ? <Link href={recordHref(row, section)!} aria-label={`View screening results for ${row.email ?? `application ${row.id}`}`} className="rounded font-medium text-slate-900 underline-offset-4 [overflow-wrap:anywhere] hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{row.email ?? `Application ${row.id}`}</Link> : <p className="font-medium text-slate-900 [overflow-wrap:anywhere]">{row.email ?? row.title}</p>}
       {row.vacancy_title && <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-700"><BriefcaseBusiness aria-hidden className="size-3.5 shrink-0" /><span className="break-words">{row.vacancy_title}</span>{row.vacancy_id != null && <RecordId value={row.vacancy_id} className="text-[0.68rem]" />}</p>}
+      {row.is_external && <Badge tone="neutral" className="mt-1.5 text-[0.7rem]">External screening</Badge>}
       {row.roles && <div className="mt-1.5 flex flex-wrap gap-1">{row.roles.map(role => <Badge key={role} tone="neutral" className="text-[0.7rem]">{roleLabel(role)}</Badge>)}{row.is_admin && <Badge tone="brand" className="text-[0.7rem]"><ShieldCheck aria-hidden className="size-3" />administrator</Badge>}</div>}
     </div>
   </div>;

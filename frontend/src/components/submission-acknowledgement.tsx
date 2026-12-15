@@ -105,17 +105,10 @@ function Surface({ onClose, applicationId, roleTitle }: {
 
 /** Check mark drawn inside a double ring, with one soft ripple. */
 export function Seal({ reduce }: { reduce: boolean }) {
-  return <div aria-hidden className="relative mx-auto grid size-20 place-items-center">
-    {!reduce && <motion.span className="absolute inset-0 rounded-full ring-2 ring-emerald-400/50"
-      initial={{ scale: 0.8, opacity: 0.8 }} animate={{ scale: 1.6, opacity: 0 }} transition={{ duration: 1.4, delay: 0.45, ease: "easeOut" }} />}
-    <motion.span className="absolute inset-0 rounded-full bg-gradient-to-b from-emerald-50 to-white ring-1 ring-emerald-200 dark:from-emerald-400/15 dark:to-transparent dark:ring-emerald-400/30"
-      initial={{ scale: reduce ? 1 : 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 260, damping: 18, delay: 0.1 }} />
-    <span className="absolute inset-[7px] rounded-full border border-dashed border-emerald-300/80 dark:border-emerald-400/30" />
-    <motion.span className="relative grid size-12 place-items-center rounded-full bg-gradient-to-b from-emerald-500 to-emerald-600 shadow-[0_10px_24px_-8px_rgb(5_150_105/0.6)]"
-      initial={{ scale: reduce ? 1 : 0 }} animate={{ scale: 1 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 16, delay: 0.22 }}>
-      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="white" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-        <motion.path d="M5 12.5l4.5 4.5L19 7.5" initial={{ pathLength: reduce ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: reduce ? 0 : 0.45, delay: reduce ? 0 : 0.42, ease }} />
-      </svg>
-    </motion.span>
-  </div>;
+  return <motion.span aria-hidden className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-600 text-white dark:bg-emerald-500"
+    initial={{ scale: reduce ? 1 : 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: reduce ? 0 : 0.3, ease }}>
+    <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+      <motion.path d="M5 12.5l4.5 4.5L19 7.5" initial={{ pathLength: reduce ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: reduce ? 0 : 0.35, delay: reduce ? 0 : 0.2, ease }} />
+    </svg>
+  </motion.span>;
 }

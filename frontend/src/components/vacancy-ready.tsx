@@ -117,8 +117,6 @@ function Surface({ vacancyId, version, title, readiness, onClose, onPreview }: {
         transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 320, damping: 30 }}
         className="glass-solid pointer-events-auto relative w-full max-w-[31rem] overflow-hidden rounded-[2rem] text-center">
         <div aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-500 via-brand-400 to-emerald-500" />
-        {/* Soft light behind the seal. */}
-        <div aria-hidden className="pointer-events-none absolute left-1/2 top-0 h-48 w-[28rem] -translate-x-1/2 bg-[radial-gradient(closest-side,rgb(16_185_129/0.14),transparent)]" />
         <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-4 grid size-9 place-items-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
           <X aria-hidden className="size-5" />
         </button>

@@ -41,3 +41,12 @@ def finish_tool(db, identifier, **values):
     if row and row.status == "started":
         for key, value in values.items(): setattr(row, key, value)
     return row
+
+
+def active(db, vacancy_id, configuration_id):
+    return db.scalar(select(ProcessingJob).where(
+        ProcessingJob.vacancy_id == vacancy_id,
+        ProcessingJob.task_type == "salary.research",
+        ProcessingJob.payload["configuration_id"].as_integer() == configuration_id,
+        ProcessingJob.status.in_(["queued", "running"]),
+        ProcessingJob.deleted_at.is_(None)).order_by(ProcessingJob.id.desc()).limit(1))

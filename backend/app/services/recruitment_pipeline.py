@@ -99,7 +99,7 @@ def after_questions(db, run, config):
     return {'route': 'waiting', 'status': 'ready' if question_set and question_set.saved_by else 'awaiting_interview_review', 'job_id': job_id}
 
 
-def on_reviewed_stage(db, job, stage, actor_id):
+def on_reviewed_stage(db, job, stage, actor_id, *, previous_revision=None):
     """Resume only after an existing domain service completed its authorised human action."""
     run = store.by_scope(db, f'vacancy:{job.payload["configuration_id"]}')
     if run and run.state.get(f'{stage}_job_id') == job.id:
@@ -116,6 +116,13 @@ def on_reviewed_stage(db, job, stage, actor_id):
         else:
             _persistence.assign_value(run, ('status',), 'blocked')
             _persistence.assign_value(run, ('state',), {**run.state, 'error': 'automation_paused'})
+    # A separately applied salary changes only advertised pay. Advance the plan's
+    # revision fence only if it was current before this transaction; never mask a
+    # prior role edit or replace the plan's stage/job ownership.
+    if stage == 'salary' and run and run.state.get('options') and previous_revision is not None:
+        if run.state.get('expected_revision') == previous_revision:
+            config = vacancy_store.configuration(db, job.vacancy_id, run.configuration_id)
+            _persistence.assign_value(run, ('state',), {**run.state, 'expected_revision': config.revision})
     # Independently requested manual tasks also use checkpointed graph status.
     auxiliary = store.by_scope(db, f'auxiliary:{job.id}')
     if auxiliary:
@@ -133,7 +140,7 @@ def on_reviewed_stage(db, job, stage, actor_id):
 def on_auxiliary(db, job):
     if not enabled(): return
     run = store.by_scope(db, f'vacancy:{job.payload["configuration_id"]}')
-    if run and job.application_id is None and (run.state.get('options') or
+    if run and job.task_type != 'salary.research' and job.application_id is None and (run.state.get('options') or
             (job.task_type.startswith('interview.') and config_is_approved(db, run))):
         stage = {'vacancy': 'vacancy_draft', 'interview': 'interview', 'salary': 'salary'}[job.task_type.split('.')[0]]
         old = job_store.get(db, run.stage_job_id) if run.stage_job_id else None
@@ -151,6 +158,10 @@ def on_auxiliary(db, job):
         _persistence.assign_value(run, ('actor_id',), job.requested_by_id)
         safe_advance(db, run)
         return
+    on_independent(db, job)
+
+
+def on_independent(db, job):
     key = f'auxiliary:{job.id}'
     auxiliary = store.by_scope(db, key)
     if auxiliary is None:
@@ -170,6 +181,13 @@ def on_brief(db,vacancy,configuration,actor_id):
     _persistence.assign_value(run, ('actor_id',), actor_id)
     if run.state.get('options'):
         # A manually edited brief invalidates pending proposal inputs; do not silently regenerate.
+        safe_advance(db, run)
+        return
+    # A saved brief may change while a worker owns the prior snapshot. Let that
+    # job finish, then inspect will queue the new context without duplicate work.
+    active = scorecards.store.active(db, vacancy.id, configuration.id)
+    if active:
+        _persistence.assign_value(run, ('stage_job_id',), active.id)
         safe_advance(db, run)
         return
     # Changed drafts need explicit new generation, never apply an old proposal.
@@ -245,6 +263,12 @@ def inspect(db,run):
             raise jobs.JobError(409, "Task unavailable")
         if run.state.get('reviewed'):
             return {'route': 'waiting', 'status': 'ready', 'job_id': stage.id}
+        if stage.task_type.startswith('scorecard.'):
+            if scorecards.store.receipt(db, stage.id):
+                return {'route': 'waiting', 'status': 'ready', 'job_id': stage.id}
+            if not scorecards.current(db, stage):
+                raise jobs.JobError(409, "Scorecard inputs changed")
+            return {'route': 'waiting', 'status': 'awaiting_scorecard_review', 'job_id': stage.id}
         if stage.task_type == 'salary.research':
             _, current_config, _ = salary.record(db, auth, run.vacancy_id, run.configuration_id, stage.id)
             if salary.view(db, auth, stage, current_config)['stale']:
@@ -415,6 +439,14 @@ def guard_manual(db,configuration_id,document_id=None,*,stage=None):
         if sibling and sibling.status in {'queued', 'running'}:
             raise jobs.JobError(409,'Interview generation is already in progress')
         return
+    job=job_store.get(db,run.stage_job_id) if run and run.stage_job_id else None
+    parallel = bool(job and ((stage == 'salary' and job.task_type.startswith('scorecard.')) or
+        (stage == 'scorecard' and job.task_type == 'salary.research')))
+    if stage == 'salary' and (run is None or (not run.state.get('options') and
+            (job is None or job.status not in {'queued', 'running'}))):
+        return
+    if parallel:
+        return
     if stage and run and run.state.get('options'):
         config=vacancy_store.configuration(db,run.vacancy_id,configuration_id)
         options=run.state['options']
@@ -432,6 +464,11 @@ def guard_manual(db,configuration_id,document_id=None,*,stage=None):
 def on_manual(db,job):
     if not enabled():return
     document=_persistence.document_for_job(db, job) if job.application_id else None
+    existing = store.by_scope(db, f'vacancy:{job.payload["configuration_id"]}') if not document else None
+    active = job_store.get(db, existing.stage_job_id) if existing and existing.stage_job_id else None
+    if job.task_type.startswith('scorecard.') and active and active.task_type == 'salary.research' and active.status in {'queued', 'running'}:
+        on_independent(db, job)
+        return
     run=new(db,'screening' if document else 'vacancy',job.vacancy_id,job.payload['configuration_id'],job.requested_by_id,document=document)
     _persistence.assign_value(run, ('actor_id',), job.requested_by_id);_persistence.assign_value(run, ('stage_job_id',), job.id);_persistence.assign_value(run, ('status',), 'processing')
     if job.task_type.startswith('questionnaire.'):

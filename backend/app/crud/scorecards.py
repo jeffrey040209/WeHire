@@ -31,3 +31,12 @@ def save_receipt(db, job_id, config_id, revision, actor_id):
     db.add(record)
     db.flush()
     return record
+
+
+def active(db, vacancy_id, configuration_id):
+    return db.scalar(select(ProcessingJob).where(
+        ProcessingJob.vacancy_id == vacancy_id,
+        ProcessingJob.task_type.in_(TASKS),
+        ProcessingJob.payload["configuration_id"].as_integer() == configuration_id,
+        ProcessingJob.status.in_(["queued", "running"]),
+        ProcessingJob.deleted_at.is_(None)).order_by(ProcessingJob.id.desc()).limit(1))

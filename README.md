@@ -3919,3 +3919,18 @@ adds no repair calls, migrations, provider retries or score changes.
 ### Built-in DISC only
 
 Candidates now complete DISC only through the 28-group WeHire questionnaire. External DISC test links and report uploads are retired (the multipart DISC upload route rejects new requests). The external test catalogue and its administration accept IQ links only. Historical DISC reports and images remain available through existing authorised history/media APIs, but do not satisfy DISC completion or prevent a first built-in questionnaire response. IQ uploads and links are unchanged. No new migration or environment setting is required for this retirement.
+
+### Parallel salary research and scorecard generation
+
+Manual salary research has its own durable auxiliary run and can run alongside scorecard
+preparation for the same saved draft. Separate progress appears in each panel; returning to a
+tab loads the saved job without generating again. Duplicate active requests are rejected under
+the vacancy lock, while retries with the original idempotency key return the original job.
+Explicit preparation plans retain their automatic stage ordering and review gates; manual
+parallel requests do not replace their current stage.
+
+Salary freshness compares title, seniority, location, employment type, work mode, saved minimum
+experience (new research), and the compatible saved salary reference. An unrelated scorecard
+revision does not invalidate research. The configured expiry still applies. Applying salary
+rechecks these inputs and the latest draft revision under lock and preserves the scorecard.
+No migration, environment change, automatic regeneration or paid verification call is required.

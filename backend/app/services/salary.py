@@ -24,17 +24,27 @@ def source(db,user_id,vacancy_id,config_id,*,lock=False):
     if config.status not in {"draft","approved"}: raise jobs.JobError(409,"Use a live draft or approved configuration")
     return vacancy,config
 
-def current(config,snapshot):
-    return config.revision==snapshot.source_revision and all(getattr(config,key)==value for key,value in snapshot.role.items())
+def changed_inputs(config, snapshot):
+    """Compare research inputs, not unrelated scorecard/configuration revisions."""
+    changed = [key for key, value in snapshot.role.items() if getattr(config, key) != value]
+    reference = salary_reference(config, snapshot)
+    if any(reference[key] != getattr(snapshot, key) for key in ("internal_min", "internal_max", "comparison_basis")):
+        changed.append("salary_reference")
+    return changed
+
+
+def current(config, snapshot):
+    return not changed_inputs(config, snapshot)
 
 def view(db,auth,job,config):
     data=jobs.status(db,auth,job.id); snapshot=ResearchSnapshot.model_validate(job.payload)
     row=store.research(db,job.id)
     reviews=store.reviews(db,row.id) if row else []
     expired=(aware(job_store.clock(db))-datetime.fromisoformat(snapshot.as_of).replace(tzinfo=timezone.utc)).days>get_settings().salary_research_fresh_days
+    stale_reasons = changed_inputs(config, snapshot) + (["expired"] if expired else [])
     return {**data,"research_id":row.id if row else None,"configuration_revision":config.revision,"inputs":{key:getattr(snapshot,key) for key in
         ("experience_min","experience_max","currency","period","internal_min","internal_max")},
-        "stale":not current(config,snapshot) or expired,"reviews":[{"action":r.action,"reason":r.reason,
+        "stale":bool(stale_reasons),"stale_reasons":stale_reasons,"reviews":[{"action":r.action,"reason":r.reason,
             "actor_id":r.actor_id,"created_at":display_datetime(r.created_at)} for r in reviews],
         "tool_calls":[{"id":r.id,"attempt":r.attempt,"search_number":r.search_number,"status":r.status,
             "error_code":r.error_code,"reported_credits":r.reported_credits,"created_at":display_datetime(r.created_at)} for r in store.calls(db,job.id)]}
@@ -68,10 +78,10 @@ def enqueue(db,auth,vid,cid,request,key,*,commit=True):
     settings=get_settings()
     if not settings.tavily_api_key or not settings.tavily_api_key.get_secret_value() or not configured(settings):
         raise jobs.JobError(503,"Configure TAVILY_API_KEY and the LLM provider (LLM_API_KEY, LLM_BASE_URL, LLM_MODEL)")
-    role={key:getattr(config,key) for key in ('title','seniority','location','employment_type','work_mode')}
+    role={key:getattr(config,key) for key in ('title','seniority','location','employment_type','work_mode','min_experience_years')}
     if not all(role[key] for key in ('title','seniority','location','employment_type')):
         raise jobs.JobError(422,"Staff must save title, seniority, location and employment type first")
-    if any(j.status in {'queued','running'} for j in store.recent(db,vid,cid)):
+    if store.active(db, vid, cid):
         raise jobs.JobError(409,"Salary research is already processing for this configuration")
     today=aware(job_store.clock(db)).date().isoformat()
     base=f"{role['title']} {role['seniority']} {request.experience_min}-{request.experience_max} years experience {role['location']} {role['employment_type']} {request.currency}"
@@ -160,10 +170,13 @@ def review(db,auth,vid,cid,identifier,request):
     vacancy,config,job=record(db,auth,vid,cid,identifier,lock=True)
     row=store.research(db,job.id)
     if row is None or job.status!='succeeded': raise jobs.JobError(409,'Research is not ready')
+    previous_revision = config.revision
     previous=store.reviews(db,row.id)
     if any(r.action==request.action for r in previous): return view(db,auth,job,config)
-    if config.revision!=request.revision or view(db,auth,job,config)['stale']:
-        raise jobs.JobError(409,'Research is stale; generate a fresh proposal')
+    if config.revision != request.revision:
+        raise jobs.JobError(409, 'Draft updated; refresh the draft before applying salary')
+    if view(db,auth,job,config)['stale']:
+        raise jobs.JobError(409,'Salary research inputs changed or expired; generate fresh research')
     result=ResearchResult.model_validate(row.data); calculation=result.calculation
     if any(r.action=='dismiss' for r in previous): raise jobs.JobError(409,'Research was dismissed')
     if request.action=='apply':
@@ -179,5 +192,5 @@ def review(db,auth,vid,cid,identifier,request):
         data={'configuration_revision':config.revision,'acknowledge_band_conflict':request.acknowledge_band_conflict})
     audit.record(db,'salary.'+request.action,actor_id=auth.user.id,vacancy_id=vid,configuration_id=cid,job_id=job.id)
     if request.action in {'apply', 'dismiss'}:
-        recruitment_pipeline.on_reviewed_stage(db,job,'salary',auth.user.id)
+        recruitment_pipeline.on_reviewed_stage(db,job,'salary',auth.user.id, previous_revision=previous_revision)
     db.commit();return view(db,auth,job,config)

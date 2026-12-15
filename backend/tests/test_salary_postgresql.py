@@ -173,7 +173,9 @@ def test_no_results_and_stale_configuration_cannot_be_applied(queue,monkeypatch)
         assert db.scalar(select(func.count()).select_from(LLMCall))==1
         with pytest.raises(jobs.JobError):salary.review(db,auth(q,db),vid,cid,identifier,ResearchReview(revision=rev,action='apply',reason='Check',review_confirmed=True))
         config.revision+=1;db.commit()
-        assert salary.view(db,auth(q,db),job,config)['stale']
+        assert not salary.view(db,auth(q,db),job,config)['stale']
+        config.location='Different city';db.commit()
+        assert salary.view(db,auth(q,db),job,config)['stale_reasons']==['location']
 
 
 def test_concurrent_reservations_do_not_exceed_cap(queue,monkeypatch):

@@ -50,6 +50,8 @@ def enqueue(db, auth, vacancy_id, config_id, request, key,*,commit=True):
         return view(db, auth, existing)
     if commit:recruitment_pipeline.guard_manual(db,config_id,stage="scorecard")
     vacancies.ensure_draft(config, request.revision)
+    if store.active(db, vacancy_id, config_id):
+        raise jobs.JobError(409, "Scorecard generation is already processing for this configuration")
     settings = get_settings()
     if not configured(settings):
         raise jobs.JobError(503, "Configure Alibaba Model Studio credentials, endpoint and model on the server")
@@ -116,6 +118,7 @@ def apply(db, auth, vacancy_id, config_id, job_id, request):
         [c.model_dump() for c in proposal.criteria])
     store.save_receipt(db, job_id, config.id, config.revision, auth.user.id)
     audit.record(db, "scorecard.applied", actor_id=auth.user.id, vacancy_id=vacancy_id, configuration_id=config.id, job_id=job.id)
+    recruitment_pipeline.on_reviewed_stage(db, job, 'scorecard', auth.user.id)
     db.commit()
     return vacancies.vacancy_view(db, vacancy)
 

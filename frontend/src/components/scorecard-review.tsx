@@ -30,7 +30,7 @@ export function ScorecardReview({ version, dirty = false }: { version?: Configur
     <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Scorecard</p>
-        <h2 id={headingId} style={serif} className="mt-1.5 text-[1.65rem] leading-tight tracking-tight text-slate-900">Saved scorecard</h2>
+        <h2 id={headingId} className="mt-1.5 text-2xl font-semibold text-slate-900">Saved scorecard</h2>
         <p className="mt-1.5 max-w-xl text-sm leading-6 text-slate-500">How applications to this version are screened. AI proposals that were not applied are kept separately.</p>
       </div>
       {hasScorecard && <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium",

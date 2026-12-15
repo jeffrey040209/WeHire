@@ -14,7 +14,7 @@ type Result = { sources: { source_id: string; url: string; title: string; excerp
   calculation: { status: string; minimum: number | null; maximum: number | null; currency: string; period: string; sample_count: number;
     method?:string; benchmark?:{minimum:number|null;maximum:number|null}; benchmark_comparison?:{minimum_difference:string;maximum_difference:string}|null; proposal_issue?:string|null;
     salary_reference?:{minimum:number;maximum:number;currency:string;period:string;basis:string|null}|null; required_sources: number; internal_band_conflict: boolean; limitations: string[]; excluded: { source_id: string; reason: string }[] } };
-type Job = { id: number; status: string; stale: boolean; failure_reason: string | null; result: Result | null;
+type Job = { id: number; status: string; stale: boolean; stale_reasons?: string[]; failure_reason: string | null; result: Result | null;
   reviews: { action: string; reason: string; created_at: string }[];
   tool_calls: { id: number; status: string; error_code: string | null; reported_credits: number | null }[];
   llm_usage?: { reported_totals: { total_tokens: number | null } };
@@ -41,7 +41,7 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
   const [configured, setConfigured] = useState(true);
   const submission = useRef<{ payload: string; key: string } | null>(null);
   const load = useCallback(async () => {
-    try { const data = await request<{ items: Job[]; configured: boolean }>(`${base}/jobs`); setItems(data.items); setConfigured(data.configured); }
+    try { const data = await request<{ items: Job[]; configured: boolean }>(`${base}/jobs`); setItems(data.items); setConfigured(data.configured); setError(""); }
     catch (e) { setError((e as Error).message); }
   }, [base]);
   useEffect(() => {
@@ -49,7 +49,7 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
     window.addEventListener("wehire:workflow-updated", refresh);
     return () => window.removeEventListener("wehire:workflow-updated", refresh);
   }, [load]);
-  useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load]);
+  useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load, version.revision]);
   const running = items.some(j => ["queued", "running"].includes(j.status));
   useEffect(() => { if (!running) return; const timer = setInterval(() => void load(), 2500); return () => clearInterval(timer); }, [running, load]);
   const current = items[0];
@@ -58,6 +58,15 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
   const setAck = (value: boolean) => setAckFor(value ? current?.id ?? null : null);
   const result = current?.result, calculation = result?.calculation;
   const dismissed = current?.reviews.some(r => r.action === "dismiss"), applied = current?.reviews.some(r => r.action === "apply");
+  const reasonLabels: Record<string, string> = {
+    title: "role title", seniority: "seniority", location: "location", employment_type: "employment type",
+    work_mode: "work mode", min_experience_years: "minimum experience", salary_reference: "saved salary reference",
+  };
+  const changed = current?.stale_reasons?.filter(reason => reason !== "expired").map(reason => reasonLabels[reason] ?? "role context");
+  const staleMessage = current?.stale_reasons?.includes("expired")
+    ? "Salary research expired. Run new research before applying it."
+    : changed?.length ? `Salary research inputs changed: ${changed.join(", ")}. Run new research before applying it.`
+    : "Salary research inputs changed. Run new research before applying it.";
   const roleMissing = !version.title || !version.seniority || !version.location || !version.employment_type;
   const invalid = !Number.isInteger(Number(minimum)) || !Number.isInteger(Number(maximum)) || minimum === "" || maximum === "" || Number(minimum) < 0 || Number(maximum) > 60 || Number(minimum) > Number(maximum) || !/^[A-Z]{3}$/.test(currency);
   async function generate() {
@@ -104,7 +113,8 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
         : "Saved role salary uses a different currency or pay period; no salary comparison will be made."
       : "No saved role salary range. Research can proceed without a salary comparison."}</p>
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />I confirm the saved role title, seniority, location, employment arrangement and experience range may be used in public web searches. Private project documents and applicant data are excluded.</label>
-    <div className="flex flex-wrap gap-3"><button type="button" disabled={busy || running || dirty || !confirmed || invalid || roleMissing || !configured} onClick={() => void generate()} className={buttonClass()}>{busy || running ? <Spinner /> : <Search />}Research salary</button><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost" })}><RefreshCw />Refresh research</button></div>
+    <div className="flex flex-wrap gap-3"><button type="button" disabled={busy || running || dirty || !confirmed || invalid || roleMissing || !configured} onClick={() => void generate()} className={buttonClass()}>{busy || running ? <Spinner /> : <Search />}{running ? "Researching salary…" : "Research salary"}</button><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost" })}><RefreshCw />Refresh research</button></div>
+    {current && <p role="status" aria-live="polite" className="text-sm text-slate-500">{current.status === "queued" ? "Salary research queued. You can continue in other tabs." : current.status === "running" ? "Researching salary. You can continue in other tabs." : current.status === "succeeded" ? applied ? "Salary applied to draft." : dismissed ? "Salary research dismissed." : current.stale ? "Salary research needs updating." : "Salary research ready for review." : "Salary research failed. Review the error below."}</p>}
     {current && <div className="space-y-2 text-sm"><p>Request {current.id} · {current.status} · Reported model tokens: {current.llm_usage?.reported_totals.total_tokens ?? "unknown"}</p>{current.failure_reason && <Alert>{current.failure_reason}</Alert>}
       {current.tool_calls.map(c => <p key={c.id} className="text-slate-500">Search call {c.id}: {c.status} · reported credits: {c.reported_credits ?? "unknown"}{c.error_code ? ` · ${c.error_code.replaceAll("_", " ")}` : ""}</p>)}
       {current.llm_calls?.flatMap(call => (call.validation_errors ?? []).map(e => {
@@ -122,7 +132,7 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
       {calculation.benchmark?.minimum!=null&&calculation.benchmark.maximum!=null&&<p className="text-sm text-slate-500">Reference median only: {calculation.currency} {calculation.benchmark.minimum.toLocaleString()}–{calculation.benchmark.maximum.toLocaleString()} / {calculation.period}. This does not replace the AI proposal.</p>}
       {calculation.benchmark_comparison&&<p className="text-xs text-slate-500">AI minus reference median: minimum {calculation.benchmark_comparison.minimum_difference}, maximum {calculation.benchmark_comparison.maximum_difference} {calculation.currency}. Review differences alongside the rationale.</p>}
       {calculation.proposal_issue&&<Alert tone="info">Proposal requires new research: {calculation.proposal_issue.replaceAll("_"," ")}</Alert>}
-      {current.stale && <Alert tone="info">Role inputs changed or this research expired. Generate a new research request before approving or applying it.</Alert>}
+      {current.stale && !applied && !dismissed && <Alert tone="info">{staleMessage}</Alert>}
       {calculation.salary_reference&&<p className="text-sm text-slate-500">{calculation.salary_reference.basis==="saved_role_salary"?"Saved role salary at research time":"Historical salary reference"}: {calculation.salary_reference.currency} {calculation.salary_reference.minimum.toLocaleString()}–{calculation.salary_reference.maximum.toLocaleString()} / {calculation.salary_reference.period}</p>}
       {calculation.internal_band_conflict && <Alert>Proposed range extends outside the salary reference saved with this research. Review and explicitly acknowledge this conflict.</Alert>}
       <details><summary className="cursor-pointer text-sm font-semibold">Sources, extracted evidence and limitations</summary>

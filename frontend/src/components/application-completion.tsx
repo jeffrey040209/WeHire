@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, Brain, CheckCircle2, CircleDashed, CircleAlert, FileText, Fingerprint } from "lucide-react";
+import { ArrowRight, CheckCircle2, CircleDashed, CircleAlert } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { Spinner } from "@/components/ui/feedback";
 import { cardClass, cn } from "@/components/ui/styles";
@@ -10,10 +10,10 @@ import { SubmissionAcknowledgement, acknowledgementKey } from "@/components/subm
 export type Completion = {complete:boolean;received:Record<string,boolean>;missing:string[];processing:Record<string,string>};
 type Kind = "resume"|"disc"|"iq";
 
-const STEPS: {kind:Kind;label:string;icon:typeof FileText}[] = [
- {kind:"resume",label:"Resume",icon:FileText},
- {kind:"disc",label:"DISC response",icon:Fingerprint},
- {kind:"iq",label:"IQ test",icon:Brain},
+const STEPS: {kind:Kind;label:string}[] = [
+ {kind:"resume",label:"Resume"},
+ {kind:"disc",label:"DISC response"},
+ {kind:"iq",label:"IQ test"},
 ];
 
 export function ApplicationCompletion({applicationId,refresh=0,current,roleTitle}:{applicationId:number;refresh?:number;current?:Kind;roleTitle?:string}) {
@@ -51,7 +51,7 @@ export function ApplicationCompletion({applicationId,refresh=0,current,roleTitle
   {value&&<div aria-hidden className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-200/70"><div className={cn("h-full rounded-full transition-[width] duration-700 ease-out",attention?"bg-amber-500":"bg-gradient-to-r from-brand-500 to-emerald-500")} style={{width:`${done/STEPS.length*100}%`}}/></div>}
   {error?<p role="alert" className="mt-4 text-sm text-amber-700">{error}</p>
   :!value?<p role="status" className="mt-4 flex items-center gap-2 text-sm text-slate-500"><Spinner/>Checking required items…</p>
-  :<ul className="mt-4 grid gap-2.5 sm:grid-cols-3">{STEPS.map(({kind,label,icon:Icon})=>{
+  :<ul className="mt-4 grid gap-2.5 sm:grid-cols-3">{STEPS.map(({kind,label})=>{
    const received=value.received[kind],here=kind===current;
    const state=kind==="resume"?null:value.processing?.[kind];
    const problem=state&&["failed","needs_review","awaiting_staff"].includes(state);
@@ -59,9 +59,8 @@ export function ApplicationCompletion({applicationId,refresh=0,current,roleTitle
    const labels:Record<string,string>={failed:"Interpretation failed",queued:"Interpretation queued",running:"Interpreting…",awaiting_staff:"Awaiting staff processing",needs_review:"Report needs review",awaiting_scoring:"Answers saved · scoring not configured",awaiting_commentary:"Scores ready · AI commentary unavailable",succeeded:"Interpretation complete"};
    const statusLabel=!received?(kind==="disc"?"Questionnaire required":kind==="iq"?"Test required":"Upload required"):kind==="resume"?"File uploaded":kind==="iq"&&state==="succeeded"?"Test complete":labels[state||""]||"Uploaded · processing unconfirmed";
    return <li key={kind}><Link aria-current={here?"page":undefined} href={kind==="resume"?`/candidate/resume?application_id=${applicationId}`:`/candidate/assessments/${kind}?application_id=${applicationId}`}
-    className={cn("group flex h-full items-center gap-3 rounded-2xl border p-3 transition duration-200 hover:-translate-y-px hover:shadow-lift",
+    className={cn("group flex h-full items-center gap-3 rounded-2xl border px-4 py-3 transition duration-200 hover:-translate-y-px hover:shadow-lift",
      problem?"border-amber-300 bg-amber-50/70":here?"border-brand-300 bg-brand-50/70 ring-2 ring-brand-100":successful?"border-emerald-200/80 bg-emerald-50/50":"border-slate-200/80 bg-white/50")}>
-    <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl",successful?"bg-emerald-500/10 text-emerald-600":"bg-brand-500/10 text-brand-600")}><Icon aria-hidden className="size-5"/></span>
     <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-800">{label}</span>
      <span className={cn("mt-0.5 flex items-center gap-1 text-xs font-medium",successful?"text-emerald-700":"text-amber-700")}>{problem?<CircleAlert aria-hidden className="size-3.5"/>:successful?<CheckCircle2 aria-hidden className="size-3.5"/>:<CircleDashed aria-hidden className="size-3.5"/>}{statusLabel}</span></span>
     <ArrowRight aria-hidden className="size-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand-500"/>

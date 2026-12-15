@@ -60,6 +60,9 @@ function DialogSurface({ onClose, title, description, icon, dismissible = true, 
     aria-labelledby={titleId}
     aria-describedby={description ? descriptionId : undefined}
     onCancel={event => { event.preventDefault(); if (dismissible) onClose(); }}
+    // React bubbles events through the component tree, so a dialog rendered inside a clickable row
+    // would otherwise also trigger that row (e.g. a backdrop click navigating away instead of closing).
+    onClick={event => event.stopPropagation()}
     className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto bg-transparent p-0 text-slate-900"
   >
     <motion.div aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={() => { if (dismissible) onClose(); }} className="fixed inset-0 bg-[rgb(12_8_14/0.45)] backdrop-blur-md" />
@@ -69,7 +72,7 @@ function DialogSurface({ onClose, title, description, icon, dismissible = true, 
         animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
         exit={{ opacity: 0, y: 12, scale: 0.98, transition: { duration: 0.16 } }}
         transition={{ type: "spring", stiffness: 380, damping: 32 }}
-        className={cn("glass-solid pointer-events-auto relative w-full rounded-[1.75rem]", size === "sm" ? "max-w-md" : size === "lg" ? "flex max-h-[calc(100dvh-1.5rem)] max-w-3xl flex-col sm:max-h-[min(88dvh,60rem)]" : "max-w-lg")}
+        className={cn("glass-solid pointer-events-auto relative w-full rounded-[1.75rem]", size === "sm" ? "max-w-md" : size === "lg" ? "flex max-h-[calc(100dvh-1.5rem)] max-w-3xl flex-col overflow-hidden pb-3 sm:max-h-[min(88dvh,60rem)]" : "max-w-lg")}
       >
         <div className={cn("flex items-start gap-4 px-6 pb-2 pt-6 sm:px-7 sm:pt-7", size === "lg" && "shrink-0 border-b border-slate-200/70 pb-4")}>
           {icon && <span aria-hidden className={iconTile}>{icon}</span>}
@@ -81,7 +84,7 @@ function DialogSurface({ onClose, title, description, icon, dismissible = true, 
             <X aria-hidden className="size-5" />
           </button>
         </div>
-        <div className={cn("px-6 pb-6 pt-3 sm:px-7 sm:pb-7", size === "lg" && "min-h-0 flex-1 overflow-y-auto overscroll-contain pt-5")}>{children}</div>
+        <div className={cn("px-6 pb-6 pt-3 sm:px-7 sm:pb-7", size === "lg" && "relative min-h-0 flex-1 overflow-y-auto overscroll-contain pt-5 pb-3 sm:pb-4 [scrollbar-color:rgb(124_92_220/0.35)_transparent] [scrollbar-width:thin]")}>{children}</div>
       </motion.div>
     </div>
   </dialog>;

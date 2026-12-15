@@ -221,7 +221,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
   const openRecord = (row: Row) => {
     const href = recordHref(row, section);
     return href ? (event: { target: EventTarget; defaultPrevented: boolean }) => {
-      if (event.defaultPrevented || (event.target as HTMLElement).closest("a,button,input,select,textarea,[role=menu],[role=menuitem],[role=dialog]")) return;
+      if (event.defaultPrevented || (event.target as HTMLElement).closest("a,button,input,select,textarea,dialog,[role=menu],[role=menuitem],[role=dialog]")) return;
       if (window.getSelection()?.toString()) return;
       router.push(href);
     } : undefined;

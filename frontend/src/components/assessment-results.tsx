@@ -44,7 +44,12 @@ export function AssessmentResults({applicationId,mode="staff",kind,focus}:{appli
  useEffect(()=>{
   if(!data||!focus||focused.current)return;
   const target=root.current?.querySelector<HTMLElement>(`[data-artifact="${focus}"]`);if(!target)return;
-  focused.current=true;target.scrollIntoView({block:"start",behavior:"smooth"});
+  focused.current=true;
+  // Scroll only the nearest scrolling container (the dialog body); scrollIntoView would also shift outer layers.
+  let scroller=target.parentElement;
+  while(scroller&&!(/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)&&scroller.scrollHeight>scroller.clientHeight))scroller=scroller.parentElement;
+  if(scroller)scroller.scrollTo({top:scroller.scrollTop+target.getBoundingClientRect().top-scroller.getBoundingClientRect().top-8,behavior:"smooth"});
+  else target.scrollIntoView({block:"nearest",behavior:"smooth"});
   target.classList.add("artifact-focus");const timer=setTimeout(()=>target.classList.remove("artifact-focus"),1600);
   return()=>clearTimeout(timer);
  },[data,focus]);

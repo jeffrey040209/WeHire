@@ -112,7 +112,7 @@ export function ScorecardReview({ version, dirty = false }: { version?: Configur
       <footer className="space-y-3 text-xs leading-5 text-slate-500">
         <p><span className="font-medium text-slate-700">How points work.</span> Points = weight × rating ÷ 4, rounded half-up to two decimals per criterion, then added up. Missing evidence stays unknown instead of scoring zero. DISC is assessed separately.</p>
         {provenance && <div>
-          <p>Drafted with {provenance.model} ({provenance.provider}) · proposal #{provenance.job_id} · brief revision {provenance.source_revision}</p>
+          <p>Drafted with AI from the saved role brief.</p>
           {unsupported.length > 0 && <details className="group mt-1.5">
             <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-medium text-amber-700 hover:text-amber-800 dark:text-amber-300 [&::-webkit-details-marker]:hidden">
               {unsupported.length} {unsupported.length === 1 ? "requirement" : "requirements"} not enforced, because the role brief doesn’t state them

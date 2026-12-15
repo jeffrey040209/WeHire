@@ -22,6 +22,8 @@ const active = (status: string) => status === "queued" || status === "running";
 
 /** Per browser and approved version: the staff member has seen the all-approved acknowledgement. */
 const acknowledgedKey = (vacancyId: number, versionId: number) => `wehire.vacancy-ready.${vacancyId}.${versionId}`;
+/** Acknowledgements on screen in this tab: stay open after being recorded as seen, until closed. */
+const showing = new Set<string>();
 
 /**
  * An approved version is fully prepared once its mandatory-rule questionnaire is published (when the
@@ -71,10 +73,18 @@ export function VacancyReadyAcknowledgement({ vacancyId, versionId, version, tit
 }) {
   const [dismissed, setDismissed] = useState<string | null>(null);
   const key = versionId === null ? null : acknowledgedKey(vacancyId, versionId);
-  const open = Boolean(key && readiness.ready && dismissed !== key && typeof window !== "undefined" && !window.localStorage.getItem(key));
+  const open = Boolean(key && readiness.ready && dismissed !== key && typeof window !== "undefined"
+    && (showing.has(key) || !window.localStorage.getItem(key)));
+  // Recorded as seen the moment it appears, so leaving the page without pressing Done does not bring it back.
+  useEffect(() => {
+    if (!open || !key) return;
+    showing.add(key);
+    try { window.localStorage.setItem(key, new Date().toISOString()); } catch { /* Private mode: show again next visit. */ }
+    return () => { showing.delete(key); };
+  }, [open, key]);
   function close() {
     if (!key) return;
-    try { window.localStorage.setItem(key, new Date().toISOString()); } catch { /* Private mode: show again next visit. */ }
+    showing.delete(key);
     setDismissed(key);
   }
   return <AnimatePresence>{open && <Surface vacancyId={vacancyId} version={version} title={title} readiness={readiness}

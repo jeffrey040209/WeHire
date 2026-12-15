@@ -18,7 +18,6 @@ import { API_URL, type Identity } from "@/lib/api";
 import { evidenceRequest as request, type ApplicationList, type StaffApplication, type ResumeDocument, type ExtractionJob, type EvidenceResponse, type EvidenceRun, type EvidenceFact } from "@/lib/resume-evidence";
 import { formatDateTime } from "@/lib/datetime";
 import { Citation } from "@/components/ui/evidence";
-import { RecordId } from "@/components/ui/record-id";
 
 const tones = { queued: "brand", running: "brand", succeeded: "success", failed: "danger" } as const;
 const labels = { skills: "Skills", employment: "Employment", projects: "Projects", education: "Education" } as const;
@@ -209,12 +208,10 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
     </div>
     {error && <Alert>{error}</Alert>}{notice && <Alert tone="info">{notice}</Alert>}
     {loading && <p role="status" className="flex items-center gap-2 text-sm"><Spinner />Loading extraction history…</p>}
-    {job && <section aria-label="Extraction status" className="rounded-2xl border border-slate-200/70 p-4"><div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3"><Badge tone={tones[job.status]} dot>{job.status}</Badge><span className="text-xs text-slate-500">Request {job.id} · Attempt {job.attempts}/{job.max_attempts}</span></div>
-      <p className="mt-3 text-xs text-slate-500">{job.llm_usage.call_count} model call(s) · Reported tokens: {job.llm_usage.reported_totals.total_tokens?.toLocaleString() ?? (job.llm_usage.call_count ? "Not reported" : "Not started")}</p>
-      {job.llm_usage.unknown_usage_calls > 0 && <p className="mt-2 text-xs text-amber-700">Usage is unavailable for {job.llm_usage.unknown_usage_calls} call(s).</p>}
+    {job && <section aria-label="Extraction status" className="rounded-2xl border border-slate-200/70 p-4"><div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3"><Badge tone={tones[job.status]} dot>{job.status}</Badge><span className="text-xs text-slate-500">Attempt {job.attempts}/{job.max_attempts}</span></div>
       {job.status === "failed" && <div className="mt-3"><Alert>{job.failure_reason ?? "Extraction could not complete. Review the file or try a new request."}</Alert></div>}
       {run && job.status === "failed" && <p className="mt-3 text-xs text-slate-500">The latest request failed. Any evidence below belongs to an earlier successful request.</p>}
-      {jobs.length > 1 && <details className="mt-4 text-sm"><summary className="cursor-pointer font-medium">Processing history ({jobs.length})</summary><ul className="mt-3 space-y-2">{jobs.map(item => <li key={item.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3"><RecordId value={item.id} /><Badge tone={tones[item.status]}>{item.status}</Badge><span className="text-xs text-slate-500">{formatDateTime(item.created_at)}</span>{item.failure_reason && <span className="w-full text-xs text-red-700">{item.failure_reason}</span>}</li>)}</ul></details>}
+      {jobs.length > 1 && <details className="mt-4 text-sm"><summary className="cursor-pointer font-medium">Processing history ({jobs.length})</summary><ul className="mt-3 space-y-2">{jobs.map(item => <li key={item.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3"><Badge tone={tones[item.status]}>{item.status}</Badge><span className="text-xs text-slate-500">{formatDateTime(item.created_at)}</span>{item.failure_reason && <span className="w-full text-xs text-red-700">{item.failure_reason}</span>}</li>)}</ul></details>}
     </section>}
     {run ? <>
       <section aria-labelledby="saved-evidence-heading" className="rounded-2xl border border-brand-200/70 bg-white/50 p-5 sm:p-6">

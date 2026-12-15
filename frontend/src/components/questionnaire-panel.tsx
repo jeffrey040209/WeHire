@@ -77,6 +77,6 @@ export function QuestionnairePanel({ vacancyId, configurationId }: { vacancyId: 
       </>}</>}
     </section>}
     {data && !data.questionnaires.length && !running && <div className={cn(cardClass, "p-8 text-center text-slate-500")}>No saved questionnaire yet.</div>}
-    {Boolean(data?.jobs.length) && <section className={cn(cardClass, "p-5 sm:p-7")}><h2 className="text-lg font-semibold">Generation history</h2><div className="mt-4 space-y-3">{data?.jobs.map(job => <div key={job.id} className="rounded-xl border border-slate-200/70 p-4"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-medium">Request {job.id} · {job.status}{job.stale ? " · stale" : ""}</p><p className="text-xs text-slate-500">Reported tokens: {job.llm_usage?.reported_totals.total_tokens ?? "not reported"}</p></div>{job.failure_reason && <p className="mt-2 text-sm text-red-700">{job.failure_reason}</p>}</div>)}</div></section>}
+    {Boolean(data?.jobs.length) && <section className={cn(cardClass, "p-5 sm:p-7")}><h2 className="text-lg font-semibold">Generation history</h2><div className="mt-4 space-y-3">{data?.jobs.map((job, index, all) => <div key={job.id} className="rounded-xl border border-slate-200/70 p-4"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-medium">Draft {all.length - index} · {job.status}{job.stale ? " · stale" : ""}</p></div>{job.failure_reason && <p className="mt-2 text-sm text-red-700">{job.failure_reason}</p>}</div>)}</div></section>}
   </div>;
 }

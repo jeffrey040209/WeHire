@@ -13,7 +13,7 @@ from app.models.identity import (
 from app.models.vacancy import VacancyLifecycle, EligibilityRule, RatingAnchor, ScreeningCriterion, VacancyConfiguration
 from app.models.evidence import EvidenceExtraction, EvidenceSource, CandidateEvidence
 from app.models.document import Document,DocumentContent,ResumeUploadReceipt
-from app.models.llm import LLMCall
+from app.models.llm import LLMCall, LLMRunLog
 from app.models.scorecard import ScorecardApplication
 from app.models.workflow import AuditEvent, JobResult, ProcessingJob, WorkerPresence
 from app.db import soft_delete as _soft_delete  # noqa: F401 -- register Session listeners
@@ -61,6 +61,7 @@ __all__ = [
     "DocumentContent",
     "ResumeUploadReceipt",
     "LLMCall",
+    "LLMRunLog",
     "ScorecardApplication",
     "AuditEvent",
     "JobResult",

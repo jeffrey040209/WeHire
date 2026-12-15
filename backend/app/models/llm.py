@@ -69,3 +69,20 @@ def protect_calls(db, *_):
         had_response=bool(received.deleted and received.deleted[0] is not None) or (not received.has_changes() and record.response_received_at is not None)
         if had_response and any(state.attrs[key].history.has_changes() for key in RESPONSE_FIELDS):
             raise ValueError("Reported LLM usage is immutable")
+
+
+class LLMRunLog(SoftDeleteMixin, Base):
+    """Developer debugging copy of one provider request and its raw response.
+
+    Unlike llm_calls this holds prompts and candidate data, so it is never exposed through the API.
+    The API key travels in a header and is never part of the stored request; inline images are
+    replaced by a size placeholder.
+    """
+    __tablename__ = "llm_run_logs"
+    id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
+    llm_call_id: Mapped[int] = mapped_column(ForeignKey("llm_calls.id", ondelete="RESTRICT"), unique=True)
+    http_status: Mapped[int | None] = mapped_column(Integer)
+    # Provider failure detail (e.g. timeout, invalid_tool_calls) when the request did not succeed.
+    error: Mapped[str | None] = mapped_column(String(40))
+    request_payload: Mapped[dict] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    response_payload: Mapped[dict | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))

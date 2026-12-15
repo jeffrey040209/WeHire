@@ -224,18 +224,18 @@ def run(context, snapshot, history, execute, *, provider=None):
                 )
             observed.finish("completed", "passed")
             continue
+        # finish() runs inside each handler so error_detail records the active exception's reason
+        # (e.g. invalid_tool_calls, missing_tool_call), not just the generic validation type.
         except (ValueError, ValidationError) as error:
-            feedback = validation_feedback(error)
+            observed.finish("completed", "failed", "invalid_model_output", validation_errors=validation_feedback(error))
         except ProviderError as error:
             if error.code != "invalid_model_output":
                 observed.finish("failed", "not_run", error.code)
                 raise
-            feedback = [{"type": "assistant_native_response_invalid", "path": []}]
+            observed.finish("completed", "failed", "invalid_model_output",
+                validation_errors=[{"type": "assistant_native_response_invalid", "path": []}])
         except BaseException:
             observed.finish("interrupted", "not_run", "call_interrupted")
             raise
-        observed.finish(
-            "completed", "failed", "invalid_model_output", validation_errors=feedback
-        )
         raise ProviderError("invalid_model_output") from None
     raise ProviderError("invalid_model_output")

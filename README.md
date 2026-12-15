@@ -310,6 +310,30 @@ Only bounded identifier strings and non-negative integer usage fields are retain
 response text, reasoning content, headers, credentials, arbitrary provider fields and private
 candidate data are excluded from `llm_calls`.
 
+### Debugging payloads (`llm_run_logs`)
+
+Migration `0041_llm_run_logs` adds one `llm_run_logs` row per `llm_calls` row (`llm_call_id`,
+unique) holding the developer copy of that call, recorded for every call with no setting:
+
+| Column | Content |
+| --- | --- |
+| `request_payload` | The exact request body: model, messages, tools, `tool_choice`, temperature, `max_tokens` and extra body options. The API key is sent as a header and never stored. Inline base64 images become `[inline image/png omitted, N characters]`; if a payload exceeds 2 MB, strings over 20,000 characters are cut. |
+| `response_payload` | The provider's raw JSON response (null when none arrived, e.g. a timeout). |
+| `http_status`, `error` | HTTP status and the provider failure detail (`timeout`, `invalid_tool_calls`, `missing_tool_call`, `tool_arguments_invalid`, …). |
+
+The row is written best-effort in its own transaction after the request finishes, so a logging
+failure never changes the call's outcome. **It contains prompts and candidate data** (resumes,
+answers, staff chat): no API endpoint exposes it; read it with database access only, e.g.
+
+```sql
+SELECT c.job_id, c.call_number, c.validation_status, l.error, l.request_payload, l.response_payload
+FROM llm_calls c JOIN llm_run_logs l ON l.llm_call_id = c.id WHERE c.job_id = 320 ORDER BY c.call_number;
+```
+
+There is no automatic expiry yet; purge old rows on a schedule appropriate for your environment.
+Failed staff-assistant rounds now also record the specific provider reason in
+`llm_calls.error_detail` (shown as `failure_reason` in job call summaries).
+
 ### Lifecycle and durability
 
 ```text

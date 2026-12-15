@@ -154,79 +154,90 @@ class AlibabaProvider:
         if model.temperature is not None:
             body["temperature"] = model.temperature
         request_id=None
+        outcome={}
+        failure=None
         try:
-            # No implicit retries or redirects; each outbound request has one accounting row.
-            with httpx.Client(timeout=timeout, transport=self.transport, trust_env=False) as client:
-                with client.stream("POST", model.base_url.rstrip("/") + "/chat/completions",
-                    headers={"Authorization": "Bearer " + model.api_key.get_secret_value()}, json=body) as response:
-                    status=response.status_code
-                    request_id=response.headers.get("x-request-id")
-                    chunks, size = [], 0
-                    for chunk in response.iter_bytes():
-                        size += len(chunk)
-                        if size > 500000:
-                            _capture(context,{},request_id)
-                            raise ProviderError("invalid_model_output", detail="response_too_large")
-                        chunks.append(chunk)
-                        # Bound total response time. Lease cancellation is checked after
-                        # capturing a complete response so known usage is not discarded.
-                        if time.monotonic() >= context.deadline:
-                            data=_decode_response(chunks)
-                            _capture(context,data,request_id)
-                            context.check()
-            data=_decode_response(chunks)
-            _capture(context,data,request_id)
-            context.check()
-            http = f"http_{status}" if type(status) is int and 100 <= status <= 599 else None
-            if status == 429 or status >= 500:
-                raise ProviderError("provider_temporary", retry=True, detail=http)
-            if status in (401, 403):
-                raise ProviderError("provider_configuration", detail=http)
-            if status != 200:
-                raise ProviderError("provider_request", detail=http)
             try:
-                choice = data["choices"][0]
-                choice["message"]
-            except (KeyError, IndexError, TypeError):
-                raise ProviderError("invalid_model_output", detail="response_unreadable") from None
-            if tools is not None:
-                if tool_choice == "auto" and choice.get("finish_reason") == "stop":
-                    content=choice["message"].get("content")
-                    if not isinstance(content,str):
-                        raise ProviderError("invalid_model_output", detail="content_not_text")
-                    if choice["message"].get("tool_calls"):
-                        raise ProviderError("invalid_model_output", detail="text_with_tool_calls")
-                    return AIMessage(content=content)
-                if choice.get("finish_reason") != "tool_calls":
+                # No implicit retries or redirects; each outbound request has one accounting row.
+                with httpx.Client(timeout=timeout, transport=self.transport, trust_env=False) as client:
+                    with client.stream("POST", model.base_url.rstrip("/") + "/chat/completions",
+                        headers={"Authorization": "Bearer " + model.api_key.get_secret_value()}, json=body) as response:
+                        status=response.status_code
+                        outcome["status"]=status
+                        request_id=response.headers.get("x-request-id")
+                        chunks, size = [], 0
+                        for chunk in response.iter_bytes():
+                            size += len(chunk)
+                            if size > 500000:
+                                _capture(context,{},request_id)
+                                raise ProviderError("invalid_model_output", detail="response_too_large")
+                            chunks.append(chunk)
+                            # Bound total response time. Lease cancellation is checked after
+                            # capturing a complete response so known usage is not discarded.
+                            if time.monotonic() >= context.deadline:
+                                data=_decode_response(chunks)
+                                outcome["data"]=data
+                                _capture(context,data,request_id)
+                                context.check()
+                data=_decode_response(chunks)
+                outcome["data"]=data
+                _capture(context,data,request_id)
+                context.check()
+                http = f"http_{status}" if type(status) is int and 100 <= status <= 599 else None
+                if status == 429 or status >= 500:
+                    raise ProviderError("provider_temporary", retry=True, detail=http)
+                if status in (401, 403):
+                    raise ProviderError("provider_configuration", detail=http)
+                if status != 200:
+                    raise ProviderError("provider_request", detail=http)
+                try:
+                    choice = data["choices"][0]
+                    choice["message"]
+                except (KeyError, IndexError, TypeError):
+                    raise ProviderError("invalid_model_output", detail="response_unreadable") from None
+                if tools is not None:
+                    if tool_choice == "auto" and choice.get("finish_reason") == "stop":
+                        content=choice["message"].get("content")
+                        if not isinstance(content,str):
+                            raise ProviderError("invalid_model_output", detail="content_not_text")
+                        if choice["message"].get("tool_calls"):
+                            raise ProviderError("invalid_model_output", detail="text_with_tool_calls")
+                        return AIMessage(content=content)
+                    if choice.get("finish_reason") != "tool_calls":
+                        raise ProviderError("invalid_model_output", detail=finish_detail(choice.get("finish_reason")))
+                    message = choice["message"]
+                    calls = message.get("tool_calls")
+                    if not isinstance(calls, list) or not calls or len(calls) > 3:
+                        raise ProviderError("invalid_model_output", detail="invalid_tool_calls")
+                    parsed = []
+                    for call in calls:
+                        try:
+                            arguments = json.loads(call["function"]["arguments"])
+                        except (ValueError, KeyError, TypeError):
+                            raise ProviderError("invalid_model_output", detail="tool_arguments_invalid") from None
+                        if not isinstance(arguments, dict) or not isinstance(call["id"], str):
+                            raise ProviderError("invalid_model_output", detail="tool_arguments_invalid")
+                        parsed.append({"name": call["function"]["name"], "args": arguments, "id": call["id"]})
+                    return AIMessage(content=message.get("content") or "", tool_calls=parsed)
+                if choice.get("finish_reason") != "stop":
                     raise ProviderError("invalid_model_output", detail=finish_detail(choice.get("finish_reason")))
-                message = choice["message"]
-                calls = message.get("tool_calls")
-                if not isinstance(calls, list) or not calls or len(calls) > 3:
-                    raise ProviderError("invalid_model_output", detail="invalid_tool_calls")
-                parsed = []
-                for call in calls:
-                    try:
-                        arguments = json.loads(call["function"]["arguments"])
-                    except (ValueError, KeyError, TypeError):
-                        raise ProviderError("invalid_model_output", detail="tool_arguments_invalid") from None
-                    if not isinstance(arguments, dict) or not isinstance(call["id"], str):
-                        raise ProviderError("invalid_model_output", detail="tool_arguments_invalid")
-                    parsed.append({"name": call["function"]["name"], "args": arguments, "id": call["id"]})
-                return AIMessage(content=message.get("content") or "", tool_calls=parsed)
-            if choice.get("finish_reason") != "stop":
-                raise ProviderError("invalid_model_output", detail=finish_detail(choice.get("finish_reason")))
-            value = choice["message"].get("content")
-            if not isinstance(value, str):
-                raise ProviderError("invalid_model_output", detail="content_not_text")
-            return value
-        except httpx.TimeoutException:
-            if request_id is not None:_capture(context,{},request_id)
-            raise ProviderError("provider_temporary", retry=True, detail="timeout") from None
-        except httpx.TransportError:
-            if request_id is not None:_capture(context,{},request_id)
-            raise ProviderError("provider_temporary", retry=True, detail="transport_error") from None
-        except (ValueError, KeyError, IndexError, TypeError):
-            raise ProviderError("invalid_model_output", detail="response_unreadable") from None
+                value = choice["message"].get("content")
+                if not isinstance(value, str):
+                    raise ProviderError("invalid_model_output", detail="content_not_text")
+                return value
+            except httpx.TimeoutException:
+                if request_id is not None:_capture(context,{},request_id)
+                raise ProviderError("provider_temporary", retry=True, detail="timeout") from None
+            except httpx.TransportError:
+                if request_id is not None:_capture(context,{},request_id)
+                raise ProviderError("provider_temporary", retry=True, detail="transport_error") from None
+            except (ValueError, KeyError, IndexError, TypeError):
+                raise ProviderError("invalid_model_output", detail="response_unreadable") from None
+        except ProviderError as error:
+            failure=error
+            raise
+        finally:
+            _log_payload(context, body, outcome, failure)
 
 
 def _decode_response(chunks):
@@ -240,6 +251,16 @@ def _decode_response(chunks):
 def _capture(context, data, request_id=None):
     callback=getattr(context,"record_response",None)
     if callback is not None:callback(data,request_id)
+
+
+def _log_payload(context, body, outcome, error):
+    """Best-effort developer copy of the request/response (llm_run_logs); never fails the call."""
+    callback=getattr(context,"record_payload",None)
+    if callback is None:return
+    detail=getattr(error,"detail",None) or getattr(error,"code",None) if isinstance(error,ProviderError) else None
+    try:callback(body,outcome.get("data"),outcome.get("status"),detail)
+    except Exception:  # noqa: BLE001 - debugging logs must not change the call's outcome.
+        pass
 
 
 class CallContext:
@@ -259,6 +280,10 @@ class CallContext:
             except Exception:
                 self.logging_failed=True
                 raise
+
+    def record_payload(self, request, response, http_status=None, error=None):
+        if self.recorder is not None and hasattr(self.recorder,"payload"):
+            self.recorder.payload(self.identifier,request,response,http_status,error)
 
     def finish(self, status, validation, error=None, *, validation_errors=None):
         if self.finished or self.logging_failed:return

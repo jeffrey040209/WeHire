@@ -1,4 +1,8 @@
-"""Independent per-call transactions. No payloads, prompts, credentials or lease authority in outcomes."""
+"""Independent per-call transactions. No payloads, prompts, credentials or lease authority in outcomes.
+
+The one exception is llm_run_logs: a developer debugging copy of each request and raw response,
+written best-effort in its own transaction and never returned by any API.
+"""
 import json
 from sqlalchemy.exc import SQLAlchemyError
 from app.crud import llm_calls as _persistence
@@ -105,6 +109,28 @@ def response_metadata(data, header_request_id=None):
         "total_tokens":nonnegative_integer(usage.get("total_tokens"))}
 
 
+MAX_LOG_STRING=20000
+MAX_LOG_BYTES=2_000_000
+
+
+def debug_payload(value):
+    """JSON-safe copy for llm_run_logs: inline images become a size note and oversized text is cut."""
+    def clean(item, limit):
+        if isinstance(item,dict):
+            return {str(key):clean(val,limit) for key,val in item.items()}
+        if isinstance(item,(list,tuple)):
+            return [clean(val,limit) for val in item]
+        if isinstance(item,str):
+            if item.startswith("data:") and ";base64," in item[:100]:
+                return f"[inline {item[5:item.find(';')] or 'data'} omitted, {len(item)} characters]"
+            return item if limit is None or len(item)<=limit else item[:limit]+f"… [cut, {len(item)} characters]"
+        return item if item is None or isinstance(item,(bool,int,float)) else str(item)
+    result=clean(value,None)
+    if len(json.dumps(result,ensure_ascii=False,default=str))>MAX_LOG_BYTES:
+        result=clean(value,MAX_LOG_STRING)
+    return result
+
+
 class Recorder:
     def __init__(self, sessions, lease):
         self.sessions,self.lease=sessions,lease
@@ -142,6 +168,17 @@ class Recorder:
 
     def response(self, identifier, data, header_request_id=None):
         self._write(identifier,response_metadata(data,header_request_id),response=True)
+
+    def payload(self, identifier, request, response, http_status=None, error=None):
+        """Store the debugging copy of one call; any failure is the caller's to ignore."""
+        with self.sessions() as db:
+            record=store.get(db,identifier)
+            if record is None or record.job_id!=self.lease.job_id or record.attempt!=self.lease.attempt:
+                raise CallLoggingError("llm_call_conflict")
+            store.add_run_log(db,{"llm_call_id":identifier,"http_status":http_status if type(http_status) is int else None,
+                "error":error if isinstance(error,str) else None,
+                "request_payload":debug_payload(request),"response_payload":debug_payload(response) if response else None})
+            db.commit()
 
     def finish(self, identifier, status, validation, error_code, duration_ms, *, validation_errors=None, error_detail=None):
         failed = bool(error_code) or validation == "failed"

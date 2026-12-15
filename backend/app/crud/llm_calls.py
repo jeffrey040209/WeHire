@@ -2,7 +2,7 @@
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from app.models import LLMCall, ProcessingJob, Vacancy
+from app.models import LLMCall, LLMRunLog, ProcessingJob, Vacancy
 
 
 def insert_once(db, values):
@@ -44,3 +44,14 @@ def assign_values(record, fields, values):
 
 def set_field(record, field, value):
     setattr(record, field, value)
+
+
+def add_run_log(db, values):
+    """Insert the call's debugging payload once; a duplicate callback keeps the first copy."""
+    insert=pg_insert if db.bind.dialect.name=="postgresql" else sqlite_insert
+    return db.scalar(insert(LLMRunLog).values(**values).on_conflict_do_nothing(
+        index_elements=["llm_call_id"]).returning(LLMRunLog.id))
+
+
+def run_log(db, llm_call_id):
+    return db.scalar(select(LLMRunLog).where(LLMRunLog.llm_call_id==llm_call_id))

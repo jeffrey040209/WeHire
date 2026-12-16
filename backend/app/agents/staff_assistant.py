@@ -80,7 +80,7 @@ def validation_feedback(error):
     return [{"type": "invalid_model_output"}]
 
 
-def validate_answer(content, allowed_refs):
+def validate_answer(content, allowed_refs, *, prepared_card=False):
     answer = AssistantAnswer.model_validate_json(content)
     seen = set()
     for index, identifier in enumerate(answer.reference_ids):
@@ -93,7 +93,9 @@ def validate_answer(content, allowed_refs):
                 "assistant_unknown_reference", ["reference_ids", index]
             )
         seen.add(identifier)
-    if answer.kind == "factual" and not answer.reference_ids:
+    # A reply about a card prepared this turn is grounded by the card itself; a market salary card
+    # has no vacancy or application to cite.
+    if answer.kind == "factual" and not answer.reference_ids and not prepared_card:
         raise AnswerValidationError("assistant_references_required", ["reference_ids"])
     # A clarification may cite the verified records it asks staff to choose between (for example
     # "which of these vacancies?"). An unsupported-request reply makes no claims, so any citations
@@ -174,7 +176,8 @@ def run(context, snapshot, history, execute, *, provider=None):
                 if len(calls) != 1:
                     raise AnswerValidationError("assistant_mixed_answer_tools", [])
                 answer = validate_answer(
-                    json.dumps(calls[0]["args"], ensure_ascii=False), allowed_refs
+                    json.dumps(calls[0]["args"], ensure_ascii=False), allowed_refs,
+                    prepared_card=bool(proposals),
                 )
                 observed.finish("completed", "passed")
                 return AssistantResult(

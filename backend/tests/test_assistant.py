@@ -606,6 +606,14 @@ def test_clarification_may_cite_verified_records_and_unsupported_drops_citations
             json.dumps({"kind": "clarification", "answer": "Which role?", "reference_ids": ["vacancy:9"]}), refs)
 
 
+def test_reply_about_a_prepared_card_needs_no_reference():
+    # A market salary card has no vacancy to cite (request #393); without a card the rule holds.
+    content = json.dumps({"kind": "factual", "answer": "The card is ready below.", "reference_ids": []})
+    assert staff_assistant.validate_answer(content, {}, prepared_card=True).reference_ids == []
+    with pytest.raises(staff_assistant.AnswerValidationError, match="assistant_references_required"):
+        staff_assistant.validate_answer(content, {})
+
+
 def test_full_list_page_may_cite_every_application_and_vacancy():
     # A 25-row page across vacancies cites the scope, 25 applications and their vacancies (request #338).
     ids = ["scope:self"] + [f"application:{i}" for i in range(1, 26)] + [f"vacancy:{i}" for i in range(1, 26)]

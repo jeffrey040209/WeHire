@@ -212,6 +212,21 @@ export function AssistantPanel(props: PanelProps) {
   // The launcher unmounts on open; on the sheet (no auto-focused composer) focus the panel itself.
   useEffect(() => { if (sheet) section.current?.focus({ preventScroll: true }); }, [sheet]);
   const lastText = messages.at(-1)?.text.length ?? 0;
+  const lastRole = messages.at(-1)?.role;
+  const empty = messages.length === 0 && phase === "idle";
+  const lastTop = useRef(0);
+
+  // Sending a message always brings the conversation back to the latest reply.
+  useEffect(() => { if (lastRole === "user") pinned.current = true; }, [messages.length, lastRole]);
+
+  // Thinking steps, cards and animations grow the log without a new message: follow them while pinned.
+  useEffect(() => {
+    const element = log.current, content = element?.firstElementChild;
+    if (!element || !content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => { if (pinned.current) element.scrollTo({ top: element.scrollHeight, behavior: "auto" }); });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [empty]);
 
   useEffect(() => {
     const element = log.current;
@@ -273,7 +288,13 @@ export function AssistantPanel(props: PanelProps) {
         <ConversationBar history={props.history} />
         {props.diagnostics}
         <span aria-hidden className="mx-4 h-px shrink-0 bg-gradient-to-r from-transparent via-slate-200 to-transparent dark:via-white/10" />
-      <div ref={log} onScroll={event => { const el = event.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}
+      <div ref={log} onScroll={event => {
+        // Only scrolling up unpins; a smooth scroll on its way down passes through "far from bottom" positions.
+        const el = event.currentTarget;
+        if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) pinned.current = true;
+        else if (el.scrollTop < lastTop.current - 2) pinned.current = false;
+        lastTop.current = el.scrollTop;
+      }}
         className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-4 [mask-image:linear-gradient(to_bottom,transparent,black_18px)]">
         {messages.length === 0 && phase === "idle" ? <EmptyState onPick={prompt => { onSend(prompt); /* the suggestion unmounts: keep focus inside the panel */ (sheet ? section.current : field.current)?.focus({ preventScroll: true }); }} disabled={phase !== "idle"} /> :
           <ol role="log" aria-live="polite" aria-busy={phase !== "idle"} aria-label="Conversation" className="flex flex-col gap-5">

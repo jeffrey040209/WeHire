@@ -12,7 +12,7 @@ type NavItem = { href: string; label: string; icon: ReactNode; current?: boolean
 /** Floating glass top bar for the staff workspace and candidate account pages. */
 export function AppHeader({ caption, nav = [], account }: { caption: string; nav?: NavItem[]; account: ReactNode }) {
   return <header className="sticky top-0 z-30 px-3 pt-3 sm:px-5">
-    <div className="glass mx-auto max-w-6xl rounded-[1.4rem]">
+    <div className="glass glass-bar mx-auto max-w-6xl rounded-[1.4rem]">
       <div className="flex h-16 items-center justify-between gap-3 pl-4 pr-2.5 sm:pl-5">
         <div className="flex min-w-0 items-center gap-6">
           <Brand caption={caption} className="shrink-0" />

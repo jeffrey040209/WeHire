@@ -60,6 +60,19 @@ function FloatingAssistant({ viewport }: { viewport: Size }) {
 
   const minimise = () => { focusLauncher.current = true; setOpen(false); };
   const close = () => { minimise(); setAnnouncement("Assistant closed. Your conversation is saved."); };
+
+  // Clicking anywhere outside the assistant minimises it; focus stays where the user clicked.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.isConnected || target.closest("[data-assistant]")) return;
+      setOpen(false);
+      setAnnouncement("Assistant minimised. Your conversation is saved.");
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
   const reset = () => { save(NO_POSITIONS); setAnnouncement("Assistant size and position reset."); };
 
   /** Resizes from any edge or corner; `dir` says which sides move (-1 left/top, 1 right/bottom). */

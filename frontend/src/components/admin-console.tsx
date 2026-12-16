@@ -354,7 +354,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
     </div></aside>
 
     <div className="min-w-0">
-      <header className="sticky top-0 z-30 px-3 pt-3 sm:px-5 lg:px-6"><div className="glass rounded-[1.4rem]">
+      <header className="sticky top-0 z-30 px-3 pt-3 sm:px-5 lg:px-6"><div className="glass glass-bar rounded-[1.4rem]">
         <div className="flex h-16 items-center justify-between gap-4 pl-4 pr-2.5 sm:pl-5">
           <Link href="/staff" className="rounded-xl lg:hidden"><Brand caption="Administration" /></Link>
           <nav aria-label="Breadcrumb" className="hidden items-center gap-2 text-sm lg:flex"><span className="text-slate-400">Administration</span><ChevronRight aria-hidden className="size-4 text-slate-300" /><span aria-current="page" className="font-medium text-slate-800">{labels[section]}</span></nav>

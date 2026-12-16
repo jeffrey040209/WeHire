@@ -27,7 +27,8 @@ Use only supplied source IDs. Create an evidence row only for a source whose exc
 numeric salary amount; evidence minimum and maximum are always numbers, never null, empty or text.
 Leave sources without a stated amount out of evidence entirely and mention them in limitations if
 relevant. For each source extract at most one salary range and include a short
-contiguous quotation containing its explicit numeric amounts. Interpret currency, pay period,
+contiguous quotation containing its explicit numeric amounts. When a source lists several bands
+(junior, mid, senior), extract only the band closest to the requested experience: one row per source. Interpret currency, pay period,
 compensation basis and role comparability using the complete supplied excerpt and title; explain
 that interpretation in reason. These meanings may be expressed without exact salary keywords.
 For example, an advertised "RM6,000–RM6,500 per month" may be base pay even without the words

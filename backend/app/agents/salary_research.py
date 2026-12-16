@@ -192,6 +192,30 @@ def run(context, snapshot, *, search=None, provider=None):
     ).model_dump(mode="json")
 
 
+def without_amountless_rows(raw):
+    """Parse model JSON, dropping uncited evidence rows that state no salary (empty quote, no positive
+    amount). The prompt says to omit such sources; they never shape the range, so they must not fail
+    an otherwise valid interpretation. Cited rows are kept and still validated strictly."""
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return raw  # Let schema validation report the malformed JSON as before.
+    if not isinstance(data, dict) or not isinstance(data.get("evidence"), list):
+        return raw
+    proposal = data.get("proposal") if isinstance(data.get("proposal"), dict) else {}
+    cited = set(proposal.get("source_ids") or []) if isinstance(proposal.get("source_ids"), list) else set()
+
+    def empty(row):
+        if not isinstance(row, dict) or row.get("source_id") in cited:
+            return False
+        amounts = [row.get("minimum"), row.get("maximum")]
+        no_amount = all(isinstance(v, (int, float)) and not isinstance(v, bool) and v <= 0 for v in amounts)
+        return not str(row.get("quote") or "").strip() and no_amount
+
+    kept = [row for row in data["evidence"] if not empty(row)]
+    return raw if len(kept) == len(data["evidence"]) else json.dumps({**data, "evidence": kept})
+
+
 def interpret(context, snapshot, sources, *, provider=None, tool_history=None):
     provider = provider or AlibabaProvider()
     role = {
@@ -251,7 +275,7 @@ def interpret(context, snapshot, sources, *, provider=None, tool_history=None):
         observed.record_response({})
         context.check()
         result = validate_evidence(
-            Interpretation.model_validate_json(raw), sources, snapshot
+            Interpretation.model_validate_json(without_amountless_rows(raw)), sources, snapshot
         )
         observed.finish("completed", "passed")
         return result

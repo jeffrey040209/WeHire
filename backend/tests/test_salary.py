@@ -304,3 +304,29 @@ def test_salary_review_applies_directly_and_retires_separate_approval():
     assert ResearchReview(revision=1, action="apply", review_confirmed=True).reason == ""
     with pytest.raises(ValueError):
         ResearchReview(revision=1, action="approve", review_confirmed=True)
+
+
+def test_request_490_shape_band_rows_and_amountless_row_do_not_fail_the_proposal():
+    rows=source_rows()+[PublicSource(source_id='source-3',url='https://c.example/jobs',title='Job advert',
+        excerpt='Data scientist role. 3-7 years of experience required.',retrieved_at='2026-12-07T00:00:00+00:00')]
+    rows[0]=rows[0].model_copy(update={'excerpt':'Junior (0-2 years) RM 3,000 to RM 4,000 per month base. Junior AI Engineer Kuala Lumpur 0-2 years. Base salary RM 4,000 to RM 6,000 per month.'})
+    output=interpretation().model_dump(mode='json')
+    band={**output['evidence'][0],'minimum':'3000','maximum':'4000','comparable':False,'reason':'Lower band.','quote':'RM 3,000 to RM 4,000 per month'}
+    amountless={'source_id':'source-3','minimum':0,'maximum':0,'currency':'MYR','period':'unspecified','basis':'unspecified',
+        'comparable':False,'reason':'No salary stated.','quote':''}
+    output['evidence']=[band,output['evidence'][0],output['evidence'][1],amountless]
+    class Provider:
+        def request_tools(self, snapshot, *args): return tool_plan(snapshot)
+        def generate(self,snapshot,m,context): return json.dumps(output)
+    result=interpret(SimpleNamespace(check=lambda:None),snapshot(),rows,provider=Provider())
+    # The source's band row that does not fit is excluded, its matching row counts, the empty row is dropped.
+    assert [e.source_id for e in result.evidence]==['source-1','source-1','source-2']
+    calc=calculate(result,rows,snapshot())
+    assert calc['proposal_issue'] is None and calc['sample_count']==2
+    assert {'source_id':'source-1','reason':'not_comparable'} in calc['excluded']
+    # A second comparable row from a source that already counts is still a duplicate.
+    twice=result.model_copy(update={'evidence':[*result.evidence,result.evidence[1]]})
+    assert {'source_id':'source-1','reason':'duplicate_source'} in calculate(twice,rows,snapshot())['excluded']
+    # An amountless row the proposal cites is kept, so it still fails strictly.
+    output['proposal']['source_ids']=['source-1','source-3']
+    with pytest.raises(ProviderError):interpret(SimpleNamespace(check=lambda:None),snapshot(),rows,provider=Provider())

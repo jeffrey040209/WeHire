@@ -47,6 +47,8 @@ export type ChatMessage = {
   actions?: AssistantAction[];
   /** A user message whose answer staff stopped. */
   stopped?: boolean;
+  /** When the message was saved, "YYYY-MM-DD HH:MM:SS" in the workspace's local time. */
+  at?: string;
 };
 export type ChatPhase = "idle" | "typing" | "streaming";
 export const MAX_PROMPT = 2000;

@@ -17,6 +17,7 @@ type History = {
     results?: ResultChart[];
     actions?: AssistantAction[];
     stopped?: boolean;
+    created_at?: string | null;
   }[];
 };
 export type DiagnosticCall = {
@@ -69,6 +70,7 @@ export function useConversation() {
           results: m.results ?? [],
           stopped: m.stopped ?? false,
           actions: m.actions ?? [],
+          at: m.created_at ?? undefined,
         })),
       );
     }

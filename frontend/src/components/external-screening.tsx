@@ -17,7 +17,7 @@ const STAGES: Record<string, string> = {
 };
 const TONES = {
   idle: "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300",
-  active: "bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200",
+  active: "bg-brand-100 text-brand-700 dark:bg-brand-500/[0.18] dark:text-brand-700",
   done: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
   attention: "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200",
 };

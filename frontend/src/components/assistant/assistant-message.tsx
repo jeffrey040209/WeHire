@@ -83,6 +83,21 @@ function CopyButton({ text, onCopied }: { text: string; onCopied: (message: stri
   </motion.button>;
 }
 
+/** Codex-style send time: "10:58 AM" today, "Yesterday 10:58 AM", otherwise "16 Dec, 10:58 AM". */
+function MessageTime({ value, className }: { value?: string; className?: string }) {
+  if (!value) return null;
+  const date = new Date(value.includes("T") ? value : value.replace(" ", "T"));
+  if (Number.isNaN(date.getTime())) return null;
+  const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const day = new Date(date); day.setHours(0, 0, 0, 0);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today.getTime() - day.getTime()) / 86_400_000);
+  const label = diff === 0 ? time : diff === 1 ? `Yesterday ${time}`
+    : `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}) })}, ${time}`;
+  return <time dateTime={value.replace(" ", "T")} title={date.toLocaleString("en-GB", { dateStyle: "full", timeStyle: "short" })}
+    className={cn("text-[0.7rem] tabular-nums text-slate-400 dark:text-white/40", className)}>{label}</time>;
+}
+
 export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }: { message: ChatMessage; delay?: number; onAnnounce: (text: string) => void; onActionChange: (action: AssistantAction) => void }) {
   const user = message.role === "user";
   const transition = { ...enter, delay, opacity: { duration: 0.25, delay } };
@@ -90,6 +105,7 @@ export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }
   if (user) return <motion.li initial={{ opacity: 0, y: 14, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={transition}
     className="flex flex-col" style={{ transformOrigin: "100% 100%" }}>
     <p className="btn-ink ml-12 max-w-full self-end whitespace-pre-wrap break-words rounded-[1.3rem] rounded-br-md px-4 py-2.5 text-sm leading-6 text-white shadow-[0_10px_24px_-14px_rgb(0_0_0/0.55),inset_0_1px_0_rgb(255_255_255/0.12)] ring-1 ring-inset ring-[rgb(217_186_127/0.22)]">{message.text}</p>
+    <MessageTime value={message.at} className="mt-1.5 self-end pr-1" />
     {message.stopped && <p className="mt-3 flex items-center gap-3 text-xs italic text-slate-500 dark:text-white/50">
       <span aria-hidden className="h-px flex-1 bg-slate-200 dark:bg-white/10" />You stopped this response<span aria-hidden className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
     </p>}
@@ -112,6 +128,7 @@ export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }
     {message.status !== "streaming" && <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay: 0.05 }}
       className="mt-2.5 flex items-center gap-2 pl-9">
       <CopyButton text={message.text} onCopied={onAnnounce} />
+      <MessageTime value={message.at} />
       {message.status === "stopped" && <span className="text-[0.7rem] text-slate-400">Response stopped</span>}
     </motion.div>}
   </motion.li>;

@@ -80,8 +80,9 @@ def rejected_citations(interpretation, checked):
 def calculate(interpretation, sources, snapshot):
     allowed={s.source_id:s for s in sources}; rows=[]; seen_domains=set(); excluded=[]; used=set()
     for item in interpretation.evidence:
+        # A source may list several bands (junior, mid, senior); only one of its rows may count, so a row
+        # excluded for its band does not block the same source's matching row.
         reason="duplicate_source" if item.source_id in used else evidence_issue(item,allowed.get(item.source_id))
-        used.add(item.source_id)
         if reason:
             excluded.append({"source_id":item.source_id,"reason":reason}); continue
         domain=urlsplit(allowed[item.source_id].url).hostname.removeprefix("www.")
@@ -92,7 +93,7 @@ def calculate(interpretation, sources, snapshot):
         elif domain in seen_domains: reason="duplicate_publisher"
         if reason:
             excluded.append({"source_id":item.source_id,"reason":reason}); continue
-        seen_domains.add(domain)
+        seen_domains.add(domain); used.add(item.source_id)
         factor=Decimal(1)
         if item.period!=snapshot.period: factor=Decimal(12) if snapshot.period=="year" else Decimal(1)/12
         rows.append({"source_id":item.source_id,"minimum":str((item.minimum*factor).quantize(Decimal('.01'),rounding=ROUND_HALF_UP)),

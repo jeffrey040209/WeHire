@@ -69,10 +69,10 @@ function TechStack({ project, common, legacy = [] }: { project: string[]; common
       // "Tool (e.g. A or B)": the term leads, the examples sit quieter beside it.
       const [, term, examples] = item.match(/^(.*?)\s*(\(e\.g\..*\))$/) ?? [, item, ""];
       return <li key={item} className={cn("inline-flex items-center gap-2 rounded-full py-1 pl-2.5 pr-3 text-[13px] font-medium leading-5 transition-colors", sourced
-        ? "bg-brand-600 text-white shadow-[0_6px_14px_-6px_var(--color-accent-glow)] hover:bg-brand-700 dark:bg-brand-500 dark:hover:bg-brand-600"
-        : "bg-brand-100 text-brand-700 hover:bg-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:hover:bg-brand-500/25")}>
-        <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", sourced ? "bg-white" : "bg-brand-500 dark:bg-brand-300")} />
-        <span>{term}{examples && <span className={cn("ml-1 font-normal", sourced ? "text-white/70" : "text-brand-500 dark:text-brand-300/80")}>{examples}</span>}</span>
+        ? "bg-brand-600 text-white shadow-[0_6px_14px_-6px_var(--color-accent-glow)] hover:bg-brand-700 dark:bg-brand-500 dark:text-[#1b1233] dark:shadow-none dark:hover:bg-brand-600"
+        : "bg-brand-100 text-brand-700 hover:bg-brand-200 dark:bg-brand-500/[0.18] dark:text-brand-700 dark:ring-1 dark:ring-inset dark:ring-brand-500/25 dark:hover:bg-brand-500/[0.28]")}>
+        <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", sourced ? "bg-white dark:bg-[#1b1233]" : "bg-brand-500 dark:bg-brand-400")} />
+        <span>{term}{examples && <span className={cn("ml-1 font-normal", sourced ? "text-white/70 dark:text-[#1b1233]/70" : "text-brand-500 dark:text-white/60")}>{examples}</span>}</span>
       </li>;
     })}</ul>
   </div> : null;

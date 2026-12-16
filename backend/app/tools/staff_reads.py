@@ -76,7 +76,8 @@ CONTRACTS = {
     ),
     "get_assessment_summary": (
         ApplicationInput,
-        "Read separate candidate DISC/IQ results ONLY when explicitly requested: DISC factor shares and commentary, "
+        "Read separate candidate DISC/IQ results ONLY when explicitly requested: DISC factor levels 1-7 (4 is the midline; "
+        "older results give shares), factors above the midline and commentary, "
         "IQ result, and any earlier uploaded reports. A result may be reused from the candidate's other application "
         "within six months. Never use these for suitability or ranking.",
     ),

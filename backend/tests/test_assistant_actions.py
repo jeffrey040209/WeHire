@@ -194,6 +194,7 @@ def test_compare_reads_one_vacancy_without_assessments(harness, monkeypatch):
     item = value["items"][0]
     assert item["review_category"] == "requirement_check" and item["criteria"] and "disc" not in json.dumps(value).lower()
     assert "latest_decision" not in item and "decision" not in json.dumps(value).lower()
+    assert "0-4" in value["rating_scale"] and all(0 <= c["rating"] <= 4 for c in item["criteria"] if c["rating"] is not None)
     assert refs[0]["id"] == f"application:{app.id}"
     assert refs[0]["url"] == f"/staff/resumes?vacancy_id={app.vacancy_id}&application_id={app.id}"
     legacy = {**refs[0], "url": f"/staff/resumes?vacancy_id={app.vacancy_id}"}

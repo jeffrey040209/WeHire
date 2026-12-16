@@ -604,3 +604,15 @@ def test_clarification_may_cite_verified_records_and_unsupported_drops_citations
     with pytest.raises(staff_assistant.AnswerValidationError):
         staff_assistant.validate_answer(
             json.dumps({"kind": "clarification", "answer": "Which role?", "reference_ids": ["vacancy:9"]}), refs)
+
+
+def test_full_list_page_may_cite_every_application_and_vacancy():
+    # A 25-row page across vacancies cites the scope, 25 applications and their vacancies (request #338).
+    ids = ["scope:self"] + [f"application:{i}" for i in range(1, 26)] + [f"vacancy:{i}" for i in range(1, 26)]
+    refs = {key: {} for key in ids}
+    answer = staff_assistant.validate_answer(
+        json.dumps({"kind": "factual", "answer": "14 are unreviewed.", "reference_ids": ids}), refs)
+    assert len(answer.reference_ids) == 51
+    with pytest.raises(ValueError):
+        staff_assistant.validate_answer(json.dumps(
+            {"kind": "factual", "answer": "Too many.", "reference_ids": [f"x:{i}" for i in range(61)]}), {})

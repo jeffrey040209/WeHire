@@ -95,20 +95,24 @@ class AssistantSnapshot(Input):
     parent_job_id: None = None
 
 
+# A full 25-row list page can cite 25 applications, up to 25 vacancies and the scope reference.
+MAX_REFERENCES = 60
+
+
 class AssistantAnswer(Input):
     kind: Literal["factual", "clarification", "unsupported"]
     answer: str = Field(min_length=1, max_length=6000, description=(
         "Plain text for the chat. One direct opening sentence; lists with each item on its own line "
         "starting with '- ' (or '1. ' for ordered steps); optional bold label lines such as '**Gaps**' "
         "above a list; blank lines between groups; **bold** for a few key facts. No tables, headings or links."))
-    reference_ids: list[str] = Field(max_length=20)
+    reference_ids: list[str] = Field(max_length=MAX_REFERENCES)
 
 
 class AssistantResult(Input):
     attachments: list[AttachmentReference] = Field(default_factory=list, max_length=200)
     actions: list["ActionProposal"] = Field(default_factory=list, max_length=5)
     answer: str = Field(min_length=1, max_length=6000)
-    references: list[dict] = Field(default_factory=list, max_length=20)
+    references: list[dict] = Field(default_factory=list, max_length=MAX_REFERENCES)
 
 
 # ---- Read: side-by-side comparison -------------------------------------------------------------

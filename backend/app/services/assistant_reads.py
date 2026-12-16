@@ -42,6 +42,10 @@ def scope_reference(db, user_id, kind="metrics"):
     }
 
 
+# Criterion ratings are 0-4 (app.schemas.matching.Rating); points = weight x rating / 4.
+RATING_SCALE = "Each criterion is rated 0-4 (write as n/4); points = weight x rating / 4."
+
+
 def compare(db, user_id, args):
     """Neutral side-by-side evidence for one vacancy. No staff decisions (avoids anchoring), DISC/IQ or hiring advice."""
     auth = SimpleNamespace(user=job_store.user(db, user_id))
@@ -72,7 +76,7 @@ def compare(db, user_id, args):
         refs.append(reference("application", app.id, vacancy.id, f"Application {app.id}"))
     if len(vacancy_ids) != 1:
         raise jobs.JobError(422, "Compare applications from one vacancy")
-    return {"items": items, "same_scorecard": len(configs) == 1,
+    return {"items": items, "rating_scale": RATING_SCALE, "same_scorecard": len(configs) == 1,
         "notice": None if len(configs) == 1 else "Applications use different scorecard versions; points are not directly comparable.",
         "basis": "Rubric points measure resume evidence against weighted criteria. They are not hiring probabilities, and staff decide outcomes."}, refs
 
@@ -132,6 +136,7 @@ def calculation_summary(calculation, *, evidence=False, sources=None):
                     for cite in (criterion.get("citations") or [])[:6]],
             )
         criteria.append(item)
+    value["rating_scale"] = RATING_SCALE
     value["criteria"] = criteria
     return value
 

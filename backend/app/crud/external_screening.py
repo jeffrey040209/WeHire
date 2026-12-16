@@ -1,14 +1,28 @@
 """External intake persistence; services own permissions, locks and transactions."""
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from app.models import Application, Document, ExternalResumeReceipt
 from app.crud import pipeline
 
 
-def receipt(db, vacancy_id, key, digest):
+def receipt_by_key(db, vacancy_id, key):
     return db.scalar(select(ExternalResumeReceipt).where(ExternalResumeReceipt.vacancy_id == vacancy_id,
-        or_(ExternalResumeReceipt.request_key == key, ExternalResumeReceipt.content_hash == digest))
-        .order_by((ExternalResumeReceipt.request_key == key).desc()).limit(1)
+        ExternalResumeReceipt.request_key == key)
         .execution_options(include_deleted=True))
+
+
+def active_receipt_by_content(db, vacancy_id, digest):
+    return db.scalar(
+        select(ExternalResumeReceipt)
+        .join(Application, Application.id == ExternalResumeReceipt.application_id)
+        .where(
+            ExternalResumeReceipt.vacancy_id == vacancy_id,
+            ExternalResumeReceipt.content_hash == digest,
+            ExternalResumeReceipt.deleted_at.is_(None),
+            Application.deleted_at.is_(None),
+        )
+        .order_by(ExternalResumeReceipt.id.desc())
+        .limit(1)
+    )
 
 
 def add_application(db, vacancy_id, name):

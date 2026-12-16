@@ -64,6 +64,33 @@ def test_contradiction_routes_to_requirement_check():
     assert not contradicted(SimpleNamespace(data={"issues": [issue(severity="warning")]})) and not contradicted(None)
 
 
+@pytest.mark.parametrize("raw_severity,expected", [("warning,", "warning"), ("critical,", "critical")])
+def test_agent_accepts_a_single_extra_comma_in_known_severity(raw_severity, expected):
+    report = {"issues": [
+        issue("rating_inconsistency", "warning", criterion_id=1),
+        issue("unsupported_claim", raw_severity, criterion_id=1),
+    ]}
+    provider = SimpleNamespace(generate=lambda *args: json.dumps(report))
+
+    result = quality_validation.run(SimpleNamespace(check=lambda: None), snapshot(), provider=provider)
+
+    assert result["model_calls"] == 1
+    assert [row["severity"] for row in result["output"]["issues"]] == ["warning", expected]
+
+
+@pytest.mark.parametrize("change", [
+    {"severity": "major,"},
+    {"citations": [{**CITE, "quote": "invented"}]},
+])
+def test_agent_still_rejects_unknown_severity_and_unsupported_citations(change):
+    finding = issue("unsupported_claim", "warning,", criterion_id=1)
+    provider = SimpleNamespace(generate=lambda *args: json.dumps({"issues": [{**finding, **change}]}))
+
+    with pytest.raises(ProviderError) as failure:
+        quality_validation.run(SimpleNamespace(check=lambda: None), snapshot(), provider=provider)
+    assert failure.value.code == "invalid_model_output"
+
+
 def test_agent_prompt_and_drift_skip():
     seen = []
     class Provider:

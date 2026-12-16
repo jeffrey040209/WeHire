@@ -16,6 +16,7 @@ from test_evidence import output as evidence_output
 from test_matching_postgresql import response
 from test_documents import text_pdf
 from app.crud import jobs as job_store
+from app.crud.administration import archive_record
 from app.workers.process_jobs import Worker
 from app.schemas.matching import MatchingSnapshot
 from app.schemas.vacancy import CreateVacancyInput
@@ -74,6 +75,41 @@ def test_upload_does_not_start_jobs_replays_and_scope(harness, monkeypatch):
     assert h.client.get(f'/applications/{app_id}/resumes').status_code == 404
 
 
+def test_same_resume_can_be_uploaded_again_after_archiving(harness, monkeypatch):
+    h = harness
+    vacancy, _, head = prepare(h)
+    monkeypatch.setattr(documents, "validate", lambda data, name: "pdf")
+    monkeypatch.setattr(documents, "extract_text", lambda data, kind: {
+        "text": "Synthetic resume", "status": "extracted", "truncated": False,
+    })
+    url = f"/staff/vacancies/{vacancy['id']}/external-screening"
+
+    def upload(key, name):
+        return h.client.post(url + "/uploads", files={"file": (name, b"same PDF")},
+                             headers={**head, "Idempotency-Key": key})
+
+    first = upload("original-upload", "resume.pdf")
+    assert first.status_code == 201, first.text
+    original_id = first.json()["application_id"]
+    archive_record(h.db, h.db.get(Application, original_id))
+    h.db.commit()
+
+    assert upload("original-upload", "resume.pdf").status_code == 409
+    fresh = upload("intentional-reupload", "resume.pdf")
+    assert fresh.status_code == 201, fresh.text
+    new_id = fresh.json()["application_id"]
+    assert new_id != original_id and fresh.json()["replayed"] is False
+    assert upload("original-upload", "resume.pdf").status_code == 409
+
+    duplicate = upload("active-duplicate", "renamed.pdf")
+    assert duplicate.status_code == 201, duplicate.text
+    assert duplicate.json()["application_id"] == new_id
+    assert duplicate.json()["replayed"] is True
+    listing = h.client.get(url).json()["items"]
+    assert [item["application_id"] for item in listing] == [new_id]
+    assert listing[0]["progress"] is None
+
+
 def test_start_is_explicit_scoped_and_idempotent(harness, monkeypatch):
     h = harness; vacancy, config, head = prepare(h)
     auth = SimpleNamespace(user=h.users['hr'], roles=frozenset({'hr'}))
@@ -104,7 +140,8 @@ def test_external_worker_pipeline_and_accounting(queue, monkeypatch):
     q.settings.demo_jobs_enabled=False
     for module in (recruitment_pipeline,evidence,matching,review,quality,model_client):
         monkeypatch.setattr(module,'get_settings',lambda:q.settings)
-    # This test covers screening, independently of historical discovery and interview preparation.
+    # This test seeds its own scorecard and only exercises screening.
+    monkeypatch.setattr(recruitment_pipeline,'on_brief',lambda *args:None)
     monkeypatch.setattr(discovery,'on_approval',lambda *args:None)
     monkeypatch.setattr(recruitment_pipeline,'on_approval',lambda *args:None)
     with q.sessions() as db:
@@ -138,6 +175,7 @@ def test_external_worker_pipeline_and_accounting(queue, monkeypatch):
 
 def test_concurrent_upload_and_start_create_one_record(queue, monkeypatch):
     q=queue
+    monkeypatch.setattr(recruitment_pipeline,'on_brief',lambda *args:None)
     monkeypatch.setattr(discovery,'on_approval',lambda *args:None)
     monkeypatch.setattr(recruitment_pipeline,'on_approval',lambda *args:None)
     with q.sessions() as db:
@@ -146,10 +184,10 @@ def test_concurrent_upload_and_start_create_one_record(queue, monkeypatch):
         seed_scorecard(db,vid,cid,q.user_id,{**scorecard(),'mandatory_rules':[]})
         config=db.get(VacancyConfiguration,cid)
         vacancies.approve(db,vacancies.scoped(db,vid,q.user_id),config,config.revision,q.user_id)
-    def upload_once(_):
+    def upload_once(index):
         with q.sessions() as db:
             auth=SimpleNamespace(user=job_store.user(db,q.user_id))
-            return external_screening.upload(db,vid,auth,'same-upload-key','resume.pdf',b'synthetic','pdf',{'text':None,'status':'extraction_failed','truncated':False})['application_id']
+            return external_screening.upload(db,vid,auth,f'concurrent-upload-{index}','resume.pdf',b'synthetic','pdf',{'text':None,'status':'extraction_failed','truncated':False})['application_id']
     with ThreadPoolExecutor(max_workers=3) as pool: identifiers=list(pool.map(upload_once,range(3)))
     assert len(set(identifiers))==1
     monkeypatch.setattr(recruitment_pipeline,'enabled',lambda:True)

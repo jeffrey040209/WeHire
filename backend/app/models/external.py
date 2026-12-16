@@ -1,11 +1,14 @@
 """Staff intake receipts, separate from candidate portal identities."""
-from sqlalchemy import ForeignKey, Identity, Integer, String, UniqueConstraint
+from sqlalchemy import ForeignKey, Identity, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base, SoftDeleteMixin
 
 class ExternalResumeReceipt(SoftDeleteMixin, Base):
     __tablename__ = "external_resume_receipts"
-    __table_args__ = (UniqueConstraint("vacancy_id", "request_key", name="uq_external_resume_request"), UniqueConstraint("vacancy_id", "content_hash", name="uq_external_resume_content"))
+    __table_args__ = (
+        UniqueConstraint("vacancy_id", "request_key", name="uq_external_resume_request"),
+        Index("ix_external_resume_content", "vacancy_id", "content_hash"),
+    )
     id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
     vacancy_id: Mapped[int] = mapped_column(ForeignKey("vacancies.id", ondelete="RESTRICT"))
     application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="RESTRICT"), unique=True)

@@ -18,7 +18,10 @@ def upload(db, vacancy_id, auth, key, name, data, kind, text):
     vacancy = scoped(db, vacancy_id, auth.user.id, lock=True)
     digest = sha256(data).hexdigest()
     request_key = sha256(key.encode()).hexdigest()
-    receipt = store.receipt(db, vacancy.id, request_key, digest)
+    receipt = store.receipt_by_key(db, vacancy.id, request_key)
+    if receipt is None:
+        # The vacancy lock serializes duplicate checks and inserts for active uploads.
+        receipt = store.active_receipt_by_content(db, vacancy.id, digest)
     if receipt:
         app = files.application(db, receipt.application_id)
         doc = store.latest_document(db, receipt.application_id)

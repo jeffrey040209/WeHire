@@ -20,6 +20,7 @@ Report only concrete problems, each as one issue:
   role seniority or minimum experience.
 Severity: critical when it could change eligibility, a rating by 2+ points or the category;
 warning for minor wording or small rating doubts. Do not report style issues.
+Use exactly "critical" or "warning" for severity, with no punctuation inside the value.
 Citations must use authorised evidence_id/source_id with exact contiguous source quotations.
 answer_contradiction always needs rule_id and citations; rating_inconsistency needs criterion_id.
 Keep each summary to 1-2 short plain sentences. Return an empty issues list when nothing is wrong.

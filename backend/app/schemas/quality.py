@@ -4,7 +4,7 @@ The model only reports issues. The backend derives the verdict and any bounded r
 the model cannot approve, reject or loop the pipeline by itself.
 """
 from typing import Literal
-from pydantic import Field
+from pydantic import Field, field_validator
 from app.schemas.vacancy import Input
 from app.schemas.matching import Citation, MatchingOutput, validate_support
 from app.schemas.review import RecommendationSnapshot, Recommendation
@@ -29,6 +29,14 @@ class QualityIssue(Input):
     criterion_id: int | None = Field(default=None, gt=0, strict=True)
     summary: str = Field(min_length=1, max_length=1000)
     citations: list[Citation] = Field(default_factory=list, max_length=10)
+
+    @field_validator("severity", mode="before")
+    @classmethod
+    def normalize_severity(cls, value):
+        # Accept a single misplaced comma on a known label without inferring severity.
+        if isinstance(value, str) and value in ("warning,", "critical,"):
+            return value[:-1]
+        return value
 
 
 class QualityOutput(Input):

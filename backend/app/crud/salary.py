@@ -50,3 +50,11 @@ def active(db, vacancy_id, configuration_id):
         ProcessingJob.payload["configuration_id"].as_integer() == configuration_id,
         ProcessingJob.status.in_(["queued", "running"]),
         ProcessingJob.deleted_at.is_(None)).order_by(ProcessingJob.id.desc()).limit(1))
+
+
+def active_market(db, user_id):
+    return db.scalar(select(ProcessingJob).where(
+        ProcessingJob.requested_by_id == user_id,
+        ProcessingJob.task_type == "salary.market",
+        ProcessingJob.status.in_(["queued", "running"]),
+        ProcessingJob.deleted_at.is_(None)).order_by(ProcessingJob.id.desc()).limit(1))

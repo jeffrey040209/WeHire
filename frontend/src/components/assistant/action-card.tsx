@@ -236,13 +236,13 @@ function Outcome({ progress }: { progress: ActionProgress }) {
 function SalaryResult({ value }: { value: SalaryOutcome }) {
   if (value.status !== "proposal" || value.minimum == null || value.maximum == null) return <div className="mx-4 mt-3 rounded-2xl bg-amber-50/80 px-3.5 py-3 text-[12.5px] leading-5 text-amber-900 ring-1 ring-inset ring-amber-200/70 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20">
     {value.issue
-      ? `The AI's range was not accepted: it relied on a source that did not qualify, and only ${value.sources}${value.required ? ` of ${value.required}` : ""} required comparable sources did. The evidence is saved; review it in the vacancy studio or research again.`
+      ? `The AI's range was not accepted: it relied on a source that did not qualify, and only ${value.sources}${value.required ? ` of ${value.required}` : ""} required comparable sources did. ${value.market ? "Try a wider experience range or a broader title." : "The evidence is saved; review it in the vacancy studio or research again."}`
       : "Not enough comparable base-pay evidence was found to estimate a range. Try a wider experience range or check again later."}
   </div>;
   return <div className="mx-4 mt-3 rounded-2xl bg-brand-50/70 px-3.5 py-3 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:ring-brand-400/20">
     <p className="text-[10.5px] font-medium text-brand-700 dark:text-[#ddd3ff]">Estimated market range · base pay</p>
     <p className="mt-0.5 text-xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">{value.currency} {money(value.minimum)}–{money(value.maximum)}<span className="ml-1 text-xs font-medium text-slate-500">/ {value.period}</span></p>
-    <p className="mt-1 text-[11.5px] text-slate-500">AI estimate from {value.sources} comparable public {value.sources === 1 ? "source" : "sources"}{value.as_of ? ` · ${value.as_of}` : ""}. Review and apply it in the vacancy studio.</p>
+    <p className="mt-1 text-[11.5px] text-slate-500">AI estimate from {value.sources} comparable public {value.sources === 1 ? "source" : "sources"}{value.as_of ? ` · ${value.as_of}` : ""}. {value.market ? "For reference only; not linked to a vacancy." : "Review and apply it in the vacancy studio."}</p>
     {value.summary && <p className="mt-2 text-[12px] leading-5 text-slate-600 dark:text-white/70"><EmphasizedText text={value.summary} /></p>}
   </div>;
 }
@@ -329,7 +329,7 @@ export function ActionCard({ action, onChange }: { action: AssistantAction; onCh
           {running && <Spinner />}
           {action.status === "confirmed" ? outcomeSummary(action) : action.status === "expired" ? "This card expired. Ask again for a fresh one." : "Nothing was changed."}
         </p>
-        {action.status === "confirmed" && /^\/(?:staff(?:[/?]|$)|admin\/vacancies\/[1-9]\d*\?tab=potential$)/.test(action.url) && <a href={action.url}
+        {action.status === "confirmed" && action.url && /^\/(?:staff(?:[/?]|$)|admin\/vacancies\/[1-9]\d*\?tab=potential$)/.test(action.url) && <a href={action.url}
           className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand-700 underline decoration-brand-200 underline-offset-4 hover:decoration-brand-500 dark:text-[#ddd3ff]">{OPEN[action.tool]}<ArrowUpRight aria-hidden className="size-3.5" /></a>}
         </div>
       </motion.div>}

@@ -16,7 +16,7 @@ from app.schemas.matching import MatchingResult, MatchingSnapshot
 from app.schemas.quality import QualityResult, QualitySnapshot
 from app.schemas.questionnaire import QuestionnaireResult, QuestionnaireSnapshot
 from app.schemas.review import RecommendationResult, RecommendationSnapshot
-from app.schemas.salary import ResearchResult, ResearchSnapshot
+from app.schemas.salary import MarketResult, MarketSnapshot, ResearchResult, ResearchSnapshot
 from app.schemas.scorecard import GenerationResult, GenerationSnapshot
 # Module-qualified imports avoid resolving service functions during circular imports.
 from app.services import discovery, candidate_discovery, evidence, rag_indexing, drafting, salary, assessments, assistant, disc_reports
@@ -78,6 +78,10 @@ def salary_research(context, snapshot):
     return salary.process(context, snapshot)
 
 
+def market_salary(context, snapshot):
+    return salary.process_market(context, snapshot)
+
+
 def interpret_assessment(context, payload):
     return assessments.process(context, payload)
 
@@ -110,5 +114,6 @@ TASKS = {
         )
     },
     "salary.research": TaskDefinition(ResearchSnapshot, ResearchResult, salary_research),
+    "salary.market": TaskDefinition(MarketSnapshot, MarketResult, market_salary),
     "assessment.interpret": TaskDefinition(AssessmentSnapshot, AssessmentResult, interpret_assessment),
 }

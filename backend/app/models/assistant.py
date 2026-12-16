@@ -86,7 +86,8 @@ class AssistantAction(SoftDeleteMixin, Base):
     )
     position: Mapped[int] = mapped_column(Integer)
     tool: Mapped[str] = mapped_column(String(64))
-    vacancy_id: Mapped[int] = mapped_column(
+    # None for a market salary card (a role title that is not one of the staff member's vacancies).
+    vacancy_id: Mapped[int | None] = mapped_column(
         ForeignKey("vacancies.id", ondelete="RESTRICT"), index=True
     )
     application_id: Mapped[int | None] = mapped_column(

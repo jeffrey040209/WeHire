@@ -41,9 +41,11 @@ ACTION_CONTRACTS = {
     ),
     "start_salary_research": (
         SalaryResearchInput,
-        "Prepare a card to research public market salary for a vacancy." + _CARD +
+        "Prepare a card to research public market salary for an assigned vacancy (vacancy_id) or for any"
+        " role title staff name (role_title, with seniority and, if stated, location/employment_type; location"
+        " defaults to Malaysia). Pass exactly one of vacancy_id or role_title." + _CARD +
         " It searches public websites. Pass experience_min/max, currency or period only when staff stated"
-        " them; otherwise omit them and the card uses the vacancy's saved values for staff to adjust.",
+        " them; otherwise omit them and the card uses saved or default values for staff to adjust.",
     ),
     "find_potential_candidates": (
         VacancyInput,

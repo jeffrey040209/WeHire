@@ -12,6 +12,8 @@ from app.prompts.rendering import render_prompt
 from app.services import salary as salary_service
 from app.schemas.salary import (
     Interpretation,
+    MarketResult,
+    MarketSnapshot,
     ResearchResult,
     PublicSource,
     SalaryProposal,
@@ -182,7 +184,8 @@ def run(context, snapshot, *, search=None, provider=None):
             provider=provider,
             tool_history=[*planning_messages, response, *tool_messages],
         )
-    return ResearchResult(
+    # Market research (a role title, no vacancy version) stores no configuration provenance.
+    return (MarketResult if isinstance(snapshot, MarketSnapshot) else ResearchResult)(
         configuration_id=snapshot.configuration_id,
         source_revision=snapshot.source_revision,
         as_of=snapshot.as_of,

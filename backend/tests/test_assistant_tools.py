@@ -64,3 +64,13 @@ def test_results_keep_a_full_page_and_tools_describe_the_all_vacancy_mode():
     assert bounded(list(range(30)))[-1] == {"truncated": True} and len(bounded(list(range(30)))) == 26
     assert "Omit vacancy_id" in CONTRACTS["list_applications"][1]
     assert "vacancy_id" not in CONTRACTS["list_applications"][0].model_json_schema().get("required", [])
+
+
+def test_tool_arguments_never_use_json_schema_keyword_names():
+    """A property named like a schema keyword (e.g. "title") made the provider return no completion."""
+    from app.tools.staff_actions import ACTION_CONTRACTS
+    reserved = {"title", "type", "description", "default", "format", "required", "properties", "items", "enum",
+        "pattern", "minimum", "maximum", "anyOf", "allOf", "oneOf", "examples"}
+    for name, (model, _) in {**CONTRACTS, **ACTION_CONTRACTS}.items():
+        clash = reserved & set(model.model_json_schema().get("properties", {}))
+        assert not clash, f"{name} uses schema keyword argument names {clash}"

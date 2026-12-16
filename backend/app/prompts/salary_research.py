@@ -45,7 +45,12 @@ requested proposal units; it does not reinterpret compensation or units through 
 Never guess to fill a field or infer that missing pay is zero.
 Set comparable only when role, seniority, experience, location and employment arrangement are
 sufficiently aligned with the requested context. Explain exclusions and uncertainty in reason.
-Broad national guides may be unsuitable for a city or exact experience band. Distinguish job adverts
+Location: a town, district or suburb sits within its city and country (e.g. Maluri or Cheras are in
+Kuala Lumpur, Malaysia). Excerpts rarely cover a suburb, so city, metro-area or national figures for
+the same country are comparable for location: note the locality gap in limitations, do not exclude
+them for it. Exclude for location only a different country or a clearly different region. Prefer the
+band closest to the requested experience; an adjacent band that overlaps it may be comparable when
+explained. Distinguish job adverts
 from survey evidence in your explanation. Search excerpts may be incomplete or outdated: do not
 claim full pages were verified. Do not invent dates, employers, qualifications or source references.
 If no supported salary data exists, return empty evidence and explain insufficient evidence.

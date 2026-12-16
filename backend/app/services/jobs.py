@@ -42,6 +42,8 @@ def scope_valid(db, job):
         return job.vacancy_id is None and job.application_id is None and assistant.store.conversation(db,job.payload.get('conversation_id'),user.id) is not None
     if job.task_type == "library.index":
         return job.vacancy_id is None and job.application_id is None and rag_indexing.store.document(db, job.payload.get("document_id"), user.id) is not None
+    if job.task_type == "salary.market":
+        return job.vacancy_id is None and job.application_id is None
     vacancy = store.scoped_vacancy(db, user.id, job.vacancy_id)
     return vacancy is not None and vacancy.status != "archived" and (
         job.application_id is None or store.application(db, job.application_id, job.vacancy_id) is not None)
@@ -114,7 +116,7 @@ FAILURE_MESSAGES = {
 def stored_result(job, result):
     if result is None or job.status != "succeeded":
         return None
-    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "resume.validate", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research", "assessment.interpret", "disc.explain"}:
+    if job.task_type in {"scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "resume.validate", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research", "salary.market", "assessment.interpret", "disc.explain"}:
         return handlers.TASKS[job.task_type].result_schema.model_validate(result.data).model_dump(mode="json")
     return result.data
 
@@ -123,7 +125,7 @@ def status(db, auth, identifier):
     job = store.get(db, identifier)
     if job is not None and job.task_type == "assistant.chat":
         return assistant.job_status(db,auth.user.id,identifier)
-    if job is not None and job.task_type == "library.index":
+    if job is not None and job.task_type in {"library.index", "salary.market"}:
         if job.requested_by_id != auth.user.id or not scope_valid(db, job): raise JobError(404, "Job not found")
     elif job is None or store.scoped_vacancy(db, auth.user.id, job.vacancy_id) is None or (
         job.application_id is not None and store.application(db, job.application_id, job.vacancy_id) is None):
@@ -320,6 +322,8 @@ def complete(db, lease, data):
         validated = assistant.finish(db,job,validated)
     if job.task_type == "salary.research":
         validated = salary.finish(db, job, validated)
+    if job.task_type == "salary.market":
+        validated = salary.finish_market(db, job, validated)
     if job.task_type in drafting.store.TASKS:
         validated = drafting.finish(db, job, validated)
     if store.result(db, job.id) is None:
@@ -327,7 +331,7 @@ def complete(db, lease, data):
     succeed_existing(db, job, current)
     db.flush()
     if job.task_type in discovery.TASKS: discovery.on_job(db, job)
-    elif job.task_type not in {"library.index","assistant.chat","candidate.index","disc.explain"}: recruitment_pipeline.on_job(db,job)
+    elif job.task_type not in {"library.index","assistant.chat","salary.market","candidate.index","disc.explain"}: recruitment_pipeline.on_job(db,job)
     # Caller commits result, terminal status and audit event in the SAME transaction.
     db.flush()
     return True

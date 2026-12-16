@@ -106,3 +106,23 @@ class ResearchReview(RevisionInput):
     reason: str = Field(default="", max_length=2000)
     review_confirmed: Literal[True]
     acknowledge_band_conflict: bool = False
+
+
+class MarketRole(Input):
+    """A role named by staff that is not one of their vacancies; only public, non-personal fields."""
+    title: str = Field(min_length=2, max_length=120)
+    seniority: Literal["intern", "junior", "mid", "senior", "lead", "manager"] | None = None
+    location: str = Field(default="Malaysia", min_length=2, max_length=120)
+    employment_type: Literal["full_time", "part_time", "contract", "internship", "temporary"] = "full_time"
+    work_mode: Literal["on_site", "hybrid", "remote"] | None = None
+
+
+class MarketSnapshot(ResearchSnapshot):
+    """Market research for a role title: no vacancy version, nothing to apply or go stale."""
+    configuration_id: None = None
+    source_revision: None = None
+
+
+class MarketResult(ResearchResult):
+    configuration_id: None = None
+    source_revision: None = None

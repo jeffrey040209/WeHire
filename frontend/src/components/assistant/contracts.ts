@@ -13,7 +13,9 @@ export type ActionTool = "record_decision" | "reassess_matching" | "draft_interv
 /** A prepared action. Nothing runs until the staff member confirms the card. */
 export type AssistantAction = {
   id: number; tool: ActionTool; title: string; subject: string;
-  details: { label: string; value: string }[]; note: string; url: string;
+  details: { label: string; value: string }[]; note: string;
+  /** Null for a market salary card: it is not linked to a vacancy, so there is nothing to open. */
+  url: string | null;
   defaults: Record<string, string | number | null>;
   options: { revisable?: boolean };
   status: "proposed" | "confirmed" | "dismissed" | "expired";
@@ -27,6 +29,8 @@ export type SalaryOutcome = {
   currency: string | null; period: "month" | "year" | null; sources: number; summary: string | null; as_of: string | null;
   /** Set when the AI range was rejected (e.g. it cited a source it excluded); evidence is still saved. */
   issue?: string | null; required?: number | null;
+  /** Market research for a role title, not a vacancy: shown for reference only. */
+  market?: boolean;
 };
 export type ActionProgress = {
   status: "queued" | "running" | "succeeded" | "failed" | "cancelled" | string;

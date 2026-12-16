@@ -3,10 +3,10 @@ import json
 from datetime import datetime, timezone
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
-from app.core.security import aware
+from app.core.security import aware, role_names
 from app.agents.model_client import configured
 from app.crud import salary as store, jobs as job_store, vacancies as vacancy_store
-from app.schemas.salary import PublicSource, ResearchSnapshot, ResearchResult
+from app.schemas.salary import MarketResult, MarketSnapshot, PublicSource, ResearchSnapshot, ResearchResult
 from app.services import vacancies, jobs, audit
 from app.services import llm_calls
 from app.services.salary_scoring import calculate, validate_evidence
@@ -17,6 +17,7 @@ from app.services.document_processing import ProcessingError
 from app.workers import handlers
 
 TASK="salary.research"
+MARKET_TASK="salary.market"
 
 def source(db,user_id,vacancy_id,config_id,*,lock=False):
     vacancy=vacancies.scoped(db,vacancy_id,user_id,lock=lock);vacancies.editable(vacancy)
@@ -84,8 +85,7 @@ def enqueue(db,auth,vid,cid,request,key,*,commit=True):
     if store.active(db, vid, cid):
         raise jobs.JobError(409,"Salary research is already processing for this configuration")
     today=aware(job_store.clock(db)).date().isoformat()
-    base=f"{role['title']} {role['seniority']} {request.experience_min}-{request.experience_max} years experience {role['location']} {role['employment_type']} {request.currency}"
-    queries=[f"{base} base salary job vacancy {today[:4]}", f"{base} salary survey guide {today[:4]}"]
+    queries=search_queries(role,request,today)
     snapshot=ResearchSnapshot(**request.model_dump(),**salary_reference(config,request),configuration_id=cid,source_revision=config.revision,
         role=role,as_of=today,queries=[q[:1000] for q in queries],min_sources=settings.salary_min_sources,
         model=settings.llm_model,base_url=settings.llm_base_url,temperature=settings.llm_temperature,
@@ -101,6 +101,46 @@ def enqueue(db,auth,vid,cid,request,key,*,commit=True):
     (db.commit() if commit else db.flush())
     return view(db,auth,job,config)
 
+def search_queries(role,request,today):
+    base=" ".join(str(part) for part in (role['title'],role.get('seniority'),f"{request.experience_min}-{request.experience_max} years experience",
+        role['location'],role['employment_type'],request.currency) if part)
+    return [f"{base} base salary job vacancy {today[:4]}", f"{base} salary survey guide {today[:4]}"]
+
+
+def enqueue_market(db,auth,role,request,key):
+    """Public market research for a role title staff named that is not one of their vacancies.
+    Same searches, budget and AI interpretation as vacancy research; the result is informational only."""
+    if not role_names(db,auth.user.id).intersection({"hr","hiring_manager"}): raise jobs.JobError(403,"Staff access required")
+    fingerprint=jobs.digest(json.dumps({"role":role.model_dump(mode='json'),**request.model_dump(mode='json')},sort_keys=True))
+    old=job_store.by_key(db,auth.user.id,None,jobs.digest("salary-market:"+key))
+    if old:
+        if old.deleted_at is not None or old.task_type!=MARKET_TASK or old.payload_hash!=fingerprint:
+            raise jobs.JobError(409,"Request key belongs to another research request")
+        return {"id":old.id,"status":old.status}
+    settings=get_settings()
+    if not settings.tavily_api_key or not settings.tavily_api_key.get_secret_value() or not configured(settings):
+        raise jobs.JobError(503,"Configure TAVILY_API_KEY and the LLM provider (LLM_API_KEY, LLM_BASE_URL, LLM_MODEL)")
+    if store.active_market(db,auth.user.id):
+        raise jobs.JobError(409,"A market salary search is already running; wait for it to finish")
+    today=aware(job_store.clock(db)).date().isoformat()
+    values={**role.model_dump(),"min_experience_years":None}
+    snapshot=MarketSnapshot(**request.model_dump(),role=values,as_of=today,
+        queries=[q[:1000] for q in search_queries(values,request,today)],min_sources=settings.salary_min_sources,
+        model=settings.llm_model,base_url=settings.llm_base_url,temperature=settings.llm_temperature,
+        timeout_seconds=settings.scorecard_timeout_seconds,max_tokens=settings.llm_max_tokens)
+    job,created=job_store.insert_once(db,dict(requested_by_id=auth.user.id,vacancy_id=None,application_id=None,
+        task_type=MARKET_TASK,payload=snapshot.model_dump(mode='json'),payload_hash=fingerprint,idempotency_hash=jobs.digest('salary-market:'+key),
+        status='queued',attempts=0,max_attempts=settings.job_max_attempts,available_at=job_store.clock(db)))
+    if not created: raise jobs.JobError(409,"Concurrent request; retry the original key")
+    audit.job_event(db,job,'job.enqueued')
+    db.commit()
+    return {"id":job.id,"status":job.status}
+
+
+def snapshot_of(job):
+    return (MarketSnapshot if job.task_type==MARKET_TASK else ResearchSnapshot).model_validate(job.payload)
+
+
 def search_tool(context,query,number):
     settings=get_settings(); lease=context.llm_recorder.lease
     # Short independent transaction reserves local budget before the outbound request.
@@ -108,7 +148,7 @@ def search_tool(context,query,number):
         job,_=jobs.owned(db,lease)
         if job is None:
             raise handlers.LeaseLost()
-        snapshot=ResearchSnapshot.model_validate(job.payload)
+        snapshot=snapshot_of(job)
         if not 1<=number<=len(snapshot.queries) or query!=snapshot.queries[number-1]:
             raise SearchError('research_request')
         cached=store.cached_search(db,job.id,number,query)
@@ -143,10 +183,21 @@ def process(context,snapshot):
         if not current(config,snapshot): raise ProcessingError('draft_inputs_changed')
     return salary_research.run(context,snapshot)
 
-def finish(db,job,raw):
-    snapshot=ResearchSnapshot.model_validate(job.payload);result=ResearchResult.model_validate(raw)
-    if (result.configuration_id,result.source_revision,result.as_of)!=(snapshot.configuration_id,snapshot.source_revision,snapshot.as_of):
-        raise ValueError('Research provenance mismatch')
+
+def process_market(context,snapshot):
+    return salary_research.run(context,snapshot)
+
+
+def finish_market(db,job,raw):
+    snapshot=MarketSnapshot.model_validate(job.payload);result=MarketResult.model_validate(raw)
+    if result.as_of!=snapshot.as_of: raise ValueError('Research provenance mismatch')
+    observed_sources(db,job,result)
+    validate_evidence(result.interpretation,result.sources,snapshot)
+    result.calculation=calculate(result.interpretation,result.sources,snapshot)
+    return result.model_dump(mode='json')
+
+
+def observed_sources(db,job,result):
     # Ensure every public source was actually observed by this job's tool calls.
     # Compare through the same schema normalisation (e.g. whitespace stripping) the agent applied.
     observed=[PublicSource(source_id='observed',**row).model_dump(exclude={'source_id'})
@@ -158,6 +209,13 @@ def finish(db,job,raw):
         urls.add(item.url)
         if item.model_dump(exclude={'source_id'}) not in observed:
             raise ValueError('Salary source changed')
+
+
+def finish(db,job,raw):
+    snapshot=ResearchSnapshot.model_validate(job.payload);result=ResearchResult.model_validate(raw)
+    if (result.configuration_id,result.source_revision,result.as_of)!=(snapshot.configuration_id,snapshot.source_revision,snapshot.as_of):
+        raise ValueError('Research provenance mismatch')
+    observed_sources(db,job,result)
     validate_evidence(result.interpretation,result.sources,snapshot)
     result.calculation=calculate(result.interpretation,result.sources,snapshot)
     config=vacancy_store.configuration(db,job.vacancy_id,snapshot.configuration_id)

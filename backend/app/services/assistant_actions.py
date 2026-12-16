@@ -29,7 +29,7 @@ from app.schemas.assistant import (
 from app.schemas.drafting import DraftRequest
 from app.schemas.matching import MatchingRequest
 from app.schemas.review import DecisionRequest, RecommendationRequest
-from app.schemas.salary import ResearchRequest
+from app.schemas.salary import MarketRole, ResearchRequest
 from app.services import (
     application_context,
     assistant_reads,
@@ -256,7 +256,41 @@ def propose_revision(db, user_id, args):
     }, {"draft_version": draft.version}
 
 
+MARKET_LABELS = {"full_time": "Full time", "part_time": "Part time", "contract": "Contract",
+    "internship": "Internship", "temporary": "Temporary"}
+
+
+def propose_market_salary(db, user_id, args):
+    """A role title staff named that is not one of their vacancies: public research, nothing to apply."""
+    settings = get_settings()
+    if not settings.tavily_api_key or not settings.tavily_api_key.get_secret_value() or not configured(settings):
+        unavailable("Salary research is not configured on the server (web search and AI model).")
+    if salary.store.active_market(db, user_id):
+        unavailable("A market salary search is already running; wait for it to finish.")
+    role = MarketRole(title=" ".join(args.role_title.split()), seniority=args.seniority,
+        location=" ".join((args.location or "Malaysia").split()), employment_type=args.employment_type or "full_time")
+    low = args.experience_min if args.experience_min is not None else 0
+    high = args.experience_max if args.experience_max is not None else min(60, low + 2)
+    if low > high:
+        unavailable("The experience range is reversed; ask staff for the intended range.")
+    title = f"{role.seniority.capitalize()} {role.title}" if role.seniority and role.seniority not in role.title.lower() else role.title
+    return {
+        "title": "Start market salary research",
+        "subject": f"{title} · {role.location}",
+        "details": [detail("Role", title), detail("Location", role.location),
+            detail("Employment", MARKET_LABELS[role.employment_type])],
+        "note": "Searches public salary sources on the web, then AI estimates a range for this role. It is not "
+            "linked to a vacancy, so the result is shown here for reference and nothing is saved to a vacancy.",
+        "params": {"role": role.model_dump(mode="json")},
+        "defaults": {"experience_min": low, "experience_max": high, "currency": args.currency or "MYR",
+            "period": args.period or "month"},
+        "url": None,
+    }, {"experience_years": f"{low}-{high}", "mode": "market research for a role title, not linked to a vacancy"}
+
+
 def propose_salary(db, user_id, args):
+    if args.vacancy_id is None:
+        return propose_market_salary(db, user_id, args)
     vacancy = vacancy_scope(db, user_id, args.vacancy_id)
     config = next((c for c in vacancy_store.configurations(db, vacancy.id) if c.status in {"draft", "approved"}), None)
     if config is None:
@@ -330,7 +364,8 @@ def propose(db, user_id, name, args):
         vacancy_id = documents.owned(db, application_id, user_id, staff=True).vacancy_id
     proposal = ActionProposal(tool=name, vacancy_id=vacancy_id, application_id=application_id, **card).model_dump(mode="json")
     refs = [assistant_reads.reference("application", application_id, vacancy_id, f"Application {application_id}") if application_id
-        else assistant_reads.reference("vacancy", vacancy_id, vacancy_id, dashboard.vacancy(db, user_id, vacancy_id).title)]
+        else assistant_reads.reference("vacancy", vacancy_id, vacancy_id, dashboard.vacancy(db, user_id, vacancy_id).title)] \
+        if application_id or vacancy_id else []
     view = {"status": "awaiting_staff_confirmation", "card": proposal["title"], "subject": proposal["subject"],
         **{key: value for key, value in summary.items() if value is not None},
         "notice": "Nothing has been saved or started. A confirmation card is shown under your answer; "
@@ -340,6 +375,8 @@ def propose(db, user_id, name, args):
 
 def visible(db, user_id, proposal):
     try:
+        if proposal["vacancy_id"] is None and not proposal["application_id"]:
+            return proposal["tool"] == "start_salary_research"  # Market card: owner-only, no vacancy scope.
         if proposal["application_id"]:
             app = documents.owned(db, proposal["application_id"], user_id, staff=True)
             if app.vacancy_id != proposal["vacancy_id"]:
@@ -373,6 +410,8 @@ def link(row):
     # Cards saved before application links carried the ID still open on that application.
     if row.application_id and row.proposal["url"] == f"/staff/resumes?vacancy_id={row.vacancy_id}":
         return resumes_url(row.vacancy_id, row.application_id)
+    if row.vacancy_id is None:
+        return row.proposal.get("url")
     # Older potential-candidate cards opened the vacancy studio; open the results tab instead.
     studio = vacancy_url(row.vacancy_id)
     if row.tool == "find_potential_candidates" and (row.proposal["url"] == studio or row.proposal["url"].startswith(studio + "&")):
@@ -416,7 +455,8 @@ def job_outcome(db, row, job):
         issue = calculation.get("proposal_issue")
         return {"salary": {key: calculation.get(key) for key in ("status", "minimum", "maximum", "currency", "period")} | {
             "sources": len(calculation.get("included") or []), "summary": None if issue else interpretation.get("summary"),
-            "as_of": data.get("as_of"), "issue": issue, "required": calculation.get("required_sources")}}
+            "as_of": data.get("as_of"), "issue": issue, "required": calculation.get("required_sources"),
+            "market": row.vacancy_id is None}}
     if row.tool == "draft_interview_questions":
         questions = (data.get("proposal") or {}).get("questions") or []
         return {"questions": [{"question": clip(q.get("question"), 400), "topic": clip(q.get("topic"), 80)} for q in questions[:15]]}
@@ -518,6 +558,11 @@ def run_revision(db, auth, proposal, edits, key):
 
 def run_salary(db, auth, proposal, edits, key):
     params = proposal["params"]
+    if proposal["vacancy_id"] is None:
+        # Market research has no vacancy revision; revision only satisfies the shared request contract.
+        request = ResearchRequest(revision=1, public_search_confirmed=True, **edits.model_dump())
+        job = salary.enqueue_market(db, auth, MarketRole.model_validate(params["role"]), request, key)
+        return {"job_id": job["id"]}
     request = ResearchRequest(revision=params["revision"], public_search_confirmed=True, **edits.model_dump())
     job = salary.enqueue(db, auth, proposal["vacancy_id"], params["configuration_id"], request, key)
     return {"job_id": job["id"]}

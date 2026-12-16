@@ -16,7 +16,7 @@ class LLMCall(SoftDeleteMixin, Base):
     __table_args__ = (
         UniqueConstraint("job_id", "attempt", "agent_name", "call_number", name="uq_llm_call_identity"),
         CheckConstraint("attempt > 0 AND call_number > 0 AND source_revision > 0", name="llm_call_numbers"),
-        CheckConstraint("(agent_name='staff_assistant' AND configuration_id IS NULL AND source_revision IS NULL) OR (agent_name<>'staff_assistant' AND configuration_id IS NOT NULL AND source_revision IS NOT NULL)", name="llm_configuration_scope"),
+        CheckConstraint("(agent_name='staff_assistant' AND configuration_id IS NULL AND source_revision IS NULL) OR (agent_name='salary_research' AND (configuration_id IS NULL) = (source_revision IS NULL)) OR (agent_name NOT IN ('staff_assistant','salary_research') AND configuration_id IS NOT NULL AND source_revision IS NOT NULL)", name="llm_configuration_scope"),
         CheckConstraint("status IN ('started','received','completed','failed','interrupted')", name="llm_call_status"),
         CheckConstraint("validation_status IN ('pending','passed','failed','not_run')", name="llm_validation_status"),
         CheckConstraint("duration_ms IS NULL OR duration_ms >= 0", name="llm_duration"),

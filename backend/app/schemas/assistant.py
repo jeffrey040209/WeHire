@@ -167,11 +167,25 @@ class VacancyRevisionInput(VacancyInput):
     instruction: str = Field(min_length=3, max_length=1000)
 
 
-class SalaryResearchInput(VacancyInput):
+class SalaryResearchInput(Input):
+    # An assigned vacancy (result can be applied to its draft) or, when staff name a role that is not one
+    # of their vacancies, its title plus stated seniority/location/employment type (informational only).
+    vacancy_id: int | None = Field(default=None, gt=0, strict=True)
+    # Not "title": that name is also a JSON Schema keyword and the provider rejected the tool schema.
+    role_title: str | None = Field(default=None, min_length=2, max_length=120)
+    seniority: Literal["intern", "junior", "mid", "senior", "lead", "manager"] | None = None
+    location: str | None = Field(default=None, min_length=2, max_length=120)
+    employment_type: Literal["full_time", "part_time", "contract", "internship", "temporary"] | None = None
     experience_min: Years | None = None
     experience_max: Years | None = None
     currency: Currency | None = None
     period: Literal["month", "year"] | None = None
+
+    @model_validator(mode="after")
+    def one_target(self):
+        if (self.vacancy_id is None) == (self.role_title is None):
+            raise ValueError("Pass vacancy_id for an assigned vacancy, or role_title for any other role, not both")
+        return self
 
 
 class DecisionEdits(Input):
@@ -217,7 +231,8 @@ class ActionDetail(Input):
 class ActionProposal(Input):
     """Display text and frozen parameters come from scoped records, never from model prose."""
     tool: ActionTool
-    vacancy_id: int = Field(gt=0, strict=True)
+    # None only for a market salary card (a role title, no vacancy).
+    vacancy_id: int | None = Field(default=None, gt=0, strict=True)
     application_id: int | None = Field(default=None, gt=0, strict=True)
     title: str = Field(min_length=1, max_length=80)
     subject: str = Field(min_length=1, max_length=300)
@@ -225,7 +240,7 @@ class ActionProposal(Input):
     note: str = Field(min_length=1, max_length=600)
     params: dict
     defaults: dict
-    url: str = Field(pattern=r"^/(?:staff(?:[/?][A-Za-z0-9_=&/?-]*)?|admin/vacancies/[1-9][0-9]*\?tab=potential)$", max_length=200)
+    url: str | None = Field(default=None, pattern=r"^/(?:staff(?:[/?][A-Za-z0-9_=&/?-]*)?|admin/vacancies/[1-9][0-9]*\?tab=potential)$", max_length=200)
 
 
 AssistantResult.model_rebuild()

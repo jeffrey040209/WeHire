@@ -175,7 +175,7 @@ def test_confirmed_card_reports_job_progress_and_salary_range(harness, monkeypat
     progress = h.client.get(url).json()["progress"]
     assert progress["status"] == "succeeded" and progress["salary"] == {"status": "proposal", "minimum": 4500.0, "maximum": 5500.0,
         "currency": "MYR", "period": "month", "sources": 3, "summary": "Junior roles cluster near MYR 5k.", "as_of": "2026-12-14",
-        "issue": None, "required": None}
+        "issue": None, "required": None, "market": False}
     h.login("carol")
     assert h.client.get(url).status_code in {403, 404}
 
@@ -290,3 +290,55 @@ def test_potential_candidate_cards_open_the_administration_results_tab():
     for bad in ["/admin/vacancies/19", "/admin/users", "/admin/vacancies/19?tab=preview", "https://x.test/staff"]:
         with pytest.raises(ValueError):
             ActionProposal(**base, url=bad)
+
+
+def test_salary_research_for_a_role_title_without_a_vacancy(harness, monkeypatch):
+    """Staff may ask about any role title; the card researches the public market without a vacancy."""
+    from pydantic import SecretStr, ValidationError
+    from app.schemas.assistant import SalaryResearchInput
+    from app.schemas.salary import MarketSnapshot
+    from app.services import salary
+    h = harness
+    monkeypatch.setattr(recruitment_pipeline, "enabled", lambda: False)
+    quiet(monkeypatch)
+    _, _, head, worker, _ = setup(h, monkeypatch)
+    h.settings.tavily_api_key = SecretStr("synthetic-tavily")
+    for module in (assistant_actions, salary):
+        monkeypatch.setattr(module, "get_settings", lambda: h.settings)
+        monkeypatch.setattr(module, "configured", lambda settings: True)
+    with pytest.raises(ValidationError):
+        SalaryResearchInput()
+    with pytest.raises(ValidationError):
+        SalaryResearchInput(vacancy_id=1, role_title="AI Engineer")
+    row, _ = card(h, h.users["hr"], SalaryResearchInput(role_title="AI  Engineer", seniority="senior", experience_min=3, experience_max=5),
+        "start_salary_research")
+    assert row.vacancy_id is None and row.proposal["params"]["role"] == {"title": "AI Engineer", "seniority": "senior",
+        "location": "Malaysia", "employment_type": "full_time", "work_mode": None}
+    url = f"/staff/assistant/actions/{row.id}"
+    shown = h.client.get(url).json()
+    assert shown["url"] is None and shown["subject"] == "Senior AI Engineer · Malaysia" and shown["progress"] is None
+    assert shown["defaults"] == {"experience_min": 3, "experience_max": 5, "currency": "MYR", "period": "month"}
+    response = h.client.post(url + "/confirm", headers=head, json={"edits": shown["defaults"]})
+    assert response.status_code == 200, response.text
+    job = h.db.get(ProcessingJob, response.json()["result"]["job_id"])
+    assert job.task_type == "salary.market" and job.vacancy_id is None and job.application_id is None
+    snapshot = MarketSnapshot.model_validate(job.payload)
+    assert snapshot.configuration_id is None and snapshot.queries[0].startswith("AI Engineer senior 3-5 years experience Malaysia full_time MYR")
+    assert h.client.post(url + "/confirm", headers=head, json={"edits": shown["defaults"]}).json()["result"]["job_id"] == job.id
+    # A second market card is refused while one search runs.
+    with pytest.raises(assistant_actions.Unavailable):
+        assistant_actions.propose(h.db, h.users["hr"].id, "start_salary_research", SalaryResearchInput(role_title="Data Analyst"))
+    # The worker finishes it like vacancy research (no sources -> no range) without a vacancy or saved research row.
+    lease = jobs.claim(h.db, worker); h.db.commit()
+    assert lease.job_id == job.id
+    result = {"configuration_id": None, "source_revision": None, "as_of": snapshot.as_of, "sources": [], "calculation": {},
+        "interpretation": {"proposal": {"status": "insufficient_evidence", "minimum": None, "maximum": None, "currency": "MYR",
+            "period": "month", "source_ids": [], "rationale": "No usable search sources were returned."},
+            "evidence": [], "summary": "No accessible public salary evidence was returned.", "limitations": []}}
+    assert jobs.complete(h.db, lease, result); h.db.commit()
+    progress = h.client.get(url).json()["progress"]
+    assert progress["status"] == "succeeded" and progress["salary"]["market"] is True and progress["salary"]["status"] == "insufficient_evidence"
+    assert h.client.get(f"/staff/jobs/{job.id}").json()["task_type"] == "salary.market"
+    h.login("carol")
+    assert h.client.get(url).status_code in {403, 404}
+    assert h.client.get(f"/staff/jobs/{job.id}").status_code in {403, 404}

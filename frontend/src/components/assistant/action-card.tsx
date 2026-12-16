@@ -44,7 +44,7 @@ const OPEN: Record<ActionTool, string> = {
   draft_interview_questions: "Open interview tab",
   revise_vacancy_draft: "Open vacancy studio",
   start_salary_research: "Open vacancy studio",
-  find_potential_candidates: "Open vacancy",
+  find_potential_candidates: "Open potential candidates",
 };
 type Edits = Record<string, string | number | null>;
 

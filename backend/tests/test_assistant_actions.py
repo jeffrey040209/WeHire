@@ -269,3 +269,15 @@ def test_finished_job_outcome_is_summarised_for_each_card(monkeypatch, tool, tas
     monkeypatch.setattr(matching.store, "result", lambda db, job_id: SimpleNamespace(calculation=screening) if screening else None)
     row, job = SimpleNamespace(tool=tool), SimpleNamespace(id=1, task_type=task)
     assert assistant_actions.job_outcome(None, row, job) == expected
+
+
+def test_potential_candidate_cards_open_the_results_tab():
+    from types import SimpleNamespace
+    assert assistant_actions.vacancy_url(19, 7, "potential") == "/staff/vacancies?id=19&version=7&tab=potential"
+    row = lambda url: SimpleNamespace(tool="find_potential_candidates", application_id=None, vacancy_id=19,
+        proposal={"url": url, "params": {"configuration_id": 7}})
+    # Cards saved before the tab existed are upgraded; current cards keep their link.
+    assert assistant_actions.link(row("/staff/vacancies?id=19")) == "/staff/vacancies?id=19&version=7&tab=potential"
+    assert assistant_actions.link(row("/staff/vacancies?id=19&version=7&tab=potential")) == "/staff/vacancies?id=19&version=7&tab=potential"
+    other = SimpleNamespace(tool="start_salary_research", application_id=None, vacancy_id=19, proposal={"url": "/staff/vacancies?id=19", "params": {}})
+    assert assistant_actions.link(other) == "/staff/vacancies?id=19"

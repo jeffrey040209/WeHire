@@ -7,6 +7,7 @@ import type { AssistantAction, ChatMessage, Reference } from "@/components/assis
 import { ActionCards } from "./action-card";
 import { parseMessage, type Block } from "./message-format";
 import { AttachmentCards } from "./attachment-cards";
+import { ResultCharts } from "./result-charts";
 import { LogoGlyph } from "@/components/ui/brand";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { cn } from "@/components/ui/styles";
@@ -99,6 +100,7 @@ export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }
     </div>
     <div className="mt-2 break-words pl-9 pr-2 text-[0.9rem] leading-[1.65] text-slate-700">
       <MessageText text={message.text} />
+      {!!message.results?.length && <ResultCharts results={message.results} />}
       {!!message.attachments?.length && <AttachmentCards attachments={message.attachments} />}
       {!!message.actions?.length && <ActionCards actions={message.actions} onChange={onActionChange} />}
       {!!message.references?.length&&<ul aria-label="Answer sources" className="mt-3 flex flex-wrap gap-2">{message.references.map(ref=><li key={ref.id}>{/^\/staff(?:[/?]|$)/.test(ref.url)&&!ref.url.includes("\\")&&<a href={referenceHref(ref)} className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-800 underline decoration-slate-300 underline-offset-2 dark:bg-white/10 dark:text-white/90">{ref.label}</a>}</li>)}</ul>}

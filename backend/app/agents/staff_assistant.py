@@ -179,8 +179,10 @@ def run(context, snapshot, history, execute, *, provider=None):
                 observed.finish("completed", "passed")
                 return AssistantResult(
                     answer=answer.answer,
-                    references=[allowed_refs[key] for key in answer.reference_ids if allowed_refs[key].get("type") != "attachment"],
+                    references=[allowed_refs[key] for key in answer.reference_ids
+                        if allowed_refs[key].get("type") not in {"attachment", "result"}],
                     attachments=[ref for ref in allowed_refs.values() if ref.get("type") == "attachment"],
+                    results=[ref for ref in allowed_refs.values() if ref.get("type") == "result"],
                     actions=list(proposals.values()),
                 ).model_dump()
             if number == MAX_ROUNDS or executed + len(calls) > MAX_TOOLS:

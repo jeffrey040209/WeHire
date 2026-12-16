@@ -6,6 +6,8 @@ export type Attachment = {
   record_id: number; submission_id: number | null; kind: "resume" | "disc" | "iq";
   version: number; label: string; filename: string; media_type: string; size_bytes: number; url: string;
 };
+/** A built-in DISC/IQ result drawn as a chart under the answer; scores load from the staff endpoint. */
+export type ResultChart = { type: "result"; id: string; application_id: number; vacancy_id: number; kind: "disc" | "iq"; label: string };
 export type ActionTool = "record_decision" | "reassess_matching" | "draft_interview_questions"
   | "revise_vacancy_draft" | "start_salary_research" | "find_potential_candidates";
 /** A prepared action. Nothing runs until the staff member confirms the card. */
@@ -41,6 +43,7 @@ export type ChatMessage = {
   status: "done" | "streaming" | "stopped";
   references?: Reference[];
   attachments?: Attachment[];
+  results?: ResultChart[];
   actions?: AssistantAction[];
 };
 export type ChatPhase = "idle" | "typing" | "streaming";

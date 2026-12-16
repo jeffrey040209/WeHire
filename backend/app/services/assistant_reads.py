@@ -161,6 +161,11 @@ def eligibility_summary(eligibility):
         "requirements_changed": (eligibility or {}).get("requirements_changed")}
 
 
+def result_reference(application_id, vacancy_id, kind):
+    return {"type": "result", "id": f"result:{kind}:{application_id}", "application_id": application_id,
+        "vacancy_id": vacancy_id, "kind": kind, "label": f"Application {application_id} {kind.upper()} result"}
+
+
 def assessment_summary(value):
     """Scores, commentary and results only; raw answer sheets and per-question marks stay in the UI."""
     disc, iq = value.get("builtin_disc"), value.get("builtin_iq")
@@ -231,7 +236,10 @@ def read(db, user_id, name, args):
                 "history_total": len(history)}, refs
         if name == "get_assessment_summary":
             value = assessments.listing(db, app.id, user_id, staff=True)
-            return {"separate_from_suitability": True, **assessment_summary(value)}, refs
+            # Completed built-in results are shown as charts under the answer.
+            charts = [result_reference(app.id, vacancy.id, kind)
+                for kind in ("disc", "iq") if value.get(f"builtin_{kind}")]
+            return {"separate_from_suitability": True, **assessment_summary(value)}, [*refs, *charts]
         detail = review.view(db, auth, app.id)
         if name == "get_application_summary":
             value = {

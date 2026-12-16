@@ -61,6 +61,17 @@ class AttachmentReference(Input):
     url: str = Field(min_length=1, max_length=300)
 
 
+class ResultReference(Input):
+    """A built-in DISC/IQ result the chat draws from the staff assessments endpoint. It carries no
+    scores, so a saved message always shows the current, access-checked result."""
+    type: Literal["result"] = "result"
+    id: str = Field(pattern=r"^result:(disc|iq):[1-9][0-9]*$")
+    application_id: int = Field(gt=0, strict=True)
+    vacancy_id: int = Field(gt=0, strict=True)
+    kind: Literal["disc", "iq"]
+    label: str = Field(min_length=1, max_length=200)
+
+
 class MetricsInput(Input):
     vacancy_id: int | None = Field(default=None, gt=0)
     start_date: date | None = None
@@ -110,6 +121,7 @@ class AssistantAnswer(Input):
 
 class AssistantResult(Input):
     attachments: list[AttachmentReference] = Field(default_factory=list, max_length=200)
+    results: list[ResultReference] = Field(default_factory=list, max_length=10)
     actions: list["ActionProposal"] = Field(default_factory=list, max_length=5)
     answer: str = Field(min_length=1, max_length=6000)
     references: list[dict] = Field(default_factory=list, max_length=MAX_REFERENCES)

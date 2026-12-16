@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { adminRequest as request } from "@/lib/admin-api";
-import type { ChatMessage, ChatPhase, Reference, Attachment, AssistantAction } from "./contracts";
+import type { ChatMessage, ChatPhase, Reference, Attachment, AssistantAction, ResultChart } from "./contracts";
 import { deriveThinking, type Thinking, type ToolCallReceipt } from "./thinking";
 
 type Conversation = { id: number; created_at: string };
@@ -14,6 +14,7 @@ type History = {
     content: string;
     references: Reference[];
     attachments?: Attachment[];
+    results?: ResultChart[];
     actions?: AssistantAction[];
   }[];
 };
@@ -60,6 +61,7 @@ export function useConversation() {
           status: "done",
           references: m.references,
           attachments: m.attachments ?? [],
+          results: m.results ?? [],
           actions: m.actions ?? [],
         })),
       );

@@ -47,6 +47,18 @@ def references_visible(db, user_id, refs):
             if not assistant_attachments.visible(db, user_id, ref):
                 return False
             continue
+        if ref.get("type") == "result":
+            # Only the canonical descriptor for an application still in scope; the chart itself is
+            # loaded from the access-checked staff assessments endpoint.
+            app = document_store.application(db, ref.get("application_id")) if isinstance(ref.get("application_id"), int) else None
+            if (
+                app is None
+                or app.vacancy_id not in permitted
+                or ref.get("kind") not in {"disc", "iq"}
+                or ref != assistant_reads.result_reference(app.id, app.vacancy_id, ref["kind"])
+            ):
+                return False
+            continue
         if ref.get("id") in {"metrics:self", "scope:self"}:
             kind = ref["id"].split(":")[0]
             current = assistant_reads.scope_reference(db, user_id, kind)
@@ -123,8 +135,9 @@ def history(db, user_id, identifier, limit=50, before_id=None):
             "role": message.role,
             "content": message.content if message.role == "user" or visible else
                 "Access to the referenced records changed. Ask about your current assignments.",
-            "references": [ref for ref in message.references if ref.get("type") != "attachment"] if visible else [],
+            "references": [ref for ref in message.references if ref.get("type") not in {"attachment", "result"}] if visible else [],
             "attachments": [ref for ref in message.references if ref.get("type") == "attachment"] if visible else [],
+            "results": [ref for ref in message.references if ref.get("type") == "result"] if visible else [],
             "actions": cards.get(message.id, []) if visible else [],
             "created_at": display_datetime(message.created_at),
         })
@@ -216,11 +229,12 @@ def job_status(db, user_id, identifier):
         if result and job.status == "succeeded"
         else None
     )
-    if data and not references_visible(db, user_id, [*data["references"], *data["attachments"]]):
+    if data and not references_visible(db, user_id, [*data["references"], *data["attachments"], *data["results"]]):
         data = {
             "answer": "Access to the referenced records changed. Ask about your current assignments.",
             "references": [],
             "attachments": [],
+            "results": [],
         }
     return {
         "id": job.id,
@@ -354,7 +368,8 @@ def finish(db, job, data):
     snapshot = AssistantSnapshot.model_validate(job.payload)
     owned(db, job.requested_by_id, snapshot.conversation_id)
     result = AssistantResult.model_validate(data)
-    if not references_visible(db, job.requested_by_id, [*result.references, *[ref.model_dump() for ref in result.attachments]]):
+    saved = [*result.references, *[ref.model_dump() for ref in [*result.attachments, *result.results]]]
+    if not references_visible(db, job.requested_by_id, saved):
         raise jobs.JobError(409, "Referenced access changed")
     proposals = [action.model_dump(mode="json") for action in result.actions]
     if not all(assistant_actions.visible(db, job.requested_by_id, item) for item in proposals):
@@ -366,7 +381,7 @@ def finish(db, job, data):
             job_id=job.id,
             role="assistant",
             content=result.answer,
-            references=[*result.references, *[ref.model_dump() for ref in result.attachments]],
+            references=saved,
         )
         assistant_actions.save(db, job.requested_by_id, snapshot.conversation_id, message.id, proposals)
         audit.record(

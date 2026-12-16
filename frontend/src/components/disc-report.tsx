@@ -13,9 +13,9 @@ type Graphs={most:LevelPoint[];least:LevelPoint[];difference:LevelPoint[]};
 export type DiscScores={method_id:string;custom_method:true;validated:false;balanced:boolean;rank_groups:Factor[][];interpretation:string;method?:"classic";graphs?:Graphs;counts?:{most:Record<Factor|"N",number>;least:Record<Factor|"N",number>};high_factors?:Factor[];factors:{factor:Factor;name:string;most:number;least:number;opportunities?:number;net:number;percentage?:string;level?:number;position?:string}[]};
 export type DiscCommentary={overview:string;work_preferences:string[];career_exploration:{theme:string;factors:Factor[];activities:string[];example_roles:string[];illustrative_only:true}[];reflection_questions:string[];self_reflection_only:true};
 export type DiscReportValue={application_id:number;scores:DiscScores;commentary:DiscCommentary|null;commentary_available:boolean;report_job:{id:number;status:string;failure_reason:string|null}|null};
-const COLORS:Record<Factor,string>={D:"#ef4444",I:"#f59e0b",S:"#10b981",C:"#0ea5e9"};
+export const COLORS:Record<Factor,string>={D:"#ef4444",I:"#f59e0b",S:"#10b981",C:"#0ea5e9"};
 
-function Pie({scores}:{scores:DiscScores}){
+export function Pie({scores}:{scores:DiscScores}){
  return <svg viewBox="0 0 240 240" role="img" aria-label={`DISC preference distribution: ${scores.factors.map(item=>`${item.name} ${item.percentage} percent`).join(", ")}`} className="mx-auto w-full max-w-72 drop-shadow-[0_12px_18px_rgba(28,23,29,0.08)]">
   {scores.factors.map((item,index)=>{const start=-Math.PI/2+scores.factors.slice(0,index).reduce((total,factor)=>total+Number(factor.percentage),0)/100*Math.PI*2;const share=Number(item.percentage),angle=share/100*Math.PI*2,end=start+angle,x1=120+104*Math.cos(start),y1=120+104*Math.sin(start),x2=120+104*Math.cos(end),y2=120+104*Math.sin(end);const path=`M120 120 L${x1} ${y1} A104 104 0 ${angle>Math.PI?1:0} 1 ${x2} ${y2} Z`;
    return share<=0?null:share>=100?<circle key={item.factor} cx="120" cy="120" r="104" fill={COLORS[item.factor]}><title>{item.name}: {item.percentage}%</title></circle>:<path key={item.factor} d={path} fill={COLORS[item.factor]} stroke="white" strokeWidth="2" className="origin-center transition-opacity hover:opacity-85 motion-reduce:transition-none"><title>{item.name}: {item.percentage}%</title></path>;
@@ -24,9 +24,9 @@ function Pie({scores}:{scores:DiscScores}){
 }
 
 const signed=(value:number)=>value>0?`+${value}`:`${value}`;
-const standing=(level:number)=>level>4?"Above midline":level===4?"Midline":"Below midline";
+export const standing=(level:number)=>level>4?"Above midline":level===4?"Midline":"Below midline";
 
-function LevelGraph({title,caption,graph,difference=false,large=false}:{title:string;caption:string;graph:LevelPoint[];difference?:boolean;large?:boolean}){
+export function LevelGraph({title,caption,graph,difference=false,large=false}:{title:string;caption:string;graph:LevelPoint[];difference?:boolean;large?:boolean}){
  const W=240,H=large?300:210,left=10,right=24,top=12,bottom=28,pw=W-left-right,ph=H-top-bottom;
  const y=(position:number)=>top+(7-position)/7*ph,x=(index:number)=>left+pw*(index+0.5)/4;
  const points=graph.map((item,index)=>[x(index),y(Number(item.position))] as const);

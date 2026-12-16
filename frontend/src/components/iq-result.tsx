@@ -1,4 +1,5 @@
 import { Clock3, Target, TimerOff } from "lucide-react";
+import { useId } from "react";
 import { cn } from "@/components/ui/styles";
 
 export type IqBand = { first: number; last: number; points_each: number; correct: number; questions: number };
@@ -16,12 +17,14 @@ export function ordinal(value: number) {
   return `${value}${tens >= 11 && tens <= 13 ? "th" : ones === 1 ? "st" : ones === 2 ? "nd" : ones === 3 ? "rd" : "th"}`;
 }
 export const clockText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-const shownPercentile = (value: number) => value >= 1 && value <= 99 ? Math.round(value) : value;
+export const shownPercentile = (value: number) => value >= 1 && value <= 99 ? Math.round(value) : value;
 
 /** Normal curve over the reported scale, shaded below 85 and from 130, with the candidate's position. */
-function BellCurve({ value }: { value: IqOutcome }) {
+export function BellCurve({ value, compact = false }: { value: IqOutcome; compact?: boolean }) {
+  const titleId = useId();
   const { min, max, mean, standard_deviation: sd } = value;
-  const W = 640, left = 24, right = 616, base = 176, top = 30;
+  // Compact keeps labels legible in narrow places such as the assistant panel.
+  const W = compact ? 400 : 640, left = 24, right = W - 24, base = 176, top = 30;
   const x = (iq: number) => left + (iq - min) / (max - min) * (right - left);
   const y = (iq: number) => base - (base - top) * Math.exp(-0.5 * ((iq - mean) / sd) ** 2);
   const area = (from: number, to: number) => {
@@ -33,8 +36,8 @@ function BellCurve({ value }: { value: IqOutcome }) {
   const you = Math.min(max, Math.max(min, value.iq)), anchor = you < min + 8 ? "start" : you > max - 8 ? "end" : "middle";
   const ticks = Array.from({ length: Math.round((max - min) / sd) + 1 }, (_, i) => min + i * sd);
   const gap = value.iq - mean;
-  return <svg viewBox={`0 0 ${W} 232`} role="img" aria-labelledby="iq-curve-title" className="h-auto w-full overflow-visible">
-    <title id="iq-curve-title">{`Normal distribution from IQ ${min} to ${max}, average ${mean}. Your result, ${value.iq}, is marked on the curve, ${gap === 0 ? "at the average" : `${Math.abs(gap)} ${gap > 0 ? "above" : "below"} the average`}.`}</title>
+  return <svg viewBox={`0 0 ${W} 232`} role="img" aria-labelledby={titleId} className="h-auto w-full overflow-visible">
+    <title id={titleId}>{`Normal distribution from IQ ${min} to ${max}, average ${mean}. Your result, ${value.iq}, is marked on the curve, ${gap === 0 ? "at the average" : `${Math.abs(gap)} ${gap > 0 ? "above" : "below"} the average`}.`}</title>
     <path d={area(min, 85)} className="fill-rose-200/80 dark:fill-rose-400/25" />
     <path d={area(85, 130)} className="fill-brand-100 dark:fill-brand-400/20" />
     <path d={area(130, max)} className="fill-brand-500/80 dark:fill-brand-400/60" />

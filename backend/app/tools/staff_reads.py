@@ -79,7 +79,9 @@ CONTRACTS = {
         "Read separate candidate DISC/IQ results ONLY when explicitly requested: DISC factor levels 1-7 (4 is the midline; "
         "older results give shares), factors above the midline and commentary, "
         "IQ result, and any earlier uploaded reports. A result may be reused from the candidate's other application "
-        "within six months. Never use these for suitability or ranking.",
+        "within six months. The UI shows the completed DISC profile and IQ curve charts under your answer "
+        "automatically, so summarise briefly and do not fetch attachments for them. Never use these for "
+        "suitability or ranking.",
     ),
 }
 

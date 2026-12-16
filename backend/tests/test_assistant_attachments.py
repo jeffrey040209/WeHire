@@ -14,7 +14,7 @@ from app.core.config import Settings
 from app.crud import assistant as chat_store, jobs as job_store
 from app.models import VacancyAssignment
 from app.models.assessment import AssessmentImage
-from app.schemas.assistant import AttachmentListInput, AssistantResult, MessageInput
+from app.schemas.assistant import ApplicationInput, AttachmentListInput, AssistantResult, MessageInput
 from app.services import assessments, assistant, assistant_attachments, assistant_reads, jobs
 from app.db.soft_delete import soft_delete
 
@@ -153,3 +153,50 @@ def test_private_history_persists_all_files_and_hides_revoked_access(harness,mon
     assert hidden['attachments']==[] and 'Access to' in hidden['content']
     assert h.client.get(refs[0]['url']).status_code==404
     with pytest.raises(jobs.JobError): assistant.finish(h.db,job,data)
+
+
+def test_assessment_summary_attaches_disc_and_iq_charts_and_saves_them(harness, monkeypatch):
+    h=harness;app,_,_=setup(h,monkeypatch);headers(h,'hr')
+    monkeypatch.setattr(assistant,'get_settings',lambda:Settings(_env_file=None,llm_api_key='synthetic',llm_model='mock'))
+    monkeypatch.setattr(assessments,'listing',lambda *a,**k:{'builtin_disc':{'scores':{'factors':[]}},'builtin_iq':{'result':{'iq':106}},'items':[]})
+    user=h.users['hr'].id
+    value,refs=assistant_reads.read(h.db,user,'get_assessment_summary',ApplicationInput(application_id=app.id))
+    charts=[r for r in refs if r.get('type')=='result']
+    assert [c['id'] for c in charts]==[f'result:disc:{app.id}',f'result:iq:{app.id}']
+    assert value['separate_from_suitability']
+    assert assistant.references_visible(h.db,user,charts)
+    for tampered in [{**charts[0],'vacancy_id':app.vacancy_id+1},{**charts[0],'label':'Invented'},
+            {**charts[0],'application_id':app.id+1},{**charts[0],'kind':'resume'}]:
+        assert not assistant.references_visible(h.db,user,[tampered])
+    # Only built-in results that exist become charts.
+    monkeypatch.setattr(assessments,'listing',lambda *a,**k:{'builtin_disc':None,'builtin_iq':{'result':{}},'items':[]})
+    _,only=assistant_reads.read(h.db,user,'get_assessment_summary',ApplicationInput(application_id=app.id))
+    assert [r['kind'] for r in only if r.get('type')=='result']==['iq']
+    cid=assistant.create(h.db,user)['id']
+    jid=assistant.enqueue(h.db,user,cid,MessageInput(content='Show DISC and IQ for this application'),'chat-results-001')['id']
+    saved=assistant.finish(h.db,job_store.get(h.db,jid),{'answer':'Both results are below.','references':[],'results':charts})
+    h.db.commit()
+    assert len(saved['results'])==2
+    item=assistant.history(h.db,user,cid)['items'][-1]
+    assert item['results']==charts and item['references']==[] and item['attachments']==[]
+    h.db.delete(h.db.scalar(select(VacancyAssignment).where(VacancyAssignment.user_id==user,VacancyAssignment.vacancy_id==app.vacancy_id)))
+    h.db.commit()
+    assert assistant.history(h.db,user,cid)['items'][-1]['results']==[]
+
+
+def test_native_assessment_tool_returns_charts_even_when_not_cited():
+    charts=[{'type':'result','id':f'result:{k}:15','application_id':15,'vacancy_id':1,'kind':k,
+        'label':f'Application 15 {k.upper()} result'} for k in ('disc','iq')]
+    app_ref={'id':'application:15','vacancy_id':1,'label':'Application 15','url':'/staff/resumes?vacancy_id=1&application_id=15'}
+    class Provider:
+        calls=0
+        def request_tools(self, snap, messages, *args, **kwargs):
+            self.calls+=1
+            if self.calls==1:
+                return AIMessage(content='',tool_calls=[{'id':'a','name':'get_assessment_summary','args':{'application_id':15}}])
+            return AIMessage(content='',tool_calls=[{'id':'answer','name':'submit_staff_answer','args':
+                {'kind':'factual','answer':'**Application 15** results are below.','reference_ids':['application:15','result:iq:15']}}])
+    result=staff_assistant.run(context(Recorder()),snapshot(),[],lambda *_:{'data':{},'references':[app_ref,*charts]},provider=Provider())
+    assert [r['id'] for r in result['references']]==['application:15']
+    assert [r['id'] for r in result['results']]==['result:disc:15','result:iq:15']
+    assert AssistantResult.model_validate({'answer':'Old answer','references':[]}).results==[]

@@ -184,16 +184,19 @@ def test_request_43_shape_one_unstated_period_does_not_fail_and_schema_repair_na
     assert calc['status']=='insufficient_evidence'
 
 
-@pytest.mark.parametrize('change,code', [
-    ({'source_ids':['source-1','invented']}, 'unsupported_proposal_source'),
-    ({'source_ids':['source-1']}, 'insufficient_proposal_sources'),
-    ({'currency':'USD'}, 'proposal_unit_mismatch'),
-    ({'period':'year'}, 'proposal_unit_mismatch'),
+@pytest.mark.parametrize('change,code,fails', [
+    ({'source_ids':['source-1','invented']}, 'unsupported_proposal_source', False),
+    ({'source_ids':['source-1']}, 'insufficient_proposal_sources', False),
+    ({'currency':'USD'}, 'proposal_unit_mismatch', True),
+    ({'period':'year'}, 'proposal_unit_mismatch', True),
 ])
-def test_ai_proposal_must_reference_accepted_samples_in_requested_units(change,code):
+def test_ai_proposal_must_reference_accepted_samples_in_requested_units(change,code,fails):
     value=interpretation()
     value.proposal=SalaryProposal.model_validate({**value.proposal.model_dump(),**change})
-    with pytest.raises(ValueError,match=code):validate_evidence(value,source_rows(),snapshot())
+    if fails:
+        with pytest.raises(ValueError,match=code):validate_evidence(value,source_rows(),snapshot())
+    else:  # Citation problems reject the proposal only; the research and its evidence are kept.
+        assert validate_evidence(value,source_rows(),snapshot()) is value
     result=calculate(value,source_rows(),snapshot())
     assert result['minimum'] is None and result['proposal_issue']==code
 
@@ -201,14 +204,16 @@ def test_ai_proposal_must_reference_accepted_samples_in_requested_units(change,c
 def test_rejected_citations_are_named_with_value_free_reasons():
     from app.agents.salary_research import feedback
     from app.services.llm_calls import safe_validation_errors
-    from app.services.salary_scoring import ProposalSourceError
+    from app.services.salary_scoring import ProposalSourceError, rejected_citations
     value=interpretation()
     value.evidence[1]=value.evidence[1].model_copy(update={'comparable':False})
     value.proposal=SalaryProposal.model_validate({**value.proposal.model_dump(),'source_ids':['source-1','source-2','invented']})
-    with pytest.raises(ProposalSourceError,match='unsupported_proposal_source') as error:
-        validate_evidence(value,source_rows(),snapshot())
-    assert error.value.rejected==[(1,'not_comparable'),(2,'cited_without_evidence')]
-    stored=safe_validation_errors(feedback(error.value))
+    checked=calculate(value,source_rows(),snapshot())
+    assert checked['status']=='insufficient_evidence' and checked['minimum'] is None
+    assert checked['rejected_citations']==[{'source_id':'source-2','reason':'not_comparable'},{'source_id':'invented','reason':'cited_without_evidence'}]
+    rejected=rejected_citations(value,checked)
+    assert rejected==[(1,'not_comparable'),(2,'cited_without_evidence')]
+    stored=safe_validation_errors(feedback(ProposalSourceError('unsupported_proposal_source',rejected)))
     assert stored==[{'type':'unsupported_proposal_source'},
         {'type':'not_comparable','path':['proposal','source_ids',1]},
         {'type':'cited_without_evidence','path':['proposal','source_ids',2]}]
@@ -235,13 +240,15 @@ def test_proposal_contract_rejects_invalid_ranges_and_missing_reasoning(change):
     with pytest.raises(ValidationError):SalaryProposal.model_validate({**interpretation().proposal.model_dump(),**change})
 
 
-def test_repair_receives_invalid_proposal_source_diagnostic():
-    value=interpretation().model_dump(mode='json');value['proposal']['source_ids']=['invented']
+def test_invalid_citation_rejects_the_proposal_without_a_repair_call_or_failed_research():
+    value=interpretation().model_dump(mode='json');value['proposal']['source_ids']=['invented','source-1']
     messages=[]
     class Provider:
         def generate(self,snapshot,data,context):messages.append(data);return json.dumps(value)
-    with pytest.raises(ProviderError):interpret(SimpleNamespace(check=lambda:None),snapshot(),source_rows(),provider=Provider())
+    result=interpret(SimpleNamespace(check=lambda:None),snapshot(),source_rows(),provider=Provider())
     assert len(messages)==1
+    checked=calculate(result,source_rows(),snapshot())
+    assert checked['proposal_issue']=='unsupported_proposal_source' and checked['minimum'] is None and checked['sample_count']==2
 
 
 @pytest.mark.parametrize('excerpt', [
@@ -330,3 +337,15 @@ def test_request_490_shape_band_rows_and_amountless_row_do_not_fail_the_proposal
     # An amountless row the proposal cites is kept, so it still fails strictly.
     output['proposal']['source_ids']=['source-1','source-3']
     with pytest.raises(ProviderError):interpret(SimpleNamespace(check=lambda:None),snapshot(),rows,provider=Provider())
+
+
+def test_request_505_shape_citing_own_excluded_row_keeps_research_without_a_range():
+    output=interpretation().model_dump(mode='json')
+    output['evidence'][1].update(basis='total',comparable=False,reason='Monthly gross, not base pay.')
+    class Provider:
+        def generate(self,snapshot,m,context): return json.dumps(output)
+    result=interpret(SimpleNamespace(check=lambda:None),snapshot(),source_rows(),provider=Provider())
+    checked=calculate(result,source_rows(),snapshot())
+    assert checked['status']=='insufficient_evidence' and checked['minimum'] is None and checked['maximum'] is None
+    assert checked['proposal_issue']=='unsupported_proposal_source' and checked['sample_count']==1
+    assert checked['rejected_citations']==[{'source_id':'source-2','reason':'not_comparable'}]

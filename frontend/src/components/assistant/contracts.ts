@@ -25,6 +25,8 @@ export type AssistantAction = {
 export type SalaryOutcome = {
   status: "proposal" | "insufficient_evidence" | null; minimum: number | null; maximum: number | null;
   currency: string | null; period: "month" | "year" | null; sources: number; summary: string | null; as_of: string | null;
+  /** Set when the AI range was rejected (e.g. it cited a source it excluded); evidence is still saved. */
+  issue?: string | null; required?: number | null;
 };
 export type ActionProgress = {
   status: "queued" | "running" | "succeeded" | "failed" | "cancelled" | string;

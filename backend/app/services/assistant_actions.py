@@ -412,8 +412,11 @@ def job_outcome(db, row, job):
     data = result.data if result else {}
     if row.tool == "start_salary_research":
         calculation, interpretation = data.get("calculation") or {}, data.get("interpretation") or {}
+        # A rejected AI proposal keeps its evidence; its summary would quote the rejected range, so omit it.
+        issue = calculation.get("proposal_issue")
         return {"salary": {key: calculation.get(key) for key in ("status", "minimum", "maximum", "currency", "period")} | {
-            "sources": len(calculation.get("included") or []), "summary": interpretation.get("summary"), "as_of": data.get("as_of")}}
+            "sources": len(calculation.get("included") or []), "summary": None if issue else interpretation.get("summary"),
+            "as_of": data.get("as_of"), "issue": issue, "required": calculation.get("required_sources")}}
     if row.tool == "draft_interview_questions":
         questions = (data.get("proposal") or {}).get("questions") or []
         return {"questions": [{"question": clip(q.get("question"), 400), "topic": clip(q.get("topic"), 80)} for q in questions[:15]]}

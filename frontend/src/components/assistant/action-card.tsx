@@ -92,10 +92,10 @@ function Controls({ action, edits, set, disabled }: { action: AssistantAction; e
   </Field>;
   if (action.tool === "start_salary_research") return <div className="grid grid-cols-2 gap-3">
     <Field label="Experience from (years)">
-      <input type="number" min={0} max={60} value={Number(edits.experience_min ?? 0)} disabled={disabled} onChange={e => set("experience_min", Number(e.target.value))} className={small} />
+      <input type="number" min={0} max={60} value={edits.experience_min ?? ""} disabled={disabled} onChange={e => set("experience_min", e.target.value === "" ? "" : Number(e.target.value))} className={small} />
     </Field>
     <Field label="To (years)">
-      <input type="number" min={0} max={60} value={Number(edits.experience_max ?? 0)} disabled={disabled} onChange={e => set("experience_max", Number(e.target.value))} className={small} />
+      <input type="number" min={0} max={60} value={edits.experience_max ?? ""} disabled={disabled} onChange={e => set("experience_max", e.target.value === "" ? "" : Number(e.target.value))} className={small} />
     </Field>
     <Field label="Currency">
       <input value={String(edits.currency ?? "MYR")} maxLength={3} disabled={disabled} onChange={e => set("currency", e.target.value.toUpperCase())} className={cn(small, "uppercase")} />
@@ -113,6 +113,7 @@ function invalid(action: AssistantAction, edits: Edits) {
   if (action.tool === "record_decision") return !edits.outcome;
   if (action.tool === "revise_vacancy_draft") return !String(edits.instruction ?? "").trim();
   if (action.tool === "start_salary_research") {
+    if ([edits.experience_min, edits.experience_max].some(value => value == null || String(value).trim() === "")) return true;
     const low = Number(edits.experience_min), high = Number(edits.experience_max);
     return !Number.isInteger(low) || !Number.isInteger(high) || low < 0 || high > 60 || low > high || !/^[A-Z]{3}$/.test(String(edits.currency ?? ""));
   }
@@ -234,7 +235,9 @@ function Outcome({ progress }: { progress: ActionProgress }) {
 /** The researched range, shown in the card once the job finishes. */
 function SalaryResult({ value }: { value: SalaryOutcome }) {
   if (value.status !== "proposal" || value.minimum == null || value.maximum == null) return <div className="mx-4 mt-3 rounded-2xl bg-amber-50/80 px-3.5 py-3 text-[12.5px] leading-5 text-amber-900 ring-1 ring-inset ring-amber-200/70 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20">
-    Not enough comparable base-pay evidence was found to estimate a range. Try a wider experience range or check again later.
+    {value.issue
+      ? `The AI's range was not accepted: it relied on a source that did not qualify, and only ${value.sources}${value.required ? ` of ${value.required}` : ""} required comparable sources did. The evidence is saved; review it in the vacancy studio or research again.`
+      : "Not enough comparable base-pay evidence was found to estimate a range. Try a wider experience range or check again later."}
   </div>;
   return <div className="mx-4 mt-3 rounded-2xl bg-brand-50/70 px-3.5 py-3 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:ring-brand-400/20">
     <p className="text-[10.5px] font-medium text-brand-700 dark:text-[#ddd3ff]">Estimated market range · base pay</p>
@@ -270,7 +273,7 @@ export function ActionCard({ action, onChange }: { action: AssistantAction; onCh
   }, [running, action.id]);
 
   async function send(kind: "confirm" | "dismiss") {
-    if (inflight.current) return;
+    if (inflight.current || (kind === "confirm" && invalid(action, edits))) return;
     inflight.current = true; setBusy(kind); setError("");
     try {
       const body = kind === "confirm" ? { edits: action.tool === "record_decision" ? { ...edits, remark: String(edits.remark ?? "").trim() || null } : edits } : undefined;

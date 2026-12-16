@@ -174,7 +174,8 @@ def test_confirmed_card_reports_job_progress_and_salary_range(harness, monkeypat
     h.db.commit()
     progress = h.client.get(url).json()["progress"]
     assert progress["status"] == "succeeded" and progress["salary"] == {"status": "proposal", "minimum": 4500.0, "maximum": 5500.0,
-        "currency": "MYR", "period": "month", "sources": 3, "summary": "Junior roles cluster near MYR 5k.", "as_of": "2026-12-14"}
+        "currency": "MYR", "period": "month", "sources": 3, "summary": "Junior roles cluster near MYR 5k.", "as_of": "2026-12-14",
+        "issue": None, "required": None}
     h.login("carol")
     assert h.client.get(url).status_code in {403, 404}
 

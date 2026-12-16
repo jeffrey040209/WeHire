@@ -18,6 +18,7 @@ import { adminRequest } from "@/lib/admin-api";
 import type { Identity } from "@/lib/api";
 import { formatDateTime } from "@/lib/datetime";
 import { editableBrief, type Configuration } from "@/lib/vacancies";
+import { RecordId } from "@/components/ui/record-id";
 
 type Rule = { rule_id: number; name: string; requirement: string };
 type Item = { id: number; rule_id: number; kind: "question" | "review_flag"; question: string | null; review_reason: string | null; position: number; combination: "all" | "any" | null };
@@ -82,7 +83,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
       {data && <>
         <Reveal className="mt-5 flex flex-wrap items-end justify-between gap-5">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2"><p className="font-mono text-xs text-slate-400">VAC-{String(data.id).padStart(3, "0")}</p><Badge tone={statusTone[data.status]} dot>{data.status}</Badge><Badge tone="neutral">{data.is_external ? "External vacancy" : "Candidate portal"}</Badge></div>
+            <div className="flex flex-wrap items-center gap-2"><RecordId value={data.id} /><Badge tone={statusTone[data.status]} dot>{data.status}</Badge><Badge tone="neutral">{data.is_external ? "External vacancy" : "Candidate portal"}</Badge></div>
             <h1 className="mt-3 break-words text-3xl font-semibold tracking-tight sm:text-4xl">{config?.title || data.title}</h1>
             <p className="mt-2 text-sm text-slate-500">{config ? `${config.status === "approved" ? "Approved" : "Draft"} configuration · version ${config.version}` : "No configuration yet"}</p>
           </div>

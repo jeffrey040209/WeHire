@@ -6,6 +6,7 @@ import { Check, ClipboardList, Eye, MessagesSquare, ShieldCheck, X } from "lucid
 import { Seal } from "@/components/submission-acknowledgement";
 import { buttonClass } from "@/components/ui/styles";
 import { adminRequest as request } from "@/lib/admin-api";
+import { RecordId } from "@/components/ui/record-id";
 
 const serif = { fontFamily: 'Georgia, "Times New Roman", ui-serif, serif' } as const;
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -155,7 +156,7 @@ function Surface({ vacancyId, version, title, readiness, onClose, onPreview }: {
               ))}
             </ul>
             <div className="flex items-center justify-between gap-3 border-t border-dashed border-slate-300/80 px-4 py-3 text-xs text-slate-500">
-              <span>Vacancy <span className="font-mono font-semibold text-slate-700">VAC-{String(vacancyId).padStart(3, "0")}</span></span>
+              <span className="inline-flex items-center gap-1.5">Vacancy <RecordId value={vacancyId} /></span>
               <span suppressHydrationWarning className="tabular-nums">{completed}</span>
             </div>
           </motion.div>

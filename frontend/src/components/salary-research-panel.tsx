@@ -12,7 +12,7 @@ type Evidence = { source_id: string; minimum: string; maximum: string; currency:
 type Result = { sources: { source_id: string; url: string; title: string; excerpt: string; published_date: string | null; retrieved_at: string }[];
   as_of: string; interpretation: { proposal?: {rationale:string;source_ids:string[]} | null; summary: string; limitations: string[]; evidence: Evidence[] };
   calculation: { status: string; minimum: number | null; maximum: number | null; currency: string; period: string; sample_count: number;
-    method?:string; benchmark?:{minimum:number|null;maximum:number|null}; benchmark_comparison?:{minimum_difference:string;maximum_difference:string}|null; proposal_issue?:string|null;
+    method?:string; benchmark?:{minimum:number|null;maximum:number|null}; benchmark_comparison?:{minimum_difference:string;maximum_difference:string}|null; proposal_issue?:string|null; rejected_citations?:{source_id:string;reason:string}[];
     salary_reference?:{minimum:number;maximum:number;currency:string;period:string;basis:string|null}|null; required_sources: number; internal_band_conflict: boolean; limitations: string[]; excluded: { source_id: string; reason: string }[] } };
 type Job = { id: number; status: string; stale: boolean; stale_reasons?: string[]; failure_reason: string | null; result: Result | null;
   reviews: { action: string; reason: string; created_at: string }[];
@@ -26,6 +26,17 @@ function SalarySummary({ text }: { text: string }) {
     part.startsWith("**") && part.endsWith("**")
       ? <strong key={index} className="font-semibold">{part.slice(2, -2)}</strong>
       : part)}</>;
+}
+
+/** Why an AI range was not accepted; its own summary would quote that range, so this replaces it. */
+function proposalIssueText(calculation: { proposal_issue?: string | null; rejected_citations?: { source_id: string; reason: string }[]; sample_count: number; required_sources: number }) {
+  const shortfall = `Only ${calculation.sample_count} of the ${calculation.required_sources} required comparable sources qualified, so no range is proposed. Review the evidence below, or research again with a different experience range.`;
+  const cited = (calculation.rejected_citations ?? []).map(c => `${c.source_id.replace("-", " ")} (${c.reason.replaceAll("_", " ")})`);
+  if (calculation.proposal_issue === "unsupported_proposal_source")
+    return `The AI's range was not accepted because it relied on ${cited.length ? cited.join(", ") : "a source that failed validation"}. ${shortfall}`;
+  if (calculation.proposal_issue === "insufficient_proposal_sources")
+    return `The AI's range was not accepted because it cited fewer than ${calculation.required_sources} qualifying sources. ${shortfall}`;
+  return `The AI's range was not accepted (${(calculation.proposal_issue ?? "").replaceAll("_", " ")}). ${shortfall}`;
 }
 
 export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
@@ -127,11 +138,12 @@ export function SalaryResearchPanel({ vacancyId, version, dirty, onApplied }: {
       <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">{calculation.method === "llm_evidence_based_proposal" ? "AI salary proposal" : "Historical median-based proposal"}</p>
       <h3 className="text-lg font-semibold">{calculation.status === "proposal" ? `${calculation.currency} ${calculation.minimum?.toLocaleString()}–${calculation.maximum?.toLocaleString()} / ${calculation.period}` : "Insufficient comparable base-pay evidence"}</h3>
       <p className="text-sm text-slate-500">Research date: {result.as_of} · {calculation.sample_count} comparable publisher samples · {calculation.required_sources} required</p>
-      <p className="text-sm leading-6"><SalarySummary text={result.interpretation.summary} /></p>
-      {result.interpretation.proposal&&<div className="rounded-xl bg-surface p-4"><h4 className="text-sm font-semibold">Why AI proposed this range</h4><p className="mt-2 text-sm leading-6"><SalarySummary text={result.interpretation.proposal.rationale} /></p><p className="mt-2 text-xs text-slate-500">Supporting sources: {result.interpretation.proposal.source_ids.join(", ") || "None"}</p></div>}
+      {calculation.proposal_issue
+        ? <Alert tone="warning">{proposalIssueText(calculation)}</Alert>
+        : <p className="text-sm leading-6"><SalarySummary text={result.interpretation.summary} /></p>}
+      {result.interpretation.proposal&&!calculation.proposal_issue&&<div className="rounded-xl bg-surface p-4"><h4 className="text-sm font-semibold">Why AI proposed this range</h4><p className="mt-2 text-sm leading-6"><SalarySummary text={result.interpretation.proposal.rationale} /></p><p className="mt-2 text-xs text-slate-500">Supporting sources: {result.interpretation.proposal.source_ids.join(", ") || "None"}</p></div>}
       {calculation.benchmark?.minimum!=null&&calculation.benchmark.maximum!=null&&<p className="text-sm text-slate-500">Reference median only: {calculation.currency} {calculation.benchmark.minimum.toLocaleString()}–{calculation.benchmark.maximum.toLocaleString()} / {calculation.period}. This does not replace the AI proposal.</p>}
       {calculation.benchmark_comparison&&<p className="text-xs text-slate-500">AI minus reference median: minimum {calculation.benchmark_comparison.minimum_difference}, maximum {calculation.benchmark_comparison.maximum_difference} {calculation.currency}. Review differences alongside the rationale.</p>}
-      {calculation.proposal_issue&&<Alert tone="info">Proposal requires new research: {calculation.proposal_issue.replaceAll("_"," ")}</Alert>}
       {current.stale && !applied && !dismissed && <Alert tone="info">{staleMessage}</Alert>}
       {calculation.salary_reference&&<p className="text-sm text-slate-500">{calculation.salary_reference.basis==="saved_role_salary"?"Saved role salary at research time":"Historical salary reference"}: {calculation.salary_reference.currency} {calculation.salary_reference.minimum.toLocaleString()}–{calculation.salary_reference.maximum.toLocaleString()} / {calculation.salary_reference.period}</p>}
       {calculation.internal_band_conflict && <Alert>Proposed range extends outside the salary reference saved with this research. Review and explicitly acknowledge this conflict.</Alert>}

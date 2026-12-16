@@ -48,10 +48,9 @@ def validate_evidence(interpretation, sources, snapshot=None):
         raise ValueError("missing_salary_proposal")
     if proposal.currency != snapshot.currency or proposal.period != snapshot.period:
         raise ValueError("proposal_unit_mismatch")
-    if proposal.status == "proposal":
-        checked = calculate(interpretation, sources, snapshot)
-        if checked["proposal_issue"]:
-            raise ProposalSourceError(checked["proposal_issue"], rejected_citations(interpretation, checked))
+    # Citation problems (a cited row the model itself excluded, too few qualifying publishers) reject the
+    # proposal, not the research: calculate() then returns no range, the issue and each rejected citation,
+    # so staff keep the paid-for evidence and can apply nothing until a valid proposal exists.
     return interpretation
 
 
@@ -123,7 +122,10 @@ def calculate(interpretation, sources, snapshot):
     comparison = {"minimum_difference":str(proposed_min - lower),"maximum_difference":str(proposed_max - upper)} if valid and enough else None
     return {"status":"proposal" if valid else "insufficient_evidence",
         "minimum":float(proposed_min) if valid else None,"maximum":float(proposed_max) if valid else None,
-        "proposal_issue":issue,"benchmark":benchmark,"benchmark_comparison":comparison,
+        "proposal_issue":issue,
+        "rejected_citations":[{"source_id":proposal.source_ids[index],"reason":reason}
+            for index,reason in rejected_citations(interpretation,{"included":rows,"excluded":excluded})] if issue=="unsupported_proposal_source" else [],
+        "benchmark":benchmark,"benchmark_comparison":comparison,
         "salary_reference": {"minimum":float(snapshot.internal_min),"maximum":float(snapshot.internal_max),
             "currency":snapshot.currency,"period":snapshot.period,"basis":snapshot.comparison_basis}
             if snapshot.internal_min is not None and snapshot.internal_max is not None else None,

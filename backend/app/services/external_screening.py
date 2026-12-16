@@ -1,6 +1,7 @@
 """Scoped external resume intake; file receipt and explicit screening are separate actions."""
 from hashlib import sha256
 from pathlib import Path
+from app.crud.application_overview import score_for_application
 from app.crud import external_screening as store, documents as files
 from app.services import vacancies, documents, application_context, audit, recruitment_pipeline, jobs
 
@@ -49,9 +50,13 @@ def listing(db, vacancy_id, auth, limit=20, offset=0):
     for app in store.page(db, vacancy_id, limit, offset):
         doc = store.latest_document(db, app.id)
         run = store.run(db, doc.id) if doc else None
+        progress = recruitment_pipeline.summary(db, run) if run else None
+        calculation = None
+        if progress and progress["status"] in {"ready", "finished"} and not progress["superseded"]:
+            calculation = score_for_application(db, app.id)
         items.append({"application_id": app.id, "name": app.external_name,
             "document": documents.view(doc) if doc else None,
-            "progress": recruitment_pipeline.summary(db, run) if run else None})
+            "progress": progress, "screening_score": calculation.get("final_total") if calculation else None})
     return {"items": items, "limit": limit, "offset": offset}
 
 

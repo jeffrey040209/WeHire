@@ -38,6 +38,7 @@ Never guess, invent facts or raise a rating just to avoid a zero.
 Every rating of 1 or more needs citations identifying evidence_id, source_id and an exact
 contiguous quotation from that source associated with the evidence fact. A rating of 0 may cite
 the evidence that shows the gap, or have no citations when nothing relevant exists.
+Use exactly the fields evidence_id, source_id and quote in each citation object.
 Do not invent IDs or quotations. Copy each quote directly from the supplied source text,
 not from your explanation, the fact fields, or your memory. Fact fields are tidied summaries:
 they may drop stray characters or line breaks the source still contains, so their wording can

@@ -7,10 +7,11 @@ import { adminRequest } from "@/lib/admin-api";
 import { Alert } from "@/components/ui/feedback";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 
-type Intake = { application_id: number; name: string; document: { original_filename: string } | null; progress: { id: number; status: string; stage: string | null; failure_code?: string | null } | null };
+type Intake = { application_id: number; name: string; document: { original_filename: string } | null; screening_score: string | null; progress: { id: number; status: string; stage: string | null; failure_code?: string | null } | null };
 
 const LIMIT = 20;
 const ACCEPT = [".pdf", ".docx"];
+const SCORE_COLUMNS = "@2xl:grid-cols-[1rem_minmax(0,1fr)_8rem_7rem_10rem]";
 const STAGES: Record<string, string> = {
   "resume.extract": "Reading the resume", "resume.match": "Scoring against the scorecard",
   "resume.recommend": "Preparing the recommendation", "resume.validate": "Checking quality",
@@ -138,23 +139,27 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
         </div>
       </div>
 
-      <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/60 dark:border-white/10 dark:bg-white/5">
+      <div className="@container mt-3 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/60 dark:border-white/10 dark:bg-white/5">
         {rows.length > 0 ? <>
-          <div className="flex items-center gap-4 border-b border-slate-200/70 bg-slate-50/70 px-4 py-2 text-xs font-medium text-slate-500 dark:border-white/10 dark:bg-white/5">
+          <div className={cn("flex items-center gap-4 border-b border-slate-200/70 bg-slate-50/70 px-4 py-2 text-xs font-medium text-slate-500 dark:border-white/10 dark:bg-white/5 @2xl:grid", SCORE_COLUMNS)}>
             <input type="checkbox" aria-label="Select all resumes ready to screen" checked={allSelected} disabled={busy || !selectable.length} onChange={event => setSelected(event.target.checked ? selectable : [])} className="size-4 accent-brand-600" />
-            <span className="flex-1">Resume</span><span className="hidden w-36 sm:block">Status</span><span className="hidden w-40 sm:block" />
+            <span>Resume</span><span className="hidden @2xl:block">Status</span><span className="hidden @2xl:block">Screening score</span>
           </div>
           <ul className="divide-y divide-slate-100 dark:divide-white/5">{rows.map(row => {
             const state = describe(row.progress);
-            return <li key={row.application_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-brand-50/40 dark:hover:bg-white/5">
+            const score = state.tone === "done" ? row.screening_score : null;
+            return <li key={row.application_id} className={cn("grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-brand-50/40 dark:hover:bg-white/5", SCORE_COLUMNS)}>
               <input type="checkbox" aria-label={`Select ${row.document?.original_filename ?? row.name}`} checked={selected.includes(row.application_id)} disabled={busy || !!row.progress}
                 onChange={event => setSelected(values => event.target.checked ? [...values, row.application_id] : values.filter(id => id !== row.application_id))} className="size-4 accent-brand-600 disabled:opacity-30" />
-              <div className="min-w-0 flex-1">
+              <div className="col-span-2 min-w-0 @2xl:col-span-1">
                 <p className="truncate text-sm font-medium" title={row.document?.original_filename ?? row.name}>{row.document?.original_filename ?? row.name}</p>
                 <p className={cn("mt-0.5 text-xs", state.tone === "attention" ? "text-amber-700 dark:text-amber-300" : "text-slate-500")}>{state.detail}</p>
               </div>
-              <span className="w-36"><span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", TONES[state.tone])}><span aria-hidden className={cn("size-1.5 rounded-full", DOTS[state.tone])} />{state.label}</span></span>
-              <span className="flex w-40 justify-end gap-2">
+              <span className="col-start-2 @2xl:col-start-auto"><span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", TONES[state.tone])}><span aria-hidden className={cn("size-1.5 rounded-full", DOTS[state.tone])} />{state.label}</span></span>
+              <span className={cn("whitespace-nowrap text-sm font-semibold tabular-nums", score == null && "hidden font-normal text-slate-500 @2xl:block")}>
+                {score == null ? "—" : <><span className="mr-2 text-xs font-medium text-slate-500 @2xl:sr-only">Screening score</span>{score} / 100</>}
+              </span>
+              <span className="col-span-2 col-start-2 flex justify-end gap-2 empty:hidden @2xl:col-span-1 @2xl:col-start-auto">
                 {state.tone === "attention" && row.progress && <button type="button" disabled={busy} onClick={() => void retry(row.progress!.id)} className={buttonClass({ variant: "secondary", size: "sm" })}>Retry</button>}
                 {row.progress && <Link href={`/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}`} className={buttonClass({ variant: "ghost", size: "sm" })}>View results</Link>}
               </span>

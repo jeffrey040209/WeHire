@@ -163,6 +163,32 @@ def test_matching_request_seeds_every_approved_id_and_name():
     assert result["output"] == model_output
 
 
+def test_matching_ignores_whitespace_only_citation_key():
+    data = output()
+    data["criteria"][1]["citations"][0]["          "] = 1
+    provider = SimpleNamespace(generate=lambda *args: json.dumps(data))
+
+    result = matching.run(SimpleNamespace(check=lambda: None), snapshot(), provider=provider)
+
+    assert result["model_calls"] == 1
+    assert result["output"] == output()
+
+
+@pytest.mark.parametrize("update,expected_error", [
+    ({"unexpected": 1}, "extra_forbidden"),
+    ({"quote": "Invented evidence"}, "unsupported_quotation"),
+])
+def test_blank_citation_key_does_not_bypass_validation(update, expected_error, caplog):
+    data = output()
+    data["criteria"][1]["citations"][0].update({"   ": 1, **update})
+    provider = SimpleNamespace(generate=lambda *args: json.dumps(data))
+
+    with pytest.raises(ProviderError) as failure:
+        matching.run(SimpleNamespace(check=lambda: None), snapshot(), provider=provider)
+    assert failure.value.code == "invalid_model_output"
+    assert expected_error in caplog.text
+
+
 def test_blank_citation_is_rejected_before_source_matching():
     data = output(); data["criteria"][0]["citations"][0]["quote"] = " "
     with pytest.raises(ValidationError): MatchingOutput.model_validate(data)

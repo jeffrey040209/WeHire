@@ -162,11 +162,17 @@ def test_external_worker_pipeline_and_accounting(queue, monkeypatch):
         assert stage.task_type=='resume.match'
         snap=MatchingSnapshot.model_validate(stage.payload)
     mock(monkeypatch,[response(snap)]);assert worker.tick()
+    with q.sessions() as db:
+        row = external_screening.listing(db, vid, auth)["items"][0]
+        assert row["screening_score"] is None
     mock(monkeypatch,[{'category':'standard_review','rationale':'Evidence supports staff review.','strengths':[],'gaps':[],'human_review_required':True}]);assert worker.tick()
     mock(monkeypatch,[{'issues':[]}]);assert worker.tick()
     with q.sessions() as db:
         run=db.get(RecruitmentRun,rid)
         assert run.status=='ready',run.state
+        row = external_screening.listing(db, vid, auth)["items"][0]
+        assert row["progress"]["status"] == "ready"
+        assert row["screening_score"] == "75.00"
         calls=list(db.scalars(select(LLMCall)))
         assert len(calls)==4 and sum(row.total_tokens for row in calls)==500
         assert all(row.validation_status=='passed' for row in calls)

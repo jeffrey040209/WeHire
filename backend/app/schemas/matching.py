@@ -5,7 +5,7 @@ import re
 import unicodedata
 from decimal import Decimal
 from typing import Literal
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from app.schemas.vacancy import Input, CriterionInput
 
 logger = logging.getLogger(__name__)
@@ -39,6 +39,18 @@ class Rating(Input):
     rating: int = Field(ge=0, le=4, strict=True)
     explanation: str = Field(min_length=1, max_length=4000)
     citations: list[Citation] = Field(max_length=50)
+
+    @field_validator("citations", mode="before")
+    @classmethod
+    def discard_blank_citation_keys(cls, value):
+        if not isinstance(value, list):
+            return value
+        # Ignore stray unnamed properties while validating all named fields normally.
+        return [
+            {key: item for key, item in citation.items() if not isinstance(key, str) or key.strip()}
+            if isinstance(citation, dict) else citation
+            for citation in value
+        ]
 
     @model_validator(mode="after")
     def resolved(self):

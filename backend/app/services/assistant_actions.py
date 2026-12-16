@@ -298,9 +298,9 @@ def propose_discovery(db, user_id, args):
         "details": [detail("Vacancy", vacancy.title), detail("Approved version", f"Version {config.version}"),
             detail("Searches", "Past applicants in your assigned vacancies")],
         "note": "Retrieves past applicants with similar evidence and evaluates up to 5 with AI. Results appear "
-            "under Potential candidates; no one is contacted.",
+            "under Administration > Vacancies > Potential candidates; no one is contacted.",
         "params": {"configuration_id": config.id}, "defaults": {},
-        "url": vacancy_url(vacancy.id, config.id, "potential"),
+        "url": potential_url(vacancy.id),
     }, {}
 
 
@@ -358,13 +358,19 @@ def expired(row):
     return row.status == "proposed" and datetime.now(timezone.utc) - created > EXPIRY
 
 
+def potential_url(vacancy_id):
+    """Potential-candidate results live on the administration vacancy page."""
+    return f"/admin/vacancies/{vacancy_id}?tab=potential"
+
+
 def link(row):
     # Cards saved before application links carried the ID still open on that application.
     if row.application_id and row.proposal["url"] == f"/staff/resumes?vacancy_id={row.vacancy_id}":
         return resumes_url(row.vacancy_id, row.application_id)
-    # Older potential-candidate cards opened the vacancy; open their results tab instead.
-    if row.tool == "find_potential_candidates" and row.proposal["url"] == vacancy_url(row.vacancy_id):
-        return vacancy_url(row.vacancy_id, row.proposal["params"].get("configuration_id"), "potential")
+    # Older potential-candidate cards opened the vacancy studio; open the results tab instead.
+    studio = vacancy_url(row.vacancy_id)
+    if row.tool == "find_potential_candidates" and (row.proposal["url"] == studio or row.proposal["url"].startswith(studio + "&")):
+        return potential_url(row.vacancy_id)
     return row.proposal["url"]
 
 

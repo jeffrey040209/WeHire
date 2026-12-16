@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import { ArrowLeft, BriefcaseBusiness, Check, ChevronDown, ClipboardList, Eye, LayoutDashboard, MessagesSquare, PencilLine, UsersRound, ShieldAlert, ShieldCheck, type LucideIcon } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
@@ -30,6 +31,7 @@ type Overview = {
   interview_sets: InterviewSet[]; criterion_names: Record<string, string>;
 };
 type Tab = "preview" | "questions" | "interview" | "potential" | "external";
+const TABS: Tab[] = ["preview", "questions", "interview", "potential", "external"];
 
 const statusTone = { draft: "warning", approved: "success", archived: "neutral" } as const;
 const back = "/admin?section=vacancies";
@@ -38,7 +40,13 @@ const back = "/admin?section=vacancies";
 export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacancyId: number }) {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<Tab>("preview");
+  // ?tab= opens a panel directly (e.g. the assistant's potential-candidates card). A visited page stays
+  // mounted (cacheComponents), so follow the URL whenever it changes.
+  const requested = useSearchParams().get("tab");
+  const urlTab = TABS.find(value => value === requested) ?? "preview";
+  const [tab, setTab] = useState<Tab>(urlTab);
+  const [seenTab, setSeenTab] = useState(urlTab);
+  if (urlTab !== seenTab) { setSeenTab(urlTab); setTab(urlTab); }
   const load = useCallback(async () => {
     try {
       setData(await adminRequest<Overview>(`/admin/vacancies/${vacancyId}/overview`));

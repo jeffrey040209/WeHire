@@ -271,13 +271,21 @@ def test_finished_job_outcome_is_summarised_for_each_card(monkeypatch, tool, tas
     assert assistant_actions.job_outcome(None, row, job) == expected
 
 
-def test_potential_candidate_cards_open_the_results_tab():
+def test_potential_candidate_cards_open_the_administration_results_tab():
     from types import SimpleNamespace
-    assert assistant_actions.vacancy_url(19, 7, "potential") == "/staff/vacancies?id=19&version=7&tab=potential"
-    row = lambda url: SimpleNamespace(tool="find_potential_candidates", application_id=None, vacancy_id=19,
+    from app.schemas.assistant import ActionProposal
+    target = "/admin/vacancies/19?tab=potential"
+    row = lambda url, vacancy=19: SimpleNamespace(tool="find_potential_candidates", application_id=None, vacancy_id=vacancy,
         proposal={"url": url, "params": {"configuration_id": 7}})
-    # Cards saved before the tab existed are upgraded; current cards keep their link.
-    assert assistant_actions.link(row("/staff/vacancies?id=19")) == "/staff/vacancies?id=19&version=7&tab=potential"
-    assert assistant_actions.link(row("/staff/vacancies?id=19&version=7&tab=potential")) == "/staff/vacancies?id=19&version=7&tab=potential"
+    # Cards saved while they opened the vacancy studio are upgraded; current cards keep their link.
+    for url in ["/staff/vacancies?id=19", "/staff/vacancies?id=19&version=7&tab=potential", target]:
+        assert assistant_actions.link(row(url)) == target
+    assert assistant_actions.link(row("/staff/vacancies?id=190", 19)) == "/staff/vacancies?id=190"
     other = SimpleNamespace(tool="start_salary_research", application_id=None, vacancy_id=19, proposal={"url": "/staff/vacancies?id=19", "params": {}})
     assert assistant_actions.link(other) == "/staff/vacancies?id=19"
+    base = dict(tool="find_potential_candidates", vacancy_id=19, title="Find potential candidates", subject="Role",
+        note="Note", params={}, defaults={})
+    assert ActionProposal(**base, url=target).url == target
+    for bad in ["/admin/vacancies/19", "/admin/users", "/admin/vacancies/19?tab=preview", "https://x.test/staff"]:
+        with pytest.raises(ValueError):
+            ActionProposal(**base, url=bad)

@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, ArrowRight, ArrowUp, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Pencil, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, Laptop, type LucideIcon, UserRoundSearch } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, ArrowUp, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Pencil, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, Laptop, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -15,7 +15,6 @@ import { ScorecardReview } from "@/components/scorecard-review";
 import { ScorecardGenerator } from "@/components/scorecard-generator";
 import { UserMenu } from "@/components/user-menu";
 import { ExternalScreening } from "@/components/external-screening";
-import { PotentialCandidates } from "@/components/potential-candidates";
 import { ExternalVacancySwitch } from "@/components/external-vacancy-switch";
 import { VacancyReadyAcknowledgement, useVacancyReadiness, type StepState } from "@/components/vacancy-ready";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
@@ -257,7 +256,6 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
           </div>}
 
           {tab === "external" && vacancy.is_external && <ExternalScreening vacancyId={id} approved={version?.status === "approved"} />}
-          {tab === "potential" && (version?.status === "approved" ? <PotentialCandidates key={version.id} vacancyId={id} configurationId={version.id} approved /> : <Alert tone="info">Approve a vacancy configuration before searching for potential candidates.</Alert>)}
           {tab === "interview" && (version?.status === "approved" ? <DraftingPanel vacancyId={id} version={version} kind="interview" /> : <Alert tone="info">Approve a vacancy configuration before drafting interview questions.</Alert>)}
           {tab === "scorecard" && <div className="space-y-3">
             {version && <>
@@ -357,7 +355,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
   </>;
 }
 
-const EDITOR_TABS = [["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye], ["questions", "Mandatory questions", ClipboardList], ["interview", "Interview questions", MessagesSquare], ["external", "External screening", FileText], ["potential", "Potential candidates", UserRoundSearch]] as const;
+const EDITOR_TABS = [["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye], ["questions", "Mandatory questions", ClipboardList], ["interview", "Interview questions", MessagesSquare], ["external", "External screening", FileText]] as const;
 /** Role details on a list card, mirroring the candidate vacancy card; missing values are simply omitted. */
 function CardDetails({ details: d }: { details: VacancyDetails }) {
   const salary = formatSalary(d);

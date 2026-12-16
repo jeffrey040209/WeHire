@@ -326,7 +326,7 @@ export function ActionCard({ action, onChange }: { action: AssistantAction; onCh
           {running && <Spinner />}
           {action.status === "confirmed" ? outcomeSummary(action) : action.status === "expired" ? "This card expired. Ask again for a fresh one." : "Nothing was changed."}
         </p>
-        {action.status === "confirmed" && /^\/staff(?:[/?]|$)/.test(action.url) && <a href={action.url}
+        {action.status === "confirmed" && /^\/(?:staff(?:[/?]|$)|admin\/vacancies\/[1-9]\d*\?tab=potential$)/.test(action.url) && <a href={action.url}
           className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand-700 underline decoration-brand-200 underline-offset-4 hover:decoration-brand-500 dark:text-[#ddd3ff]">{OPEN[action.tool]}<ArrowUpRight aria-hidden className="size-3.5" /></a>}
         </div>
       </motion.div>}

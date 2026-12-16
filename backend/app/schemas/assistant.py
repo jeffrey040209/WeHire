@@ -225,7 +225,7 @@ class ActionProposal(Input):
     note: str = Field(min_length=1, max_length=600)
     params: dict
     defaults: dict
-    url: str = Field(pattern=r"^/staff(?:[/?][A-Za-z0-9_=&/?-]*)?$", max_length=200)
+    url: str = Field(pattern=r"^/(?:staff(?:[/?][A-Za-z0-9_=&/?-]*)?|admin/vacancies/[1-9][0-9]*\?tab=potential)$", max_length=200)
 
 
 AssistantResult.model_rebuild()

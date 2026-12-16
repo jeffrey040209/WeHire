@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
 import csv
-from io import StringIO
+from io import BytesIO, StringIO
 import re
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 import pytest
 from fastapi.testclient import TestClient
@@ -90,14 +92,32 @@ def test_export_application_downloads_one_record_for_administrators(administrato
     assert fields["HR decision"] == "Not reviewed"
     assessment_start = rows.index(["ASSESSMENT DETAILS", ""]) + 1
     evidence_start = rows.index(["KEY RESUME EVIDENCE", ""]) + 1
-    assessment_rows = [row for row in rows[assessment_start:evidence_start - 1] if row]
-    evidence_rows = rows[evidence_start:-1]
-    assert assessment_rows[0][0] == evidence_rows[0][0] == "SQL"
-    for parts, original in [(assessment_rows, explanation), (evidence_rows, quote)]:
-        assert len(parts) > 1
-        assert all(len(text) <= 72 for _, text in parts)
-        assert " ".join(text for _, text in parts) == original
+    assert rows[assessment_start:evidence_start - 2] == [["SQL", explanation]]
+    assert rows[evidence_start:-1] == [["SQL", quote]]
     assert rows[-1] == ["Spreadsheets", "'=SUM(B2:B10)"]
+
+    workbook = h.client.get(path, params={"format": "xlsx"})
+    assert workbook.status_code == 200
+    assert workbook.headers["content-disposition"] == f'attachment; filename="application-{application_id}.xlsx"'
+    assert workbook.headers["cache-control"] == "no-store"
+    namespace = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    with ZipFile(BytesIO(workbook.content)) as file:
+        sheet = ElementTree.fromstring(file.read("xl/worksheets/sheet1.xml"))
+        styles = ElementTree.fromstring(file.read("xl/styles.xml"))
+        strings = ElementTree.fromstring(file.read("xl/sharedStrings.xml"))
+    texts = [item.findtext("x:t", namespaces=namespace) for item in strings]
+    workbook_rows = {
+        tuple(texts[int(cell.findtext("x:v", namespaces=namespace))] for cell in row if cell.get("t") == "s"):
+        row for row in sheet.findall(".//x:row", namespace)
+    }
+    assessment = workbook_rows[("SQL", explanation)]
+    assert ("SQL", quote) in workbook_rows
+    assert ("Spreadsheets", "=SUM(B2:B10)") in workbook_rows
+    assert sheet.find(".//x:f", namespace) is None
+    value_style = int(assessment[1].attrib["s"])
+    cell_format = styles.findall("x:cellXfs/x:xf", namespace)[value_style]
+    assert cell_format.find("x:alignment", namespace).attrib["wrapText"] == "1"
+    assert float(assessment.attrib["ht"]) > 24
 
     soft_delete(h.db, h.applications["bob"])
     h.db.commit()

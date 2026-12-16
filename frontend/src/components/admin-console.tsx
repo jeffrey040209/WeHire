@@ -318,7 +318,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
     if (row.deleted_at) return <span className="text-xs text-slate-400">—</span>;
     const disabled = busy || loading;
     if (section === "applications") return <div className="flex flex-wrap justify-end gap-2">
-      <a href={`${API_URL}/admin/applications/${row.id}/export`} download aria-label={`Export application ${row.id} as CSV`}
+      <a href={`${API_URL}/admin/applications/${row.id}/export?format=xlsx`} download aria-label={`Export application ${row.id} as Excel workbook`}
         className={cn(applicationActionClass, "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 focus-visible:outline-emerald-500 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25")}><Download aria-hidden />Export</a>
       <button type="button" disabled={disabled} onClick={() => archive(row)}
         className={cn(applicationActionClass, "border-red-200 bg-red-50 text-red-800 enabled:hover:bg-red-100 focus-visible:outline-red-500 dark:border-red-400/35 dark:bg-red-500/15 dark:text-red-300 dark:enabled:hover:bg-red-500/25")}><Archive aria-hidden />Archive</button>

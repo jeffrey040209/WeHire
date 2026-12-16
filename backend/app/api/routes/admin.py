@@ -1,6 +1,6 @@
 """Explicit administrator-only metadata and account management."""
 import csv
-from io import StringIO
+from io import BytesIO, StringIO
 from textwrap import wrap
 
 from sqlalchemy import func, select
@@ -345,19 +345,39 @@ def csv_cell(value):
     return text
 
 
-def csv_description_rows(label, description):
-    # CSV cannot set spreadsheet wrapping or row heights. Use continuation rows
-    # so the complete text is readable even when the importer clips long cells.
-    lines = [
-        segment
-        for line in description.splitlines()
-        for segment in (wrap(line, width=72, break_on_hyphens=False) or [""])
-    ]
-    return [(label if index == 0 else "", line) for index, line in enumerate(lines or [""])]
+def application_workbook(sections):
+    from xlsxwriter import Workbook
+
+    output = BytesIO()
+    with Workbook(output, {"in_memory": True}) as workbook:
+        sheet = workbook.add_worksheet("Application report")
+        sheet.hide_gridlines(2)
+        sheet.set_column("A:A", 38)
+        sheet.set_column("B:B", 105)
+        heading = workbook.add_format({"bold": True, "bg_color": "#432188", "font_color": "#FFFFFF", "valign": "vcenter"})
+        body = {"text_wrap": True, "valign": "top", "bottom": 1, "bottom_color": "#E6E0F0"}
+        label_style = workbook.add_format({**body, "bold": True, "bg_color": "#F4EFFB"})
+        value_style = workbook.add_format(body)
+        row = 0
+        for title, fields in sections:
+            sheet.merge_range(row, 0, row, 1, title, heading)
+            sheet.set_row(row, 26)
+            row += 1
+            for label, value in fields:
+                text = "" if value is None else str(value)
+                # Estimate height with a margin for differences between spreadsheet apps.
+                line_count = max(len(wrap(label, 30)), sum(max(1, len(wrap(line, 80))) for line in text.splitlines()))
+                sheet.set_row(row, max(24, min(409, 16 * line_count + 8)))
+                sheet.write_string(row, 0, label, label_style)
+                sheet.write_string(row, 1, text, value_style)
+                row += 1
+            row += 1
+    return output.getvalue()
 
 
 @router.get("/applications/{application_id}/export")
-def export_application(application_id: RecordId, db: Session = Depends(get_db_session)) -> Response:
+def export_application(application_id: RecordId, format: Literal["csv", "xlsx"] = "csv",
+                       db: Session = Depends(get_db_session)) -> Response:
     record = get_record(db, Application, application_id)
     vacancy = get_record(db, Vacancy, record.vacancy_id, archived=True)
     user = get_record(db, User, record.candidate_user_id, archived=True) if record.candidate_user_id else None
@@ -373,33 +393,40 @@ def export_application(application_id: RecordId, db: Session = Depends(get_db_se
     if final_score is None and calculation.get("status") == "partial":
         score = f'{calculation["earned_points"]} / {calculation["assessed_weight"]} assessed points'
 
-    rows = [
-        ("WEHIRE APPLICATION REPORT", ""),
+    sections = [("WEHIRE APPLICATION REPORT", [
         ("Application ID", record.id),
         ("Candidate", user.email if user else record.external_name),
         ("Vacancy", vacancy.title),
         ("Source", "Candidate portal" if user else "External screening"),
         ("Applied at (Malaysia time)", display_datetime(record.created_at)),
-        (),
-        ("SCREENING & REVIEW", ""),
+    ]), ("SCREENING & REVIEW", [
         ("Screening score", score),
         ("Score status", calculation.get("status", "Unavailable").capitalize()),
         ("AI recommendation", labels["recommendation"].replace("_", " ").capitalize()),
         ("HR decision", decision[labels["decision"]]),
-    ]
+    ])]
     if explanations:
-        rows.extend([(), ("ASSESSMENT DETAILS", "")])
-        for criterion in explanations:
-            rows.extend(csv_description_rows(criterion["name"], criterion["explanation"]))
-    rows.extend([(), ("KEY RESUME EVIDENCE", "")])
-    for criterion in evidence:
-        rows.extend(csv_description_rows(criterion["name"], criterion["citations"][0]["quote"]))
-    if not evidence:
-        rows.append(("Evidence", "No cited evidence available"))
-    output = StringIO(newline="")
-    csv.writer(output).writerows(map(csv_cell, row) for row in rows)
-    return Response("\ufeff" + output.getvalue(), media_type="text/csv", headers={
-        "Content-Disposition": f'attachment; filename="application-{record.id}.csv"',
+        sections.append(("ASSESSMENT DETAILS", [(criterion["name"], criterion["explanation"]) for criterion in explanations]))
+    sections.append(("KEY RESUME EVIDENCE", [
+        (criterion["name"], criterion["citations"][0]["quote"]) for criterion in evidence
+    ] or [("Evidence", "No cited evidence available")]))
+
+    if format == "xlsx":
+        content = application_workbook(sections)
+        media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    else:
+        output = StringIO(newline="")
+        writer = csv.writer(output)
+        for index, (title, fields) in enumerate(sections):
+            if index:
+                writer.writerow([])
+            writer.writerow([title, ""])
+            writer.writerows((csv_cell(label), csv_cell(value)) for label, value in fields)
+        content = "\ufeff" + output.getvalue()
+        media_type = "text/csv"
+
+    return Response(content, media_type=media_type, headers={
+        "Content-Disposition": f'attachment; filename="application-{record.id}.{format}"',
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
     })

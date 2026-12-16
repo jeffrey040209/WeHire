@@ -136,6 +136,33 @@ def test_matching_prompt_instructs_verbatim_short_excerpts_without_repairs():
     assert "Do not paraphrase" in seen[0][0]["content"]
 
 
+def test_matching_request_seeds_every_approved_id_and_name():
+    s = snapshot()
+    s.criteria[0].criterion_id, s.criteria[0].name = 165, "Spreadsheet analysis"
+    s.criteria[1].criterion_id, s.criteria[1].name = 169, "Documentation"
+    model_output = output(zero=True)
+    model_output["criteria"][0]["criterion_id"] = 165
+    model_output["criteria"][1].update(
+        criterion_id=169, explanation="No documentation evidence was found."
+    )
+
+    class Provider:
+        def generate(self, snapshot, messages, context):
+            content = messages[1]["content"]
+            template = json.loads(
+                content.rsplit("Response template for the approved scorecard:\n", 1)[1]
+            )
+            assert [(row["criterion_id"], row["criterion_name"]) for row in template["criteria"]] == [
+                (165, "Spreadsheet analysis"),
+                (169, "Documentation"),
+            ]
+            assert all(row["rating"] is None for row in template["criteria"])
+            return json.dumps(model_output)
+
+    result = matching.run(SimpleNamespace(check=lambda: None), s, provider=Provider())
+    assert result["output"] == model_output
+
+
 def test_blank_citation_is_rejected_before_source_matching():
     data = output(); data["criteria"][0]["citations"][0]["quote"] = " "
     with pytest.raises(ValidationError): MatchingOutput.model_validate(data)

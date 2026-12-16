@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUpRight, Banknote, Check, ClipboardCheck, Clock3, MessagesSquare, PenLine, RefreshCw, UserSearch, X } from "lucide-react";
+import { ArrowUpRight, Banknote, ClipboardCheck, Clock3, MessagesSquare, PenLine, RefreshCw, UserSearch, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { Spinner } from "@/components/ui/feedback";
@@ -151,8 +151,8 @@ function outcomeSummary(action: AssistantAction) {
 
 const money = (value: number) => value.toLocaleString("en-MY", { maximumFractionDigits: 0 });
 
-const panel = "mx-4 mt-3 rounded-2xl bg-brand-50/70 px-3.5 py-3 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:ring-brand-400/20";
-const eyebrow = "text-[10.5px] font-medium text-brand-700 dark:text-[#ddd3ff]";
+const panel = "mx-4 mt-3 rounded-2xl bg-brand-50/70 px-3.5 py-3 ring-1 ring-inset ring-brand-100 dark:bg-[#7c3aed]/[0.18] dark:ring-[#a78bfa]/40";
+const eyebrow = "text-[10.5px] font-medium text-brand-700 dark:font-semibold dark:text-[#c4b5fd]";
 const REVIEW: Record<string, string> = { priority_review: "Priority review", standard_review: "Standard review", lower_match: "Lower match", requirement_check: "Requirement check", processing_issue: "Processing issue" };
 const FIT: Record<string, string> = { strong_potential: "Strong potential", potential_fit: "Potential fit", limited_fit: "Limited fit" };
 const score = (value: string | null | undefined) => value == null ? "—" : Number(value).toLocaleString("en-MY", { maximumFractionDigits: 1 });
@@ -160,13 +160,13 @@ const score = (value: string | null | undefined) => value == null ? "—" : Numb
 /** Generated questions, numbered; the first five show, the rest expand. */
 function QuestionsResult({ value }: { value: NonNullable<ActionProgress["questions"]> }) {
   const item = (q: { question: string; topic: string }, i: number) => <li key={i} className="flex gap-2.5 text-[12.5px] leading-5 text-slate-700 dark:text-white/80">
-    <span aria-hidden className="mt-0.5 grid size-[1.1rem] shrink-0 place-items-center rounded-full bg-white text-[10px] font-semibold tabular-nums text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-white/10 dark:text-[#ddd3ff]">{i + 1}</span>
+    <span aria-hidden className="mt-0.5 grid size-[1.1rem] shrink-0 place-items-center rounded-full bg-white text-[10px] font-semibold tabular-nums text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-[#a78bfa]/20 dark:text-[#ddd6fe] dark:ring-[#a78bfa]/30">{i + 1}</span>
     <span className="min-w-0">{q.question}{q.topic && <span className="ml-1.5 whitespace-nowrap text-[10.5px] text-slate-400">· {q.topic}</span>}</span>
   </li>;
   return <div className={panel}>
     <p className={eyebrow}>{value.length} interview {value.length === 1 ? "question" : "questions"} · draft</p>
     <ol className="mt-2 space-y-2">{value.slice(0, 5).map(item)}</ol>
-    {value.length > 5 && <details className="mt-2"><summary className="cursor-pointer text-[11.5px] font-medium text-brand-700 dark:text-[#ddd3ff]">Show {value.length - 5} more</summary>
+    {value.length > 5 && <details className="mt-2"><summary className="cursor-pointer text-[11.5px] font-medium text-brand-700 dark:text-[#c4b5fd]">Show {value.length - 5} more</summary>
       <ol start={6} className="mt-2 space-y-2">{value.slice(5).map((q, i) => item(q, i + 5))}</ol></details>}
     <p className="mt-2.5 text-[11.5px] text-slate-500">Review, edit and save them in the Interview tab.</p>
   </div>;
@@ -239,11 +239,11 @@ function SalaryResult({ value }: { value: SalaryOutcome }) {
       ? `The AI's range was not accepted: it relied on a source that did not qualify, and only ${value.sources}${value.required ? ` of ${value.required}` : ""} required comparable sources did. ${value.market ? "Try a wider experience range or a broader title." : "The evidence is saved; review it in the vacancy studio or research again."}`
       : "Not enough comparable base-pay evidence was found to estimate a range. Try a wider experience range or check again later."}
   </div>;
-  return <div className="mx-4 mt-3 rounded-2xl bg-brand-50/70 px-3.5 py-3 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:ring-brand-400/20">
-    <p className="text-[10.5px] font-medium text-brand-700 dark:text-[#ddd3ff]">Estimated market range · base pay</p>
+  return <div className={panel}>
+    <p className={eyebrow}>Estimated market range · base pay</p>
     <p className="mt-0.5 text-xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">{value.currency} {money(value.minimum)}–{money(value.maximum)}<span className="ml-1 text-xs font-medium text-slate-500">/ {value.period}</span></p>
-    <p className="mt-1 text-[11.5px] text-slate-500">AI estimate from {value.sources} comparable public {value.sources === 1 ? "source" : "sources"}{value.as_of ? ` · ${value.as_of}` : ""}. {value.market ? "For reference only; not linked to a vacancy." : "Review and apply it in the vacancy studio."}</p>
-    {value.summary && <p className="mt-2 text-[12px] leading-5 text-slate-600 dark:text-white/70"><EmphasizedText text={value.summary} /></p>}
+    <p className="mt-1 text-[11.5px] text-slate-500 dark:text-white/60">AI estimate from {value.sources} comparable public {value.sources === 1 ? "source" : "sources"}{value.as_of ? ` · ${value.as_of}` : ""}. {value.market ? "For reference only; not linked to a vacancy." : "Review and apply it in the vacancy studio."}</p>
+    {value.summary && <p className="mt-2 text-[12px] leading-5 text-slate-600 dark:text-white/80"><EmphasizedText text={value.summary} /></p>}
     <SalarySources value={value} />
   </div>;
 }
@@ -256,18 +256,18 @@ function SalarySources({ value }: { value: SalaryOutcome }) {
     if (!row.minimum || !row.maximum || !Number.isFinite(low) || !Number.isFinite(high)) return null;
     return low === high ? `${value.currency} ${money(low)}` : `${value.currency} ${money(low)}–${money(high)}`;
   };
-  return <div className="mt-3 border-t border-brand-100 pt-2.5 dark:border-white/10">
-    <p className="text-[10.5px] font-medium text-slate-500 dark:text-white/55">Sources used</p>
+  return <div className="mt-3 border-t border-brand-100 pt-2.5 dark:border-[#a78bfa]/25">
+    <p className={eyebrow}>Sources used</p>
     <ol className="mt-1.5 space-y-1.5">
       {rows.map((row, index) => <li key={row.url + index} className="flex min-w-0 items-baseline gap-2 text-[12px] leading-5">
-        <span className="w-3.5 shrink-0 text-right tabular-nums text-slate-400 dark:text-white/40">{index + 1}</span>
+        <span className="w-3.5 shrink-0 text-right tabular-nums text-slate-400 dark:text-[#c4b5fd]/80">{index + 1}</span>
         <span className="min-w-0 flex-1">
           <a href={row.url} target="_blank" rel="noopener noreferrer" title={row.title}
-            className="group inline-flex max-w-full items-baseline gap-0.5 font-medium text-slate-800 underline decoration-brand-200 underline-offset-2 hover:text-brand-700 hover:decoration-brand-400 dark:text-white/90 dark:decoration-white/25 dark:hover:text-white">
+            className="group inline-flex max-w-full items-baseline gap-0.5 font-medium text-slate-800 underline decoration-brand-200 underline-offset-2 hover:text-brand-700 hover:decoration-brand-400 dark:text-white dark:decoration-[#a78bfa]/70 dark:hover:decoration-[#c4b5fd]">
             <span className="truncate">{row.title}</span>
-            <ArrowUpRight aria-hidden className="size-3 shrink-0 self-center text-slate-400 group-hover:text-brand-600 dark:text-white/45" />
+            <ArrowUpRight aria-hidden className="size-3 shrink-0 self-center text-slate-400 group-hover:text-brand-600 dark:text-[#c4b5fd]" />
           </a>
-          <span className="block truncate text-[11px] text-slate-500 dark:text-white/50">{row.site}{band(row) ? ` · ${band(row)} / ${value.period}` : ""}</span>
+          <span className="block truncate text-[11px] text-slate-500 dark:text-white/60">{row.site}{band(row) ? ` · ${band(row)} / ${value.period}` : ""}</span>
         </span>
       </li>)}
     </ol>
@@ -312,7 +312,8 @@ export function ActionCard({ action, onChange }: { action: AssistantAction; onCh
     finally { inflight.current = false; setBusy(null); }
   }
 
-  const status = action.status === "confirmed" ? { label: "Confirmed", icon: <Check className="size-3" />, tone: "bg-emerald-50 text-emerald-700 ring-emerald-200/70 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-400/20" }
+  // A confirmed card shows its progress or outcome instead of a status pill.
+  const status = action.status === "confirmed" ? null
     : action.status === "dismissed" ? { label: "Dismissed", icon: <X className="size-3" />, tone: "bg-slate-100 text-slate-500 ring-slate-200 dark:bg-white/5 dark:ring-white/10" }
     : action.status === "expired" ? { label: "Expired", icon: <Clock3 className="size-3" />, tone: "bg-slate-100 text-slate-500 ring-slate-200 dark:bg-white/5 dark:ring-white/10" }
     : { label: "Needs your confirmation", icon: <span className="size-1.5 rounded-full bg-brand-500 motion-safe:animate-pulse" />, tone: "bg-brand-50 text-brand-700 ring-brand-100 dark:bg-brand-500/10 dark:text-[#ddd3ff] dark:ring-brand-400/20" };
@@ -329,7 +330,7 @@ export function ActionCard({ action, onChange }: { action: AssistantAction; onCh
         <p className="text-[13.5px] font-semibold text-slate-900 dark:text-white">{action.title}</p>
         <p className="mt-0.5 truncate text-xs text-slate-500" title={action.subject}>{action.subject}</p>
       </div>
-      <span className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[10.5px] font-semibold ring-1 ring-inset", status.tone)}>{status.icon}{status.label}</span>
+      {status && <span className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[10.5px] font-semibold ring-1 ring-inset", status.tone)}>{status.icon}{status.label}</span>}
     </div>
 
     {action.details.length > 0 && <dl className="mx-4 grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-2xl bg-slate-50/80 px-3.5 py-3 ring-1 ring-inset ring-slate-200/60 dark:bg-white/[0.03] dark:ring-white/10">

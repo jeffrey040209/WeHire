@@ -16,10 +16,10 @@ const STAGES: Record<string, string> = {
   "resume.recommend": "Preparing the recommendation", "resume.validate": "Checking quality",
 };
 const TONES = {
-  idle: "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300",
+  idle: "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-white/75",
   active: "bg-brand-100 text-brand-700 dark:bg-brand-500/[0.18] dark:text-brand-700",
-  done: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
-  attention: "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200",
+  done: "bg-emerald-50 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-1 dark:ring-inset dark:ring-emerald-400/25",
+  attention: "bg-amber-50 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-1 dark:ring-inset dark:ring-amber-400/25",
 };
 const DOTS = { idle: "bg-slate-400", active: "bg-brand-500 motion-safe:animate-pulse", done: "bg-emerald-500", attention: "bg-amber-500" };
 
@@ -103,11 +103,11 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
     <h2 className="text-2xl font-semibold tracking-tight">External screening</h2>
     <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Upload resumes received through LinkedIn, JobStreet or any other source, then screen them against this vacancy&apos;s scorecard. Results appear in Applications. Mandatory questions, DISC and IQ are skipped for these candidates.</p>
 
-    {!approved ? <div className="mt-6 rounded-2xl bg-slate-50 px-5 py-4 text-sm leading-6 text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-white/5 dark:text-slate-300 dark:ring-white/10">Approve this vacancy and its scorecard first. Uploading opens once the configuration is approved.</div> : <>
+    {!approved ? <div className="mt-6 rounded-2xl bg-slate-50 px-5 py-4 text-sm leading-6 text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-white/5 dark:text-white/75 dark:ring-white/10">Approve this vacancy and its scorecard first. Uploading opens once the configuration is approved.</div> : <>
       <div {...dropzone} className={cn("mt-6 flex flex-col items-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors",
         drag ? "border-brand-500 bg-brand-100/60 dark:bg-brand-500/15" : "border-brand-200 bg-brand-50/40 hover:border-brand-300 dark:border-brand-500/30 dark:bg-brand-500/5")}>
         <span aria-hidden className="grid size-12 place-items-center rounded-2xl bg-white text-brand-600 shadow-[0_6px_16px_-8px_var(--color-accent-glow)] ring-1 ring-brand-200 dark:bg-white/10 dark:text-brand-300 dark:ring-brand-500/30"><UploadCloud className="size-5" /></span>
-        <p className="mt-4 text-sm font-medium text-slate-800 dark:text-slate-100">Drop resumes here, or <button type="button" disabled={busy} onClick={() => input.current?.click()} className="font-semibold text-brand-700 underline-offset-4 hover:underline focus-visible:underline disabled:opacity-50 dark:text-brand-300">browse files</button></p>
+        <p className="mt-4 text-sm font-medium text-slate-800 dark:text-white/90">Drop resumes here, or <button type="button" disabled={busy} onClick={() => input.current?.click()} className="font-semibold text-brand-700 underline-offset-4 hover:underline focus-visible:underline disabled:opacity-50 dark:text-brand-300">browse files</button></p>
         <p className="mt-1 text-xs text-slate-500">PDF or DOCX · up to {LIMIT} per batch</p>
         <input ref={input} type="file" accept={ACCEPT.join(",")} multiple hidden aria-label="Choose resumes to upload" onChange={event => { take(event.target.files); event.target.value = ""; }} />
       </div>
@@ -131,10 +131,10 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
       {error && <Alert className="mt-4">{error}</Alert>}
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-semibold tracking-tight">Uploaded resumes{rows.length > 0 && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600 dark:bg-white/10 dark:text-slate-300">{rows.length}</span>}</h3>
+        <h3 className="font-semibold tracking-tight">Uploaded resumes{rows.length > 0 && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600 dark:bg-white/10 dark:text-white/80">{rows.length}</span>}</h3>
         <div className="flex items-center gap-2">
           <button type="button" disabled={busy} onClick={() => void load()} aria-label="Refresh screening progress" className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden /></button>
-          <button type="button" disabled={busy || !selected.length} onClick={() => void start()} className={buttonClass({ variant: selected.length ? "primary" : "secondary", size: "sm" })}>{selected.length ? `Screen ${plural(selected.length, "resume")}` : "Select resumes to screen"}</button>
+          <button type="button" disabled={busy || !selected.length} onClick={() => void start()} className={cn(buttonClass({ variant: selected.length ? "primary" : "secondary", size: "sm" }), "dark:disabled:opacity-75")}>{selected.length ? `Screen ${plural(selected.length, "resume")}` : "Select resumes to screen"}</button>
         </div>
       </div>
 
@@ -162,7 +162,7 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
           })}</ul>
         </> : <div className="flex flex-col items-center px-6 py-12 text-center">
           <span aria-hidden className="grid size-11 place-items-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-white/10"><Inbox className="size-5" /></span>
-          <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-200">No resumes uploaded yet</p>
+          <p className="mt-3 text-sm font-medium text-slate-700 dark:text-white/85">No resumes uploaded yet</p>
           <p className="mt-1 text-xs text-slate-500">Uploaded files appear here, ready to screen.</p>
         </div>}
       </div>

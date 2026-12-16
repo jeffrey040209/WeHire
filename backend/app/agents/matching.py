@@ -4,7 +4,7 @@ import json
 import logging
 from pydantic import ValidationError
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
-from app.prompts.matching import SYSTEM_PROMPT, PROMPT, synthetic_example
+from app.prompts.matching import SYSTEM_PROMPT, PROMPT, response_template
 from app.prompts.rendering import render_prompt
 from app.schemas.matching import MatchingOutput, MatchingResult, validate_support
 
@@ -65,8 +65,8 @@ def run(context, snapshot, *, provider=None, system_prompt=SYSTEM_PROMPT, agent_
         evidence=[e.model_dump() for e in snapshot.evidence],
         sources=[s.model_dump() for s in snapshot.sources],
         output_schema=MatchingOutput.model_json_schema(),
-        synthetic_example=synthetic_example(),
         quality_feedback=snapshot.quality_feedback or "none",
+        response_template=response_template(snapshot.criteria),
     )
     messages = [
         {"role": "system", "content": system_prompt},

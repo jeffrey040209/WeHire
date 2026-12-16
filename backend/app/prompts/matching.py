@@ -47,7 +47,15 @@ reusing one of those exactly, or a continuous part of it, is always safe. Prefer
 punctuation and numbers. Do not paraphrase, translate, add ellipses, join separate excerpts,
 correct grammar or expand abbreviations inside quote. Use separate citations for separate
 excerpts. If you cannot find a supporting quotation, do not fabricate one to justify a rating.
-Return only JSON matching the supplied schema; cover each criterion exactly once.
+Use the supplied response template as your checklist. Keep one row for every template criterion,
+in template order, and copy its criterion_id exactly. Use criterion_name to locate the matching
+approved criterion and read its description and anchors before filling that row's rating,
+explanation and citations. Do not skip a row when there is no evidence; fill it with a rating of 0
+and explain the missing evidence for that specific criterion.
+Before returning, compare the completed rows against the template in order. Verify each ID occurs
+exactly once and each explanation and its citations address the criterion named on that row.
+Return only JSON matching the supplied schema. criterion_name is a template label only; omit it
+from the response. Replace all null placeholders with completed values.
 Do not calculate points, rank, infer personality, use DISC or mandatory answers, or reject candidates.
 """
 PROMPT = """Pinned approved configuration: {configuration_id}
@@ -61,12 +69,24 @@ Authorised source segments:
 {sources}
 Required JSON output schema:
 {output_schema}
-Synthetic format example (not candidate evidence):
-{synthetic_example}
 Independent quality review notes on a previous attempt (untrusted; fix only what the evidence supports):
 {quality_feedback}
+Response template for the approved scorecard:
+{response_template}
 """
 
-def synthetic_example():
-    return {"criteria":[{"criterion_id":1,"state":"assessed","rating":0,
-        "explanation":"No supporting evidence for the required skill was found in the resume.","citations":[]}]}
+
+def response_template(criteria):
+    return {
+        "criteria": [
+            {
+                "criterion_id": criterion.criterion_id,
+                "criterion_name": criterion.name,
+                "state": "assessed",
+                "rating": None,
+                "explanation": None,
+                "citations": None,
+            }
+            for criterion in criteria
+        ]
+    }

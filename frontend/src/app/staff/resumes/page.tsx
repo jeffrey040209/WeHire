@@ -25,8 +25,11 @@ async function Content({ searchParams }: { searchParams: Search }) {
   if (!user.roles.some(role => ["hr", "hiring_manager"].includes(role))) redirect("/access-denied");
   const { vacancy_id, application_id, recommendation, decision } = await searchParams;
   const id = (value?: string) => value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
-  const initialVacancy = id(vacancy_id);
-  return <StaffResumeWorkspace user={user} initialVacancy={initialVacancy} initialApplication={initialVacancy ? id(application_id) : null}
+  const initialVacancy = id(vacancy_id), initialApplication = initialVacancy ? id(application_id) : null;
+  // cacheComponents keeps a visited page mounted and reuses it on the next visit, so its state would
+  // ignore new links (e.g. a dashboard filter). A new key per link starts a fresh workspace.
+  return <StaffResumeWorkspace key={[initialVacancy, initialApplication, recommendation, decision].join("|")}
+    user={user} initialVacancy={initialVacancy} initialApplication={initialApplication}
     initialRecommendation={recommendation} initialDecision={decision} />;
 }
 export default function StaffResumesPage(props: { searchParams: Search }) {

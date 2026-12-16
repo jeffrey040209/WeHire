@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from "react";
 import { ApplicationArtifacts } from "@/components/assessment-results";
 import { SignOut } from "@/components/sign-out";
@@ -242,6 +242,15 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
   const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState<{ id: number; open: boolean; state?: FormState }>({ id: 0, open: false });
   const [confirm, confirmDialog] = useConfirm();
+  // cacheComponents keeps a visited console mounted, so follow ?section= whenever the URL changes
+  // (e.g. "Back to vacancies" from a vacancy overview). Tab clicks update the URL to match.
+  const search = useSearchParams();
+  const urlSection = sections.find(value => value === search.get("section")) ?? "users";
+  const [seenSection, setSeenSection] = useState(urlSection);
+  if (urlSection !== seenSection) {
+    setSeenSection(urlSection);
+    if (urlSection !== section) { setRows([]); setLoading(true); setSection(urlSection); setPage(0); setQuery(""); setNotice(""); }
+  }
   const setForm = (state: FormState) => setDialog(current => ({ id: current.id + 1, open: true, state }));
 
   const load = useCallback(async () => {

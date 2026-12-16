@@ -14,6 +14,8 @@ async function Content({params,searchParams}:Props){
  if(response.status===401)redirect("/sign-in");if(!response.ok)redirect("/access-denied");
  const user:Identity=await response.json();if(user.roles.length!==1||user.roles[0]!=="candidate")redirect("/access-denied");
  const initialApplicationId=(await searchParams).application_id;
- return kind==="disc"?<CandidateDiscPage user={user} initialApplicationId={initialApplicationId}/>:<CandidateIqPage user={user} initialApplicationId={initialApplicationId}/>;
+ // A visited page stays mounted (cacheComponents); a new key per application starts fresh state.
+ const key=initialApplicationId??"";
+ return kind==="disc"?<CandidateDiscPage key={key} user={user} initialApplicationId={initialApplicationId}/>:<CandidateIqPage key={key} user={user} initialApplicationId={initialApplicationId}/>;
 }
 export default function Page({params,searchParams}:Props){return <Suspense fallback={<PageSkeleton theme="candidate" label="Loading assessment…"/>}><Content params={params} searchParams={searchParams}/></Suspense>;}

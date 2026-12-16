@@ -20,7 +20,9 @@ async function Content({searchParams}:{searchParams:Search}){
   const user:Identity=await response.json();
   if(user.roles.length!==1||user.roles[0]!=="candidate")redirect("/access-denied");
   const selected=(await searchParams).application_id;
-  return <ResumeSubmission user={user} initialApplicationId={typeof selected==="string"?selected:undefined}/>;
+  const application=typeof selected==="string"?selected:undefined;
+  // A visited page stays mounted (cacheComponents); a new key per application starts fresh state.
+  return <ResumeSubmission key={application??""} user={user} initialApplicationId={application}/>;
 }
 
 export default function ResumePage({searchParams}:{searchParams:Search}){return <Suspense fallback={<PageSkeleton theme="candidate" label="Loading resume submission…"/>}><Content searchParams={searchParams}/></Suspense>;}

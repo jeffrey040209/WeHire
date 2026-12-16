@@ -1,4 +1,7 @@
 """Explicit administrator-only metadata and account management."""
+import csv
+from io import StringIO
+
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -7,7 +10,7 @@ from app.crud import administration as _persistence, application_overview
 from typing import Annotated, Literal
 
 from email_validator import EmailNotValidError
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import BaseModel, Field, SecretStr
 
 from app.core.datetime_display import display_datetime
@@ -329,6 +332,50 @@ def applications(include_archived: bool = False, recommendation: Literal["all","
             "earned_points": calculation.get("earned_points"), "assessed_weight": calculation.get("assessed_weight"),
             "status": calculation.get("status")} if calculation else None)
     return {**envelope(items, total), "score_scopes": application_overview.score_scopes(db, include_archived)}
+
+
+def csv_cell(value):
+    if value is None:
+        return ""
+    text = str(value)
+    # Spreadsheet applications may evaluate text that starts with a formula marker.
+    if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t", "\r", "\n")):
+        return "'" + text
+    return text
+
+
+@router.get("/applications/{application_id}/export")
+def export_application(application_id: RecordId, db: Session = Depends(get_db_session)) -> Response:
+    record = get_record(db, Application, application_id)
+    vacancy = get_record(db, Vacancy, record.vacancy_id, archived=True)
+    user = get_record(db, User, record.candidate_user_id, archived=True) if record.candidate_user_id else None
+    labels = application_overview.for_application(db, record.id)
+    calculation = application_overview.score_for_application(db, record.id) or {}
+    evidence = []
+    for criterion in calculation.get("criteria", []):
+        if criterion.get("rating") and criterion.get("citations"):
+            evidence.append(f'{criterion["name"]}: {criterion["citations"][0]["quote"]}')
+            if len(evidence) == 3:
+                break
+
+    decision = {"shortlist": "Shortlisted", "hold": "On hold", "reject": "Rejected", "not_reviewed": "Not reviewed"}
+    output = StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow([
+        "Application ID", "Candidate", "Vacancy", "Source", "Applied at (Malaysia time)",
+        "Screening score (out of 100)", "Score status", "AI recommendation", "Key evidence", "HR decision",
+    ])
+    writer.writerow(map(csv_cell, [
+        record.id, user.email if user else record.external_name, vacancy.title,
+        "Candidate portal" if user else "External screening", display_datetime(record.created_at),
+        calculation.get("final_total"), calculation.get("status"),
+        labels["recommendation"].replace("_", " ").capitalize(), "\n".join(evidence), decision[labels["decision"]],
+    ]))
+    return Response("\ufeff" + output.getvalue(), media_type="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="application-{record.id}.csv"',
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 @router.delete("/applications/{application_id}", status_code=204)

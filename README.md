@@ -1743,8 +1743,11 @@ For multiple host worker processes, set a different server-only `WORKER_HEALTH_F
 path per process (default `/tmp/wehire-worker-health.json`). Container instances have
 separate filesystems, so they do not need separate settings.
 
+Docker Compose starts two worker containers by default. Set `WORKER_REPLICAS` in
+the root `.env` to change the count.
+
 ```bash
-docker compose up -d --scale worker=2
+docker compose up -d
 docker compose restart worker
 docker compose stop worker
 ```
@@ -3620,10 +3623,10 @@ Permissions, source/configuration freshness and explicit vacancy approval still 
 question generation continues to use the saved approved configuration only.
 
 
-To run two queue consumers for parallel approved-question generation (one task per process):
+The default two workers also run approved-question jobs in parallel (one task per process):
 
 ```bash
-docker compose up -d --build --scale worker=2 backend worker frontend
+docker compose up -d --build backend worker frontend
 ```
 
 This changes worker capacity; it does not regenerate historical vacancies or auto-publish question sets.
@@ -4047,6 +4050,6 @@ Apply the forward migration before starting updated services (never reset databa
 ```bash
 docker compose build backend worker frontend
 docker compose run --rm backend uv run --locked alembic upgrade head
-docker compose up -d --scale worker=2
+docker compose up -d
 ```
 No new environment variables are required. Two workers improve throughput; one worker processes queued tasks sequentially. Local tests: `uv run --locked pytest tests/test_external_screening.py`; PostgreSQL coverage requires `TEST_DATABASE_URL` pointing to a separate, empty test database.

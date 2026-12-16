@@ -1,4 +1,6 @@
 from datetime import UTC, datetime
+import csv
+from io import StringIO
 import re
 
 import pytest
@@ -51,6 +53,36 @@ def test_staff_and_candidates_do_not_gain_admin_access(harness):
         assert h.client.get("/admin/users").status_code == 403
         csrf = h.client.get("/auth/csrf").json()["csrf_token"]
         assert h.client.post("/admin/users", headers={"Origin": ORIGIN, "X-CSRF-Token": csrf}, json={"email":"attack@example.com","password":PASSWORD,"role":"hr","is_admin":True}).status_code == 403
+
+
+def test_export_application_downloads_one_record_for_administrators(administrator, monkeypatch):
+    h = administrator
+    application_id = h.applications["bob"].id
+    path = f"/admin/applications/{application_id}/export"
+    monkeypatch.setattr(application_overview, "score_for_application", lambda db, identifier: {
+        "final_total": "75.00",
+        "status": "complete",
+        "criteria": [{"name": "SQL", "rating": 3, "citations": [{"quote": 'Built reports, including "sales".'}]}],
+    } if identifier == application_id else None)
+
+    response = h.client.get(path)
+    assert response.status_code == 200
+    assert response.headers["content-disposition"] == f'attachment; filename="application-{application_id}.csv"'
+    assert response.headers["cache-control"] == "no-store"
+    rows = list(csv.DictReader(StringIO(response.content.decode("utf-8-sig"))))
+    assert len(rows) == 1
+    assert rows[0]["Application ID"] == str(application_id)
+    assert rows[0]["Candidate"] == h.users["bob"].email
+    assert rows[0]["Source"] == "Candidate portal"
+    assert rows[0]["Screening score (out of 100)"] == "75.00"
+    assert rows[0]["Key evidence"] == 'SQL: Built reports, including "sales".'
+    assert rows[0]["HR decision"] == "Not reviewed"
+
+    soft_delete(h.db, h.applications["bob"])
+    h.db.commit()
+    assert h.client.get(path).status_code == 404
+    h.login(who="manager")
+    assert h.client.get(path).status_code == 403
 
 
 def test_admin_user_creation_and_password_redaction(administrator):

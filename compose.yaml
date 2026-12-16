@@ -119,6 +119,7 @@ services:
 
   worker:
     # Built once by backend; no additional queue/broker image is needed.
+    scale: ${WORKER_REPLICAS:-2}
     image: *backend-image
     pull_policy: never
     restart: unless-stopped

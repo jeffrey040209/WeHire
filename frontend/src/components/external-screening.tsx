@@ -4,14 +4,15 @@ import Link from "next/link";
 import { FileText, Inbox, RefreshCw, UploadCloud, X } from "lucide-react";
 import { API_URL } from "@/lib/api";
 import { adminRequest } from "@/lib/admin-api";
+import { formatDate, formatTime } from "@/lib/datetime";
 import { Alert } from "@/components/ui/feedback";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 
-type Intake = { application_id: number; name: string; document: { original_filename: string } | null; screening_score: string | null; progress: { id: number; status: string; stage: string | null; failure_code?: string | null } | null };
+type Intake = { application_id: number; name: string; document: { original_filename: string; created_at: string } | null; screening_score: string | null; progress: { id: number; status: string; stage: string | null; failure_code?: string | null } | null };
 
 const LIMIT = 20;
 const ACCEPT = [".pdf", ".docx"];
-const SCORE_COLUMNS = "@2xl:grid-cols-[1rem_minmax(0,1fr)_8rem_7rem_10rem]";
+const RESUME_COLUMNS = "@2xl:grid-cols-[1rem_minmax(0,1fr)_7.25rem_6.25rem_6rem_9.5rem] @2xl:gap-x-3";
 const STAGES: Record<string, string> = {
   "resume.extract": "Reading the resume", "resume.match": "Scoring against the scorecard",
   "resume.recommend": "Preparing the recommendation", "resume.validate": "Checking quality",
@@ -141,14 +142,15 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
 
       <div className="@container mt-3 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/60 dark:border-white/10 dark:bg-white/5">
         {rows.length > 0 ? <>
-          <div className={cn("flex items-center gap-4 border-b border-slate-200/70 bg-slate-50/70 px-4 py-2 text-xs font-medium text-slate-500 dark:border-white/10 dark:bg-white/5 @2xl:grid", SCORE_COLUMNS)}>
+          <div className={cn("flex items-center gap-4 border-b border-slate-200/70 bg-slate-50/70 px-4 py-2 text-xs font-medium text-slate-500 dark:border-white/10 dark:bg-white/5 @2xl:grid", RESUME_COLUMNS)}>
             <input type="checkbox" aria-label="Select all resumes ready to screen" checked={allSelected} disabled={busy || !selectable.length} onChange={event => setSelected(event.target.checked ? selectable : [])} className="size-4 accent-brand-600" />
-            <span>Resume</span><span className="hidden @2xl:block">Status</span><span className="hidden @2xl:block">Screening score</span>
+            <span>Resume</span><span className="hidden @2xl:block">Status</span><span className="hidden @2xl:block">Screening score</span><span className="hidden @2xl:block" title="Malaysia time">Uploaded at</span>
           </div>
           <ul className="divide-y divide-slate-100 dark:divide-white/5">{rows.map(row => {
             const state = describe(row.progress);
             const score = state.tone === "done" ? row.screening_score : null;
-            return <li key={row.application_id} className={cn("grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-brand-50/40 dark:hover:bg-white/5", SCORE_COLUMNS)}>
+            const uploadedAt = row.document?.created_at;
+            return <li key={row.application_id} className={cn("grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-brand-50/40 dark:hover:bg-white/5", RESUME_COLUMNS)}>
               <input type="checkbox" aria-label={`Select ${row.document?.original_filename ?? row.name}`} checked={selected.includes(row.application_id)} disabled={busy || !!row.progress}
                 onChange={event => setSelected(values => event.target.checked ? [...values, row.application_id] : values.filter(id => id !== row.application_id))} className="size-4 accent-brand-600 disabled:opacity-30" />
               <div className="col-span-2 min-w-0 @2xl:col-span-1">
@@ -158,6 +160,13 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
               <span className="col-start-2 @2xl:col-start-auto"><span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", TONES[state.tone])}><span aria-hidden className={cn("size-1.5 rounded-full", DOTS[state.tone])} />{state.label}</span></span>
               <span className={cn("whitespace-nowrap text-sm font-semibold tabular-nums", score == null && "hidden font-normal text-slate-500 @2xl:block")}>
                 {score == null ? "—" : <><span className="mr-2 text-xs font-medium text-slate-500 @2xl:sr-only">Screening score</span>{score} / 100</>}
+              </span>
+              <span className="col-span-2 col-start-2 text-xs tabular-nums text-slate-500 @2xl:col-span-1 @2xl:col-start-auto">
+                <span className="mr-2 font-medium @2xl:sr-only">Uploaded at</span>
+                {uploadedAt ? <time dateTime={uploadedAt.replace(" ", "T")} title="Malaysia time">
+                  <span className="whitespace-nowrap @2xl:block">{formatDate(uploadedAt)}</span>{" "}
+                  <span className="whitespace-nowrap">{formatTime(uploadedAt)}</span>
+                </time> : "—"}
               </span>
               <span className="col-span-2 col-start-2 flex justify-end gap-2 empty:hidden @2xl:col-span-1 @2xl:col-start-auto">
                 {state.tone === "attention" && row.progress && <button type="button" disabled={busy} onClick={() => void retry(row.progress!.id)} className={buttonClass({ variant: "secondary", size: "sm" })}>Retry</button>}

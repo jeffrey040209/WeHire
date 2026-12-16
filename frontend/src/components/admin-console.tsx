@@ -24,6 +24,7 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { TonePill, decisionTones, humanise, recommendationTones } from "@/components/ui/tones";
 import { Avatar, UserMenu } from "@/components/user-menu";
 import { adminRequest } from "@/lib/admin-api";
+import { API_URL } from "@/lib/api";
 import type { Identity } from "@/lib/api";
 import { roleLabel } from "@/lib/roles";
 import { formatDate, formatDateTime, formatTime } from "@/lib/datetime";
@@ -315,7 +316,11 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
   function renderActions(row: Row) {
     if (row.deleted_at) return <span className="text-xs text-slate-400">—</span>;
     const disabled = busy || loading;
-    if (section === "assignments" || section === "applications") return <button className={buttonClass({ variant: "secondary", size: "sm", className: "text-red-700 hover:border-red-200 hover:bg-red-50 hover:text-red-700" })} disabled={disabled} onClick={() => archive(row)}>{section === "assignments" ? <><UserMinus aria-hidden />Remove access</> : <><Archive aria-hidden />Archive</>}</button>;
+    if (section === "assignments" || section === "applications") return <div className="flex flex-wrap justify-end gap-2">
+      {section === "applications" && <a href={`${API_URL}/admin/applications/${row.id}/export`} download
+        aria-label={`Export application ${row.id} as CSV`} className={buttonClass({ variant: "secondary", size: "sm" })}>Export</a>}
+      <button type="button" className={buttonClass({ variant: "secondary", size: "sm", className: "text-red-700 hover:border-red-200 hover:bg-red-50 hover:text-red-700" })} disabled={disabled} onClick={() => archive(row)}>{section === "assignments" ? <><UserMinus aria-hidden />Remove access</> : <><Archive aria-hidden />Archive</>}</button>
+    </div>;
     return <ActionMenu label={`Actions for ${row.email ?? row.title}`} actions={rowActions(row)} disabled={disabled} />;
   }
 

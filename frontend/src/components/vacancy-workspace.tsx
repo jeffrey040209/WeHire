@@ -223,7 +223,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
         </div>
         {brief ? <section id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
           <motion.div key={tab} initial={popHidden} animate={popShown} transition={popTransition()}>
-          {locked && tab !== "questions" && <Alert tone="info" className="mb-6"><LockKeyhole aria-hidden className="mr-2 inline size-4" />{vacancy.status === "archived" ? "Archived vacancy. Configuration history is read-only." : "Approved snapshot. Create a new draft to make changes."}</Alert>}
+          {locked && tab !== "questions" && (tab !== "external" || vacancy.status === "archived") && <Alert tone="info" className="mb-6"><LockKeyhole aria-hidden className="mr-2 inline size-4" />{vacancy.status === "archived" ? "Archived vacancy. Configuration history is read-only." : "Approved snapshot. Create a new draft to make changes."}</Alert>}
           {tab === "brief" && <div className="space-y-6">
           {version && <>
             <ProjectContext key={version.id} vacancyId={id} versionId={version.id} onReady={setContextReady} />
@@ -256,7 +256,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
           {version && <SalaryResearchPanel key={`salary-${version.id}`} vacancyId={id} version={version} dirty={dirty} onApplied={record => accept(record, version.id)} />}
           </div>}
 
-          {tab === "external" && vacancy.is_external && <ExternalScreening vacancyId={id} approved={version?.status === "approved"} />}
+          {tab === "external" && vacancy.is_external && <ExternalScreening vacancyId={id} approved={vacancy.status === "approved" && vacancy.approved_version_id != null} />}
           {tab === "interview" && (version?.status === "approved" ? <DraftingPanel vacancyId={id} version={version} kind="interview" /> : <Alert tone="info">Approve a vacancy configuration before drafting interview questions.</Alert>)}
           {tab === "scorecard" && <div className="space-y-3">
             {version && <>

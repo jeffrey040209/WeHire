@@ -62,21 +62,29 @@ def test_export_application_downloads_one_record_for_administrators(administrato
     monkeypatch.setattr(application_overview, "score_for_application", lambda db, identifier: {
         "final_total": "75.00",
         "status": "complete",
-        "criteria": [{"name": "SQL", "rating": 3, "citations": [{"quote": 'Built reports, including "sales".'}]}],
+        "criteria": [
+            {"name": "SQL", "rating": 3, "citations": [{"quote": 'Built reports, including "sales".'}]},
+            {"name": "Spreadsheets", "rating": 3, "citations": [{"quote": "=SUM(B2:B10)"}]},
+        ],
     } if identifier == application_id else None)
 
     response = h.client.get(path)
     assert response.status_code == 200
     assert response.headers["content-disposition"] == f'attachment; filename="application-{application_id}.csv"'
     assert response.headers["cache-control"] == "no-store"
-    rows = list(csv.DictReader(StringIO(response.content.decode("utf-8-sig"))))
-    assert len(rows) == 1
-    assert rows[0]["Application ID"] == str(application_id)
-    assert rows[0]["Candidate"] == h.users["bob"].email
-    assert rows[0]["Source"] == "Candidate portal"
-    assert rows[0]["Screening score (out of 100)"] == "75.00"
-    assert rows[0]["Key evidence"] == 'SQL: Built reports, including "sales".'
-    assert rows[0]["HR decision"] == "Not reviewed"
+    rows = list(csv.reader(StringIO(response.content.decode("utf-8-sig"))))
+    assert rows[0] == ["WEHIRE APPLICATION REPORT", ""]
+    fields = dict(row for row in rows if row)
+    assert fields["Application ID"] == str(application_id)
+    assert fields["Candidate"] == h.users["bob"].email
+    assert fields["Source"] == "Candidate portal"
+    assert fields["Screening score"] == "75.00 / 100"
+    assert fields["HR decision"] == "Not reviewed"
+    assert rows[-3:] == [
+        ["KEY RESUME EVIDENCE", ""],
+        ["SQL", 'Built reports, including "sales".'],
+        ["Spreadsheets", "'=SUM(B2:B10)"],
+    ]
 
     soft_delete(h.db, h.applications["bob"])
     h.db.commit()

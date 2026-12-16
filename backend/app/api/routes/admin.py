@@ -354,23 +354,35 @@ def export_application(application_id: RecordId, db: Session = Depends(get_db_se
     evidence = []
     for criterion in calculation.get("criteria", []):
         if criterion.get("rating") and criterion.get("citations"):
-            evidence.append(f'{criterion["name"]}: {criterion["citations"][0]["quote"]}')
+            evidence.append((criterion["name"], criterion["citations"][0]["quote"]))
             if len(evidence) == 3:
                 break
 
     decision = {"shortlist": "Shortlisted", "hold": "On hold", "reject": "Rejected", "not_reviewed": "Not reviewed"}
+    final_score = calculation.get("final_total")
+    score = f"{final_score} / 100" if final_score is not None else "Unavailable"
+    if final_score is None and calculation.get("status") == "partial":
+        score = f'{calculation["earned_points"]} / {calculation["assessed_weight"]} assessed points'
+
+    rows = [
+        ("WEHIRE APPLICATION REPORT", ""),
+        ("Application ID", record.id),
+        ("Candidate", user.email if user else record.external_name),
+        ("Vacancy", vacancy.title),
+        ("Source", "Candidate portal" if user else "External screening"),
+        ("Applied at (Malaysia time)", display_datetime(record.created_at)),
+        (),
+        ("SCREENING & REVIEW", ""),
+        ("Screening score", score),
+        ("Score status", calculation.get("status", "Unavailable").capitalize()),
+        ("AI recommendation", labels["recommendation"].replace("_", " ").capitalize()),
+        ("HR decision", decision[labels["decision"]]),
+        (),
+        ("KEY RESUME EVIDENCE", ""),
+        *(evidence or [("Evidence", "No cited evidence available")]),
+    ]
     output = StringIO(newline="")
-    writer = csv.writer(output)
-    writer.writerow([
-        "Application ID", "Candidate", "Vacancy", "Source", "Applied at (Malaysia time)",
-        "Screening score (out of 100)", "Score status", "AI recommendation", "Key evidence", "HR decision",
-    ])
-    writer.writerow(map(csv_cell, [
-        record.id, user.email if user else record.external_name, vacancy.title,
-        "Candidate portal" if user else "External screening", display_datetime(record.created_at),
-        calculation.get("final_total"), calculation.get("status"),
-        labels["recommendation"].replace("_", " ").capitalize(), "\n".join(evidence), decision[labels["decision"]],
-    ]))
+    csv.writer(output).writerows(map(csv_cell, row) for row in rows)
     return Response("\ufeff" + output.getvalue(), media_type="text/csv", headers={
         "Content-Disposition": f'attachment; filename="application-{record.id}.csv"',
         "Cache-Control": "no-store",

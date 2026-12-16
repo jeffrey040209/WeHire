@@ -3,7 +3,7 @@
 import { ExternalVacancySwitch } from "@/components/external-vacancy-switch";
 
 import {
-  Archive, ArrowLeft, BriefcaseBusiness, CheckCircle2, ChevronLeft, ChevronRight, FileStack, KeyRound, LayoutDashboard,
+  Archive, ArrowLeft, BriefcaseBusiness, CheckCircle2, ChevronLeft, ChevronRight, Download, FileStack, KeyRound, LayoutDashboard,
   Link2, Mail, Pencil, Plus, RefreshCw, Search, ShieldCheck, ShieldOff, UserCog, UserMinus, UserPlus, UserRoundCheck,
   UserRoundX, UsersRound, X,
 } from "lucide-react";
@@ -35,6 +35,7 @@ type ScreeningScore = { final_total: string | null; earned_points: string; asses
 type ScoreScope = { configuration_id: number; vacancy_id: number; title: string; version: number };
 type Row = { vacancy_status?: "draft" | "approved" | "archived"; screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number | null; is_external?: boolean; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
 type Page = { items: Row[]; total: number; score_scopes?: ScoreScope[] };
+const applicationActionClass = "inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 [&_svg]:size-3.5";
 
 function ApplicationScore({ row }: { row: Row }) {
   const score = row.screening_score;
@@ -316,11 +317,13 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
   function renderActions(row: Row) {
     if (row.deleted_at) return <span className="text-xs text-slate-400">—</span>;
     const disabled = busy || loading;
-    if (section === "assignments" || section === "applications") return <div className="flex flex-wrap justify-end gap-2">
-      {section === "applications" && <a href={`${API_URL}/admin/applications/${row.id}/export`} download
-        aria-label={`Export application ${row.id} as CSV`} className={buttonClass({ variant: "secondary", size: "sm" })}>Export</a>}
-      <button type="button" className={buttonClass({ variant: "secondary", size: "sm", className: "text-red-700 hover:border-red-200 hover:bg-red-50 hover:text-red-700" })} disabled={disabled} onClick={() => archive(row)}>{section === "assignments" ? <><UserMinus aria-hidden />Remove access</> : <><Archive aria-hidden />Archive</>}</button>
+    if (section === "applications") return <div className="flex flex-wrap justify-end gap-2">
+      <a href={`${API_URL}/admin/applications/${row.id}/export`} download aria-label={`Export application ${row.id} as CSV`}
+        className={cn(applicationActionClass, "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 focus-visible:outline-emerald-500 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25")}><Download aria-hidden />Export</a>
+      <button type="button" disabled={disabled} onClick={() => archive(row)}
+        className={cn(applicationActionClass, "border-red-200 bg-red-50 text-red-800 enabled:hover:bg-red-100 focus-visible:outline-red-500 dark:border-red-400/35 dark:bg-red-500/15 dark:text-red-300 dark:enabled:hover:bg-red-500/25")}><Archive aria-hidden />Archive</button>
     </div>;
+    if (section === "assignments") return <button type="button" className={buttonClass({ variant: "secondary", size: "sm", className: "text-red-700 hover:border-red-200 hover:bg-red-50 hover:text-red-700" })} disabled={disabled} onClick={() => archive(row)}><UserMinus aria-hidden />Remove access</button>;
     return <ActionMenu label={`Actions for ${row.email ?? row.title}`} actions={rowActions(row)} disabled={disabled} />;
   }
 

@@ -1,7 +1,6 @@
 """Custom DISC calculations and isolated commentary; synthetic providers only."""
 from collections import Counter
 from copy import deepcopy
-from decimal import Decimal
 from fractions import Fraction
 import json
 import random
@@ -31,7 +30,7 @@ from app.workers.process_jobs import Worker
 def commentary():
     return {"overview":"Your responses suggest you may enjoy structured work with space to consider details. This is a reflection on your reported preferences, rather than a measure of skill.",
         "work_preferences":["You may prefer clear expectations.","You may enjoy checking details before deciding."],
-        "career_exploration":[{"theme":"Organising and checking information","factors":["C"],
+        "career_exploration":[{"theme":"Organising and checking information","factors":["I"],
             "activities":["Maintaining organised records.","Reviewing information for completeness."],
             "example_roles":["Project coordinator","Documentation specialist"],"illustrative_only":True}],
         "reflection_questions":["Which of these activities do you actually enjoy?"],"self_reflection_only":True}
@@ -43,58 +42,74 @@ def scores(answers=None):
 
 def snapshot():
     return DiscReportSnapshot(submission_id=1,application_id=1,configuration_id=1,source_revision=1,
-        method_id="wehire-disc-custom-v3",scores=scores(),model="synthetic",base_url="https://example.test/v1",
+        method_id="wehire-disc-classic-v1",scores=scores(),model="synthetic",base_url="https://example.test/v1",
         temperature=0.1,max_tokens=2000,timeout_seconds=30)
 
 
 def test_key_matches_the_current_questionnaire_only():
-    current=disc_questionnaire.definition();assert current["questionnaire_id"]=="wehire-disc-2"
+    current=disc_questionnaire.definition();assert current["questionnaire_id"]=="wehire-disc-3"
     assert [g["statements"] for g in current["groups"]]==[[x["text"] for x in g["statements"]] for g in disc_scoring.mapping()["groups"]]
-    assert scores()["method_id"]=="wehire-disc-custom-v3"
+    assert scores()["method_id"]=="wehire-disc-classic-v1" and scores()["method"]=="classic"
     with pytest.raises(ValueError):disc_scoring.calculate(payload()["answers"],{**current,"questionnaire_id":"wehire-disc-1"})
 
 
-def test_mapping_offers_each_factor_once_per_group():
-    mapping=disc_scoring.mapping();assert len(mapping["groups"])==28
-    items=[item for group in mapping["groups"] for item in group["statements"]]
-    assert len(items)==112 and Counter(item["factor"] for item in items)=={"D":28,"I":28,"S":28,"C":28}
-    assert all(sorted(x["factor"] for x in group["statements"])==["C","D","I","S"] for group in mapping["groups"])
-    group=mapping["groups"][7];assert [x["factor"] for x in group["statements"]]==["I","S","C","D"]
-    assert next(x for x in items if x["text"]=="I have a great deal of will power")["factor"]=="D"
-    assert next(x for x in items if x["text"]=="Accuracy is very important to me")["factor"]=="C"
+def test_classic_key_scores_most_and_least_separately():
+    key=disc_scoring.mapping();items=[x for g in key["groups"] for x in g["statements"]]
+    assert len(key["groups"])==28 and len(items)==112
+    assert Counter(x["most"] for x in items)=={"D":27,"I":28,"S":26,"C":24,"N":7}
+    assert Counter(x["least"] for x in items)=={"D":27,"I":26,"S":27,"C":26,"N":6}
+    word={x["word"]:x for x in items}
+    assert (word["Good natured"]["most"],word["Good natured"]["least"])==("S","N")
+    assert (word["Calm"]["most"],word["Calm"]["least"])==("N","S")
+    assert (word["Original"]["most"],word["Original"]["least"])==("N","D")
+    assert word["Calm"]["text"]=="I stay calm when things get hectic"
+    # Candidates see sentences only: no source word or factor leaks into the questionnaire.
+    assert all(isinstance(text,str) for g in disc_questionnaire.definition()["groups"] for text in g["statements"])
 
 
-def test_exact_counts_formula_percentages_and_ties():
-    value=scores();rows={x["factor"]:x for x in value["factors"]}
-    assert sum(Decimal(x["percentage"]) for x in rows.values())==100
-    assert sum(x["most"] for x in rows.values())==sum(x["least"] for x in rows.values())==28
-    assert {f:(x["most"],x["least"],x["opportunities"]) for f,x in rows.items()}=={"D":(6,7,28),"I":(7,6,28),"S":(7,9,28),"C":(8,6,28)}
-    assert {f:x["percentage"] for f,x in rows.items()}=={"D":"24.11","I":"25.89","S":"23.21","C":"26.79"}
-    assert value["rank_groups"]==[["C"],["I"],["D"],["S"]]
-    weights={f:Fraction(x["opportunities"]+x["net"],2*x["opportunities"]) for f,x in rows.items()}
-    assert weights["C"]==Fraction(30,56) and sum(weights.values())==2
-    # Alternating D-most/I-least and I-most/D-least cancels out: every factor ties at 25%.
-    factors={g["group"]:[x["factor"] for x in g["statements"]] for g in disc_scoring.mapping()["groups"]}
-    tied=[{"group":n,"most_like":factors[n].index("D" if n%2 else "I"),"least_like":factors[n].index("I" if n%2 else "D")} for n in range(1,29)]
-    value=scores(tied)
-    assert value["balanced"] and value["rank_groups"]==[["D","I","S","C"]] and {x["percentage"] for x in value["factors"]}=={"25.00"}
-    assert not value["validated"] and value["custom_method"]
+def test_classic_counts_norm_levels_and_ranks():
+    value=scores()
+    assert value["counts"]=={"most":{"D":6,"I":13,"S":2,"C":7,"N":0},"least":{"D":4,"I":2,"S":10,"C":8,"N":4}}
+    graphs={g:{x["factor"]:(x["raw"],x["position"],x["level"]) for x in rows} for g,rows in value["graphs"].items()}
+    assert graphs["most"]=={"D":(6,"4.73",5),"I":(13,"6.47",7),"S":(2,"1.05",2),"C":(7,"4.76",5)}
+    assert graphs["least"]=={"D":(4,"6.15",7),"I":(2,"6.28",7),"S":(10,"0.61",1),"C":(8,"3.42",4)}
+    assert graphs["difference"]=={"D":(2,"5.58",6),"I":(11,"6.51",7),"S":(-8,"1.08",2),"C":(-1,"4.09",5)}
+    assert value["rank_groups"]==[["I"],["D"],["C"],["S"]] and value["high_factors"]==["I","D","C"]
+    assert {x["factor"]:(x["net"],x["level"]) for x in value["factors"]}=={"D":(2,6),"I":(11,7),"S":(-8,2),"C":(-1,5)}
+    assert not value["validated"] and value["custom_method"] and not value["balanced"]
+    # Interpolation between printed chart values; a value on a band boundary sits in the band below.
+    assert disc_scoring.position([[0,0],[4,2]],1)==Fraction(1,2)
+    assert (disc_scoring.level(Fraction(4)),disc_scoring.level(Fraction(401,100)),disc_scoring.level(0))==(4,5,1)
+    with pytest.raises(ValueError,match="outside"):disc_scoring.position([[0,0],[4,2]],5)
 
 
-def test_deterministic_rounding_random_responses_and_invalid_mapping():
+def test_classic_profiles_random_answers_and_invalid_keys():
+    key=disc_scoring.mapping()
+    def leaning(most,least):
+        answers=[]
+        for g in key["groups"]:
+            st=g["statements"];m=next((i for i,x in enumerate(st) if x["most"]==most),next(i for i,x in enumerate(st) if x["most"]!="N"))
+            answers.append({"group":g["group"],"most_like":m,"least_like":next((i for i,x in enumerate(st) if x["least"]==least and i!=m),next(i for i in range(4) if i!=m))})
+        return scores(answers)
+    for most,least in (("D","S"),("I","C"),("S","D"),("C","I")):
+        value=leaning(most,least);levels={x["factor"]:x["level"] for x in value["graphs"]["difference"]}
+        assert value["rank_groups"][0]==[most] and levels[most]==7 and levels[least]==1
     rng=random.Random(2026)
-    for _ in range(120):
+    for _ in range(80):
         answers=[]
         for n in range(1,29):
             most,least=rng.sample(range(4),2);answers.append({"group":n,"most_like":most,"least_like":least})
         value=scores(answers)
-        assert sum(Decimal(x["percentage"]) for x in value["factors"])==100
-        assert all(0<=Decimal(x["percentage"])<=100 for x in value["factors"])
+        assert sum(value["counts"]["most"].values())==sum(value["counts"]["least"].values())==28
+        assert all(1<=x["level"]<=7 for rows in value["graphs"].values() for x in rows)
         assert value==scores(list(reversed(answers)))
-    key=deepcopy(disc_scoring.mapping());key["groups"][0]["statements"][0]["text"]="changed wording"
-    with pytest.raises(ValueError):disc_scoring.calculate(payload()["answers"],disc_questionnaire.definition(),key)
-    key=deepcopy(disc_scoring.mapping());key["groups"][0]["statements"][2]["factor"]="S"
-    with pytest.raises(ValueError,match="one statement to each factor"):disc_scoring.calculate(payload()["answers"],disc_questionnaire.definition(),key)
+    changed=deepcopy(key);changed["groups"][0]["statements"][0]["text"]="changed wording"
+    with pytest.raises(ValueError,match="statement mapping"):disc_scoring.calculate(payload()["answers"],disc_questionnaire.definition(),changed)
+    changed=deepcopy(key);changed["groups"][0]["statements"][0]["most"]="X"
+    with pytest.raises(ValueError,match="Invalid DISC factor"):disc_scoring.calculate(payload()["answers"],disc_questionnaire.definition(),changed)
+    # Moving one Most choice from I to N leaves the I chart's range one longer than the key.
+    changed=deepcopy(key);changed["groups"][0]["statements"][0]["most"]="N"
+    with pytest.raises(ValueError,match="norm table"):disc_scoring.calculate(payload()["answers"],disc_questionnaire.definition(),changed)
 
 
 def test_agent_one_call_no_repairs_or_private_context():
@@ -118,11 +133,12 @@ def test_legacy_reads_never_queue_or_write_and_manual_request_is_scoped(harness,
     h=harness;app,_,head=setup(h,monkeypatch)
     monkeypatch.setattr(disc_reports,"get_settings",lambda:h.settings)
     submission=store.add(h.db,application_id=app.id,configuration_id=disc_questionnaire.documents.context(h.db,app)[1].id,
-        submitted_by=h.users["bob"].id,questionnaire_id="wehire-disc-2",idempotency_key="legacy-disc-response",
+        submitted_by=h.users["bob"].id,questionnaire_id="wehire-disc-3",idempotency_key="legacy-disc-response",
         questionnaire=disc_questionnaire.definition(),answers=payload()["answers"]);h.db.commit()
     before=h.db.scalar(select(func.count()).select_from(ProcessingJob))
     response=h.client.get(f"/applications/{app.id}/disc-questionnaire");assert response.status_code==200
-    assert response.json()["submission"]["scores"]["custom_method"]
+    # A response saved without a report gets a read-only preview from the current key.
+    assert response.json()["submission"]["scores"]==scores()
     assert h.db.scalar(select(func.count()).select_from(BuiltinDiscReport))==0
     assert h.db.scalar(select(func.count()).select_from(ProcessingJob))==before
     endpoint=f"/applications/{app.id}/disc-questionnaire/report-jobs"
@@ -134,7 +150,8 @@ def test_legacy_reads_never_queue_or_write_and_manual_request_is_scoped(harness,
     repeated=h.client.post(endpoint,headers={**head,"Idempotency-Key":"manual-disc-profile"},json={})
     assert repeated.json()["submission"]["report_job"]["id"]==result.json()["submission"]["report_job"]["id"]
     job=job_store.get(h.db,result.json()["submission"]["report_job"]["id"])
-    assert jobs.scope_valid(h.db,job)
+    assert jobs.scope_valid(h.db,job) and job.payload["method_id"]=="wehire-disc-classic-v1"
+    report=h.db.scalar(select(BuiltinDiscReport));assert report.mapping["questionnaire_id"]=="wehire-disc-3"
     h.login("carol");assert h.client.get(f"/applications/{app.id}/disc-questionnaire").status_code==404
 
 
@@ -214,7 +231,7 @@ def test_agent_sends_explicit_allowed_factors_and_scoped_schema():
 
 @pytest.mark.parametrize("factors,code,index",[
     (["S"],"disc_factor_not_allowed",0),
-    (["C","C"],"disc_duplicate_factor",1),
+    (["I","I"],"disc_duplicate_factor",1),
 ])
 def test_worker_records_specific_factor_failure_without_repairs(queue,monkeypatch,factors,code,index):
     q=queue;vid,uid=prepare(q)
@@ -264,8 +281,8 @@ def test_career_themes_accept_roles_only_and_preserve_legacy_commentary():
     body.pop("work_preferences");body.pop("reflection_questions")
     group=body["career_exploration"][0]
     group.pop("activities")
-    group["theme"]="Careers combining careful analysis (C) and persuasive communication (I)"
-    group["factors"]=["C","I"]
+    group["theme"]="Careers combining persuasive communication (I) and decisive action (D)"
+    group["factors"]=["I","D"]
     result=disc_profile.validate_commentary(DiscCommentary.model_validate(body),scores())
     assert result.work_preferences==[] and result.reflection_questions==[]
     assert result.career_exploration[0].activities==[]

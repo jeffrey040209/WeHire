@@ -27,7 +27,7 @@ def no_automatic_commentary(monkeypatch):
 
 
 def payload():
-    return {"questionnaire_id":"wehire-disc-2", "answers":[{"group":n,"most_like":0,"least_like":1} for n in range(1,29)]}
+    return {"questionnaire_id":"wehire-disc-3", "answers":[{"group":n,"most_like":0,"least_like":1} for n in range(1,29)]}
 
 
 def submit(h, app_id, head, body=None, key="builtin-disc-first"):
@@ -42,7 +42,7 @@ def test_definition_and_complete_final_submission(harness,monkeypatch):
     value=initial.json();groups=value["questionnaire"]["groups"]
     assert len(groups)==28 and [group["group"] for group in groups]==list(range(1,29))
     assert all(len(group["statements"])==4 for group in groups)
-    assert groups[6]["statements"][0]=="I have a great deal of will power"
+    assert groups[6]["statements"][0]=="People can easily tell how I feel"
     assert value["can_submit"] and value["submission"] is None
     before=h.db.scalar(select(func.count()).select_from(ProcessingJob))
     saved=submit(h,app.id,head);assert saved.status_code==201,saved.text
@@ -144,7 +144,7 @@ def test_concurrent_builtin_submissions_store_one_response(queue):
         assert db.scalar(select(func.count()).select_from(BuiltinDiscSubmission))==1
 
 
-def save_draft(h, app_id, head, answers, questionnaire_id="wehire-disc-2"):
+def save_draft(h, app_id, head, answers, questionnaire_id="wehire-disc-3"):
     return h.client.put(f"/applications/{app_id}/disc-questionnaire/draft", headers=head,
         json={"questionnaire_id":questionnaire_id,"answers":answers})
 
@@ -180,7 +180,7 @@ def test_draft_validation(harness,monkeypatch,answers,status):
 
 def test_draft_is_owned_and_csrf_protected(harness,monkeypatch):
     h=harness;app,_,head=setup(h,monkeypatch);path=f"/applications/{app.id}/disc-questionnaire/draft"
-    body={"questionnaire_id":"wehire-disc-2","answers":[{"group":1,"most_like":0}]}
+    body={"questionnaire_id":"wehire-disc-3","answers":[{"group":1,"most_like":0}]}
     assert h.client.put(path,json=body).status_code==403
     assert save_draft(h,app.id,head,body["answers"]).status_code==200
     h.login("carol");csrf={"Origin":ORIGIN,"X-CSRF-Token":h.client.get("/auth/csrf").json()["csrf_token"]}

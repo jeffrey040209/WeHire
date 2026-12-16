@@ -8,7 +8,9 @@ import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { buttonClass } from "@/components/ui/styles";
 
 export type Factor="D"|"I"|"S"|"C";
-export type DiscScores={method_id:string;custom_method:true;validated:false;balanced:boolean;rank_groups:Factor[][];interpretation:string;factors:{factor:Factor;name:string;most:number;least:number;opportunities:number;net:number;percentage:string}[]};
+type LevelPoint={factor:Factor;name:string;raw:number;position:string;level:number};
+type Graphs={most:LevelPoint[];least:LevelPoint[];difference:LevelPoint[]};
+export type DiscScores={method_id:string;custom_method:true;validated:false;balanced:boolean;rank_groups:Factor[][];interpretation:string;method?:"classic";graphs?:Graphs;counts?:{most:Record<Factor|"N",number>;least:Record<Factor|"N",number>};high_factors?:Factor[];factors:{factor:Factor;name:string;most:number;least:number;opportunities?:number;net:number;percentage?:string;level?:number;position?:string}[]};
 export type DiscCommentary={overview:string;work_preferences:string[];career_exploration:{theme:string;factors:Factor[];activities:string[];example_roles:string[];illustrative_only:true}[];reflection_questions:string[];self_reflection_only:true};
 export type DiscReportValue={application_id:number;scores:DiscScores;commentary:DiscCommentary|null;commentary_available:boolean;report_job:{id:number;status:string;failure_reason:string|null}|null};
 const COLORS:Record<Factor,string>={D:"#ef4444",I:"#f59e0b",S:"#10b981",C:"#0ea5e9"};
@@ -21,12 +23,55 @@ function Pie({scores}:{scores:DiscScores}){
  </svg>;
 }
 
+const signed=(value:number)=>value>0?`+${value}`:`${value}`;
+const standing=(level:number)=>level>4?"Above midline":level===4?"Midline":"Below midline";
+
+function LevelGraph({title,caption,graph,difference=false,large=false}:{title:string;caption:string;graph:LevelPoint[];difference?:boolean;large?:boolean}){
+ const W=240,H=large?300:210,left=10,right=24,top=12,bottom=28,pw=W-left-right,ph=H-top-bottom;
+ const y=(position:number)=>top+(7-position)/7*ph,x=(index:number)=>left+pw*(index+0.5)/4;
+ const points=graph.map((item,index)=>[x(index),y(Number(item.position))] as const);
+ return <figure className="min-w-0">
+  <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title}: ${graph.map(item=>`${item.name} level ${item.level} of 7`).join(", ")}`} className={large?"mx-auto w-full max-w-80":"mx-auto w-full max-w-64"}>
+   <rect x={left} y={y(4)} width={pw} height={y(3)-y(4)} className="fill-brand-100/70"/>
+   {[1,2,3,4,5,6].map(band=><line key={band} x1={left} x2={left+pw} y1={y(band)} y2={y(band)} strokeWidth="1" className="stroke-slate-200"/>)}
+   <rect x={left} y={top} width={pw} height={ph} fill="none" strokeWidth="1" className="stroke-slate-200"/>
+   {[1,2,3,4,5,6,7].map(band=><text key={band} x={W-right+9} y={(y(band)+y(band-1))/2} dominantBaseline="middle" className="fill-slate-400 text-[10px] tabular-nums">{band}</text>)}
+   <polyline points={points.map(point=>point.join(",")).join(" ")} fill="none" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" className="stroke-brand-500"/>
+   {graph.map((item,index)=><g key={item.factor}>
+    <circle cx={points[index][0]} cy={points[index][1]} r="6" fill={COLORS[item.factor]} stroke="white" strokeWidth="2" className="pointer-events-none"/>
+    <circle cx={points[index][0]} cy={points[index][1]} r="14" fill="transparent"><title>{`${item.name}: level ${item.level} of 7, ${standing(item.level).toLowerCase()} (${difference?`most minus least ${signed(item.raw)}`:`${item.raw} choices`})`}</title></circle>
+    <text x={x(index)} y={H-9} textAnchor="middle" className="fill-slate-600 text-[12px] font-semibold">{item.factor}</text>
+   </g>)}
+  </svg>
+  <figcaption className="mt-1 text-center"><span className="block text-sm font-medium text-slate-700">{title}</span><span className="block text-xs leading-5 text-slate-500">{caption}</span></figcaption>
+ </figure>;
+}
+
+function ClassicProfile({scores,graphs}:{scores:DiscScores;graphs:Graphs}){
+ const high=(scores.high_factors??[]).map(factor=>graphs.difference.find(item=>item.factor===factor)?.name).filter(Boolean);
+ return <>
+  <div className="grid items-center gap-6 rounded-2xl border border-slate-200/80 bg-white/60 p-4 sm:p-6 lg:grid-cols-[minmax(200px,0.8fr)_1fr]">
+   <LevelGraph large difference title="Overall profile" caption="Most minus least choices" graph={graphs.difference}/>
+   <div><h3 className="text-xl font-semibold tracking-tight">Your DISC profile</h3><p className="mt-2 text-sm leading-6 text-slate-500">Each factor sits on a level from 1 to 7. The shaded band is level 4, the midline; factors above it are your stronger tendencies. Levels are not percentiles or measures of ability.</p>
+    <dl className="mt-5 grid gap-3 sm:grid-cols-2">{graphs.difference.map(item=><div key={item.factor} className="rounded-xl border border-slate-200/70 bg-white/60 p-3"><dt className="flex items-center gap-2 text-sm text-slate-600"><span aria-hidden className="size-2.5 rounded-full" style={{backgroundColor:COLORS[item.factor]}}/>{item.name}</dt><dd className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">Level {item.level}<span className="ml-2 text-xs font-normal text-slate-500">{standing(item.level)}</span></dd></div>)}</dl>
+    <p className="mt-4 text-sm leading-6 text-slate-600">{high.length?`Above the midline: ${high.join(", ")}.`:"No factor is above the midline, so your responses show an even pattern."} {scores.balanced?"All four factors are level.":`Factor order: ${scores.rank_groups.map(group=>group.join(" = ")).join(" > ")}.`}</p>
+   </div>
+  </div>
+  <div className="grid gap-6 rounded-2xl border border-slate-200/80 bg-white/60 p-4 sm:grid-cols-2 sm:p-6">
+   <LevelGraph title="Most like me" caption="How you tend to act day to day" graph={graphs.most}/>
+   <LevelGraph title="Least like me" caption="Lower points mean you turned down more of that factor's statements" graph={graphs.least}/>
+  </div>
+  <details className="rounded-xl border border-slate-200/80 p-4"><summary className="cursor-pointer text-sm font-medium">How your scores are calculated</summary><div className="mt-3 space-y-3 text-sm leading-6 text-slate-600"><p>Every statement has a fixed factor for a most-like choice and another for a least-like choice. Some choices count in only one column (N). Your choices are counted for each factor, and the overall profile uses most minus least.</p><p>Each count is then converted to a level from 1 to 7 with a separate norm table for every factor, because people pick some factors&apos; statements more often than others. The norms are provisional, and this is an unvalidated WeHire method.</p><div className="overflow-x-auto"><table className="w-full text-left text-xs"><caption className="sr-only">Auditable DISC selection counts and levels</caption><thead><tr>{["Factor","Most","Least","Most − least","Level"].map(label=><th key={label} className="px-2 py-2 font-medium">{label}</th>)}</tr></thead><tbody>{graphs.difference.map(item=><tr key={item.factor}><th scope="row" className="px-2 py-1.5 font-medium">{item.factor}</th><td className="px-2">{scores.counts?.most[item.factor]}</td><td className="px-2">{scores.counts?.least[item.factor]}</td><td className="px-2">{signed(item.raw)}</td><td className="px-2">{item.level}</td></tr>)}<tr><th scope="row" className="px-2 py-1.5 font-medium">N</th><td className="px-2">{scores.counts?.most.N}</td><td className="px-2">{scores.counts?.least.N}</td><td className="px-2 text-slate-400">Not scored</td><td/></tr></tbody></table></div></div></details>
+ </>;
+}
+
 export function DiscReport({value,canRequest=false,onRefresh}:{value:DiscReportValue;canRequest?:boolean;onRefresh?:()=>Promise<void>}){
  const [busy,setBusy]=useState(false),[error,setError]=useState("");const key=useRef<string|null>(null);
  const {scores,commentary,report_job:job}=value;
  const pending=!!job&&["queued","running"].includes(job.status);
  async function generate(){if(busy||pending)return;setBusy(true);setError("");key.current??=crypto.randomUUID();try{await request(`/applications/${value.application_id}/disc-questionnaire/report-jobs`,"POST",{}, {"Idempotency-Key":key.current});key.current=null;await onRefresh?.();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
  return <div className="space-y-6">
+  {scores.graphs?<ClassicProfile scores={scores} graphs={scores.graphs}/>:<>
   <div className="grid items-center gap-6 rounded-2xl border border-slate-200/80 bg-white/60 p-4 sm:p-6 lg:grid-cols-[minmax(180px,0.8fr)_1fr]">
    <Pie scores={scores}/>
    <div><div className="flex flex-wrap items-center gap-2"><h3 className="text-xl font-semibold tracking-tight">Your DISC preference profile</h3></div><p className="mt-2 text-sm leading-6 text-slate-500">Relative shares from your questionnaire choices. These are not population percentiles or measures of ability.</p>
@@ -35,6 +80,7 @@ export function DiscReport({value,canRequest=false,onRefresh}:{value:DiscReportV
    </div>
   </div>
   <details className="rounded-xl border border-slate-200/80 p-4"><summary className="cursor-pointer text-sm font-medium">How your scores are calculated</summary><div className="mt-3 space-y-3 text-sm leading-6 text-slate-600"><p>Each statement has a fixed, assumption-based D/I/S/C mapping. A most-like selection adds one; a least-like selection subtracts one. We adjust for the number of statements mapped to each factor.</p><p className="rounded-lg bg-slate-50 p-3 font-mono text-xs">Weight = (1 + (most − least) / mapped statements) / 2<br/>Share = weight / total of four weights × 100</p><p>Percentages use deterministic rounding to total exactly 100.00%. This is an unvalidated WeHire method, not the original 123test scoring key.</p><div className="overflow-x-auto"><table className="w-full text-left text-xs"><caption className="sr-only">Auditable DISC selection counts</caption><thead><tr>{["Factor","Most","Least","Mapped statements"].map(label=><th key={label} className="px-2 py-2 font-medium">{label}</th>)}</tr></thead><tbody>{scores.factors.map(item=><tr key={item.factor}><th scope="row" className="px-2 py-1.5 font-medium">{item.factor}</th><td className="px-2">{item.most}</td><td className="px-2">{item.least}</td><td className="px-2">{item.opportunities}</td></tr>)}</tbody></table></div></div></details>
+  </>}
   {commentary?<>
    <section className="rounded-2xl border border-brand-100 bg-brand-50/40 p-5"><h3 className="text-lg font-semibold">Your DISC personality type</h3><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-700"><EmphasizedText text={commentary.overview} highlights={scores.factors.map(item=>item.name)}/></p></section>
    <section><h3 className="flex items-center gap-2 text-lg font-semibold"><BriefcaseBusiness aria-hidden className="size-5 text-brand-600"/>DISC work activities and typical jobs</h3><p className="mt-2 text-sm leading-6 text-slate-500">Role examples to explore based on different aspects of your leading DISC factors.</p><div className="mt-5 space-y-5">{commentary.career_exploration.map((group,index)=><article key={index} className="rounded-2xl border border-slate-200/80 bg-white/60 p-5 sm:p-6"><h4 className="text-lg font-semibold leading-7"><EmphasizedText text={group.theme}/></h4><ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-700">{group.example_roles.map((role,n)=><li key={n}><EmphasizedText text={role}/></li>)}</ul></article>)}</div></section>

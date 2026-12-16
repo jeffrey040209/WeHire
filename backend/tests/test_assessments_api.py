@@ -73,7 +73,7 @@ def test_completion_is_per_application_and_not_ai_status(harness, monkeypatch):
     after = h.client.get(endpoint).json()['completion']
     assert after['missing'] == ['disc'] and after['received']['iq'] is True
     built=h.client.post(f'/applications/{application.id}/disc-questionnaire/submissions',headers={**head,'Idempotency-Key':'required-builtin-disc'},
-        json={'questionnaire_id':'wehire-disc-2','answers':[{'group':n,'most_like':0,'least_like':1} for n in range(1,29)]})
+        json={'questionnaire_id':'wehire-disc-3','answers':[{'group':n,'most_like':0,'least_like':1} for n in range(1,29)]})
     assert built.status_code==201,built.text
     listing = h.client.get(endpoint).json()
     assert listing['completion']['complete'] is True

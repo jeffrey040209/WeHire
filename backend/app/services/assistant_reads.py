@@ -164,8 +164,9 @@ def assessment_summary(value):
         "completion": value.get("completion"),
         "disc": None if not disc else {
             "submitted_at": disc.get("submitted_at"), "reused_from_another_application": disc.get("reused", False),
-            "factors": [{key: factor.get(key) for key in ("factor", "name", "percentage")}
+            "factors": [{key: factor[key] for key in ("factor", "name", "percentage", "level") if key in factor}
                 for factor in scores.get("factors", [])],
+            "high_factors": scores.get("high_factors"),
             "interpretation": scores.get("interpretation"), "validated": scores.get("validated"),
             "commentary": disc.get("commentary"),
             "commentary_status": (disc.get("report_job") or {}).get("status"),

@@ -3919,29 +3919,44 @@ safe test instructions. No existing database should be reset.
 
 ## Custom WeHire DISC scores and AI reflection
 
-This supersedes the response-only/scoring-not-configured scope described above. The supplied
-questionnaire is mapped explicitly in `backend/app/data/disc_mapping.json`; the human-readable
-112-statement review is `backend/app/data/disc_mapping.md`. These are **assumption-based project
-mappings**, not the original 123test key or a validated assessment. Multiple statements in a group
-can map to the same factor. Ambiguous assumptions are noted in the mapping JSON. No mappings are
-generated dynamically per candidate.
+This supersedes the response-only/scoring-not-configured scope described above. The current
+questionnaire is `wehire-disc-3`, scored with method `wehire-disc-classic-v1`. Its 112 statements
+were written by WeHire from a classic most/least DISC word list (one sentence per word). The key is in
+`backend/app/data/disc_mapping.json`, and the readable review (word, Most, Least, statement) is
+`backend/app/data/disc_mapping.md`. It is not a validated assessment, and no keys are generated per
+candidate. Candidates see the sentences only, never the source words or factors.
 
-The current opportunity counts are D=29, I=25, S=38 and C=20 (112 total). For each factor F:
+Every statement has its own **Most** factor and **Least** factor, which can differ; `N` means the
+choice is not scored in that column (for example "Good natured" is S/N and "Calm" is N/S). Groups
+therefore do not offer each factor once: the scorable statements are Most D 27, I 28, S 26, C 24
+(N 7) and Least D 27, I 26, S 27, C 26 (N 6). A candidate picks one Most and a different Least in
+each group.
 
 ```text
-M = count of most-like choices assigned to F
-L = count of least-like choices assigned to F
-N = number of questionnaire statements assigned to F
-weight_F = (1 + (M - L) / N) / 2
-percentage_F = weight_F / sum(all four weights) * 100
+Graph 1 (Most)       = Most picks per factor
+Graph 2 (Least)      = Least picks per factor
+Graph 3 (Difference) = Most - Least per factor (N is never computed)
+position = linear interpolation in the factor's norm table (0 = chart floor, 7 = top)
+level    = ceil(position), clamped to 1-7; level 4 is the midline band
 ```
 
-`disc_scoring.py` uses exact rational arithmetic and largest-remainder rounding to two decimal
-places so the four shares always total **100.00%**. The N denominator adjusts for unequal mapping
-opportunities. Shares represent the custom method's relative preferences, **not percentiles,
-probabilities, intelligence, abilities or evidence of job suitability**. Exact ties remain ties;
-rounding tie-breaks never decide factor rank. The UI shows the pie/legend, raw M/L/N counts and
-formula. Do not compare these scores with external-provider DISC percentages.
+The norm tables are embedded in the key (`norms`) and are **provisional**. They were read from the
+classic paper scoring charts: a value printed on a segment line sits in the band below it, Most D of
+0 (not printed) sits at the chart floor, and values between printed numbers are interpolated. They
+correct for factors being picked at different rates: a Most-minus-Least of 0 is level 6 for D but
+level 3 for S. Replace them with WeHire's own norms once enough candidates have answered.
+
+Scores carry `counts`, `graphs` (raw, position and level per factor for each graph), `factors`
+(most, least, net and Graph 3 level), `high_factors` (Graph 3 above the midline) and exact
+`rank_groups` by Graph 3 position, which drive the commentary's allowed factors. The UI shows the
+Overall graph with the midline band, the Most and Least graphs, a level per factor and the raw
+counts. Levels are **not percentiles, probabilities, intelligence, abilities or evidence of job
+suitability**.
+
+Only the current questionnaire is scored. Earlier versions (`wehire-disc-1`, `wehire-disc-2`) and
+their keys are removed; their submissions keep the scores stored in their `builtin_disc_reports`
+rows, which the UI still shows as the earlier percentage pie. An unfinished draft from an earlier
+version is not restored; the candidate starts the current set.
 
 New completed questionnaires immediately persist a separate `builtin_disc_reports` score record
 with its mapping snapshot; submitted answers are never rewritten. If the shared `LLM_MODEL` and

@@ -1,623 +1,1661 @@
 {
-  "method_id": "wehire-disc-custom-v3",
-  "questionnaire_id": "wehire-disc-2",
-  "description": "Assumption-based semantic mapping for self-reflection; each group has exactly one D, I, S and C statement. Not the 123test key and not a validated assessment.",
+  "method_id": "wehire-disc-classic-v1",
+  "questionnaire_id": "wehire-disc-3",
+  "description": "Classic most/least DISC scoring: each statement has its own Most and Least factor (N is not scored); Most, Least and Most-minus-Least counts are converted to 1-7 levels with per-factor norm tables. WeHire wrote the statements from a classic DISC word list; the keys and provisional norms follow that list's paper scoring sheet. Not a validated assessment.",
+  "norms": {
+    "scale": "Positions run from 0 (chart floor) to 7 (chart top); level = ceil(position), clamped to 1-7; level 4 is the midline band.",
+    "source": "Read from the classic paper DISC scoring charts. A value printed on a segment line is placed in the band below it; Most D of 0, not printed on the chart, is placed at the chart floor. Raw values between printed values are interpolated linearly. Provisional until WeHire has its own candidate norms.",
+    "most": {
+      "D": [
+        [
+          0,
+          0.0
+        ],
+        [
+          1,
+          1.75
+        ],
+        [
+          2,
+          2.44
+        ],
+        [
+          3,
+          3.12
+        ],
+        [
+          4,
+          3.58
+        ],
+        [
+          5,
+          4.06
+        ],
+        [
+          6,
+          4.73
+        ],
+        [
+          7,
+          4.93
+        ],
+        [
+          8,
+          5.42
+        ],
+        [
+          9,
+          5.66
+        ],
+        [
+          10,
+          5.89
+        ],
+        [
+          11,
+          6.16
+        ],
+        [
+          12,
+          6.43
+        ],
+        [
+          27,
+          6.99
+        ]
+      ],
+      "I": [
+        [
+          0,
+          0.27
+        ],
+        [
+          1,
+          0.78
+        ],
+        [
+          2,
+          1.38
+        ],
+        [
+          3,
+          1.84
+        ],
+        [
+          4,
+          2.52
+        ],
+        [
+          5,
+          3.21
+        ],
+        [
+          6,
+          3.79
+        ],
+        [
+          7,
+          4.05
+        ],
+        [
+          8,
+          4.92
+        ],
+        [
+          9,
+          5.4
+        ],
+        [
+          10,
+          5.76
+        ],
+        [
+          11,
+          6.16
+        ],
+        [
+          12,
+          6.43
+        ],
+        [
+          28,
+          6.99
+        ]
+      ],
+      "S": [
+        [
+          0,
+          0.02
+        ],
+        [
+          1,
+          0.55
+        ],
+        [
+          2,
+          1.05
+        ],
+        [
+          3,
+          1.27
+        ],
+        [
+          4,
+          1.97
+        ],
+        [
+          5,
+          2.64
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          7,
+          3.46
+        ],
+        [
+          8,
+          3.9
+        ],
+        [
+          9,
+          4.37
+        ],
+        [
+          10,
+          4.83
+        ],
+        [
+          11,
+          5.3
+        ],
+        [
+          12,
+          5.9
+        ],
+        [
+          13,
+          6.15
+        ],
+        [
+          14,
+          6.43
+        ],
+        [
+          26,
+          6.99
+        ]
+      ],
+      "C": [
+        [
+          0,
+          0.09
+        ],
+        [
+          1,
+          0.64
+        ],
+        [
+          2,
+          1.29
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          4,
+          2.45
+        ],
+        [
+          5,
+          3.36
+        ],
+        [
+          6,
+          4.07
+        ],
+        [
+          7,
+          4.76
+        ],
+        [
+          8,
+          5.22
+        ],
+        [
+          9,
+          5.58
+        ],
+        [
+          10,
+          5.82
+        ],
+        [
+          11,
+          6.26
+        ],
+        [
+          12,
+          6.47
+        ],
+        [
+          24,
+          6.99
+        ]
+      ]
+    },
+    "least": {
+      "D": [
+        [
+          0,
+          7
+        ],
+        [
+          1,
+          6.83
+        ],
+        [
+          2,
+          6.62
+        ],
+        [
+          3,
+          6.41
+        ],
+        [
+          4,
+          6.15
+        ],
+        [
+          5,
+          5.94
+        ],
+        [
+          6,
+          5.47
+        ],
+        [
+          7,
+          5.3
+        ],
+        [
+          8,
+          4.93
+        ],
+        [
+          9,
+          4.55
+        ],
+        [
+          10,
+          3.58
+        ],
+        [
+          11,
+          3.18
+        ],
+        [
+          12,
+          2.97
+        ],
+        [
+          13,
+          2.58
+        ],
+        [
+          14,
+          2
+        ],
+        [
+          15,
+          1.81
+        ],
+        [
+          16,
+          1.3
+        ],
+        [
+          17,
+          1.1
+        ],
+        [
+          27,
+          0.06
+        ]
+      ],
+      "I": [
+        [
+          0,
+          6.99
+        ],
+        [
+          1,
+          6.56
+        ],
+        [
+          2,
+          6.28
+        ],
+        [
+          3,
+          5.76
+        ],
+        [
+          4,
+          5.07
+        ],
+        [
+          5,
+          4.09
+        ],
+        [
+          6,
+          3.17
+        ],
+        [
+          7,
+          2.49
+        ],
+        [
+          8,
+          2.05
+        ],
+        [
+          9,
+          1.29
+        ],
+        [
+          10,
+          1.07
+        ],
+        [
+          26,
+          0.08
+        ]
+      ],
+      "S": [
+        [
+          0,
+          6.99
+        ],
+        [
+          1,
+          6.42
+        ],
+        [
+          2,
+          5.42
+        ],
+        [
+          3,
+          4.49
+        ],
+        [
+          4,
+          3.82
+        ],
+        [
+          5,
+          3.12
+        ],
+        [
+          6,
+          2.44
+        ],
+        [
+          7,
+          1.98
+        ],
+        [
+          8,
+          1.75
+        ],
+        [
+          9,
+          1.29
+        ],
+        [
+          10,
+          0.61
+        ],
+        [
+          27,
+          0.08
+        ]
+      ],
+      "C": [
+        [
+          0,
+          7
+        ],
+        [
+          1,
+          6.81
+        ],
+        [
+          2,
+          6.59
+        ],
+        [
+          3,
+          6.38
+        ],
+        [
+          4,
+          5.98
+        ],
+        [
+          5,
+          5.38
+        ],
+        [
+          6,
+          4.91
+        ],
+        [
+          7,
+          4.1
+        ],
+        [
+          8,
+          3.42
+        ],
+        [
+          9,
+          2.93
+        ],
+        [
+          10,
+          2.27
+        ],
+        [
+          11,
+          1.82
+        ],
+        [
+          12,
+          1.36
+        ],
+        [
+          13,
+          1.12
+        ],
+        [
+          26,
+          0.22
+        ]
+      ]
+    },
+    "difference": {
+      "D": [
+        [
+          -27,
+          0
+        ],
+        [
+          -16,
+          1.14
+        ],
+        [
+          -15,
+          1.29
+        ],
+        [
+          -14,
+          1.8
+        ],
+        [
+          -13,
+          2.12
+        ],
+        [
+          -12,
+          2.29
+        ],
+        [
+          -11,
+          2.57
+        ],
+        [
+          -10,
+          2.85
+        ],
+        [
+          -9,
+          3.07
+        ],
+        [
+          -8,
+          3.24
+        ],
+        [
+          -7,
+          3.62
+        ],
+        [
+          -6,
+          3.79
+        ],
+        [
+          -5,
+          4.11
+        ],
+        [
+          -4,
+          4.45
+        ],
+        [
+          -3,
+          4.73
+        ],
+        [
+          -2,
+          4.89
+        ],
+        [
+          -1,
+          5.07
+        ],
+        [
+          0,
+          5.23
+        ],
+        [
+          1,
+          5.4
+        ],
+        [
+          2,
+          5.58
+        ],
+        [
+          3,
+          5.73
+        ],
+        [
+          5,
+          5.91
+        ],
+        [
+          6,
+          6.19
+        ],
+        [
+          9,
+          6.47
+        ],
+        [
+          27,
+          7
+        ]
+      ],
+      "I": [
+        [
+          -26,
+          0.09
+        ],
+        [
+          -8,
+          1.16
+        ],
+        [
+          -6,
+          1.33
+        ],
+        [
+          -5,
+          1.82
+        ],
+        [
+          -4,
+          2
+        ],
+        [
+          -3,
+          2.27
+        ],
+        [
+          -2,
+          2.71
+        ],
+        [
+          -1,
+          3.06
+        ],
+        [
+          0,
+          3.21
+        ],
+        [
+          1,
+          3.71
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          3,
+          4.48
+        ],
+        [
+          4,
+          4.81
+        ],
+        [
+          5,
+          4.98
+        ],
+        [
+          6,
+          5.49
+        ],
+        [
+          7,
+          5.91
+        ],
+        [
+          8,
+          6.18
+        ],
+        [
+          9,
+          6.45
+        ],
+        [
+          28,
+          7
+        ]
+      ],
+      "S": [
+        [
+          -27,
+          0.03
+        ],
+        [
+          -7,
+          1.13
+        ],
+        [
+          -5,
+          1.36
+        ],
+        [
+          -4,
+          1.58
+        ],
+        [
+          -3,
+          1.81
+        ],
+        [
+          -2,
+          2.02
+        ],
+        [
+          -1,
+          2.24
+        ],
+        [
+          0,
+          2.73
+        ],
+        [
+          1,
+          3.07
+        ],
+        [
+          2,
+          3.23
+        ],
+        [
+          3,
+          3.57
+        ],
+        [
+          4,
+          3.8
+        ],
+        [
+          5,
+          4.02
+        ],
+        [
+          6,
+          4.39
+        ],
+        [
+          7,
+          4.81
+        ],
+        [
+          8,
+          5.06
+        ],
+        [
+          9,
+          5.26
+        ],
+        [
+          10,
+          5.7
+        ],
+        [
+          11,
+          5.91
+        ],
+        [
+          12,
+          6.19
+        ],
+        [
+          14,
+          6.46
+        ],
+        [
+          26,
+          7
+        ]
+      ],
+      "C": [
+        [
+          -26,
+          0.06
+        ],
+        [
+          -11,
+          0.95
+        ],
+        [
+          -9,
+          1.31
+        ],
+        [
+          -8,
+          1.65
+        ],
+        [
+          -7,
+          1.98
+        ],
+        [
+          -6,
+          2.31
+        ],
+        [
+          -5,
+          2.54
+        ],
+        [
+          -4,
+          2.82
+        ],
+        [
+          -3,
+          3.09
+        ],
+        [
+          -2,
+          3.75
+        ],
+        [
+          -1,
+          4.09
+        ],
+        [
+          0,
+          4.42
+        ],
+        [
+          1,
+          4.64
+        ],
+        [
+          2,
+          4.91
+        ],
+        [
+          3,
+          5.36
+        ],
+        [
+          4,
+          5.65
+        ],
+        [
+          5,
+          5.91
+        ],
+        [
+          6,
+          6.18
+        ],
+        [
+          18,
+          6.45
+        ],
+        [
+          24,
+          7
+        ]
+      ]
+    }
+  },
   "groups": [
     {
       "group": 1,
       "statements": [
         {
-          "text": "I can easily lift other people's spirits",
-          "factor": "I"
+          "text": "I get excited about new ideas and show it",
+          "word": "Enthusiastic",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I tend to be a kind person",
-          "factor": "S"
+          "text": "I am willing to take bold chances",
+          "word": "Daring",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I like to have all the facts before I decide",
-          "factor": "C"
+          "text": "I choose my words carefully to avoid offending people",
+          "word": "Diplomatic",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "People say I have a strong personality",
-          "factor": "D"
+          "text": "I am generally content with how things are",
+          "word": "Satisfied",
+          "most": "S",
+          "least": "S"
         }
-      ],
-      "mapping_note": "Revised: lifting others' spirits (influence) and gathering facts before deciding (compliance) replace two statements that read as admiration and passive acceptance."
+      ]
     },
     {
       "group": 2,
       "statements": [
         {
-          "text": "I find it difficult to relax",
-          "factor": "D"
+          "text": "I think about what could go wrong before I act",
+          "word": "Cautious",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I have a very wide circle of friends",
-          "factor": "I"
+          "text": "Once I set a goal, I keep pushing until I reach it",
+          "word": "Determined",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I am always ready to help others",
-          "factor": "S"
+          "text": "I can usually get people to see things my way",
+          "word": "Convincing",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I like to behave correctly",
-          "factor": "C"
+          "text": "People find me pleasant and good-humoured",
+          "word": "Good natured",
+          "most": "S",
+          "least": "N"
         }
-      ],
-      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+      ]
     },
     {
       "group": 3,
       "statements": [
         {
-          "text": "I am happy to go along with what others want",
-          "factor": "S"
+          "text": "I am warm towards people I have just met",
+          "word": "Friendly",
+          "most": "I",
+          "least": "N"
         },
         {
-          "text": "I like things to be very neat and tidy",
-          "factor": "C"
+          "text": "I make sure my work is free of errors",
+          "word": "Accurate",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "People can't put me down",
-          "factor": "D"
+          "text": "I say what I think, even when it is unpopular",
+          "word": "Outspoken",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I enjoy having fun",
-          "factor": "I"
+          "text": "I stay calm when things get hectic",
+          "word": "Calm",
+          "most": "N",
+          "least": "S"
         }
-      ],
-      "mapping_note": "Revised: going along with others' wishes carries steadiness, so neatness alone carries compliance."
+      ]
     },
     {
       "group": 4,
       "statements": [
         {
-          "text": "I respect my elders and those in authority",
-          "factor": "C"
+          "text": "I enjoy talking and can chat for a long time",
+          "word": "Talkative",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I am always willing to do new things - to take a risk",
-          "factor": "D"
+          "text": "I keep my emotions in check",
+          "word": "Controlled",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I believe things will go well",
-          "factor": "I"
+          "text": "I prefer the usual way of doing things",
+          "word": "Conventional",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I am always willing to help",
-          "factor": "S"
+          "text": "I make up my mind quickly",
+          "word": "Decisive",
+          "most": "D",
+          "least": "D"
         }
-      ],
-      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+      ]
     },
     {
       "group": 5,
       "statements": [
         {
-          "text": "I am a neat and orderly person",
-          "factor": "C"
+          "text": "I like to try things I have never done before",
+          "word": "Adventurous",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I am very active, both at work and play",
-          "factor": "I"
+          "text": "I often see what lies behind a situation",
+          "word": "Insightful",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I am a very calm and placid person",
-          "factor": "S"
+          "text": "I like being around lots of people",
+          "word": "Out-going",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I generally get my own way",
-          "factor": "D"
+          "text": "I avoid going to extremes",
+          "word": "Moderate",
+          "most": "S",
+          "least": "S"
         }
-      ],
-      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+      ]
     },
     {
       "group": 6,
       "statements": [
         {
-          "text": "I am very contented with life",
-          "factor": "S"
+          "text": "I treat people softly and patiently",
+          "word": "Gentle",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I tend to trust people",
-          "factor": "I"
+          "text": "I can talk people into trying my ideas",
+          "word": "Persuasive",
+          "most": "I",
+          "least": "N"
         },
         {
-          "text": "I like to work to a clear set of rules",
-          "factor": "C"
+          "text": "I don't like to talk about my own achievements",
+          "word": "Humble",
+          "most": "N",
+          "least": "C"
         },
         {
-          "text": "I like to take charge of situations",
-          "factor": "D"
+          "text": "I come up with my own way of doing things",
+          "word": "Original",
+          "most": "N",
+          "least": "D"
         }
-      ],
-      "mapping_note": "Revised: taking charge (dominance) and working to clear rules (compliance) replace a positive attitude and a liking for quiet, which did not fit those factors."
+      ]
     },
     {
       "group": 7,
       "statements": [
         {
-          "text": "I have a great deal of will power",
-          "factor": "D"
+          "text": "People can easily tell how I feel",
+          "word": "Expressive",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I like to know exactly what is expected of me",
-          "factor": "C"
+          "text": "I take my duties very seriously",
+          "word": "Conscientious",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I try to be obliging",
-          "factor": "S"
+          "text": "I tend to take control in a group",
+          "word": "Dominant",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I am always cheerful",
-          "factor": "I"
+          "text": "I respond readily when others need my attention",
+          "word": "Responsive",
+          "most": "N",
+          "least": "S"
         }
-      ],
-      "mapping_note": "Revised: wanting clear expectations carries compliance; heeding others overlapped with obliging steadiness."
+      ]
     },
     {
       "group": 8,
       "statements": [
         {
-          "text": "I am an enthusiastic person",
-          "factor": "I"
+          "text": "I come across as self-assured in social situations",
+          "word": "Poised",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "People say I am a sympathetic type",
-          "factor": "S"
+          "text": "I notice small details that others miss",
+          "word": "Observant",
+          "most": "C",
+          "least": "N"
         },
         {
-          "text": "I am careful and methodical",
-          "factor": "C"
+          "text": "I don't like to draw attention to myself",
+          "word": "Modest",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I am an assertive person",
-          "factor": "D"
+          "text": "I get frustrated when things move slowly",
+          "word": "Impatient",
+          "most": "D",
+          "least": "D"
         }
-      ],
-      "mapping_note": "Revised: enthusiasm (influence) and a careful, methodical style (compliance) replace self-confidence and tolerance, which overlapped with dominance and steadiness."
+      ]
     },
     {
       "group": 9,
       "statements": [
         {
-          "text": "I never lose my temper",
-          "factor": "S"
+          "text": "I can raise a difficult point without upsetting anyone",
+          "word": "Tactful",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I like things to be precise and correct",
-          "factor": "C"
+          "text": "I usually go along with what the group decides",
+          "word": "Agreeable",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I am very sure of myself",
-          "factor": "D"
+          "text": "People seem drawn to me",
+          "word": "Magnetic",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I enjoy having a laugh and a joke",
-          "factor": "I"
+          "text": "I keep pressing until I get an answer",
+          "word": "Insistent",
+          "most": "D",
+          "least": "D"
         }
-      ],
-      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+      ]
     },
     {
       "group": 10,
       "statements": [
         {
-          "text": "My behaviour is well disciplined",
-          "factor": "C"
+          "text": "I face difficult situations head-on",
+          "word": "Brave",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "People see me as being helpful",
-          "factor": "S"
+          "text": "I can get others excited about a goal",
+          "word": "Inspiring",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I am always on the move",
-          "factor": "I"
+          "text": "I tend to give way to others",
+          "word": "Submissive",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I persevere until I get what I want",
-          "factor": "D"
+          "text": "I hold back in unfamiliar situations",
+          "word": "Timid",
+          "most": "N",
+          "least": "C"
         }
-      ],
-      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+      ]
     },
     {
       "group": 11,
       "statements": [
         {
-          "text": "I enjoy competition",
-          "factor": "D"
+          "text": "I keep my thoughts to myself until I know people well",
+          "word": "Reserved",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I do not treat life too seriously",
-          "factor": "I"
+          "text": "I am happy to do favours for people",
+          "word": "Obliging",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I like to plan things carefully in advance",
-          "factor": "C"
+          "text": "It is hard to change my mind once it is made up",
+          "word": "Strong-willed",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I am an agreeable type",
-          "factor": "S"
+          "text": "I am usually in a good mood",
+          "word": "Cheerful",
+          "most": "I",
+          "least": "I"
         }
-      ],
-      "mapping_note": "Revised: careful advance planning carries compliance; considering others overlapped with agreeable steadiness."
+      ]
     },
     {
       "group": 12,
       "statements": [
         {
-          "text": "I am very persuasive",
-          "factor": "I"
+          "text": "People say conversations with me are lively",
+          "word": "Stimulating",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I see myself as a gentle person",
-          "factor": "S"
+          "text": "I go out of my way to be good to people",
+          "word": "Kind",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I take care to get the details right",
-          "factor": "C"
+          "text": "I quickly pick up on what is really going on",
+          "word": "Perceptive",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I often come up with original ideas",
-          "factor": "D"
+          "text": "I prefer to work things out on my own",
+          "word": "Independent",
+          "most": "D",
+          "least": "D"
         }
-      ],
-      "mapping_note": "Revised: care over details carries compliance in place of modesty, which had no clear factor."
+      ]
     },
     {
       "group": 13,
       "statements": [
         {
-          "text": "I am very helpful towards others",
-          "factor": "S"
+          "text": "I like to win",
+          "word": "Competitive",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I don't like tempting fate",
-          "factor": "C"
+          "text": "I think about other people's feelings",
+          "word": "Considerate",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I don't give up easily",
-          "factor": "D"
+          "text": "I find a lot of joy in everyday life",
+          "word": "Joyful",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "People like my company",
-          "factor": "I"
+          "text": "I keep my personal life to myself",
+          "word": "Private",
+          "most": "C",
+          "least": "C"
         }
-      ],
-      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+      ]
     },
     {
       "group": 14,
       "statements": [
         {
-          "text": "I tend to be a cautious person",
-          "factor": "C"
+          "text": "I am particular about how things should be done",
+          "word": "Fussy",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I am a very determined person",
-          "factor": "D"
+          "text": "I do what I am asked by those in charge",
+          "word": "Obedient",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I am good at convincing people",
-          "factor": "I"
+          "text": "I stand by my decisions",
+          "word": "Firm",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I tend to be a friendly person",
-          "factor": "S"
+          "text": "I like to joke around",
+          "word": "Playful",
+          "most": "I",
+          "least": "I"
         }
-      ],
-      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+      ]
     },
     {
       "group": 15,
       "statements": [
         {
-          "text": "I don't scare easily",
-          "factor": "D"
+          "text": "I like to look good and make a good impression",
+          "word": "Attractive",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "People find my company stimulating",
-          "factor": "I"
+          "text": "I often reflect on my own thoughts and feelings",
+          "word": "Introspective",
+          "most": "C",
+          "least": "N"
         },
         {
-          "text": "I am always willing to follow orders",
-          "factor": "C"
+          "text": "I don't back down, even when others disagree",
+          "word": "Stubborn",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I am a rather shy person",
-          "factor": "S"
+          "text": "People know what to expect from me",
+          "word": "Predictable",
+          "most": "S",
+          "least": "S"
         }
-      ],
-      "mapping_note": "Shyness is an ambiguous steadiness assumption and does not measure social skill."
+      ]
     },
     {
       "group": 16,
       "statements": [
         {
-          "text": "I prefer tried and tested methods",
-          "factor": "C"
+          "text": "I base my conclusions on reasoning",
+          "word": "Logical",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I like a good argument",
-          "factor": "D"
+          "text": "I am not afraid to stand out",
+          "word": "Bold",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I tend to be an easy going type",
-          "factor": "S"
+          "text": "I stick with people through good times and bad",
+          "word": "Loyal",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I always look on the bright side of life",
-          "factor": "I"
+          "text": "I know how to win people over",
+          "word": "Charming",
+          "most": "I",
+          "least": "I"
         }
-      ],
-      "mapping_note": "Revised: preferring tried and tested methods carries compliance in place of changing one's opinion."
+      ]
     },
     {
       "group": 17,
       "statements": [
         {
-          "text": "I am a very social sort of person",
-          "factor": "I"
+          "text": "I enjoy social events",
+          "word": "Sociable",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I am very patient",
-          "factor": "S"
+          "text": "I can wait without getting annoyed",
+          "word": "Patient",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I am a very self-sufficient sort of person",
-          "factor": "D"
+          "text": "I rely on myself rather than others",
+          "word": "Self-reliant",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I like my work to be of a high standard",
-          "factor": "C"
+          "text": "I speak quietly",
+          "word": "Soft spoken",
+          "most": "C",
+          "least": "C"
         }
-      ],
-      "mapping_note": "Revised: high work standards carry compliance; rarely raising one's voice overlapped with patient steadiness."
+      ]
     },
     {
       "group": 18,
       "statements": [
         {
-          "text": "I am always ready and willing",
-          "factor": "S"
+          "text": "I am ready to pitch in when asked",
+          "word": "Willing",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I am always keen to try new things",
-          "factor": "D"
+          "text": "I can't wait to get started on things",
+          "word": "Eager",
+          "most": "D",
+          "least": "N"
         },
         {
-          "text": "I check my work thoroughly",
-          "factor": "C"
+          "text": "I see every task through to the last detail",
+          "word": "Thorough",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "People describe me as high spirited",
-          "factor": "I"
+          "text": "I bring a lot of energy and fun to a group",
+          "word": "High-spirited",
+          "most": "I",
+          "least": "I"
         }
-      ],
-      "mapping_note": "Revised: thorough checking carries compliance; disliking arguments overlapped with willing steadiness."
+      ]
     },
     {
       "group": 19,
       "statements": [
         {
-          "text": "I enjoy taking a chance",
-          "factor": "D"
+          "text": "I go after what I want forcefully",
+          "word": "Aggressive",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I tend to be very receptive to other people's ideas",
-          "factor": "S"
+          "text": "I get energy from being with people",
+          "word": "Extroverted",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I am always polite and courteous",
-          "factor": "C"
+          "text": "I get along with almost everyone",
+          "word": "Amiable",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I make friends easily",
-          "factor": "I"
+          "text": "I often feel uneasy about risks",
+          "word": "Fearful",
+          "most": "N",
+          "least": "C"
         }
-      ],
-      "mapping_note": "Revised: courtesy carries compliance and making friends easily carries influence, replacing moderation, which overlapped with receptive steadiness."
+      ]
     },
     {
       "group": 20,
       "statements": [
         {
-          "text": "I tend to be a forgiving type",
-          "factor": "S"
+          "text": "I feel sure of myself in front of others",
+          "word": "Confident",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I take a logical approach to problems",
-          "factor": "C"
+          "text": "I feel for people when they are going through a hard time",
+          "word": "Sympathetic",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I have a lot of energy and vigour",
-          "factor": "D"
+          "text": "I try not to take sides",
+          "word": "Impartial",
+          "most": "N",
+          "least": "C"
         },
         {
-          "text": "I can mix with anybody",
-          "factor": "I"
+          "text": "I stand up for what I want",
+          "word": "Assertive",
+          "most": "D",
+          "least": "D"
         }
-      ],
-      "mapping_note": "Revised: a logical approach carries compliance in place of sensitivity, which had no clear factor."
+      ]
     },
     {
       "group": 21,
       "statements": [
         {
-          "text": "I enjoy chatting with people",
-          "factor": "I"
+          "text": "I stick to my routines and schedules",
+          "word": "Well-disciplined",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I control my emotions",
-          "factor": "S"
+          "text": "I am happy to share my time and things",
+          "word": "Generous",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I am very conventional in my outlook",
-          "factor": "C"
+          "text": "I use lots of gestures and expression when I talk",
+          "word": "Animated",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I make decisions quickly",
-          "factor": "D"
+          "text": "I keep trying after setbacks",
+          "word": "Persistent",
+          "most": "D",
+          "least": "D"
         }
-      ],
-      "mapping_note": "Emotional control is read as even temper (steadiness) so conventional outlook alone carries compliance."
+      ]
     },
     {
       "group": 22,
       "statements": [
         {
-          "text": "I tend to keep my feelings to myself",
-          "factor": "S"
+          "text": "I often act without planning first",
+          "word": "Impulsive",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "Accuracy is very important to me",
-          "factor": "C"
+          "text": "I prefer quiet time on my own",
+          "word": "Introverted",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I like to speak my mind",
-          "factor": "D"
+          "text": "I push hard to get my way",
+          "word": "Forceful",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I am very friendly",
-          "factor": "I"
+          "text": "I take things as they come",
+          "word": "Easy-going",
+          "most": "S",
+          "least": "S"
         }
-      ],
-      "mapping_note": "Keeping feelings private is an ambiguous steadiness assumption."
+      ]
     },
     {
       "group": 23,
       "statements": [
         {
-          "text": "I like to handle things with diplomacy",
-          "factor": "C"
+          "text": "I can fit into almost any group",
+          "word": "Good mixer",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I am very daring",
-          "factor": "D"
+          "text": "I have good taste and good manners",
+          "word": "Refined",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I enjoy meeting new people",
-          "factor": "I"
+          "text": "I tackle things with a lot of energy",
+          "word": "Vigorous",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I feel satisfied with life",
-          "factor": "S"
+          "text": "I am not strict with people who make mistakes",
+          "word": "Lenient",
+          "most": "S",
+          "least": "S"
         }
-      ],
-      "mapping_note": "Revised: enjoying meeting new people carries influence in place of being found acceptable."
+      ]
     },
     {
       "group": 24,
       "statements": [
         {
-          "text": "I am obedient",
-          "factor": "C"
+          "text": "I can hold people's attention",
+          "word": "Captivating",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I am always willing to have a go",
-          "factor": "D"
+          "text": "I am happy with what I have",
+          "word": "Contented",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "Loyalty is one of my strengths",
-          "factor": "S"
+          "text": "I expect a lot from others",
+          "word": "Demanding",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I have a good deal of charm",
-          "factor": "I"
+          "text": "I follow rules and instructions",
+          "word": "Compliant",
+          "most": "C",
+          "least": "C"
         }
-      ],
-      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+      ]
     },
     {
       "group": 25,
       "statements": [
         {
-          "text": "I tend to be an aggressive type",
-          "factor": "D"
+          "text": "I enjoy arguing a point",
+          "word": "Argumentative",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I am good fun and have a lot of personality",
-          "factor": "I"
+          "text": "I work through things step by step",
+          "word": "Systematic",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "People tend to see me as an \"easy touch\"",
-          "factor": "S"
+          "text": "I work well with others towards a shared goal",
+          "word": "Cooperative",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I prefer to play it safe",
-          "factor": "C"
+          "text": "I don't take things too seriously",
+          "word": "Light-hearted",
+          "most": "I",
+          "least": "I"
         }
-      ],
-      "mapping_note": "Revised: preferring to play it safe carries compliance in place of timidity, which reads as low dominance rather than conscientiousness."
+      ]
     },
     {
       "group": 26,
       "statements": [
         {
-          "text": "I am good at motivating people",
-          "factor": "I"
+          "text": "I am good-humoured and fun to be around",
+          "word": "Jovial",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "Patience is one of my major strengths",
-          "factor": "S"
+          "text": "I am exact in what I say and do",
+          "word": "Precise",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I am careful to say the right thing",
-          "factor": "C"
+          "text": "I get straight to the point",
+          "word": "Direct",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I have a strong desire to win",
-          "factor": "D"
+          "text": "My mood stays steady",
+          "word": "Even-tempered",
+          "most": "S",
+          "least": "S"
         }
-      ],
-      "mapping_note": "Wording is mapped to the closest descriptive factor; this remains an unvalidated assumption."
+      ]
     },
     {
       "group": 27,
       "statements": [
         {
-          "text": "People find me easy to get on with",
-          "factor": "I"
+          "text": "I find it hard to sit still for long",
+          "word": "Restless",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I get a lot of satisfaction from helping others",
-          "factor": "S"
+          "text": "I like to help out the people around me",
+          "word": "Neighborly",
+          "most": "S",
+          "least": "S"
         },
         {
-          "text": "I always think things through",
-          "factor": "C"
+          "text": "People find me likeable",
+          "word": "Appealing",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I prefer to get things done now rather than later",
-          "factor": "D"
+          "text": "I take care to avoid mistakes",
+          "word": "Careful",
+          "most": "C",
+          "least": "C"
         }
-      ],
-      "mapping_note": "Ease in social contact maps to influence; helping others to steadiness."
+      ]
     },
     {
       "group": 28,
       "statements": [
         {
-          "text": "I am good at analysing situations",
-          "factor": "C"
+          "text": "I treat people and rules with respect",
+          "word": "Respectful",
+          "most": "C",
+          "least": "C"
         },
         {
-          "text": "I get restless quickly",
-          "factor": "D"
+          "text": "I like to be the first to try something new",
+          "word": "Pioneering",
+          "most": "D",
+          "least": "D"
         },
         {
-          "text": "I think about how my decisions might affect others",
-          "factor": "S"
+          "text": "I expect things to turn out well",
+          "word": "Optimistic",
+          "most": "I",
+          "least": "I"
         },
         {
-          "text": "I love to entertain people",
-          "factor": "I"
+          "text": "I like to help people",
+          "word": "Helpful",
+          "most": "S",
+          "least": "S"
         }
-      ],
-      "mapping_note": "Revised: enjoying entertaining people carries influence; a relaxed, easy-going image overlapped with steadiness."
+      ]
     }
   ]
 }

@@ -1,17 +1,21 @@
-"""Explicit custom DISC mapping and exact rational scoring; no model involvement."""
+"""Explicit DISC keys and exact rational scoring; no model involvement."""
 import json
+import math
 from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 from app.schemas.disc import DiscSubmissionInput
 
 FACTORS = ("D", "I", "S", "C")
+CHOICES = FACTORS + ("N",)
+GRAPHS = ("most", "least", "difference")
 NAMES = {"D": "Dominance", "I": "Influence", "S": "Steadiness", "C": "Compliance"}
+DATA = Path(__file__).resolve().parents[1] / "data"
 
 
 @lru_cache(maxsize=1)
 def mapping():
-    return json.loads((Path(__file__).resolve().parents[1] / "data" / "disc_mapping.json").read_text())
+    return json.loads((DATA / "disc_mapping.json").read_text())
 
 
 def calculate(answers, questionnaire, key=None):
@@ -22,39 +26,69 @@ def calculate(answers, questionnaire, key=None):
     groups = {item["group"]: item["statements"] for item in questionnaire["groups"]}
     if len(groups) != 28 or len(key["groups"]) != 28:
         raise ValueError("DISC mapping must contain 28 groups")
-    lookup = {}
-    counts = {factor: {"most": 0, "least": 0, "opportunities": 0} for factor in FACTORS}
+    return classic(validated, groups, key)
+
+
+def position(anchors, raw):
+    """Linear interpolation between the norm chart's printed values (0 = chart floor, 7 = top)."""
+    points = sorted((int(r), Fraction(str(p))) for r, p in anchors)
+    if not points[0][0] <= raw <= points[-1][0]:
+        raise ValueError("DISC count outside the norm table")
+    for (r0, p0), (r1, p1) in zip(points, points[1:]):
+        if r0 <= raw <= r1:
+            return p0 + (p1 - p0) * (raw - r0) / (r1 - r0)
+    return points[0][1]
+
+
+def level(value):
+    """Band k covers positions above k-1 up to k, so a value on a boundary sits in the band below."""
+    return max(1, min(7, math.ceil(value)))
+
+
+def two_places(value):
+    units = math.floor(value * 100 + Fraction(1, 2))
+    return f"{units // 100}.{units % 100:02d}"
+
+
+def classic(validated, groups, key):
+    """Separate Most and Least keys (N is not scored), with per-factor norm levels for each graph."""
+    lookup, opportunities = {}, {"most": dict.fromkeys(CHOICES, 0), "least": dict.fromkeys(CHOICES, 0)}
     for group in key["groups"]:
         statements = group["statements"]
         if group["group"] in lookup or len(statements) != 4 or [item["text"] for item in statements] != groups.get(group["group"]):
             raise ValueError("DISC statement mapping mismatch")
-        lookup[group["group"]] = [item["factor"] for item in statements]
-        if any(factor not in FACTORS for factor in lookup[group["group"]]):
+        if any(item[column] not in CHOICES for item in statements for column in ("most", "least")):
             raise ValueError("Invalid DISC factor")
-        # Forced choice is only fair when every group offers each factor exactly once.
-        if sorted(lookup[group["group"]]) != sorted(FACTORS):
-            raise ValueError("Each DISC group must map one statement to each factor")
-        for factor in lookup[group["group"]]:
-            counts[factor]["opportunities"] += 1
+        lookup[group["group"]] = statements
+        for item in statements:
+            opportunities["most"][item["most"]] += 1
+            opportunities["least"][item["least"]] += 1
+    norms = key["norms"]
+    for factor in FACTORS:
+        # The chart's full range must equal the number of statements that can score for the factor.
+        top = {graph: max(int(r) for r, _ in norms[graph][factor]) for graph in GRAPHS}
+        floor = min(int(r) for r, _ in norms["difference"][factor])
+        if (top["most"], top["least"], top["difference"], floor) != (opportunities["most"][factor],
+                opportunities["least"][factor], opportunities["most"][factor], -opportunities["least"][factor]):
+            raise ValueError("DISC norm table does not match the key")
+    counts = {"most": dict.fromkeys(CHOICES, 0), "least": dict.fromkeys(CHOICES, 0)}
     for answer in validated.answers:
-        counts[lookup[answer.group][answer.most_like]]["most"] += 1
-        counts[lookup[answer.group][answer.least_like]]["least"] += 1
-    if any(not counts[factor]["opportunities"] for factor in FACTORS):
-        raise ValueError("Each DISC factor needs mapped statements")
-    # Net preference per opportunity is in [-1,1]; shifting gives nonnegative weights.
-    weights = {factor: Fraction(counts[factor]["opportunities"] + counts[factor]["most"] - counts[factor]["least"],
-        2 * counts[factor]["opportunities"]) for factor in FACTORS}
-    total = sum(weights.values())
-    shares = {factor: weights[factor] / total * 10000 for factor in FACTORS}
-    units = {factor: shares[factor].numerator // shares[factor].denominator for factor in FACTORS}
-    # Largest-remainder rounding guarantees exactly 100.00%, including ties.
-    remainder = 10000 - sum(units.values())
-    for factor in sorted(FACTORS, key=lambda f: (-(shares[f] - units[f]), FACTORS.index(f)))[:remainder]:
-        units[factor] += 1
-    ranks = [[factor for factor in FACTORS if weights[factor] == weight] for weight in sorted(set(weights.values()), reverse=True)]
-    return {"method_id": key["method_id"], "custom_method": True, "validated": False,
-        "factors": [{"factor":factor,"name":NAMES[factor],**counts[factor],
-            "net":counts[factor]["most"]-counts[factor]["least"],
-            "percentage":f"{units[factor]//100}.{units[factor]%100:02d}"} for factor in FACTORS],
+        counts["most"][lookup[answer.group][answer.most_like]["most"]] += 1
+        counts["least"][lookup[answer.group][answer.least_like]["least"]] += 1
+    raw = {"most": counts["most"], "least": counts["least"],
+        "difference": {factor: counts["most"][factor] - counts["least"][factor] for factor in FACTORS}}
+    positions = {graph: {factor: position(norms[graph][factor], raw[graph][factor]) for factor in FACTORS} for graph in GRAPHS}
+    overall = positions["difference"]
+    ranks = [[factor for factor in FACTORS if overall[factor] == value] for value in sorted(set(overall.values()), reverse=True)]
+    return {"method_id": key["method_id"], "method": "classic", "custom_method": True, "validated": False,
+        "counts": counts,
+        "graphs": {graph: [{"factor": factor, "name": NAMES[factor], "raw": raw[graph][factor],
+            "position": two_places(positions[graph][factor]), "level": level(positions[graph][factor])}
+            for factor in FACTORS] for graph in GRAPHS},
+        "factors": [{"factor": factor, "name": NAMES[factor], "most": counts["most"][factor], "least": counts["least"][factor],
+            "net": raw["difference"][factor], "most_opportunities": opportunities["most"][factor],
+            "least_opportunities": opportunities["least"][factor], "level": level(overall[factor]),
+            "position": two_places(overall[factor])} for factor in FACTORS],
+        "high_factors": [factor for group in ranks for factor in group if level(overall[factor]) > 4],
         "rank_groups": ranks, "balanced": len(ranks) == 1,
-        "interpretation": "Relative preference shares under a custom assumption-based method; not percentiles, ability scores, or proof of job suitability."}
+        "interpretation": "Levels 1-7 against provisional norm tables, where 4 is the midline; the overall graph (Most minus Least) is the profile. Not percentiles, ability scores, or proof of job suitability."}

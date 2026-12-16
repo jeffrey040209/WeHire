@@ -274,6 +274,7 @@ def test_interpretation_prompt_allows_bold_without_repeating_method_notices():
     assert "do not include methodological disclaimers" in seen[0]["content"]
     assert "Use **bold** around 2–4 short key phrases" in seen[0]["content"]
     assert "Never recommend hiring" in seen[0]["content"]
+    assert "level 7 very strong" in seen[0]["content"] and "6.38 sits low in level 7" in seen[0]["content"]
 
 
 def test_career_themes_accept_roles_only_and_preserve_legacy_commentary():

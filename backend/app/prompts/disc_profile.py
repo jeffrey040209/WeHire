@@ -12,6 +12,14 @@ contains exact ties; do not select one winner from a tie. A balanced pattern sho
 balanced without inventing a dominant type. Percentage shares (older results) and 1-7 levels
 (classic results: 4 is the midline, high_factors are above it) are NOT percentiles or probabilities.
 Do not reproduce any numeric scores or percentages in prose: the UI displays the verified values.
+For classic results, read strength from each factor's position, which runs from 0 (chart floor)
+to 7 (chart top): level k covers positions above k-1 up to k, so 6.38 sits low in level 7 and 6.05
+is only just above level 6. graphs.difference (most minus least) is the profile. graphs.most and
+graphs.least are both drawn so higher means more of the factor (few least-like picks plot high); a
+factor high in both is held consistently, while high in one and low in the other is mixed.
+Describe strength in words, never numbers: level 7 very strong, 5-6 clear, 4 moderate, 2-3 low,
+1 very low. Soften a factor within about 0.2 of a band edge ("leaning towards") and hedge less for
+very strong or very low factors. Besides the leading factors, briefly note clearly low ones.
 
 Generate three distinct career themes in career_exploration, with two to five concise job titles
 per theme. Each theme combines two different factors from the backend allowed_factors list.

@@ -59,11 +59,19 @@ def test_export_application_downloads_one_record_for_administrators(administrato
     h = administrator
     application_id = h.applications["bob"].id
     path = f"/admin/applications/{application_id}/export"
+    explanation = (
+        "The candidate used SQL to reconcile records from two sources, check for duplicates, "
+        "and build a repeatable sales report that the team could review every week."
+    )
+    quote = (
+        'Built reports, including "sales", to help the team reconcile transactions '
+        "from multiple systems and identify duplicate payments before the weekly review."
+    )
     monkeypatch.setattr(application_overview, "score_for_application", lambda db, identifier: {
         "final_total": "75.00",
         "status": "complete",
         "criteria": [
-            {"name": "SQL", "rating": 3, "citations": [{"quote": 'Built reports, including "sales".'}]},
+            {"name": "SQL", "rating": 3, "explanation": explanation, "citations": [{"quote": quote}]},
             {"name": "Spreadsheets", "rating": 3, "citations": [{"quote": "=SUM(B2:B10)"}]},
         ],
     } if identifier == application_id else None)
@@ -80,11 +88,16 @@ def test_export_application_downloads_one_record_for_administrators(administrato
     assert fields["Source"] == "Candidate portal"
     assert fields["Screening score"] == "75.00 / 100"
     assert fields["HR decision"] == "Not reviewed"
-    assert rows[-3:] == [
-        ["KEY RESUME EVIDENCE", ""],
-        ["SQL", 'Built reports, including "sales".'],
-        ["Spreadsheets", "'=SUM(B2:B10)"],
-    ]
+    assessment_start = rows.index(["ASSESSMENT DETAILS", ""]) + 1
+    evidence_start = rows.index(["KEY RESUME EVIDENCE", ""]) + 1
+    assessment_rows = [row for row in rows[assessment_start:evidence_start - 1] if row]
+    evidence_rows = rows[evidence_start:-1]
+    assert assessment_rows[0][0] == evidence_rows[0][0] == "SQL"
+    for parts, original in [(assessment_rows, explanation), (evidence_rows, quote)]:
+        assert len(parts) > 1
+        assert all(len(text) <= 72 for _, text in parts)
+        assert " ".join(text for _, text in parts) == original
+    assert rows[-1] == ["Spreadsheets", "'=SUM(B2:B10)"]
 
     soft_delete(h.db, h.applications["bob"])
     h.db.commit()

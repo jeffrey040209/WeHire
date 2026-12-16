@@ -1,6 +1,7 @@
 """Explicit administrator-only metadata and account management."""
 import csv
 from io import StringIO
+from textwrap import wrap
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -344,6 +345,17 @@ def csv_cell(value):
     return text
 
 
+def csv_description_rows(label, description):
+    # CSV cannot set spreadsheet wrapping or row heights. Use continuation rows
+    # so the complete text is readable even when the importer clips long cells.
+    lines = [
+        segment
+        for line in description.splitlines()
+        for segment in (wrap(line, width=72, break_on_hyphens=False) or [""])
+    ]
+    return [(label if index == 0 else "", line) for index, line in enumerate(lines or [""])]
+
+
 @router.get("/applications/{application_id}/export")
 def export_application(application_id: RecordId, db: Session = Depends(get_db_session)) -> Response:
     record = get_record(db, Application, application_id)
@@ -351,12 +363,9 @@ def export_application(application_id: RecordId, db: Session = Depends(get_db_se
     user = get_record(db, User, record.candidate_user_id, archived=True) if record.candidate_user_id else None
     labels = application_overview.for_application(db, record.id)
     calculation = application_overview.score_for_application(db, record.id) or {}
-    evidence = []
-    for criterion in calculation.get("criteria", []):
-        if criterion.get("rating") and criterion.get("citations"):
-            evidence.append((criterion["name"], criterion["citations"][0]["quote"]))
-            if len(evidence) == 3:
-                break
+    criteria = calculation.get("criteria", [])
+    explanations = [criterion for criterion in criteria if criterion.get("explanation")]
+    evidence = [criterion for criterion in criteria if criterion.get("rating") and criterion.get("citations")][:3]
 
     decision = {"shortlist": "Shortlisted", "hold": "On hold", "reject": "Rejected", "not_reviewed": "Not reviewed"}
     final_score = calculation.get("final_total")
@@ -377,10 +386,16 @@ def export_application(application_id: RecordId, db: Session = Depends(get_db_se
         ("Score status", calculation.get("status", "Unavailable").capitalize()),
         ("AI recommendation", labels["recommendation"].replace("_", " ").capitalize()),
         ("HR decision", decision[labels["decision"]]),
-        (),
-        ("KEY RESUME EVIDENCE", ""),
-        *(evidence or [("Evidence", "No cited evidence available")]),
     ]
+    if explanations:
+        rows.extend([(), ("ASSESSMENT DETAILS", "")])
+        for criterion in explanations:
+            rows.extend(csv_description_rows(criterion["name"], criterion["explanation"]))
+    rows.extend([(), ("KEY RESUME EVIDENCE", "")])
+    for criterion in evidence:
+        rows.extend(csv_description_rows(criterion["name"], criterion["citations"][0]["quote"]))
+    if not evidence:
+        rows.append(("Evidence", "No cited evidence available"))
     output = StringIO(newline="")
     csv.writer(output).writerows(map(csv_cell, row) for row in rows)
     return Response("\ufeff" + output.getvalue(), media_type="text/csv", headers={

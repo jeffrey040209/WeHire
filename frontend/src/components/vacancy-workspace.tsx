@@ -274,7 +274,8 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
           const scoreState: Status = dirty ? "attention" : version?.scorecard_state === "ready" ? "done" : version?.scorecard_state === "needs_review" ? "attention" : "pending";
           const [mandatoryState, mandatoryDetail] = stepStatus(readiness.mandatoryState, "publish", readiness.mandatory);
           const [interviewState, interviewDetail] = stepStatus(readiness.interviewState, "save", readiness.interview);
-          const steps = [briefState, scoreState, mandatoryState, interviewState];
+          // External vacancies have no mandatory questions, so that step is neither listed nor counted.
+          const steps = vacancy.is_external ? [briefState, scoreState, interviewState] : [briefState, scoreState, mandatoryState, interviewState];
           const doneCount = steps.filter(state => state === "done").length;
           const weight = Math.min(100, Number(version?.weight_total ?? 0));
           return <section className={cn(cardClass, "overflow-hidden")}>
@@ -283,7 +284,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
                 <h2 className="flex items-center gap-2.5 text-sm font-semibold tracking-tight"><InkIcon icon={ClipboardList} />Vacancy readiness</h2>
                 <span className="text-xs font-medium tabular-nums text-slate-500"><span className="text-slate-900">{doneCount}</span> of {steps.length} ready</span>
               </div>
-              <div aria-hidden className="mt-3.5 grid grid-cols-4 gap-1.5">{steps.map((state, index) => <span key={index} className={cn("h-1 rounded-full transition-colors duration-500", state === "done" ? "bg-emerald-500" : state === "attention" ? "bg-amber-400" : "bg-slate-200")} />)}</div>
+              <div aria-hidden className={cn("mt-3.5 grid gap-1.5", steps.length === 3 ? "grid-cols-3" : "grid-cols-4")}>{steps.map((state, index) => <span key={index} className={cn("h-1 rounded-full transition-colors duration-500", state === "done" ? "bg-emerald-500" : state === "attention" ? "bg-amber-400" : "bg-slate-200")} />)}</div>
             </div>
             <ol className="px-5 pt-4">
               <ReadinessItem icon={FileText} title="Role brief" state={briefState} live detail={dirty ? "Unsaved changes" : version?.role_brief_errors.length ? "Fill in the required fields and save" : "Saved and complete"} />

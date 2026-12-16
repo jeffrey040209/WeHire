@@ -119,7 +119,7 @@ function FloatingAssistant({ viewport }: { viewport: Size }) {
 
   return <>
     <AnimatePresence>
-      {!open && <motion.div key="launcher" className="fixed left-0 top-0 z-40" style={{ x: launcher.x, y: launcher.y }}
+      {!open && <motion.div data-assistant key="launcher" className="fixed left-0 top-0 z-40" style={{ x: launcher.x, y: launcher.y }}
         initial={{ opacity: 0, scale: 0.3 }} animate={{ opacity: 1, scale: launcher.dragging ? 1.1 : 1 }} exit={{ opacity: 0, scale: 0.3, transition: { duration: 0.18 } }} transition={launcherSpring}>
         <div className="group relative">
           {/* Behind the button: a gold glow trailing the rim's highlight, and a slow champagne ripple. */}

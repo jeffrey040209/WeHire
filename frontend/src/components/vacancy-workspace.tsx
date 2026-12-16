@@ -402,26 +402,22 @@ function DockedTabs({ tab, onSelect, onTop, external = false }: { external?: boo
   };
   const tip = cn("pointer-events-none absolute z-10 whitespace-nowrap rounded-lg bg-[#141417] px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-[0_10px_24px_-10px_rgb(0_0_0/0.55)] ring-1 ring-white/10 transition duration-150 group-hover:opacity-100 group-focus-visible:opacity-100",
     wide ? "left-full top-1/2 ml-3 -translate-x-1 -translate-y-1/2 group-hover:translate-x-0 group-focus-visible:translate-x-0" : "bottom-full left-1/2 mb-3 -translate-x-1/2 translate-y-1 group-hover:translate-y-0 group-focus-visible:translate-y-0");
-  // Liquid-glass lens that swells in under the pointer (styles in globals.css → .glass-lens).
-  const lens = <span aria-hidden className="glass-lens absolute inset-0 scale-75 rounded-full opacity-0 transition duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100" />;
   const button = "group relative grid size-10 shrink-0 place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-400/60";
   return <motion.div initial="hidden" animate="shown" exit="hidden" variants={rail}
     className={cn("pointer-events-none fixed z-30 flex", wide ? "inset-y-0 items-center" : "inset-x-0 bottom-5 justify-center")}
     style={wide ? { left: "max(0.75rem, calc((100vw - 74rem) / 2 - 3.75rem))" } : undefined}>
-    <nav aria-label="Vacancy sections" className={cn("glass-solid pointer-events-auto relative flex gap-1 rounded-full p-1.5", wide ? "flex-col" : "flex-row")}>
+    <nav aria-label="Vacancy sections" className={cn("pointer-events-auto relative flex gap-1 rounded-full border border-slate-200 bg-white p-1.5 shadow-md dark:border-slate-700 dark:bg-slate-900", wide ? "flex-col" : "flex-row")}>
       {EDITOR_TABS.filter(([key]) => external ? key !== "questions" : key !== "external").map(([value, label, Icon]) => {
         const active = tab === value;
         return <motion.button key={value} type="button" variants={item} onClick={() => onSelect(value)} aria-label={label} aria-current={active ? "page" : undefined}
-          className={cn(button, active ? "text-white dark:text-[#111114]" : "text-slate-500 hover:text-slate-900")}>
+          className={cn(button, active ? "text-white dark:text-[#111114]" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white")}>
           {active && <motion.span aria-hidden layoutId="vacancy-rail-active" transition={{ type: "spring", stiffness: 480, damping: 36 }} className="btn-ink absolute inset-0 rounded-full shadow-[0_8px_18px_-8px_rgb(0_0_0/0.6)] ring-1 ring-white/10 dark:bg-white dark:[background-image:none] dark:shadow-[0_8px_20px_-8px_rgb(255_255_255/0.35)]" />}
-          {!active && lens}
           <Icon aria-hidden className="relative size-[18px] transition-transform duration-300 group-hover:scale-110" />
           <span aria-hidden className={tip}>{label}</span>
         </motion.button>;
       })}
       <motion.span aria-hidden variants={item} className={cn("shrink-0 self-center bg-slate-200", wide ? "my-0.5 h-px w-5" : "mx-0.5 h-5 w-px")} />
-      <motion.button type="button" variants={item} onClick={onTop} aria-label="Back to top" className={cn(button, "text-slate-400 hover:text-slate-900")}>
-        {lens}
+      <motion.button type="button" variants={item} onClick={onTop} aria-label="Back to top" className={cn(button, "text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white")}>
         <ArrowUp aria-hidden className="relative size-[18px] transition-transform group-hover:-translate-y-0.5" />
         <span aria-hidden className={tip}>Back to top</span>
       </motion.button>

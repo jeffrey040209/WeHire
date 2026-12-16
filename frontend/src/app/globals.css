@@ -88,12 +88,13 @@
   --color-slate-100: rgb(255 255 255 / 0.065);
   --color-slate-200: rgb(255 255 255 / 0.11);
   --color-slate-300: rgb(255 255 255 / 0.2);
-  --color-slate-400: #aba3ad;
-  --color-slate-500: #bdb6c0;
-  --color-slate-600: #cbc5ce;
-  --color-slate-700: #d5cfd8;
-  --color-slate-800: #e8e3ea;
-  --color-slate-900: #f5f2f6;
+  /* Neutral greys like ChatGPT's dark theme: no purple cast in text. */
+  --color-slate-400: #9b9b9b;
+  --color-slate-500: #b4b4b4;
+  --color-slate-600: #c5c5c5;
+  --color-slate-700: #d4d4d4;
+  --color-slate-800: #e3e3e3;
+  --color-slate-900: #ececec;
   --color-slate-950: #ffffff;
 
   --color-brand-50: rgb(183 160 252 / 0.12);
@@ -109,7 +110,7 @@
   --color-brand-950: #ffffff;
   --color-accent: #a78bfa;
   --color-accent-deep: #8b7ad6;
-  --color-accent-glow: rgb(196 181 253 / 0.26);
+  --color-accent-glow: rgb(255 255 255 / 0.1);
 
   /* Status scales: tinted glass backgrounds and light text. */
   --color-red-50: oklch(63.7% 0.237 25.331 / 0.12);
@@ -131,9 +132,10 @@
   --color-sky-200: oklch(68.5% 0.169 237.323 / 0.32);
   --color-sky-700: oklch(82.8% 0.111 230.318);
 
-  --color-canvas: #13111c;
-  --color-surface: rgb(255 255 255 / 0.045);
-  --color-surface-solid: rgb(30 27 40 / 0.97);
+  /* Black theme (ChatGPT-like): neutral #212121 page, #2f2f2f raised surfaces. */
+  --color-canvas: #212121;
+  --color-surface: rgb(255 255 255 / 0.04);
+  --color-surface-solid: rgb(47 47 47 / 0.98);
   --color-field: rgb(255 255 255 / 0.055);
 
   --shadow-card: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 18px 40px -20px rgb(0 0 0 / 0.7);
@@ -229,10 +231,10 @@
   [data-mode="dark"] .glass {
     border-color: rgb(255 255 255 / 0.085);
     box-shadow: var(--shadow-card);
-    /* Darker tint + gentler saturation so the backdrop orbs don't wash the card purple. */
-    background: linear-gradient(rgb(255 255 255 / 0.045), rgb(255 255 255 / 0.03)), rgb(14 12 22 / 0.4);
-    -webkit-backdrop-filter: blur(22px) saturate(115%);
-    backdrop-filter: blur(22px) saturate(115%);
+    /* Plain neutral card on the black page; no colour backdrop to blur. */
+    background: rgb(255 255 255 / 0.035);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   .glass-solid {
     border: 1px solid rgb(255 255 255 / 0.8);
@@ -275,15 +277,9 @@
     background-size: 56px 56px;
     mask-image: radial-gradient(ellipse at 50% 0%, black 10%, transparent 70%);
   }
-  [data-mode="dark"] .ambient .orb-1 { background: rgb(176 150 255 / 0.16); }
-  [data-mode="dark"] .ambient .orb-2 { background: rgb(200 160 230 / 0.08); }
-  [data-mode="dark"] .ambient .orb-3 { background: rgb(140 150 250 / 0.12); }
-  [data-mode="dark"] .ambient .orb-4 { background: rgb(90 170 210 / 0.08); }
-  [data-mode="dark"] .ambient::after {
-    background-image:
-      linear-gradient(to right, rgb(255 255 255 / 0.03) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(255 255 255 / 0.03) 1px, transparent 1px);
-  }
+  /* Dark mode is a flat black page: no colour orbs or grid. */
+  [data-mode="dark"] .ambient .orb,
+  [data-mode="dark"] .ambient::after { display: none; }
 
   /* Cursor-following glow for interactive glass cards (--mx/--my set by SpotlightTracker in a constructed stylesheet). */
   .spotlight {
@@ -416,29 +412,17 @@
    * Dark mode: softer, see-through purple instead of a deep solid fill.
    * Buttons and hero panels become tinted glass over the page; white text stays above 4.5:1.
    */
+  /* Dark mode primary buttons are light on black (ChatGPT style); colour is set in the unlayered
+     block at the end so it beats the text-white utility. */
   [data-mode="dark"] .btn-accent {
-    background-color: rgb(22 18 30 / 0.55);
-    background-image: linear-gradient(135deg, rgb(183 160 252 / 0.5), rgb(157 123 247 / 0.36));
-    -webkit-backdrop-filter: blur(14px) saturate(150%);
-    backdrop-filter: blur(14px) saturate(150%);
+    background-color: #ececec;
+    background-image: none;
   }
-  [data-mode="dark"] [data-theme="candidate"] .btn-accent {
-    background-image: linear-gradient(135deg, rgb(165 180 252 / 0.5), rgb(129 140 248 / 0.36));
-  }
-  [data-mode="dark"] .feature-panel {
-    background:
-      radial-gradient(70% 60% at 90% 0%, rgb(196 181 253 / 0.28), transparent 70%),
-      radial-gradient(60% 70% at 0% 100%, rgb(167 139 250 / 0.18), transparent 70%),
-      linear-gradient(150deg, rgb(74 62 112 / 0.5), rgb(42 36 60 / 0.42) 60%, rgb(30 27 40 / 0.38));
-    -webkit-backdrop-filter: blur(24px) saturate(140%);
-    backdrop-filter: blur(24px) saturate(140%);
-  }
+  [data-mode="dark"] .feature-panel,
   [data-mode="dark"] [data-theme="candidate"] .feature-panel,
   [data-mode="dark"] .feature-panel[data-theme="candidate"] {
-    background:
-      radial-gradient(70% 60% at 90% 0%, rgb(165 180 252 / 0.28), transparent 70%),
-      radial-gradient(60% 70% at 0% 100%, rgb(129 140 248 / 0.18), transparent 70%),
-      linear-gradient(150deg, rgb(40 42 90 / 0.55), rgb(20 20 38 / 0.45) 60%, rgb(14 14 22 / 0.4));
+    background: linear-gradient(150deg, #2f2f2f, #262626 60%, #1f1f1f);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
   }
   .grid-fade {
     background-image:
@@ -707,3 +691,33 @@ select:disabled {
   .launcher-glow { opacity: 0.45; }
 }
 
+
+/* ---- Dark mode: black theme (unlayered so it overrides utilities such as text-white) ---- */
+[data-mode="dark"] .btn-accent { color: #171717; }
+
+/* The assistant keeps its own dark design: restore the earlier dark tokens and surfaces inside it. */
+[data-mode="dark"] [data-assistant] {
+  --color-slate-400: #aba3ad;
+  --color-slate-500: #bdb6c0;
+  --color-slate-600: #cbc5ce;
+  --color-slate-700: #d5cfd8;
+  --color-slate-800: #e8e3ea;
+  --color-slate-900: #f5f2f6;
+  --color-canvas: #13111c;
+  --color-surface: rgb(255 255 255 / 0.045);
+  --color-surface-solid: rgb(30 27 40 / 0.97);
+  --color-accent-glow: rgb(196 181 253 / 0.26);
+}
+[data-mode="dark"] [data-assistant] .glass,
+[data-mode="dark"] [data-assistant].glass {
+  background: linear-gradient(rgb(255 255 255 / 0.045), rgb(255 255 255 / 0.03)), rgb(14 12 22 / 0.4);
+  -webkit-backdrop-filter: blur(22px) saturate(115%);
+  backdrop-filter: blur(22px) saturate(115%);
+}
+[data-mode="dark"] [data-assistant] .btn-accent {
+  color: #fff;
+  background-color: rgb(22 18 30 / 0.55);
+  background-image: linear-gradient(135deg, rgb(183 160 252 / 0.5), rgb(157 123 247 / 0.36));
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+}

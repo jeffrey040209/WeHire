@@ -66,8 +66,8 @@ export function AiCapabilities({ delay = 0 }: { delay?: number }) {
   return <Stagger as="section" aria-labelledby="ai-heading" delay={delay} className={cn(cardClass, "relative mt-5 isolate overflow-hidden p-6 sm:p-8 lg:p-10")}>
     {/* Decorative wash: soft colour fields and a faint dot grid. */}
     <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-      <div className="absolute -right-24 -top-28 size-96 rounded-full bg-violet-400/20 blur-3xl" />
-      <div className="absolute -bottom-32 -left-24 size-96 rounded-full bg-sky-400/15 blur-3xl" />
+      <div className="absolute -right-24 -top-28 size-96 rounded-full bg-violet-400/20 blur-3xl dark:hidden" />
+      <div className="absolute -bottom-32 -left-24 size-96 rounded-full bg-sky-400/15 blur-3xl dark:hidden" />
       <div className="absolute inset-0 bg-[radial-gradient(rgb(124_58_237/0.13)_1px,transparent_1px)] [background-size:20px_20px] [mask-image:radial-gradient(60%_70%_at_85%_0%,black,transparent)]" />
     </div>
 

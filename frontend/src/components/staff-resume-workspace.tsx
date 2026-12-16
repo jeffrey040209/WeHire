@@ -90,7 +90,7 @@ export function StaffResumeWorkspace({ user, initialVacancy, initialApplication 
     ]} />
     <main id="main" className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">
       <Reveal className="feature-panel relative overflow-hidden rounded-[2rem] p-7 text-white sm:p-10">
-        <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 size-80 rounded-full bg-violet-400/20 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 size-80 rounded-full bg-violet-400/20 blur-3xl dark:hidden" />
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-violet-200">Evidence before decisions</p>
         <h1 className="relative mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Every application. A clearer picture.</h1>
         <p className="relative mt-3 max-w-xl text-sm leading-7 text-white/70">Review applications, screening evidence and recommendations, then record your decisions.</p>

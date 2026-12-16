@@ -46,7 +46,7 @@ function ApplicationTones({ row, className }: { row: Row; className?: string }) 
   const ai = row.recommendation ?? "", decided = row.decision ?? "not_reviewed";
   return <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
     <TonePill tone={recommendationTones[ai]} fallback={ai ? humanise(ai) : "No AI recommendation"} title="AI recommendation" />
-    <TonePill tone={decisionTones[decided]} fallback={humanise(decided)} title="Latest human decision" />
+    <TonePill tone={decisionTones[decided]} fallback={humanise(decided)} title="Latest human decision" dot />
   </div>;
 }
 type Mode = "user" | "password" | "roles" | "vacancy" | "edit-vacancy" | "assignment";

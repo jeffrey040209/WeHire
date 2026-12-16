@@ -319,6 +319,7 @@ def read(db, user_id, name, args):
     if name == "get_vacancy_details":
         configs = vacancy_store.configurations(db, vacancy.id)
         approved = next((c for c in configs if c.status == "approved"), None)
+        draft = next((c for c in configs if c.status == "draft"), None)
         questionnaire = (
             questionnaire_store.published(db, approved.id) if approved else None
         )
@@ -327,6 +328,10 @@ def read(db, user_id, name, args):
             "title": vacancy.title,
             "status": vacancy.status,
             "approved_configuration_id": approved.id if approved else None,
+            # Unapproved work in progress; criteria, rules and questions below come from the approved version only.
+            "draft": {"version": draft.version, "role": {key: getattr(draft, key) for key in
+                ["title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode"]}}
+                if draft else None,
             "role": (
                 {
                     key: getattr(approved, key)

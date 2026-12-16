@@ -239,7 +239,7 @@ export function AssistantPanel(props: PanelProps) {
 
   return <>
     {sheet && <motion.div aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onMinimise} className="fixed inset-0 z-40 bg-[rgb(12_8_14/0.35)] backdrop-blur-[2px]" />}
-    <motion.section ref={section} tabIndex={-1} id={id} role="dialog" aria-modal={false} aria-labelledby={titleId}
+    <motion.section data-assistant ref={section} tabIndex={-1} id={id} role="dialog" aria-modal={false} aria-labelledby={titleId}
       {...panelMotion} transition={{ ...spring, opacity: { duration: 0.2 } }}
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); onMinimise(); } }}
       style={sheet ? undefined : { x, y, width, height, transformOrigin: origin }}

@@ -32,7 +32,7 @@ export function AuthShell({ theme = "workspace", caption, eyebrow, headline, lea
       <section aria-label="About WeHire" className="feature-panel relative flex h-full flex-col justify-between overflow-hidden rounded-[2rem] p-12 text-white ring-1 ring-white/10 xl:p-16">
         <div aria-hidden className="grid-fade absolute inset-0" />
         {/* Aurora: two slow glows drifting on long, offset loops. */}
-        <motion.div aria-hidden className="absolute -right-24 top-1/4 size-[28rem] rounded-full bg-[var(--color-accent)] opacity-25 blur-3xl"
+        <motion.div aria-hidden className="absolute -right-24 top-1/4 size-[28rem] rounded-full bg-[var(--color-accent)] opacity-25 blur-3xl dark:hidden"
           animate={still ? undefined : { x: [0, -60, 20, 0], y: [0, 50, -30, 0], scale: [1, 1.12, 0.95, 1] }} transition={{ duration: 26, repeat: Infinity, ease: "easeInOut" }} />
         <motion.div aria-hidden className="absolute -left-32 bottom-10 size-[24rem] rounded-full bg-[#F6D9C8] opacity-[0.07] blur-3xl"
           animate={still ? undefined : { x: [0, 80, 30, 0], y: [0, -40, 20, 0] }} transition={{ duration: 21, repeat: Infinity, ease: "easeInOut" }} />

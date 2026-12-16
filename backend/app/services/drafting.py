@@ -120,11 +120,14 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
         _, _, parent = record(db, auth, vacancy_id, config_id, kind, request.parent_job_id)
         result = job_store.result(db, parent.id)
         receipt = store.receipt(db, parent.id)
-        if parent.status != "succeeded" or result is None or not (current(db, parent) or receipt and receipt.applied_revision == config.revision):
+        fresh = current(db, parent) or bool(receipt and receipt.applied_revision == config.revision)
+        # An applied vacancy proposal that staff edited afterwards stays revisable: the revision then
+        # works from their saved role details (always in the snapshot) rather than the outdated proposal.
+        if parent.status != "succeeded" or result is None or not (fresh or kind == "vacancy" and receipt):
             raise jobs.JobError(409, "Parent draft is unavailable or stale")
         if parent.application_id != request.application_id:
             raise jobs.JobError(409, "Revision must retain its application scope")
-        previous = DraftResult.model_validate(result.data).proposal
+        previous = DraftResult.model_validate(result.data).proposal if fresh else None
     criteria = [{"criterion_id": c.id, "name": c.name, "description": c.description, "weight": str(c.weight),
         "anchors": [{"rating": a.rating, "description": a.description} for a in vacancy_store.anchors(db, c.id)]}
         for c in vacancy_store.criteria(db, config.id)] if kind == "interview" else []
@@ -136,7 +139,7 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
         temperature=settings.llm_temperature, max_tokens=settings.llm_max_tokens,
         parent_job_id=request.parent_job_id, instruction=request.instruction, previous_proposal=previous)
     job, created = job_store.insert_once(db, {"requested_by_id": auth.user.id, "vacancy_id": vacancy_id,
-        "application_id": request.application_id, "task_type": f"{kind}.revise" if previous else f"{kind}.generate",
+        "application_id": request.application_id, "task_type": f"{kind}.revise" if request.parent_job_id else f"{kind}.generate",
         "payload": snapshot.model_dump(mode="json"), "payload_hash": fingerprint, "idempotency_hash": jobs.digest(key),
         "status": "queued", "attempts": 0, "max_attempts": settings.job_max_attempts, "available_at": job_store.clock(db)})
     if not created:

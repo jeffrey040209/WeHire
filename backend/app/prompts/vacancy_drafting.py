@@ -93,6 +93,8 @@ Select only chunks supporting the proposal and list each chunk ID once. Without 
 A valid source ID alone does not establish semantic support; staff still review the draft.
 Do not reproduce secrets, internal URLs, customer data or confidential operational details in public-facing copy.
 Do not generate scorecards, weights, screening scores or interview questions. No tools or research.
+When a revision request is given and the previous proposal is null, apply the request to the saved
+role details (the staff member's latest wording) and keep everything else as saved.
 """
 PROMPT = """Draft this role using the supplied context.
 Saved role details: {brief}

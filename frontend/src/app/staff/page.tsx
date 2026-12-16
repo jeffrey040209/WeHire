@@ -122,7 +122,7 @@ export default function StaffPage() {
 function HeroBackdrop() {
   return <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
     <div className="absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.16)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(55%_75%_at_78%_45%,black,transparent)]" />
-    <div className="absolute -right-10 top-1/2 size-80 -translate-y-1/2 rounded-full bg-[#a78bfa] opacity-30 blur-3xl" />
+    <div className="absolute -right-10 top-1/2 size-80 -translate-y-1/2 rounded-full bg-[#a78bfa] opacity-30 blur-3xl dark:hidden" />
     <div className="absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
     <div className="absolute right-[13.5rem] top-1/2 hidden lg:block">
       {[["44rem", "90s"], ["32rem", "60s"], ["21rem", "45s"]].map(([size, speed], index) => <div key={size} style={{ width: size, height: size, animationDuration: speed, animationDirection: index % 2 ? "reverse" : "normal" }} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 animate-spin rounded-full border border-white/[0.08]">

@@ -97,6 +97,24 @@ def test_stale_brief_and_unassigned_access_cannot_apply(queue,monkeypatch):
         with pytest.raises(vacancies.VacancyError):drafting.source(db,other.id,vid,cid,'vacancy')
 
 
+def test_applied_draft_edited_by_staff_revises_their_saved_wording(queue,monkeypatch):
+    q=queue;vid,cid,rev=setup(q,monkeypatch);model(monkeypatch,proposal())
+    applied=enqueue(q,vid,cid,rev);run(q)
+    stale=enqueue(q,vid,cid,rev,key='draft-worker-002');run(q)
+    with q.sessions() as db:
+        drafting.apply(db,auth(q,db),vid,cid,applied,ReviewRequest(revision=rev,review_confirmed=True))
+        vacancy=vacancies.scoped(db,vid,q.user_id);config=vacancy_store.configuration(db,vid,cid)
+        vacancies.save_brief(db,vacancy,config,UpdateRoleBriefInput(**{**brief(),'jd':'Staff edited role'},revision=config.revision),actor_id=q.user_id)
+        rev=vacancy_store.configuration(db,vid,cid).revision
+    # A proposal that was never applied stays stale once the brief changed.
+    with pytest.raises(jobs.JobError):enqueue(q,vid,cid,rev,key='draft-revision-002',parent_job_id=stale,instruction='Add remote work.')
+    revised=enqueue(q,vid,cid,rev,key='draft-revision-001',parent_job_id=applied,instruction='Add remote work.')
+    with q.sessions() as db:
+        job=job_store.get(db,revised);snapshot=DraftSnapshot.model_validate(job.payload)
+        assert job.task_type=='vacancy.revise' and snapshot.previous_proposal is None
+        assert snapshot.brief.jd=='Staff edited role' and snapshot.instruction=='Add remote work.' and snapshot.source_revision==rev
+
+
 def test_approved_interview_history_save_revision_and_no_vacancy_edit(queue,monkeypatch):
     q=queue;vid,cid,rev=setup(q,monkeypatch,True)
     question={'question':'How would you debug an API?','topic':'Debugging','purpose':'Explore investigation.',

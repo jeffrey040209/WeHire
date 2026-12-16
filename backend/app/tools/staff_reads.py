@@ -29,7 +29,8 @@ CONTRACTS = {
     ),
     "get_vacancy_details": (
         VacancyInput,
-        "Read an assigned vacancy role, approved criteria and mandatory requirements.",
+        "Read an assigned vacancy role, approved criteria and mandatory requirements, plus its unapproved"
+        " draft role brief (draft) when one exists.",
     ),
     "list_applications": (
         ApplicationListInput,

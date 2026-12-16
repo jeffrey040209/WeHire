@@ -233,15 +233,21 @@ def propose_revision(db, user_id, args):
     history = drafting.store.recent(db, vacancy.id, draft.id, "vacancy")
     if any(job.status in ACTIVE for job in history):
         unavailable("A vacancy draft is already being generated.")
-    parent = next((job for job in history if job.status == "succeeded" and drafting.visible(db, job, user_id)
-        and (drafting.current(db, job) or (receipt := drafting.store.receipt(db, job.id)) and receipt.applied_revision == draft.revision)), None)
+    usable = [job for job in history if job.status == "succeeded" and drafting.visible(db, job, user_id)]
+    receipts = {job.id: drafting.store.receipt(db, job.id) for job in usable}
+    parent = next((job for job in usable if drafting.current(db, job)
+        or receipts[job.id] and receipts[job.id].applied_revision == draft.revision), None)
+    # Staff edited the role brief after applying the AI draft: revise their saved wording instead.
+    edited = parent is None and (parent := next((job for job in usable if receipts[job.id]), None)) is not None
     if parent is None:
-        unavailable("There is no current AI vacancy draft to revise. Staff can generate the first draft in the vacancy studio.")
+        unavailable("This draft has no AI-generated role brief yet (or its AI draft was never applied). Staff can "
+            "generate and apply the first AI draft in the vacancy studio, then ask again.")
     return {
         "title": "Revise vacancy draft",
         "subject": f"{draft.title or vacancy.title} · Draft version {draft.version}",
         "details": [detail("Vacancy", vacancy.title), detail("Draft", f"Version {draft.version} (not approved)"),
-            detail("Revises", f"AI draft from {display_datetime(parent.created_at)}")],
+            detail("Revises", "Saved role brief (edited after the AI draft)" if edited
+                else f"AI draft from {display_datetime(parent.created_at)}")],
         "note": "Creates a revised AI proposal. Nothing on the vacancy changes until you review and apply it in the vacancy studio.",
         "params": {"configuration_id": draft.id, "revision": draft.revision, "parent_job_id": parent.id,
             "short_brief": parent.payload.get("short_brief", "")},

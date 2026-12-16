@@ -88,8 +88,11 @@ export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }
   const transition = { ...enter, delay, opacity: { duration: 0.25, delay } };
 
   if (user) return <motion.li initial={{ opacity: 0, y: 14, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={transition}
-    className="flex justify-end pl-12" style={{ transformOrigin: "100% 100%" }}>
-    <p className="btn-ink max-w-full whitespace-pre-wrap break-words rounded-[1.3rem] rounded-br-md px-4 py-2.5 text-sm leading-6 text-white shadow-[0_10px_24px_-14px_rgb(0_0_0/0.55),inset_0_1px_0_rgb(255_255_255/0.12)] ring-1 ring-inset ring-[rgb(217_186_127/0.22)]">{message.text}</p>
+    className="flex flex-col" style={{ transformOrigin: "100% 100%" }}>
+    <p className="btn-ink ml-12 max-w-full self-end whitespace-pre-wrap break-words rounded-[1.3rem] rounded-br-md px-4 py-2.5 text-sm leading-6 text-white shadow-[0_10px_24px_-14px_rgb(0_0_0/0.55),inset_0_1px_0_rgb(255_255_255/0.12)] ring-1 ring-inset ring-[rgb(217_186_127/0.22)]">{message.text}</p>
+    {message.stopped && <p className="mt-3 flex items-center gap-3 text-xs italic text-slate-500 dark:text-white/50">
+      <span aria-hidden className="h-px flex-1 bg-slate-200 dark:bg-white/10" />You stopped this response<span aria-hidden className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
+    </p>}
   </motion.li>;
 
   // Assistant replies read as a document rather than a bubble: avatar + name line, then text.

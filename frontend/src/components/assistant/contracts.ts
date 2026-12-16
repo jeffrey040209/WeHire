@@ -45,6 +45,8 @@ export type ChatMessage = {
   attachments?: Attachment[];
   results?: ResultChart[];
   actions?: AssistantAction[];
+  /** A user message whose answer staff stopped. */
+  stopped?: boolean;
 };
 export type ChatPhase = "idle" | "typing" | "streaming";
 export const MAX_PROMPT = 2000;

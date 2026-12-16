@@ -118,6 +118,20 @@ def prepare_read(db, milliseconds):
         )
 
 
+def stopped_message_ids(db, identifier):
+    """User messages in a conversation whose answer staff stopped."""
+    return {
+        job.payload.get("message_id")
+        for job in db.scalars(
+            select(ProcessingJob).where(
+                ProcessingJob.task_type == "assistant.chat",
+                ProcessingJob.payload["conversation_id"].as_integer() == identifier,
+                ProcessingJob.failure_code == "cancelled",
+            )
+        )
+    }
+
+
 def latest_job(db, identifier):
     return db.scalar(
         select(ProcessingJob)

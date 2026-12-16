@@ -94,6 +94,7 @@ FAILURE_MESSAGES = {
     "llm_logging_failed": "LLM call accounting could not be persisted",
     "llm_call_conflict": "LLM call identity was already reserved",
     "execution_failed": "Task execution failed",
+    "cancelled": "Stopped before an answer was ready",
     "provider_configuration": "Check the server-side Alibaba credentials, region and model configuration",
     "provider_request": "Alibaba rejected the model request; check the configured model/endpoint",
     "provider_temporary": "Alibaba is temporarily unavailable or rate limited",
@@ -189,6 +190,15 @@ def retry_or_fail(db, job, code, current, *, retry=True, diagnostic=None):
     audit.job_event(db, job, action, from_state=before, reason_code=code, diagnostic=diagnostic)
     if job.status == "failed" and job.task_type in discovery.TASKS:
         discovery.on_job(db, job)
+
+
+def cancel(db, job):
+    """Stop a queued or running job (row locked by the caller). The worker loses its lease at the
+    next heartbeat and its fenced complete()/fail() then discard any late result."""
+    if job.status not in {"queued", "running"}:
+        return False
+    retry_or_fail(db, job, "cancelled", store.clock(db), retry=False)
+    return True
 
 
 def succeed_existing(db, job, current):

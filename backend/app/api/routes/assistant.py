@@ -77,6 +77,15 @@ def status(
     return call(assistant.job_status, db, auth.user.id, job_id)
 
 
+@router.post("/assistant/jobs/{job_id}/stop")
+def stop(
+    job_id: Identifier,
+    auth: AuthContext = Depends(mutation),
+    db: Session = Depends(get_db_session),
+):
+    return call(assistant.stop, db, auth.user.id, job_id)
+
+
 @router.get("/assistant/actions/{action_id}")
 def read_action(
     action_id: Identifier,

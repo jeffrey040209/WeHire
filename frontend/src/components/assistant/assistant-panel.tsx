@@ -180,7 +180,7 @@ function Composer({ phase, onSend, onStop, autoFocus, field }: { phase: ChatPhas
         onChange={event => setDraft(event.target.value)}
         onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); } }}
         className="field-sizing-content max-h-36 min-h-10 flex-1 resize-none bg-transparent !py-2 text-sm leading-6 text-slate-900 outline-none placeholder:text-slate-400 focus-visible:outline-none" />
-      <motion.button type={busy ? "button" : "submit"} onClick={busy ? onStop : undefined} disabled={!busy && !ready} aria-label={busy ? "Minimise while processing" : "Send message"}
+      <motion.button type={busy ? "button" : "submit"} onClick={busy ? onStop : undefined} disabled={!busy && !ready} aria-label={busy ? "Stop response" : "Send message"}
         animate={{ scale: ready || busy ? 1 : 0.92 }} whileHover={ready || busy ? { scale: 1.06 } : undefined} whileTap={{ scale: 0.88 }} transition={spring}
         className={cn("relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full transition-[background-color,color,box-shadow] duration-200",
           ready || busy ? "btn-champagne shadow-[0_8px_20px_-8px_rgb(169_131_75/0.7),inset_0_1px_0_rgb(255_255_255/0.6)] ring-1 ring-inset ring-[rgb(120_92_50/0.25)]" : "bg-slate-100 text-slate-400 dark:bg-white/[0.06]")}>

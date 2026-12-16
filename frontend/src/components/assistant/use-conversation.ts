@@ -16,6 +16,7 @@ type History = {
     attachments?: Attachment[];
     results?: ResultChart[];
     actions?: AssistantAction[];
+    stopped?: boolean;
   }[];
 };
 export type DiagnosticCall = {
@@ -31,6 +32,7 @@ type Status = {
   id: number;
   status: string;
   failure_reason: string | null;
+  stopped?: boolean;
   result: { answer: string; references: Reference[] } | null;
   tool_calls?: ToolCallReceipt[];
 };
@@ -46,7 +48,10 @@ export function useConversation() {
   const alive = useRef(true),
     pending = useRef(false),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null),
-    ticket = useRef<{ text: string; key: string } | null>(null);
+    ticket = useRef<{ text: string; key: string } | null>(null),
+    // The job being answered, and whether staff asked to stop it.
+    active = useRef<{ job: number; cid: number } | null>(null),
+    stopping = useRef(false);
   const load = useCallback(async (id: number) => {
     const h = await request<History>(
       `/staff/assistant/conversations/${id}/messages`,
@@ -62,6 +67,7 @@ export function useConversation() {
           references: m.references,
           attachments: m.attachments ?? [],
           results: m.results ?? [],
+          stopped: m.stopped ?? false,
           actions: m.actions ?? [],
         })),
       );
@@ -69,9 +75,10 @@ export function useConversation() {
   }, []);
   const poll = useCallback(
     async function pollJob(id: number, cid: number) {
+      active.current = { job: id, cid };
       try {
         const job = await request<Status>(`/staff/assistant/jobs/${id}`);
-        if (!alive.current) return;
+        if (!alive.current || stopping.current) return;
         setJobId(job.id);
         setDiagnostics(
           (job.llm_calls ?? []).filter((c) => c.validation_status === "failed"),
@@ -83,8 +90,9 @@ export function useConversation() {
           return;
         }
         setThinking(null);
+        active.current = null;
         if (job.status === "succeeded" && job.result) await load(cid);
-        else
+        else if (!job.stopped)
           setError(
             job.failure_reason ||
               "The response could not be completed. You can try a new message.",
@@ -93,7 +101,7 @@ export function useConversation() {
         setPhase("idle");
         ticket.current = null;
       } catch (e) {
-        if (alive.current) {
+        if (alive.current && !stopping.current) {
           setError((e as Error).message);
           pending.current = false;
           setThinking(null);
@@ -103,6 +111,22 @@ export function useConversation() {
     },
     [load],
   );
+  /** Ask the server to stop the job; an answer that was already saved is still shown. */
+  const cancel = useCallback(async (job: number, cid: number) => {
+    try {
+      await request<Status>(`/staff/assistant/jobs/${job}/stop`, "POST");
+      // Reload either way: shows the answer if it finished first, otherwise marks the question stopped.
+      if (alive.current) await load(cid);
+    } catch (e) {
+      if (alive.current) setError((e as Error).message);
+    } finally {
+      active.current = null;
+      stopping.current = false;
+      pending.current = false;
+      ticket.current = null;
+      if (alive.current) { setThinking(null); setPhase("idle"); }
+    }
+  }, [load]);
   useEffect(() => {
     alive.current = true;
     void request<{ items: Conversation[] }>("/staff/assistant/conversations")
@@ -134,6 +158,7 @@ export function useConversation() {
     const text = raw.trim();
     if (!text || pending.current) return;
     pending.current = true;
+    stopping.current = false;
     setPhase("typing");
     setThinking({ current: "Understanding your request", done: [] });
     setError("");
@@ -162,6 +187,8 @@ export function useConversation() {
       );
       if (!alive.current) return;
       await load(cid);
+      // Stop pressed before the job existed: cancel it now instead of waiting for an answer.
+      if (stopping.current) return void (await cancel(job.id, cid));
       await poll(job.id, cid);
     } catch (e) {
       if (alive.current) {
@@ -195,6 +222,12 @@ export function useConversation() {
       ? { ...message, actions: message.actions.map((a) => (a.id === action.id ? action : a)) }
       : message));
   }
+  function stop() {
+    if (!pending.current || stopping.current) return;
+    stopping.current = true;
+    if (timer.current) clearTimeout(timer.current);
+    if (active.current) void cancel(active.current.job, active.current.cid);
+  }
   function clear() {
     if (pending.current) return;
     setDiagnostics([]);
@@ -208,6 +241,7 @@ export function useConversation() {
     messages,
     phase,
     send,
+    stop,
     clear,
     conversations,
     conversation,

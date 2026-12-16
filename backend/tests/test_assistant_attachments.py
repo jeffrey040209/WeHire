@@ -200,3 +200,38 @@ def test_native_assessment_tool_returns_charts_even_when_not_cited():
     assert [r['id'] for r in result['references']]==['application:15']
     assert [r['id'] for r in result['results']]==['result:disc:15','result:iq:15']
     assert AssistantResult.model_validate({'answer':'Old answer','references':[]}).results==[]
+
+
+def test_stop_cancels_queued_and_running_chat_and_discards_late_answers(harness, monkeypatch):
+    h=harness;app,_,_=setup(h,monkeypatch)
+    monkeypatch.setattr(assistant,'get_settings',lambda:Settings(_env_file=None,llm_api_key='synthetic',llm_model='mock'))
+    head=headers(h,'hr');user=h.users['hr'].id
+    cid=assistant.create(h.db,user)['id']
+    # Queued: stopped over HTTP, then a new message can be sent straight away.
+    first=assistant.enqueue(h.db,user,cid,MessageInput(content='First question'),'chat-stop-0001')['id']
+    stopped=h.client.post(f'/staff/assistant/jobs/{first}/stop',headers=head)
+    assert stopped.status_code==200,stopped.text
+    assert stopped.json()['status']=='failed' and stopped.json()['stopped'] and stopped.json()['result'] is None
+    assert h.client.post(f'/staff/assistant/jobs/{first}/stop',headers=head).json()['stopped']
+    assert h.client.post(f'/staff/assistant/jobs/{first}/stop',headers={'Origin':head['Origin']}).status_code==403
+    # Running: the worker's lease is revoked and its late answer is never saved.
+    second=assistant.enqueue(h.db,user,cid,MessageInput(content='Second question'),'chat-stop-0002')['id']
+    worker=job_store.register_worker(h.db,'stop-worker');h.db.commit()
+    lease=jobs.claim(h.db,worker.id);h.db.commit()
+    assert lease.job_id==second
+    assert assistant.stop(h.db,user,second)['stopped']
+    assert not jobs.heartbeat(h.db,lease)
+    assert not jobs.complete(h.db,lease,{'answer':'Too late.','references':[]})
+    assert not jobs.fail(h.db,lease,'execution_failed')
+    h.db.commit()
+    assert job_store.get(h.db,second).failure_code=='cancelled'
+    assert [(m['role'],m['stopped']) for m in assistant.history(h.db,user,cid)['items']]==[('user',True),('user',True)]
+    # Finished answers are kept; other staff cannot stop someone else's job.
+    third=assistant.enqueue(h.db,user,cid,MessageInput(content='Third question'),'chat-stop-0003')['id']
+    lease=jobs.claim(h.db,worker.id);h.db.commit()
+    assert jobs.complete(h.db,lease,{'answer':'Done.','references':[]});h.db.commit()
+    kept=assistant.stop(h.db,user,third)
+    assert kept['status']=='succeeded' and not kept['stopped'] and kept['result']['answer']=='Done.'
+    assert [m['stopped'] for m in assistant.history(h.db,user,cid)['items']]==[True,True,False,False]
+    with pytest.raises(jobs.JobError):
+        assistant.stop(h.db,h.users['manager'].id,third)

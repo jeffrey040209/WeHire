@@ -127,6 +127,7 @@ def history(db, user_id, identifier, limit=50, before_id=None):
     owned(db, user_id, identifier)
     rows = store.messages(db, identifier, limit, before_id)
     cards = assistant_actions.for_messages(db, user_id, rows)
+    stopped = store.stopped_message_ids(db, identifier)
     items = []
     for message in rows:
         visible = references_visible(db, user_id, message.references)
@@ -139,6 +140,7 @@ def history(db, user_id, identifier, limit=50, before_id=None):
             "attachments": [ref for ref in message.references if ref.get("type") == "attachment"] if visible else [],
             "results": [ref for ref in message.references if ref.get("type") == "result"] if visible else [],
             "actions": cards.get(message.id, []) if visible else [],
+            "stopped": message.role == "user" and message.id in stopped,
             "created_at": display_datetime(message.created_at),
         })
     return {
@@ -214,6 +216,21 @@ def enqueue(db, user_id, identifier, payload, key):
     return {"id": job.id, "status": job.status, "replayed": not created}
 
 
+def stop(db, user_id, identifier):
+    """Stop the requester's own unanswered chat job. If the answer was saved first, it is kept."""
+    job = job_store.get(db, identifier, lock=True)
+    if (
+        job is None
+        or job.task_type != "assistant.chat"
+        or job.requested_by_id != user_id
+    ):
+        raise jobs.JobError(404, "Job not found")
+    owned(db, user_id, job.payload.get("conversation_id"))
+    jobs.cancel(db, job)
+    db.commit()
+    return job_status(db, user_id, identifier)
+
+
 def job_status(db, user_id, identifier):
     job = job_store.get(db, identifier)
     if (
@@ -240,6 +257,7 @@ def job_status(db, user_id, identifier):
         "id": job.id,
         "status": job.status,
         "failure_reason": jobs.FAILURE_MESSAGES.get(job.failure_code),
+        "stopped": job.failure_code == "cancelled",
         "result": data,
         "tool_calls": [
             {

@@ -6,7 +6,7 @@ ACTIONS = frozenset({"external.resume_uploaded","discovery.queued", "discovery.c
     "vacancy.draft_created", "vacancy.context_selected", "vacancy.context_removed", "vacancy.context_repinned", "vacancy.approved", "vacancy.draft_discarded", "vacancy.archived", "scorecard.proposal_saved", "scorecard.applied", "resume.matching_saved", "resume.evidence_saved", "resume.submitted", "resume.replaced", "resume.upload_replayed", "resume.duplicate_received"})
 STATES = frozenset({"queued", "running", "succeeded", "failed"})
 REASONS = frozenset({"discovery_disabled", "research_configuration", "research_budget", "research_temporary", "research_request", "research_response", "research_interrupted", "draft_inputs_changed", "rag_inputs_unavailable", "rag_parse_failed", "rag_invalid_vectors", "rag_embedding_failed","demo_transient", "demo_failed", "handler_unavailable", "invalid_payload",
-    "lease_expired", "scope_revoked", "task_timeout", "worker_shutdown", "execution_failed", "llm_logging_failed", "llm_call_conflict", "provider_configuration", "provider_request", "provider_temporary", "invalid_model_output", "document_unavailable", "parse_failed", "source_limit", "ocr_unavailable", "ocr_page_limit", "render_failed", "unreadable_scan", "no_source_text"})
+    "lease_expired", "scope_revoked", "cancelled", "task_timeout", "worker_shutdown", "execution_failed", "llm_logging_failed", "llm_call_conflict", "provider_configuration", "provider_request", "provider_temporary", "invalid_model_output", "document_unavailable", "parse_failed", "source_limit", "ocr_unavailable", "ocr_page_limit", "render_failed", "unreadable_scan", "no_source_text"})
 
 
 def record(db, action, *, actor_id=None, vacancy_id=None, application_id=None, configuration_id=None,

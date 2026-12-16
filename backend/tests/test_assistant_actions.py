@@ -170,12 +170,18 @@ def test_confirmed_card_reports_job_progress_and_salary_range(harness, monkeypat
     job.status = "succeeded"
     h.db.add(JobResult(job_id=job.id, data={"as_of": "2026-12-14", "interpretation": {"summary": "Junior roles cluster near MYR 5k."},
         "calculation": {"status": "proposal", "minimum": 4500.0, "maximum": 5500.0, "currency": "MYR", "period": "month",
-            "included": [{"source_id": "source-4"}, {"source_id": "source-6"}, {"source_id": "source-7"}]}}))
+            "included": [{"source_id": "source-4", "minimum": "4000.00", "maximum": "5000.00"}, {"source_id": "source-6"},
+                {"source_id": "source-7"}]},
+        "sources": [{"source_id": "source-4", "url": "https://www.example.my/guide", "title": "Salary  guide 2026"},
+            {"source_id": "source-6", "url": "javascript:alert(1)", "title": "Unsafe"}]}))
     h.db.commit()
     progress = h.client.get(url).json()["progress"]
     assert progress["status"] == "succeeded" and progress["salary"] == {"status": "proposal", "minimum": 4500.0, "maximum": 5500.0,
         "currency": "MYR", "period": "month", "sources": 3, "summary": "Junior roles cluster near MYR 5k.", "as_of": "2026-12-14",
-        "issue": None, "required": None, "market": False}
+        "issue": None, "required": None, "market": False,
+        # Only sources with a web link are listed (source-7 has no page, source-6 an unsafe URL).
+        "evidence": [{"title": "Salary guide 2026", "url": "https://www.example.my/guide", "site": "example.my",
+            "minimum": "4000.00", "maximum": "5000.00"}]}
     h.login("carol")
     assert h.client.get(url).status_code in {403, 404}
 

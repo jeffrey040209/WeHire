@@ -244,6 +244,33 @@ function SalaryResult({ value }: { value: SalaryOutcome }) {
     <p className="mt-0.5 text-xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">{value.currency} {money(value.minimum)}–{money(value.maximum)}<span className="ml-1 text-xs font-medium text-slate-500">/ {value.period}</span></p>
     <p className="mt-1 text-[11.5px] text-slate-500">AI estimate from {value.sources} comparable public {value.sources === 1 ? "source" : "sources"}{value.as_of ? ` · ${value.as_of}` : ""}. {value.market ? "For reference only; not linked to a vacancy." : "Review and apply it in the vacancy studio."}</p>
     {value.summary && <p className="mt-2 text-[12px] leading-5 text-slate-600 dark:text-white/70"><EmphasizedText text={value.summary} /></p>}
+    <SalarySources value={value} />
+  </div>;
+}
+
+function SalarySources({ value }: { value: SalaryOutcome }) {
+  const rows = (value.evidence ?? []).filter(row => /^https?:\/\//.test(row.url));
+  if (!rows.length) return null;
+  const band = (row: (typeof rows)[number]) => {
+    const low = Number(row.minimum), high = Number(row.maximum);
+    if (!row.minimum || !row.maximum || !Number.isFinite(low) || !Number.isFinite(high)) return null;
+    return low === high ? `${value.currency} ${money(low)}` : `${value.currency} ${money(low)}–${money(high)}`;
+  };
+  return <div className="mt-3 border-t border-brand-100 pt-2.5 dark:border-white/10">
+    <p className="text-[10.5px] font-medium text-slate-500 dark:text-white/55">Sources used</p>
+    <ol className="mt-1.5 space-y-1.5">
+      {rows.map((row, index) => <li key={row.url + index} className="flex min-w-0 items-baseline gap-2 text-[12px] leading-5">
+        <span className="w-3.5 shrink-0 text-right tabular-nums text-slate-400 dark:text-white/40">{index + 1}</span>
+        <span className="min-w-0 flex-1">
+          <a href={row.url} target="_blank" rel="noopener noreferrer" title={row.title}
+            className="group inline-flex max-w-full items-baseline gap-0.5 font-medium text-slate-800 underline decoration-brand-200 underline-offset-2 hover:text-brand-700 hover:decoration-brand-400 dark:text-white/90 dark:decoration-white/25 dark:hover:text-white">
+            <span className="truncate">{row.title}</span>
+            <ArrowUpRight aria-hidden className="size-3 shrink-0 self-center text-slate-400 group-hover:text-brand-600 dark:text-white/45" />
+          </a>
+          <span className="block truncate text-[11px] text-slate-500 dark:text-white/50">{row.site}{band(row) ? ` · ${band(row)} / ${value.period}` : ""}</span>
+        </span>
+      </li>)}
+    </ol>
   </div>;
 }
 

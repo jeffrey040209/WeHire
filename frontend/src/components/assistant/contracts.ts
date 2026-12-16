@@ -31,6 +31,8 @@ export type SalaryOutcome = {
   issue?: string | null; required?: number | null;
   /** Market research for a role title, not a vacancy: shown for reference only. */
   market?: boolean;
+  /** The public sources the range was computed from, each with the band it gave. */
+  evidence?: { title: string; url: string; site: string; minimum: string | null; maximum: string | null }[];
 };
 export type ActionProgress = {
   status: "queued" | "running" | "succeeded" | "failed" | "cancelled" | string;

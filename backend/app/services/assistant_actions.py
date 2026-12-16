@@ -7,6 +7,7 @@ deterministically per card so a double click or retry cannot act twice.
 
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from urllib.parse import urlparse
 from pydantic import ValidationError
 from app.agents.model_client import configured
 from app.core.config import get_settings
@@ -445,6 +446,21 @@ def discovery_progress(db, row):
     return value
 
 
+def salary_evidence(data, calculation):
+    """The public sources the range was computed from, each with the band it gave."""
+    pages = {page.get("source_id"): page for page in data.get("sources") or [] if isinstance(page, dict)}
+    rows = []
+    for item in (calculation.get("included") or [])[:10]:
+        page = pages.get(item.get("source_id")) or {}
+        url = page.get("url")
+        if not isinstance(url, str) or not url.startswith(("https://", "http://")) or len(url) > 2000:
+            continue
+        rows.append({"title": clip(page.get("title") or urlparse(url).hostname, 160), "url": url,
+            "site": clip((urlparse(url).hostname or "").removeprefix("www."), 80),
+            "minimum": item.get("minimum"), "maximum": item.get("maximum")})
+    return rows
+
+
 def job_outcome(db, row, job):
     """A compact, display-ready summary of a finished job, per card type."""
     result = job_store.result(db, job.id)
@@ -456,7 +472,7 @@ def job_outcome(db, row, job):
         return {"salary": {key: calculation.get(key) for key in ("status", "minimum", "maximum", "currency", "period")} | {
             "sources": len(calculation.get("included") or []), "summary": None if issue else interpretation.get("summary"),
             "as_of": data.get("as_of"), "issue": issue, "required": calculation.get("required_sources"),
-            "market": row.vacancy_id is None}}
+            "market": row.vacancy_id is None, "evidence": salary_evidence(data, calculation)}}
     if row.tool == "draft_interview_questions":
         questions = (data.get("proposal") or {}).get("questions") or []
         return {"questions": [{"question": clip(q.get("question"), 400), "topic": clip(q.get("topic"), 80)} for q in questions[:15]]}

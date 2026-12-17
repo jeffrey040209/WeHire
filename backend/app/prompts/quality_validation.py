@@ -10,8 +10,19 @@ Report only concrete problems, each as one issue:
   months from employment start/end dates; "Present" means the supplied today date), education
   level, field of study, CGPA/grades, certifications, licences, languages, location or any other
   stated detail. Cite the resume evidence that shows the conflict. Not stated in the resume is NOT
-  a contradiction. Experience is lenient: about half or more of the required years is acceptable
-  (for example 0.5 years for a 1 year minimum); only report experience far below that.
+  a contradiction.
+  Experience answers are lenient. Check them in this order:
+  1. Add up the months of all relevant work: full-time, part-time, contract, freelance and
+     internships all count, and overlapping periods count once. Work is relevant when it is in the
+     same field or uses the role's main skills; do not discount it for being an internship.
+  2. Compare the total with HALF of the required time: 6 months for a 1 year minimum, 1 year for
+     2 years, 1.5 years for 3 years.
+  3. If the total reaches that half, the "yes" answer is acceptable: report nothing, even when the
+     total is below the full requirement. For example, a 6-month internship plus 6 months in a job
+     (about 1 year) fully supports a 1 year minimum.
+  4. Report answer_contradiction only when the total is clearly below half, for example 3 months
+     against a 1 year minimum, or only a short internship against 3+ years.
+  Never report an experience issue whose own summary shows the total reaches half the requirement.
 - unsupported_claim: a rating explanation (criterion_id), strength, gap or rationale states a fact
   the evidence does not show, or misquotes it.
 - rating_inconsistency: a rating (criterion_id) does not fit its anchor, its cited evidence or the

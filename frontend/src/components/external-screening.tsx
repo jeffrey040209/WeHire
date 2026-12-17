@@ -12,7 +12,7 @@ type Intake = { application_id: number; name: string; document: { original_filen
 
 const LIMIT = 20;
 const ACCEPT = [".pdf", ".docx"];
-const RESUME_COLUMNS = "@2xl:grid-cols-[1rem_minmax(0,1fr)_7.25rem_6.25rem_6rem_9.5rem] @2xl:gap-x-3";
+const RESUME_COLUMNS = "@2xl:grid-cols-[1rem_minmax(0,1fr)_8.75rem_6.25rem_6rem_9.5rem] @2xl:gap-x-3";
 const STAGES: Record<string, string> = {
   "resume.extract": "Reading the resume", "resume.match": "Scoring against the scorecard",
   "resume.recommend": "Preparing the recommendation", "resume.validate": "Checking quality",
@@ -157,7 +157,7 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
                 <p className="truncate text-sm font-medium" title={row.document?.original_filename ?? row.name}>{row.document?.original_filename ?? row.name}</p>
                 <p className={cn("mt-0.5 text-xs", state.tone === "attention" ? "text-amber-700 dark:text-amber-300" : "text-slate-500")}>{state.detail}</p>
               </div>
-              <span className="col-start-2 @2xl:col-start-auto"><span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", TONES[state.tone])}><span aria-hidden className={cn("size-1.5 rounded-full", DOTS[state.tone])} />{state.label}</span></span>
+              <span className="col-start-2 @2xl:col-start-auto"><span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", TONES[state.tone])}><span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOTS[state.tone])} />{state.label}</span></span>
               <span className={cn("whitespace-nowrap text-sm font-semibold tabular-nums", score == null && "hidden font-normal text-slate-500 @2xl:block")}>
                 {score == null ? "—" : <><span className="mr-2 text-xs font-medium text-slate-500 @2xl:sr-only">Screening score</span>{score} / 100</>}
               </span>

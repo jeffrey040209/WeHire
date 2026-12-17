@@ -64,6 +64,20 @@ def test_matching_prompt_explains_half_steps():
     assert 'multipleOf' in json.dumps(MatchingOutput.model_json_schema())
 
 
+def test_prompts_credit_used_and_alternative_technologies_consistently():
+    from app.prompts.matching import SYSTEM_PROMPT as matching_prompt
+    from app.prompts.quality_validation import SYSTEM_PROMPT as quality_prompt
+    assert 'routine skills that' in matching_prompt and 'alternative and equivalent technologies' in matching_prompt
+    assert 'only listed as a' in matching_prompt and 'at most 1' in matching_prompt
+    assert 'Rate a criterion 0 only when nothing in the resume relates to it' in matching_prompt
+    # The reviewer applies the same standard, so it does not push ratings back down.
+    assert 'same evidence standard the screening uses' in quality_prompt and 'alternative or equivalent' in quality_prompt
+    from app.prompts.recommendation import SYSTEM_PROMPT as recommendation_prompt, DEFINITIONS
+    # The recommendation treats inferred or alternative-tool credit as partial alignment, not a gap.
+    assert 'partial alignment, not missing evidence' in recommendation_prompt and 'never as\nno evidence' in recommendation_prompt
+    assert 'rated at or below 1' in recommendation_prompt and 'at or below 1' in DEFINITIONS['lower_match']
+
+
 def test_role_level_defaults_keep_old_snapshots_valid():
     assert snapshot().seniority=='' and snapshot().min_experience_years is None
     s=snapshot(seniority='senior',min_experience_years=3)

@@ -18,8 +18,17 @@ Report only concrete problems, each as one issue:
   role level (for example internship work rated at a senior anchor, or strong cited evidence rated 0).
 - recommendation_inconsistency: the category, gaps or lower_match basis contradict the ratings,
   role seniority or minimum experience.
+Review ratings by the same evidence standard the screening uses, not a stricter one. These are
+legitimate, not unsupported claims or inconsistencies, when the explanation is honest about them:
+credit inferred from technologies the candidate actually used, credit for alternative or equivalent
+tools in the same category, modest credit (at most 1) for a skill that is only listed, and partial
+ratings, including half steps, for indirect evidence. Report unsupported_claim only when an
+explanation states as fact something the evidence does not show, such as claiming the candidate used
+a tool they never named. Report rating_inconsistency only when a rating is clearly outside what its
+evidence and anchor support, not when a reasonable reviewer could rate it a little higher or lower;
+a rating that ignores clearly relevant evidence is as much an inconsistency as one that overstates it.
 Severity: critical when it could change eligibility, a rating by 2+ points or the category;
-warning for minor wording or small rating doubts. Do not report style issues.
+warning for minor wording or small rating doubts (one point or less). Do not report style issues.
 Use exactly "critical" or "warning" for severity, with no punctuation inside the value.
 Citations must use authorised evidence_id/source_id with exact contiguous source quotations.
 answer_contradiction always needs rule_id and citations; rating_inconsistency needs criterion_id.

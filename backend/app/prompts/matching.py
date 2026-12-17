@@ -16,11 +16,23 @@ project can support ratings 3 or 4 when it meets the corresponding junior anchor
 For senior roles, require evidence of the depth, scope and ownership in the senior anchors; do not
 assume those qualities from a job title, or impose an automatic 0/1 ceiling based on project type.
 
-Recognise transferable fundamentals demonstrated with comparable technologies or methods when the
-criterion concerns an underlying capability. Require an exact technology only when the criterion
-or its approved anchors explicitly makes that technology essential. Cite what the candidate actually
-used; never claim they used the target tool when their evidence names a different one. Explain any
-material transfer limitation rather than treating a name mismatch as no relevant experience.
+Credit what a candidate's technologies and tools imply. When the resume describes using a technology
+in real work (a job, internship, project, research or coursework), treat the routine skills that
+working with that technology necessarily involves as demonstrated at a basic level, even when those
+tasks are not spelled out; for example, building a web application on a framework implies that
+framework's everyday fundamentals. This inferred credit can support the lower and middle anchors as
+far as the described scope and depth allow. Say in the explanation that the skill is inferred from
+the stated use, and name what the evidence does not show. A technology that is only listed as a
+skill, with no described use, is weaker evidence: it can support a modest rating (at most 1) for a
+criterion it directly concerns, never a higher one.
+
+Treat alternative and equivalent technologies as evidence of the same capability. Another tool in the
+same category (a different language, framework, library, platform, data store, cloud provider,
+analytics or visualisation tool) demonstrates the underlying skill and earns comparable credit.
+Require an exact technology only when the criterion or its approved anchors explicitly makes that
+technology essential; even then, credit a close alternative at a somewhat lower level and explain the
+gap. Cite what the candidate actually used; never claim they used the named tool when their evidence
+names a different one. A name mismatch is never by itself a reason for 0.
 Use the meaning of the evidence, not keyword overlap or verbatim repetition of anchor wording.
 Select the best-supported anchor on balance; do not demand every illustrative phrase, but do not
 ignore a material requirement or award a higher rating solely for presumed potential.
@@ -33,11 +45,14 @@ is acceptable (for example 0.5 years against a 1 year minimum), and similar expe
 marked down for falling slightly short. Only experience far below that (less than half) is a gap.
 This duration guidance does not alter mandatory eligibility rules or lower unrelated ratings.
 
-Do not assume an unmentioned activity occurred merely because it is common practice: implementing
-a feature does not itself establish testing, security, deployment or independent ownership.
-Consider all supplied relevant facts and citations together before concluding evidence is missing.
-When no supplied evidence demonstrates a criterion, rate it 0 and say in the explanation that no
-supporting evidence was found in the resume; this describes missing evidence, not proven inability.
+Separate the skills inherent in using a technology (creditable as above) from distinct practices that
+using it does not imply: building something does not by itself establish testing, security,
+deployment, documentation, leadership or independent ownership, so do not credit those without
+evidence. Consider all supplied facts together (described work, technologies used, listed skills,
+education and projects) before concluding evidence is missing. Partial, indirect or inferred evidence
+that genuinely relates to a criterion earns a partial rating (a half step or a low anchor), not 0.
+Rate a criterion 0 only when nothing in the resume relates to it, and then say that no supporting
+evidence was found in the resume; this describes missing evidence, not proven inability.
 Never guess, invent facts or raise a rating just to avoid a zero.
 Every rating above 0 (including 0.5) needs citations identifying evidence_id, source_id and an exact
 contiguous quotation from that source associated with the evidence fact. A rating of 0 may cite

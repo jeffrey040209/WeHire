@@ -4,11 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
-import { ArrowLeft, BriefcaseBusiness, Check, ChevronDown, ClipboardList, Eye, LayoutDashboard, MessagesSquare, PencilLine, UsersRound, ShieldAlert, ShieldCheck, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BriefcaseBusiness, Check, ChevronDown, ClipboardList, Eye, LayoutDashboard, MessagesSquare, PencilLine, SlidersHorizontal, UsersRound, ShieldAlert, ShieldCheck, type LucideIcon } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
 import { UserMenu } from "@/components/user-menu";
 import { ExternalScreening } from "@/components/external-screening";
 import { PotentialCandidates } from "@/components/potential-candidates";
+import { ScorecardReview } from "@/components/scorecard-review";
 import { VacancyPreview } from "@/components/vacancy-workspace";
 import { Alert, Badge, Skeleton } from "@/components/ui/feedback";
 import { Reveal, popHidden, popShown, popTransition } from "@/components/ui/motion";
@@ -31,8 +32,8 @@ type Overview = {
   configuration: Configuration | null; rules: Rule[]; questionnaire: Questionnaire | null;
   interview_sets: InterviewSet[]; criterion_names: Record<string, string>;
 };
-type Tab = "preview" | "questions" | "interview" | "potential" | "external";
-const TABS: Tab[] = ["preview", "questions", "interview", "potential", "external"];
+type Tab = "preview" | "scorecard" | "questions" | "interview" | "potential" | "external";
+const TABS: Tab[] = ["preview", "scorecard", "questions", "interview", "potential", "external"];
 
 const statusTone = { draft: "warning", approved: "success", archived: "neutral" } as const;
 const back = "/admin?section=vacancies";
@@ -61,6 +62,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
   const savedSets = data?.interview_sets.filter(set => set.saved).length ?? 0;
   const allTabs: [Tab, string, LucideIcon, string | null][] = [
     ["preview", "Preview", Eye, config ? `v${config.version}` : null],
+    ["scorecard", "Scorecard", SlidersHorizontal, config?.criteria.length ? String(config.criteria.length) : null],
     ["questions", "Mandatory questions", ClipboardList, data?.questionnaire ? String(questions) : null],
     ["interview", "Interview questions", MessagesSquare, data?.interview_sets.length ? String(data.interview_sets[0]?.questions.length ?? 0) : null],
     ["potential", "Potential candidates", UsersRound, null],
@@ -109,7 +111,8 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
         <section id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
           <motion.div key={`${tab}-${config?.id}`} initial={popHidden} animate={popShown} transition={popTransition()}>
             {!config ? <Empty icon={BriefcaseBusiness} title="No configuration yet" body="This vacancy has no role brief. Staff assigned to it can start one in the vacancy studio." />
-              : tab === "preview" ? <VacancyPreview brief={editableBrief(config)} version={config} />
+              : tab === "preview" ? <VacancyPreview brief={editableBrief(config)} version={config} scorecard={false} />
+              : tab === "scorecard" ? <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardReview version={config} /></div>
               : tab === "external" ? <ExternalScreening vacancyId={vacancyId} approved={data.status === "approved" && config.status === "approved"} />
               : tab === "potential" ? <PotentialCandidates key={config.id} vacancyId={vacancyId} configurationId={config.id} approved={config.status === "approved"} />
               : tab === "questions" ? <MandatoryQuestions rules={data.rules} questionnaire={data.questionnaire} approved={config.status === "approved"} />

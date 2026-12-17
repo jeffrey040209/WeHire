@@ -94,12 +94,10 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
         {error && <Alert className="mt-4" action={<button className="underline" onClick={() => void reload()}>Retry</button>}>{error}</Alert>}
         {loading ? <div role="status" className="flex items-center justify-center gap-3 py-20 text-sm text-slate-500"><Spinner />Loading vacancies…</div> : rows.length ? <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{rows.map((v, index) => <motion.button key={v.id} initial={{ opacity: 0, y: 32, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: Math.min(index, 8) * 0.08, opacity: { duration: 0.6, delay: Math.min(index, 8) * 0.08 } }} onClick={() => open(v.id)} className={cn(interactiveCardClass, "group flex flex-col overflow-hidden p-5 text-left")}>
           <span aria-hidden className={cn("pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br to-transparent to-60% opacity-80", tints[index % tints.length])} />
+          {v.is_external && <span className="pointer-events-none absolute right-0 top-0 z-10 whitespace-nowrap bg-violet-700 py-1.5 pl-5 pr-6 text-[0.7rem] font-semibold text-white [clip-path:polygon(10px_0,100%_0,100%_100%,10px_100%,0_50%)]">External vacancy</span>}
           <div className="flex items-center justify-between gap-2">
             <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white/70 text-slate-700 shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:text-white dark:ring-white/10"><BriefcaseBusiness aria-hidden className="size-5" /></span>
-            <div className="flex flex-wrap justify-end gap-1.5">
-              {v.is_external && <Badge tone="brand">External vacancy</Badge>}
-              <Badge tone={statusTone[v.status]} dot>{v.status}</Badge>
-            </div>
+            <Badge tone={statusTone[v.status]} dot className={cn(v.is_external && "self-end")}>{v.status}</Badge>
           </div>
           <h2 className="mt-5 break-words text-lg font-semibold">{v.title}</h2><p className="mt-2 flex items-center gap-2 text-xs text-slate-500"><RecordId value={v.id} />{v.details?.seniority && <span className="capitalize">{v.details.seniority}</span>}</p>
           {v.details && <CardDetails details={v.details} />}
@@ -434,12 +432,12 @@ function DockedTabs({ tab, onSelect, onTop, external = false }: { external?: boo
 }
 
 
-/** The candidate-facing role summary plus the saved scorecard; shared with the read-only admin overview. */
-export function VacancyPreview({ brief, version, dirty = false }: { brief: Brief; version?: Configuration; dirty?: boolean }) {
+/** The candidate-facing role summary plus the saved scorecard; the admin overview shows the scorecard in its own tab. */
+export function VacancyPreview({ brief, version, dirty = false, scorecard = true }: { brief: Brief; version?: Configuration; dirty?: boolean; scorecard?: boolean }) {
   return <div className={cn(cardClass, "space-y-6 p-5 sm:p-7")}>
     <div><Badge tone="brand">{dirty ? "Unsaved preview" : `Version ${version?.version}`}</Badge><h2 className="mt-4 text-2xl font-semibold">{brief.title}</h2><div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"><span className="inline-flex items-center gap-1.5 text-slate-500"><MapPin aria-hidden className="size-4" />{brief.location || "Location needed"}</span><span aria-hidden className="hidden h-4 w-px bg-slate-200 sm:block" /><ul aria-label="Role details" className="flex flex-wrap gap-2"><MetaChip icon={TrendingUp} label="Level" value={brief.seniority} missing="Level needed" /><MetaChip icon={BriefcaseBusiness} label="Type" value={brief.employment_type.replaceAll("_", " ")} missing="Type needed" />{brief.min_cgpa != null && <MetaChip icon={GraduationCap} label="Min. CGPA" value={formatCgpa(brief.min_cgpa)} missing="" plain />}{brief.min_experience_years != null && <MetaChip icon={Hourglass} label="Experience" value={formatExperience(brief.min_experience_years)} missing="" plain />}{brief.work_mode && <MetaChip icon={Building2} label="Work mode" value={workModeLabel(brief.work_mode)} missing="" />}{formatSalary(brief) && <MetaChip icon={Wallet} label="Salary" value={formatSalary(brief)} missing="" plain />}</ul></div></div>
     {([ ["Job description", brief.jd], ["Responsibilities", brief.responsibilities] ] as const).map(([title, value]) => <section key={title}><h3 className="text-sm font-semibold">{title}</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">{value || "Not yet provided"}</p></section>)}
-    <div className="border-t border-slate-200/70 pt-6"><ScorecardReview version={version} dirty={dirty} /></div>
+    {scorecard && <div className="border-t border-slate-200/70 pt-6"><ScorecardReview version={version} dirty={dirty} /></div>}
   </div>;
 }
 

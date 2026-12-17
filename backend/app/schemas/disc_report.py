@@ -45,7 +45,7 @@ class DiscReportSnapshot(Input):
     base_url: str
     temperature: float = Field(ge=0, le=1)
     max_tokens: int = Field(ge=1, le=3000)
-    timeout_seconds: float = Field(gt=0, le=60)
+    timeout_seconds: float = Field(gt=0, le=300)
 
 
 class DiscReportResult(Input):

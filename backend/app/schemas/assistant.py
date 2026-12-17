@@ -100,7 +100,7 @@ class AssistantSnapshot(Input):
     base_url: str
     temperature: float | None = None
     max_tokens: int = Field(default=2000, ge=1, le=8000)
-    timeout_seconds: int = Field(ge=1, le=60)
+    timeout_seconds: int = Field(ge=1, le=300)
     configuration_id: None = None
     source_revision: None = None
     parent_job_id: None = None

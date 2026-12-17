@@ -139,7 +139,7 @@ class DraftSnapshot(Input, RetiredRepairCompatibility):
     model: str
     base_url: str
 
-    timeout_seconds: int = Field(ge=1, le=60)
+    timeout_seconds: int = Field(ge=1, le=300)
     temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
     max_tokens: int = Field(ge=1, le=32768)
     parent_job_id: int | None = None

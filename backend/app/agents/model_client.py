@@ -65,7 +65,7 @@ class AlibabaChatModel(BaseChatModel):
     base_url: str | None = None
     temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
     max_tokens: int = Field(default=8000, ge=1, le=32768, strict=True)
-    timeout: float = Field(default=45, gt=0, le=60, allow_inf_nan=False)
+    timeout: float = Field(default=45, gt=0, le=300, allow_inf_nan=False)
     max_retries: Literal[0] = 0
     _request: object = PrivateAttr()
 

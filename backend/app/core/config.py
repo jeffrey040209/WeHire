@@ -59,7 +59,9 @@ class Settings(BaseSettings):
     llm_model: str = Field(default="deepseek-v4.1-flash", min_length=1, max_length=100)
     llm_temperature: float = Field(default=0.1, ge=0, lt=2, allow_inf_nan=False)
     llm_max_tokens: int = Field(default=8000, ge=1, le=32768)
-    scorecard_timeout_seconds: int = Field(default=45, ge=1, le=60)
+    # Per AI request, for every agent. Self-hosted models may need more than hosted APIs (up to 300s).
+    # A request is still cut off when its job reaches JOB_MAX_RUNTIME_SECONDS, so raise that too.
+    scorecard_timeout_seconds: int = Field(default=45, ge=1, le=300)
 
     tavily_api_key: SecretStr | None = None
     tavily_monthly_search_limit: int = Field(default=1000, ge=0, le=1000)

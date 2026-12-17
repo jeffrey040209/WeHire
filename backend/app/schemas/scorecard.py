@@ -58,7 +58,7 @@ class GenerationSnapshot(Input, StoredAICompatibility):
 
     temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
     max_tokens: int = Field(default=8000, ge=1, le=32768, strict=True)
-    timeout_seconds: int = Field(ge=1, le=60, strict=True)
+    timeout_seconds: int = Field(ge=1, le=300, strict=True)
     parent_job_id: int | None = None
     instruction: str = Field(default="", max_length=4000)
     previous_proposal: Proposal | None = None

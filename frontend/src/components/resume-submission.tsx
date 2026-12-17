@@ -43,6 +43,8 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
   const [maxBytes,setMaxBytes]=useState(10485760);const [versions,setVersions]=useState<Resume[]>([]);
   const [file,setFile]=useState<File|null>(null);const [progress,setProgress]=useState(0);
   const [busy,setBusy]=useState(false);const [uploaded,setUploaded]=useState(false);const [loading,setLoading]=useState(true);const [historyLoading,setHistoryLoading]=useState(false);
+  const [submittedApplication,setSubmittedApplication]=useState<number|null>(null);
+  const clearSubmission=useCallback((id:number)=>setSubmittedApplication(current=>current===id?null:current),[]);
   const [error,setError]=useState("");const [notice,setNotice]=useState("");
   const [preview,setPreview]=useState<TextPreview|null>(null);const [reading,setReading]=useState<number|null>(null);
   const pendingKey=useRef<string|null>(null);const [answersPending,setAnswersPending]=useState(false);
@@ -76,6 +78,7 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
       const result=await transfer(`/applications/${application}/resumes`,file,pendingKey.current,csrf.csrf_token,setProgress);
       const history=await request<{items:Resume[]}>(`/applications/${application}/resumes`);setVersions(history.items);setBindings(rows=>rows.map(row=>String(row.application_id)===application?{...row,can_submit:false}:row));
       setNotice(result.duplicate?"This resume is already saved. No duplicate version was created.":"");
+      if(result.created||result.replayed)setSubmittedApplication(Number(application));
       pendingKey.current=null;setFile(null);setUploaded(true);
     }catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
@@ -97,7 +100,7 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
       <Reveal className="feature-panel relative mt-5 overflow-hidden rounded-[2rem] p-7 text-white shadow-lift sm:p-9"><div aria-hidden className="grid-fade absolute inset-0"/><div className="relative"><Badge tone="neutral" className="bg-white/15 text-white">Candidate · Resume</Badge><h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Your experience starts here.</h1><p className="mt-3 max-w-xl text-sm leading-7 text-white/80">Submit your resume securely for the vacancy you selected. You can replace it later while retaining your earlier submissions.</p></div></Reveal>
       {error&&<Alert className="mt-5">{error}</Alert>}
       {notice&&<Alert tone="info" className="mt-5">{notice}</Alert>}
-      {application&&versions.length>0&&<div className="mt-5"><ApplicationCompletion key={application} applicationId={Number(application)} refresh={versions[0]?.id} roleTitle={selected?.role_title}/></div>}
+      {application&&versions.length>0&&<div className="mt-5"><ApplicationCompletion key={application} applicationId={Number(application)} submitted={submittedApplication===Number(application)} onSubmissionChecked={clearSubmission} current="resume" roleTitle={selected?.role_title}/></div>}
       {loading?<div role="status" className="flex items-center gap-3 py-14"><Spinner/>Loading your submission options…</div>:!bindings.length?<section className={cn(cardClass,"mt-6 p-8 text-center")}><LockKeyhole aria-hidden className="mx-auto size-10 text-brand-500"/><h2 className="mt-4 text-lg font-semibold">Choose a vacancy to get started</h2><p className="mx-auto mt-2 max-w-lg text-sm leading-7 text-slate-500">Explore approved vacancies, choose a role and continue directly to resume upload.</p><Link href="/candidate/vacancies" className={buttonClass({className:"mt-5"})}>Explore vacancies</Link></section>:<div className="mt-6 grid gap-5 lg:grid-cols-[1.2fr_1fr]">
         <section className={cn(cardClass,"p-5 sm:p-7")}>
           <h2 className="text-lg font-semibold">Upload your resume</h2><p className="mt-1 text-sm leading-6 text-slate-500">PDF or DOCX · maximum {(maxBytes/1048576).toFixed(0)} MB · no password protection. Check your file carefully: submitted resumes cannot be replaced.</p>
@@ -118,7 +121,7 @@ export function ResumeSubmission({user,initialApplicationId}:{user:Identity;init
             </section>}</li>)}</ul>}
         </section>
       </div>}
-      {selected && <MandatoryAnswers key={selected.application_id} applicationId={selected.application_id} onPendingChange={setAnswersPending} />}
+      {selected && <MandatoryAnswers key={selected.application_id} applicationId={selected.application_id} onPendingChange={setAnswersPending} onSubmitted={setSubmittedApplication} />}
     </main>
   </div>;
 }

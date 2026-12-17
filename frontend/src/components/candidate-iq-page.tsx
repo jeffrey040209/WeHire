@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect,useState } from "react";
+import { useCallback,useEffect,useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
 import { UserMenu } from "@/components/user-menu";
@@ -16,7 +16,9 @@ type Context={application_id:number;role_title:string};
 export function CandidateIqPage({user,initialApplicationId}:{user:Identity;initialApplicationId?:string}){
  const [contexts,setContexts]=useState<Context[]>([]),[application,setApplication]=useState("");
  const [loading,setLoading]=useState(true),[error,setError]=useState("");
- const [dirty,setDirty]=useState(false),[refresh,setRefresh]=useState(0);
+ const [dirty,setDirty]=useState(false),[submittedApplication,setSubmittedApplication]=useState<number|null>(null);
+ const clearSubmission=useCallback((id:number)=>setSubmittedApplication(current=>current===id?null:current),[]);
+ const onComplete=useCallback(()=>setSubmittedApplication(Number(application)),[application]);
  useEffect(()=>{let active=true;request<{items:Context[]}>("/candidate/resume-contexts").then(result=>{if(active){setContexts(result.items);setApplication(initialApplicationId?(result.items.some(row=>String(row.application_id)===initialApplicationId)?initialApplicationId:""):String(result.items[0]?.application_id||""));}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[initialApplicationId]);
  const selected=contexts.find(row=>String(row.application_id)===application);
  return <div data-theme="candidate" className="min-h-dvh text-slate-900"><AppHeader caption="IQ test" account={<UserMenu user={user}/>}/>
@@ -32,8 +34,8 @@ export function CandidateIqPage({user,initialApplicationId}:{user:Identity;initi
     :!contexts.length?<section className={cn(cardClass,"mt-6 p-8 text-center")}><h2 className="text-lg font-semibold">Apply to a vacancy first</h2><p className="mt-2 text-sm text-slate-500">Your test result belongs to an application.</p><Link href="/candidate/vacancies" className={buttonClass({className:"mt-5"})}>Explore vacancies</Link></section>
     :<div className="mt-6 space-y-5">
      {contexts.length>1&&<label className="block text-sm font-medium">Application for your IQ test<select aria-label="IQ test application" disabled={dirty} className={cn(inputClass,"mt-2 h-12")} value={application} onChange={event=>setApplication(event.target.value)}>{contexts.map(row=><option key={row.application_id} value={row.application_id}>{row.role_title} · Application {row.application_id}</option>)}</select></label>}
-     {application&&<><ApplicationCompletion key={`completion-${application}`} applicationId={Number(application)} refresh={refresh} current="iq" roleTitle={selected?.role_title}/>
-      <IqTest key={`iq-${application}`} applicationId={Number(application)} onPendingChange={setDirty} onComplete={()=>setRefresh(value=>value+1)}/></>}
+     {application&&<><ApplicationCompletion key={`completion-${application}`} applicationId={Number(application)} submitted={submittedApplication===Number(application)} onSubmissionChecked={clearSubmission} current="iq" roleTitle={selected?.role_title}/>
+      <IqTest key={`iq-${application}`} applicationId={Number(application)} onPendingChange={setDirty} onComplete={onComplete}/></>}
     </div>}
   </main></div>;
 }

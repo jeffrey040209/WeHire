@@ -78,6 +78,23 @@ def candidate(db,application_id,user_id):
     return candidate_view(data(db,scoped(db,application_id,user_id)))
 
 
+def mandatory_question_status(db, application):
+    """Candidate submission progress is independent of the eligibility outcome."""
+    info = data(db, application)
+    if info["binding"] is None:
+        return "confirmation_required" if info["available"] else "unavailable"
+    if not info["available"] or not info["consistent"]:
+        return "unavailable"
+    if not info["rules"]:
+        return "not_required"
+    if info["publication"] is None:
+        return "awaiting_publication"
+    question_ids = {item.id for item in info["items"] if item.kind == "question"}
+    if not question_ids:
+        return "not_required"
+    return "submitted" if question_ids.issubset(info["answers"]) else "required"
+
+
 def confirm(db,application_id,user_id,payload):
     app=scoped(db,application_id,user_id,lock=True);info=data(db,app)
     if payload.confirmed is not True:raise EligibilityError(422,"Confirm the application requirements explicitly")

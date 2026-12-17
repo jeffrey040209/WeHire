@@ -39,8 +39,11 @@ export function IqTest({ applicationId, onComplete, onPendingChange }: { applica
     setData(value);
   }, []);
   const load = useCallback(async () => {
-    try { const value = await request<View>(`/applications/${applicationId}/iq-test`); if (mounted.current) { adopt(value); setError(""); } }
-    catch (e) { if (mounted.current) setError((e as Error).message); }
+    try {
+      const value = await request<View>(`/applications/${applicationId}/iq-test`);
+      if (mounted.current) { adopt(value); setError(""); return value; }
+    } catch (e) { if (mounted.current) setError((e as Error).message); }
+    return null;
   }, [applicationId, adopt]);
   useEffect(() => { mounted.current = true; const timer = setTimeout(() => void load(), 0); return () => { mounted.current = false; clearTimeout(timer); }; }, [load]);
 
@@ -64,7 +67,11 @@ export function IqTest({ applicationId, onComplete, onPendingChange }: { applica
     } catch (e) {
       if (!mounted.current) return false;
       // Time ran out on the server: the answers saved in time were submitted, so show the result.
-      if ((e as Error).message.startsWith("Time is up")) { await load(); onComplete(); return true; }
+      if ((e as Error).message.startsWith("Time is up")) {
+        const value = await load();
+        if (value?.submission && !value.submission.reused) onComplete();
+        return true;
+      }
       setSaveError((e as Error).message); return false;
     } finally { saving.current = false; }
   }, [applicationId, definition, load, onComplete]);
@@ -82,7 +89,10 @@ export function IqTest({ applicationId, onComplete, onPendingChange }: { applica
       if (mounted.current) { adopt(value); key.current = null; onComplete(); window.scrollTo({ top: 0, behavior: "smooth" }); }
     } catch (e) {
       if (!mounted.current) return;
-      if (auto || (e as Error).message.includes("already submitted")) { await load(); onComplete(); } else setError((e as Error).message);
+      if (auto || (e as Error).message.includes("already submitted")) {
+        const value = await load();
+        if (value?.submission && !value.submission.reused) onComplete();
+      } else setError((e as Error).message);
     } finally { submitting.current = false; if (mounted.current) setBusy(false); }
   }, [answers, applicationId, adopt, definition, load, onComplete]);
 

@@ -3,37 +3,35 @@
 import Link from "next/link";
 import { useEffect, useId, useRef } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Brain, Check, FileText, Fingerprint, X } from "lucide-react";
+import { Brain, Check, ClipboardList, FileText, Fingerprint, X } from "lucide-react";
 import { buttonClass } from "@/components/ui/styles";
 
 const serif = { fontFamily: 'Georgia, "Times New Roman", ui-serif, serif' } as const;
 const ease = [0.22, 1, 0.36, 1] as const;
 const ITEMS = [
   { label: "Resume", icon: FileText, status: "Received" },
-  { label: "DISC result", icon: Fingerprint, status: "Processed" },
+  { label: "DISC questionnaire", icon: Fingerprint, status: "Completed" },
   { label: "IQ test", icon: Brain, status: "Completed" },
 ];
-
-/** Remembers per browser that the candidate has seen the acknowledgement for an application. */
-export const acknowledgementKey = (applicationId: number) => `wehire.acknowledged.${applicationId}`;
 
 /**
  * Centred confirmation shown once the resume is uploaded and the built-in DISC questionnaire and
  * IQ test are complete. Staff review happens afterwards.
  */
-export function SubmissionAcknowledgement({ open, onClose, applicationId, roleTitle }: {
-  open: boolean; onClose: () => void; applicationId: number; roleTitle?: string;
+export function SubmissionAcknowledgement({ open, onClose, applicationId, roleTitle, mandatoryAnswersSubmitted }: {
+  open: boolean; onClose: () => void; applicationId: number; roleTitle?: string; mandatoryAnswersSubmitted: boolean;
 }) {
-  return <AnimatePresence>{open && <Surface onClose={onClose} applicationId={applicationId} roleTitle={roleTitle} />}</AnimatePresence>;
+  return <AnimatePresence>{open && <Surface onClose={onClose} applicationId={applicationId} roleTitle={roleTitle} mandatoryAnswersSubmitted={mandatoryAnswersSubmitted} />}</AnimatePresence>;
 }
 
-function Surface({ onClose, applicationId, roleTitle }: {
-  onClose: () => void; applicationId: number; roleTitle?: string;
+function Surface({ onClose, applicationId, roleTitle, mandatoryAnswersSubmitted }: {
+  onClose: () => void; applicationId: number; roleTitle?: string; mandatoryAnswersSubmitted: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId(), bodyId = useId();
   const reduce = useReducedMotion();
   const received = new Date().toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+  const items = mandatoryAnswersSubmitted ? [...ITEMS, { label: "Mandatory questions", icon: ClipboardList, status: "Submitted" }] : ITEMS;
 
   useEffect(() => {
     const dialog = ref.current; if (!dialog) return;
@@ -69,13 +67,13 @@ function Surface({ onClose, applicationId, roleTitle }: {
           <motion.p {...step(0.35)} className="mt-6 text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-700 dark:text-emerald-300">Application received</motion.p>
           <motion.h2 {...step(0.42)} id={titleId} tabIndex={-1} data-initial-focus style={serif} className="mt-2 outline-none text-[1.9rem] leading-tight tracking-tight text-slate-900">Thank you for applying</motion.h2>
           <motion.p {...step(0.5)} id={bodyId} className="mx-auto mt-3 max-w-sm text-sm leading-6 text-slate-600">
-            All of your documents{roleTitle ? <> for <span className="font-semibold text-slate-800">{roleTitle}</span></> : null} have been received and processed.
+            We received all required items{roleTitle ? <> for <span className="font-semibold text-slate-800">{roleTitle}</span></> : null}.
             Our recruitment team will review your application and contact you about the next step.
           </motion.p>
 
           <motion.div {...step(0.6)} className="mt-7 rounded-2xl border border-slate-200/80 bg-white/60 text-left dark:bg-white/[0.03]">
             <ul className="divide-y divide-slate-200/70">
-              {ITEMS.map(({ label, icon: Icon, status }, i) => (
+              {items.map(({ label, icon: Icon, status }, i) => (
                 <li key={label} className="flex items-center gap-3 px-4 py-3">
                   <Icon aria-hidden strokeWidth={1.6} className="size-4 shrink-0 text-slate-400" />
                   <span className="flex-1 text-sm font-medium text-slate-700">{label}</span>

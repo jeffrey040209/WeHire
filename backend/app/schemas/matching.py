@@ -93,7 +93,7 @@ class MatchingSnapshot(Input, RetiredRepairCompatibility):
     base_url: str = Field(min_length=1, max_length=500)
     temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
     max_tokens: int = Field(default=8000, ge=1, le=32768, strict=True)
-    timeout_seconds: int = Field(ge=1, le=60, strict=True)
+    timeout_seconds: int = Field(ge=1, le=300, strict=True)
 
 
     @model_validator(mode="after")

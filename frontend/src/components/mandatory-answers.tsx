@@ -16,7 +16,9 @@ type HistoryRow = { id: number; sequence: number; created_at: string; answers: {
 const options: { value: Answer; label: string }[] = [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }, { value: "need_to_discuss", label: "Need to discuss" }];
 
 /** Candidate answers to the published mandatory questions. Every question must be answered and saved before the candidate can leave the page. */
-export function MandatoryAnswers({ applicationId, onPendingChange }: { applicationId: number; onPendingChange?: (pending: boolean) => void }) {
+export function MandatoryAnswers({ applicationId, onPendingChange, onSubmitted }: {
+  applicationId: number; onPendingChange?: (pending: boolean) => void; onSubmitted?: (applicationId: number) => void;
+}) {
   const base = `/applications/${applicationId}`;
   const [data, setData] = useState<View | null>(null);
   const [draft, setDraft] = useState<Record<number, Answer>>({});
@@ -24,6 +26,7 @@ export function MandatoryAnswers({ applicationId, onPendingChange }: { applicati
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<HistoryRow[] | null>(null);
   const [attempted, setAttempted] = useState(false);
+  const [showSavedNotice, setShowSavedNotice] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const mounted = useRef(false);
   const pending = useRef<{ body: string; key: string } | null>(null);
@@ -33,10 +36,15 @@ export function MandatoryAnswers({ applicationId, onPendingChange }: { applicati
     catch (e) { if (mounted.current) { setData(null); setDraft({}); setError((e as Error).message); } }
   }, [base]);
   useEffect(() => { mounted.current = true; const timer = setTimeout(() => void load(), 0); return () => { mounted.current = false; clearTimeout(timer); }; }, [load]);
+  useEffect(() => {
+    if (!showSavedNotice) return;
+    const timer = setTimeout(() => setShowSavedNotice(false), 5000);
+    return () => clearTimeout(timer);
+  }, [showSavedNotice]);
   async function confirm() {
     if (!data?.configuration_id) return;
     setBusy(true); setError("");
-    try { const value = await request<View>(`${base}/mandatory-context`, "POST", { configuration_id: data.configuration_id, confirmed: true }); if (mounted.current) { accept(value); } }
+    try { const value = await request<View>(`${base}/mandatory-context`, "POST", { configuration_id: data.configuration_id, confirmed: true }); if (mounted.current) { accept(value); onSubmitted?.(applicationId); } }
     catch (e) { if (mounted.current) setError((e as Error).message); }
     finally { if (mounted.current) setBusy(false); }
   }
@@ -70,7 +78,7 @@ export function MandatoryAnswers({ applicationId, onPendingChange }: { applicati
     const serialized = JSON.stringify(body);
     if (pending.current?.body !== serialized) pending.current = { body: serialized, key: crypto.randomUUID() };
     setBusy(true); setError("");
-    try { const value = await request<View>(`${base}/mandatory-answers`, "POST", body, { "Idempotency-Key": pending.current.key }); if (mounted.current) { accept(value); pending.current = null; setHistory(null); setAttempted(false); } }
+    try { const value = await request<View>(`${base}/mandatory-answers`, "POST", body, { "Idempotency-Key": pending.current.key }); if (mounted.current) { accept(value); pending.current = null; setHistory(null); setAttempted(false); setShowSavedNotice(true); onSubmitted?.(applicationId); } }
     catch (e) { if (mounted.current) setError((e as Error).message); }
     finally { if (mounted.current) setBusy(false); }
   }
@@ -81,7 +89,7 @@ export function MandatoryAnswers({ applicationId, onPendingChange }: { applicati
     finally { if (mounted.current) setBusy(false); }
   }
   return <section id="mandatory-questions" aria-label="Mandatory-rule answers" className={cn(cardClass, "mt-6 min-w-0 p-5 sm:p-7")}>
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-brand-600">Your application · Requirements</p><h2 className="mt-2 text-2xl font-semibold">A few confirmations</h2><p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">Answer every question honestly for this role, then save. Your application cannot be processed until all questions are answered. You can update your answers later.</p></div><button type="button" disabled={busy} onClick={() => void load()} className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden />Reload saved answers</button></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-brand-600">Your application · Requirements</p><h2 className="mt-2 text-2xl font-semibold">A few confirmations</h2><p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">Answer every question honestly for this role, then save. Your application cannot be processed until all questions are answered. Submitted answers are final.</p></div><button type="button" disabled={busy} onClick={() => void load()} className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden />Reload saved answers</button></div>
     {error && <Alert className="mt-4">{error}</Alert>}
     {!data && !error && <p role="status" className="mt-5 flex items-center gap-2"><Spinner />Loading questions…</p>}
     {data && <div className="mt-5 space-y-5">
@@ -89,7 +97,7 @@ export function MandatoryAnswers({ applicationId, onPendingChange }: { applicati
       {data.requirements_changed && <Alert tone="info">This vacancy has newer requirements. Your application keeps the requirements you previously confirmed; answers are not copied to a different set.</Alert>}
       {data.requires_configuration_confirmation ? <div className="rounded-2xl bg-brand-50/60 p-5"><h3 className="font-semibold">Confirm your application requirements</h3><p className="mt-2 text-sm leading-6 text-slate-500">Your existing application has not confirmed a requirements set yet. This selection will stay linked to your application.</p>{data.role_context && <div className="mt-3 space-y-2 text-sm"><p>{data.role_context.employment_type.replaceAll("_", " ")} · {data.role_context.location}</p><details><summary className="cursor-pointer font-medium">View role details</summary><p className="mt-2 whitespace-pre-wrap leading-6">{data.role_context.jd}</p></details></div>}<button id="mandatory-confirm" type="button" disabled={busy || !data.can_confirm_configuration} onClick={() => void confirm()} className={buttonClass({ className: "mt-4" })}><ClipboardList aria-hidden />Confirm these requirements</button>{!data.can_confirm_configuration && <p className="mt-3 text-sm text-slate-500">Requirements are currently unavailable. Contact recruitment for assistance.</p>}</div> : data.no_mandatory_rules ? <Alert tone="info">No mandatory questions for these requirements.</Alert> : !data.questionnaire_id ? <Alert tone="info">HR has not published questions for these application requirements yet. Your resume can still be submitted independently.</Alert> : <>
         {data.blocked_rule_count > 0 && <Alert tone="info">Some requirements need manual HR review. Answer the available questions below.</Alert>}
-        {!data.can_answer && <Alert tone="warning">Submitted answers are final. You can view your saved confirmations here.</Alert>}
+        {showSavedNotice && <Alert tone="warning">Answers saved. Submitted answers are final.</Alert>}
         <form noValidate onSubmit={event => { event.preventDefault(); void save(); }} className="space-y-4">
           {answerable && <div className="flex flex-wrap items-center gap-3 text-sm">
             <div role="progressbar" aria-label="Questions answered" aria-valuemin={0} aria-valuemax={questions.length} aria-valuenow={answered} className="h-1.5 w-40 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10"><div className="h-full rounded-full bg-brand-600 transition-[width] duration-300" style={{ width: `${answered / questions.length * 100}%` }} /></div>

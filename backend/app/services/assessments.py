@@ -4,7 +4,7 @@ from app.core.datetime_display import display_datetime
 from app.crud import assessments as store, documents as document_store, jobs as job_store, administration
 from app.models import Application
 from app.schemas.assessment import AssessmentSnapshot, AssessmentResult
-from app.services import documents, jobs, audit, application_context, application_completion, application_policy
+from app.services import documents, jobs, audit, application_context, application_completion, application_policy, eligibility
 from app.services.assessment_images import preview
 from app.agents.assessment_common import validate_report
 from app.agents import disc_interpretation, iq_interpretation
@@ -45,7 +45,12 @@ def listing(db,app_id,user_id,*,staff=False,admin=False):
                 interpretation_history=[{'job_id':old.id,'status':old.status,
                     'explanation':previous.data if (previous:=store.explanation(db,old.id)) else None} for old in history])
         items.append(item)
-    return {'builtin_disc':disc_questionnaire.describe(db,builtin(db,application,app_id,'disc'),app_id), 'builtin_iq':iq_test.describe(builtin(db,application,app_id,'iq'),staff=staff or admin,application_id=app_id), 'items':items,'required':True,'completion':application_completion.status(db,app_id)}
+    completion = application_completion.status(db, app_id)
+    if not staff and not admin:
+        mandatory = eligibility.mandatory_question_status(db, application)
+        completion["mandatory_questions"] = mandatory
+        completion["submissions_complete"] = completion["complete"] and mandatory in {"submitted", "not_required"}
+    return {'builtin_disc':disc_questionnaire.describe(db,builtin(db,application,app_id,'disc'),app_id), 'builtin_iq':iq_test.describe(builtin(db,application,app_id,'iq'),staff=staff or admin,application_id=app_id), 'items':items,'required':True,'completion':completion}
 
 
 def enqueue(db,application,submission,user_id,key):

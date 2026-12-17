@@ -10,7 +10,7 @@ from app.crud import jobs as job_store
 from app.schemas.questionnaire import GenerationRequest,QuestionnaireSnapshot
 from app.services import questionnaires,eligibility
 from test_documents import upload, pdf
-from app.services import documents, audit
+from app.services import application_completion, documents, audit
 from app.api.routes import documents as document_routes
 from app.db.soft_delete import soft_delete
 from app.schemas.eligibility import SubmitAnswers
@@ -69,6 +69,28 @@ def send(h,app_id,head,payload,key="answer-request-001"):
     return h.client.post(f"/applications/{app_id}/mandatory-answers",headers={**head,"Idempotency-Key":key},json=payload)
 
 
+def test_candidate_completion_waits_for_saved_mandatory_answers(harness, monkeypatch):
+    app_id, _, _, head, _ = setup(harness, monkeypatch)
+    # Both assessments may already count from another vacancy when the resume arrives.
+    monkeypatch.setattr(application_completion, "status", lambda db, identifier: {
+        "complete": True, "received": {"resume": True, "disc": True, "iq": True},
+        "missing": [], "processing": {"disc": "succeeded", "iq": "succeeded"},
+    })
+    path = f"/applications/{app_id}/assessments"
+    before = harness.client.get(path).json()["completion"]
+    assert before["mandatory_questions"] == "required"
+    assert before["submissions_complete"] is False
+
+    payload = body(harness, app_id)
+    payload["answers"][0]["answer"] = "need_to_discuss"
+    result = send(harness, app_id, head, payload)
+    assert result.status_code == 200, result.text
+
+    after = harness.client.get(path).json()["completion"]
+    assert after["mandatory_questions"] == "submitted"
+    assert after["submissions_complete"] is True
+
+
 def test_candidate_answers_staff_review_updates_history_and_replay(harness,monkeypatch):
     h=harness;app,cfg,qid,head,vacancy=setup(h,monkeypatch)
     view=h.client.get(f"/applications/{app}/mandatory-questions");assert view.status_code==200
@@ -125,9 +147,11 @@ def test_unpublished_and_no_rules_are_unresolved_not_recommendations(harness,mon
     h=harness;app,cfg,qid,head,v=setup(h,monkeypatch,publish=False)
     view=h.client.get(f"/applications/{app}/mandatory-questions").json()
     assert not view["can_answer"] and view["questions"]==[]
+    assert h.client.get(f"/applications/{app}/assessments").json()["completion"]["mandatory_questions"] == "awaiting_publication"
     assert send(h,app,head,{"configuration_id":cfg,"questionnaire_id":qid,"answers":[]}).status_code==409
     headers(h);review=h.client.get(f"/staff/applications/{app}/eligibility").json();assert review["current"]["counts"]["unknown"]==3
     app2,_,_,_,_=setup(h,monkeypatch,rules=False)
+    assert h.client.get(f"/applications/{app2}/assessments").json()["completion"]["mandatory_questions"] == "not_required"
     headers(h);current=h.client.get(f"/staff/applications/{app2}/eligibility").json()["current"]
     assert current["state"]=="no_mandatory_checks" and current["rules"]==[] and "No automatic" in current["notice"]
 

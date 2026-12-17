@@ -72,7 +72,7 @@ class ExtractionSnapshot(Contract, StoredAICompatibility):
 
     temperature: float | None = Field(default=None, ge=0, lt=2, allow_inf_nan=False)
     max_tokens: int = Field(default=8000, ge=1, le=32768, strict=True)
-    timeout_seconds: int = Field(ge=1, le=60)
+    timeout_seconds: int = Field(ge=1, le=300)
     max_bytes: int = Field(gt=0, le=26214400)
     max_pages: int = Field(gt=0, le=500)
     max_uncompressed: int = Field(gt=0, le=52428800)

@@ -32,7 +32,7 @@ class ResearchSnapshot(ResearchRequest, RetiredRepairCompatibility):
     provider: Literal["alibaba"] = "alibaba"
     model: str
     base_url: str
-    timeout_seconds: int = Field(ge=1, le=60)
+    timeout_seconds: int = Field(ge=1, le=300)
 
     temperature: float
     max_tokens: int

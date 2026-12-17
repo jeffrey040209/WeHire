@@ -2,6 +2,7 @@
 from hashlib import sha256
 from pathlib import Path
 from app.crud.application_overview import score_for_application
+from app.db.soft_delete import soft_delete
 from app.crud import external_screening as store, documents as files
 from app.services import vacancies, documents, application_context, audit, recruitment_pipeline, jobs
 
@@ -82,3 +83,23 @@ def start(db, vacancy_id, auth, payload):
         # Existing runs are never restarted by double clicks or another request key.
     db.commit()
     return {"accepted": len(sources)}
+
+
+def remove(db, vacancy_id, auth, application_id):
+    """Archive one uploaded external resume that was never screened. Rows are retained (soft delete;
+    the file, scorecard pin and audit trail are append-only) and hidden from every list. Once
+    screening has started, the application and its results stay."""
+    vacancy = scoped(db, vacancy_id, auth.user.id, lock=True)
+    app = documents.owned(db, application_id, auth.user.id, staff=True)
+    if app.vacancy_id != vacancy.id or app.candidate_user_id is not None or not app.external_name:
+        raise jobs.JobError(404, "External submission not found")
+    doc = store.latest_document(db, app.id)
+    run = store.run(db, doc.id) if doc else None
+    if run is not None or store.has_any_job(db, app.id):
+        raise jobs.JobError(409, "Only resumes that have not been screened can be removed.")
+    for receipt in store.receipts(db, app.id):
+        soft_delete(db, receipt)
+    soft_delete(db, app)
+    audit.record(db, "external.resume_removed", actor_id=auth.user.id, vacancy_id=vacancy.id, application_id=app.id)
+    db.commit()
+    return {"application_id": app.id, "removed": True}

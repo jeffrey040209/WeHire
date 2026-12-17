@@ -49,6 +49,12 @@ async def upload(vacancy_id: Identifier, request: Request, idempotency_key: Key,
     return await run_in_threadpool(call, service.upload, db, vacancy_id, auth, idempotency_key, name, data, kind, text)
 
 
+@router.post("/{application_id}/archive")
+def remove(vacancy_id: Identifier, application_id: Identifier,
+    auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):
+    return call(service.remove, db, vacancy_id, auth, application_id)
+
+
 @router.post("/start", status_code=202)
 def start(vacancy_id: Identifier, payload: StartScreening,
     auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):

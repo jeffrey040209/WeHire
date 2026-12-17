@@ -1,18 +1,19 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
-import { FileText, Inbox, RefreshCw, UploadCloud, X } from "lucide-react";
+import { FileText, Inbox, RefreshCw, Trash2, UploadCloud, X } from "lucide-react";
 import { API_URL } from "@/lib/api";
 import { adminRequest } from "@/lib/admin-api";
 import { formatDate, formatTime } from "@/lib/datetime";
 import { Alert } from "@/components/ui/feedback";
+import { useConfirm } from "@/components/ui/dialog";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 
 type Intake = { application_id: number; name: string; document: { original_filename: string; created_at: string } | null; screening_score: string | null; progress: { id: number; status: string; stage: string | null; failure_code?: string | null } | null };
 
 const LIMIT = 20;
 const ACCEPT = [".pdf", ".docx"];
-const RESUME_COLUMNS = "@2xl:grid-cols-[1rem_minmax(0,1fr)_8.75rem_6.25rem_6rem_9.5rem] @2xl:gap-x-3";
+const RESUME_COLUMNS = "@2xl:grid-cols-[1rem_minmax(0,1fr)_8.75rem_6.25rem_6rem_11.5rem] @2xl:gap-x-3";
 const STAGES: Record<string, string> = {
   "resume.extract": "Reading the resume", "resume.match": "Scoring against the scorecard",
   "resume.recommend": "Preparing the recommendation", "resume.validate": "Checking quality",
@@ -43,6 +44,7 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
   const [selected, setSelected] = useState<number[]>([]), [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [drag, setDrag] = useState(false);
   const input = useRef<HTMLInputElement>(null), depth = useRef(0);
+  const [confirm, confirmation] = useConfirm();
   const load = useCallback(async () => {
     if (!approved) return;
     try { const data = await adminRequest<{ items: Intake[] }>(`${base}?limit=${LIMIT}&offset=${offset}`); setRows(data.items); }
@@ -88,6 +90,18 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
     setBusy(true); setError("");
     try { await adminRequest(`${base}/start`, "POST", { application_ids: selected }); setSelected([]); await load(); }
     catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  async function remove(row: Intake) {
+    const name = row.document?.original_filename ?? row.name;
+    if (!await confirm({ title: "Remove this resume?", tone: "danger", confirmLabel: "Remove resume",
+      message: `${name} has not been screened. It will be removed from this vacancy; you can upload it again later.` })) return;
+    setBusy(true); setError("");
+    try {
+      await adminRequest(`${base}/${row.application_id}/archive`, "POST");
+      setSelected(values => values.filter(id => id !== row.application_id));
+      await load();
+    } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
   async function retry(runId: number) {
@@ -168,9 +182,14 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
                   <span className="whitespace-nowrap">{formatTime(uploadedAt)}</span>
                 </time> : "—"}
               </span>
-              <span className="col-span-2 col-start-2 flex justify-end gap-2 empty:hidden @2xl:col-span-1 @2xl:col-start-auto">
+              <span className="col-span-2 col-start-2 flex flex-wrap items-center justify-end gap-2 empty:hidden @2xl:col-span-1 @2xl:col-start-auto">
                 {state.tone === "attention" && row.progress && <button type="button" disabled={busy} onClick={() => void retry(row.progress!.id)} className={buttonClass({ variant: "secondary", size: "sm" })}>Retry</button>}
                 {row.progress && <Link href={`/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}`} className={buttonClass({ variant: "ghost", size: "sm" })}>View results</Link>}
+                {!row.progress && <button type="button" disabled={busy} onClick={() => void remove(row)}
+                  aria-label={`Remove ${row.document?.original_filename ?? row.name}`} title="Remove resume"
+                  className="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-600 focus-visible:bg-red-50 focus-visible:text-red-600 disabled:opacity-50 dark:text-white/50 dark:hover:bg-red-500/15 dark:hover:text-red-300">
+                  <Trash2 aria-hidden className="size-4" />
+                </button>}
               </span>
             </li>;
           })}</ul>
@@ -186,5 +205,6 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
         <button type="button" disabled={busy || rows.length < LIMIT} onClick={() => { setOffset(value => value + LIMIT); setSelected([]); }} className={buttonClass({ variant: "ghost", size: "sm" })}>Next</button>
       </div>}
     </>}
+    {confirmation}
   </section>;
 }

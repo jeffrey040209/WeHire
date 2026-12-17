@@ -1,6 +1,6 @@
 """External intake persistence; services own permissions, locks and transactions."""
 from sqlalchemy import select
-from app.models import Application, Document, ExternalResumeReceipt
+from app.models import Application, Document, ExternalResumeReceipt, ProcessingJob
 from app.crud import pipeline
 
 
@@ -50,3 +50,11 @@ def latest_document(db, application_id):
 
 def run(db, document_id):
     return pipeline.by_scope(db, f"screening:{document_id}")
+
+
+def has_any_job(db, application_id):
+    return db.scalar(select(ProcessingJob.id).where(ProcessingJob.application_id == application_id).limit(1)) is not None
+
+
+def receipts(db, application_id):
+    return list(db.scalars(select(ExternalResumeReceipt).where(ExternalResumeReceipt.application_id == application_id)))

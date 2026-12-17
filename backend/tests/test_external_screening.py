@@ -206,3 +206,41 @@ def test_concurrent_upload_and_start_create_one_record(queue, monkeypatch):
         assert db.scalar(select(func.count()).select_from(Application))==1
         assert db.scalar(select(func.count()).select_from(ExternalResumeReceipt))==1
         assert db.scalar(select(func.count()).select_from(RecruitmentRun))==1
+
+
+def test_staff_can_remove_only_unscreened_uploaded_resumes(harness, monkeypatch):
+    h = harness; vacancy, config, head = prepare(h)
+    monkeypatch.setattr(documents, 'validate', lambda data, name: 'pdf')
+    monkeypatch.setattr(documents, 'extract_text', lambda data, kind: {'text':'Synthetic resume', 'status':'extracted', 'truncated':False})
+    url = f"/staff/vacancies/{vacancy['id']}/external-screening"
+    keep = h.client.post(url+'/uploads', files={'file':('keep.pdf',b'keep')}, headers={**head, 'Idempotency-Key':'keep-one'}).json()['application_id']
+    drop = h.client.post(url+'/uploads', files={'file':('drop.pdf',b'drop')}, headers={**head, 'Idempotency-Key':'drop-one'}).json()['application_id']
+    assert h.client.post(f"{url}/{drop}/archive", headers={'Origin':ORIGIN}).status_code == 403  # CSRF required
+    removed = h.client.post(f"{url}/{drop}/archive", headers=head)
+    assert removed.status_code == 200, removed.text
+    assert removed.json() == {'application_id': drop, 'removed': True}
+    # Retained but hidden from the intake list and Applications; its receipt no longer blocks a re-upload.
+    assert [item['application_id'] for item in h.client.get(url).json()['items']] == [keep]
+    assert [item['application_id'] for item in h.client.get(f"/staff/vacancies/{vacancy['id']}/applications").json()['items']] == [keep]
+    h.db.expire_all()
+    archived = h.db.execute(select(Application).where(Application.id == drop).execution_options(include_deleted=True)).scalar_one()
+    assert archived.deleted_at is not None
+    assert h.db.scalar(select(func.count()).select_from(ExternalResumeReceipt).where(ExternalResumeReceipt.application_id == drop)) == 0
+    assert h.client.post(f"{url}/{drop}/archive", headers=head).status_code == 404
+    again = h.client.post(url+'/uploads', files={'file':('drop.pdf',b'drop')}, headers={**head, 'Idempotency-Key':'drop-again'})
+    assert again.status_code == 201 and again.json()['application_id'] != drop
+    # Once screening starts the application stays, whether running, failed or finished.
+    monkeypatch.setattr(recruitment_pipeline, 'enabled', lambda: True)
+    monkeypatch.setattr(recruitment_pipeline, 'advance', lambda db, run: None)
+    auth = SimpleNamespace(user=h.users['hr'], roles=frozenset({'hr'}))
+    external_screening.start(h.db, vacancy['id'], auth, StartScreening(application_ids=[keep]))
+    busy = h.client.post(f"{url}/{keep}/archive", headers=head)
+    assert busy.status_code == 409 and 'not been screened' in busy.json()['detail']
+    run = h.db.scalar(select(RecruitmentRun).where(RecruitmentRun.application_id == keep))
+    run.status = 'failed'; h.db.commit()
+    assert h.client.post(f"{url}/{keep}/archive", headers=head).status_code == 409
+    assert [item['application_id'] for item in h.client.get(url).json()['items']] == [again.json()['application_id'], keep]
+    # Other vacancies' applications and unassigned staff cannot be removed through this route.
+    assert h.client.post(f"{url}/{h.applications['carol'].id}/archive", headers=head).status_code == 404
+    manager = headers(h, 'manager')
+    assert h.client.post(f"{url}/{again.json()['application_id']}/archive", headers=manager).status_code == 404

@@ -316,7 +316,7 @@ def unassign_vacancy(assignment_id: RecordId, auth: AuthContext = Depends(requir
 
 
 @router.get("/applications")
-def applications(include_archived: bool = False, recommendation: Literal["all","priority_review","standard_review","lower_match","requirement_check","processing_issue"] = "all", decision: Literal["all","not_reviewed","shortlist","hold","reject"] = "all", limit: int = Query(default=25, ge=1, le=100),
+def applications(include_archived: bool = False, recommendation: Literal["all","priority_review","standard_review","lower_match","requirement_check","screening_in_progress","processing_issue"] = "all", decision: Literal["all","not_reviewed","shortlist","hold","reject"] = "all", limit: int = Query(default=25, ge=1, le=100),
                  offset: int = Query(default=0, ge=0), configuration_id: int | None = Query(default=None, gt=0),
                  score_order: Literal["default", "desc", "asc"] = "default", db: Session = Depends(get_db_session)) -> dict:
     if score_order != "default" and configuration_id is None:

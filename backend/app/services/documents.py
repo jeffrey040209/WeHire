@@ -45,13 +45,21 @@ def view(record):
 
 
 def contexts(db,user_id):
+    from app.services import eligibility  # eligibility imports this module
     items=[]
     for application in store.candidate_applications(db,user_id):
         vacancy,config,enabled=context(db,application)
-        if enabled or store.versions(db,application.id) or eligibility_store.binding(db,application.id):
+        has_resume = bool(store.versions(db, application.id))
+        if enabled or has_resume or eligibility_store.binding(db,application.id):
+            received = application_completion.status(db, application.id)["received"]
+            questions = eligibility.mandatory_question_status(db, application)
             items.append({"application_id":application.id,"role_title":config.title if config else vacancy.title,"can_submit":enabled and application_policy.can_submit(db,application,"resume"),
+                "applied_at":display_datetime(application.created_at),"has_resume":has_resume,
                 "reapply_available_at":display_datetime(application_policy.reapply_at(application.created_at)),
-                "can_submit_assessments":{kind:enabled and application_policy.can_submit(db,application,kind) for kind in ("disc","iq")}})
+                "can_submit_assessments":{kind:enabled and application_policy.can_submit(db,application,kind) for kind in ("disc","iq")},
+                # Receipt only, for the candidate's checklist; interpretation status stays on the application page.
+                "progress":{"resume":received["resume"],"questions":questions,"disc":received.get("disc",False),"iq":received.get("iq",False),
+                    "complete":all(received.values()) and questions in {"submitted","not_required"}}})
     return {"items":items,"max_bytes":get_settings().resume_max_bytes}
 
 

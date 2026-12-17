@@ -25,7 +25,7 @@ export function CandidateIqPage({user,initialApplicationId}:{user:Identity;initi
   <main id="main" className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
    <Link href="/candidate" className={buttonClass({variant:"ghost",size:"sm"})}><ArrowLeft aria-hidden/>Your input pages</Link>
    <Reveal className="feature-panel relative mt-5 overflow-hidden rounded-[2rem] p-7 text-white shadow-lift sm:p-9"><div aria-hidden className="grid-fade absolute inset-0"/><div className="relative">
-    <Badge tone="neutral" className="bg-white/15 text-white">Step 03 · IQ test</Badge>
+    <Badge tone="neutral" className="bg-white/15 text-white">Candidate · IQ test</Badge>
     <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">See how you solve patterns.</h1>
     <p className="mt-3 max-w-xl text-sm leading-7 text-white/80">Thirty-five visual puzzles in 25 minutes, scored as soon as you submit. Your result stays separate from job matching.</p>
    </div></Reveal>

@@ -1,81 +1,37 @@
 import { CloudOff } from "lucide-react";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
-import Link from "next/link";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { AppHeader, PageSkeleton, StatePanel } from "@/components/app-frame";
-import { HeroTrail } from "@/components/ui/hero-trail";
-import { Item, Stagger } from "@/components/ui/motion";
-import { buttonClass, cardClass, cn } from "@/components/ui/styles";
-import { Avatar, UserMenu } from "@/components/user-menu";
+import { PageSkeleton, StatePanel } from "@/components/app-frame";
+import { CandidateHome, HOME_PREVIEW, type CandidateApplication, type CandidateOpening } from "@/components/candidate-home";
 import type { Identity } from "@/lib/api";
 import { SERVER_API_URL } from "@/lib/server-api";
-
-const serif = { fontFamily: 'Georgia, "Times New Roman", ui-serif, serif' } as const;
-
-const steps: { label: string; tag: string; text: string; actions: { href: string; label: string }[] }[] = [
-  { label: "Resume submission", tag: "Start here", text: "Explore approved vacancies, choose a role and upload your PDF or DOCX resume.",
-    actions: [{ href: "/candidate/vacancies", label: "Explore vacancies" }, { href: "/candidate/resume", label: "Your uploads" }] },
-  { label: "DISC questionnaire", tag: "After your resume", text: "Answer all 28 groups in the built-in WeHire DISC questionnaire for the same application.",
-    actions: [{ href: "/candidate/assessments/disc", label: "Complete DISC questionnaire" }] },
-  { label: "IQ test", tag: "After your resume", text: "Solve 35 pattern puzzles in the built-in WeHire test. You have 25 minutes once you start, and your result appears straight away.",
-    actions: [{ href: "/candidate/assessments/iq", label: "Take the IQ test" }] },
-];
 
 async function CandidateAccount() {
   const token = (await cookies()).get("wehire_session")?.value;
   if (!token) redirect("/sign-in");
+  const options = { headers: { Cookie: `wehire_session=${token}` }, cache: "no-store" } as const;
   let response: Response;
   try {
-    response = await fetch(`${SERVER_API_URL}/auth/me`, { headers: { Cookie: `wehire_session=${token}` }, cache: "no-store" });
+    response = await fetch(`${SERVER_API_URL}/auth/me`, options);
   } catch { return <StatePanel theme="candidate" icon={<CloudOff />} title="Account unavailable" message="Your account is temporarily unavailable. Please try again shortly." retryHref="/candidate" />; }
   if (response.status === 401) redirect("/sign-in");
   if (!response.ok) return <StatePanel theme="candidate" icon={<CloudOff />} title="Account unavailable" message="Unable to verify your account. Please try again." retryHref="/candidate" />;
   const user: Identity = await response.json();
   if (user.roles.length !== 1 || user.roles[0] !== "candidate") redirect("/access-denied");
 
-  return <div data-theme="candidate" className="min-h-dvh text-slate-900">
-    <AppHeader caption="Candidate account" account={<UserMenu user={user} />} />
-    <main id="main" className="mx-auto max-w-4xl px-4 pb-16 pt-8 sm:px-6 sm:pt-10">
-      <Stagger as="section" aria-labelledby="candidate-heading" className="feature-panel relative overflow-hidden rounded-[2rem] p-6 text-white shadow-lift ring-1 ring-white/10 sm:p-9">
-        <div aria-hidden className="grid-fade absolute inset-0" />
-        <HeroTrail />
-        <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center">
-          <Item className="relative w-fit">
-            <Avatar email={user.email} size="lg" className="size-16 text-xl ring-white/25" />
-            <VerifiedBadge className="absolute -bottom-0.5 -right-0.5 size-7 drop-shadow-[0_2px_4px_rgb(46_16_101/0.45)]" />
-          </Item>
-          <div className="min-w-0">
-            <Item><p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-white/85 backdrop-blur"><span aria-hidden className="size-1.5 rounded-full bg-white shadow-[0_0_10px_white]" />Candidate account</p></Item>
-            <Item><h1 id="candidate-heading" className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">You’re signed in</h1></Item>
-            <Item><p className="mt-2 break-all text-white/70">{user.email}</p></Item>
-          </div>
-        </div>
-      </Stagger>
-
-      <Stagger as="section" aria-labelledby="ready-heading" className={cn(cardClass, "mt-5 p-6 sm:p-10")} delay={0.25}>
-        <Item>
-          <div className="max-w-xl">
-            <h2 id="ready-heading" className="text-[1.65rem] font-semibold leading-tight tracking-tight text-slate-900">Your account is ready</h2>
-            <p className="mt-2 text-[0.95rem] leading-7 text-slate-500">Three steps complete an application. Start with your resume for an approved vacancy, then complete the DISC questionnaire and the IQ test for the same application.</p>
-          </div>
-        </Item>
-        <Stagger as="ol" className="mt-8 border-b border-slate-200/80 dark:border-white/10" delay={0.4} gap={0.08}>
-          {steps.map((step, index) => <Item as="li" key={step.label} className="grid gap-x-6 gap-y-4 border-t border-slate-200/80 py-7 sm:grid-cols-[3.25rem_1fr_auto] sm:items-start dark:border-white/10">
-            <span aria-hidden style={serif} className="text-[2rem] leading-none text-brand-700 dark:text-[#cfc6ff]">{String(index + 1).padStart(2, "0")}</span>
-            <div className="min-w-0">
-              <h3 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base font-semibold text-slate-900">{step.label}<span className="text-xs font-normal text-slate-400">{step.tag}</span></h3>
-              <p className="mt-1.5 max-w-lg text-sm leading-6 text-slate-500">{step.text}</p>
-            </div>
-            <div className="flex flex-wrap gap-2 sm:w-44 sm:flex-col sm:items-stretch">
-              {step.actions.map((action, i) => <Link key={action.href} href={action.href} className={buttonClass({ size: "sm", variant: index === 0 && i === 0 ? "primary" : "secondary", className: "justify-center" })}>{action.label}</Link>)}
-            </div>
-          </Item>)}
-        </Stagger>
-      </Stagger>
-    </main>
-  </div>;
+  // The previews are optional: an unavailable list is passed as null and shown as such.
+  const load = async <T,>(path: string): Promise<T | null> => {
+    const result = await fetch(`${SERVER_API_URL}${path}`, options).catch(() => null);
+    if (result?.status === 401) redirect("/sign-in");
+    return result?.ok ? result.json() as Promise<T> : null;
+  };
+  const [contexts, listing] = await Promise.all([
+    load<{ items: CandidateApplication[] }>("/candidate/resume-contexts"),
+    load<{ items: CandidateOpening[]; total: number }>(`/candidate/vacancies?limit=${HOME_PREVIEW}&offset=0`),
+  ]);
+  const applications = contexts?.items.sort((a, b) => (b.applied_at ?? "").localeCompare(a.applied_at ?? "") || b.application_id - a.application_id) ?? null;
+  return <CandidateHome user={user} applications={applications} listing={listing} />;
 }
 
 export default function CandidatePage() {

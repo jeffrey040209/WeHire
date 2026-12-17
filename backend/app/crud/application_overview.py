@@ -6,8 +6,26 @@ from sqlalchemy.orm import aliased
 from app.models import ApplicationScreeningContext,VacancyConfiguration,Vacancy,EvidenceExtraction,Application,ScreeningRecommendation,ScreeningDecision,ScreeningResult,Document,EligibilitySubmission,ProcessingJob,ScreeningValidation
 from app.schemas.quality import contradicted as answer_contradicted
 
+SCREENING_IN_PROGRESS = 'screening_in_progress'
+SCREENING_TASKS = ('resume.extract', 'resume.match', 'resume.recommend', 'resume.validate')
+
 def latest(model,field):
     return select(field).where(model.application_id==Application.id).order_by(model.id.desc()).limit(1).correlate(Application).scalar_subquery()
+
+def screening_job_scope(document_id):
+    return (
+        ProcessingJob.application_id == Application.id,
+        ProcessingJob.deleted_at.is_(None),
+        ProcessingJob.task_type.in_(SCREENING_TASKS),
+        ProcessingJob.payload['document_id'].as_integer() == document_id,
+    )
+
+def screening_in_progress(document_id):
+    return exists(select(ProcessingJob.id).where(*screening_job_scope(document_id),
+        ProcessingJob.status.in_(('queued', 'running'))).correlate(Application))
+
+def is_screening_in_progress(db, application_id, document_id):
+    return db.scalar(select(screening_in_progress(document_id)).select_from(Application).where(Application.id == application_id))
 
 def contradicted_applications(db, application_ids=None):
     """Applications whose current recommendation's latest quality check found a mandatory answer contradicted by the
@@ -22,17 +40,17 @@ def contradicted_applications(db, application_ids=None):
 
 def labels(contradicted=()):
     """contradicted: IDs from contradicted_applications(); a current recommendation for them reads as requirement_check."""
+    document_id=active_latest(Document,Document.id,Document.application_id==Application.id)
     category=latest(ScreeningRecommendation,ScreeningRecommendation.category)
     current=and_(category.is_not(None),
         latest(ScreeningRecommendation,ScreeningRecommendation.screening_result_id)==latest(ScreeningResult,ScreeningResult.id),
-        latest(ScreeningResult,ScreeningResult.document_id)==latest(Document,Document.id),
+        latest(ScreeningResult,ScreeningResult.document_id)==document_id,
         func.coalesce(latest(ScreeningRecommendation,ScreeningRecommendation.eligibility_submission_id),-1)==func.coalesce(latest(EligibilitySubmission,EligibilitySubmission.id),-1))
-    status=select(ProcessingJob.status).where(ProcessingJob.application_id==Application.id,
-        ProcessingJob.task_type.in_(['resume.extract','resume.match','resume.recommend','resume.validate'])).order_by(ProcessingJob.id.desc()).limit(1).correlate(Application).scalar_subquery()
-    recommendation=case((and_(current,func.coalesce(status,'succeeded')=='succeeded'),category),else_='processing_issue')
+    status=active_latest(ProcessingJob,ProcessingJob.status,*screening_job_scope(document_id))
     if contradicted:
-        # Processing issues keep precedence, as on the review page.
-        recommendation=case((and_(Application.id.in_(sorted(contradicted)),recommendation!='processing_issue'),'requirement_check'),else_=recommendation)
+        category=case((and_(Application.id.in_(sorted(contradicted)),category!='processing_issue'),'requirement_check'),else_=category)
+    recommendation=case((screening_in_progress(document_id),SCREENING_IN_PROGRESS),
+        (and_(current,func.coalesce(status,'succeeded')=='succeeded'),category),else_='processing_issue')
     decision=func.coalesce(latest(ScreeningDecision,ScreeningDecision.outcome),'not_reviewed')
     return recommendation,decision
 

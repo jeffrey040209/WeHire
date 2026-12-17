@@ -5,6 +5,7 @@ from test_auth import harness,ORIGIN
 from test_matching_api import setup as matching_setup,enqueue
 from test_matching_postgresql import response
 from test_vacancies import headers
+from app.crud import application_overview
 from app.crud import jobs as job_store,review as store
 from app.models import ScreeningResult,ScreeningRecommendation,ScreeningDecision,VacancyAssignment
 from app.schemas.matching import MatchingSnapshot
@@ -23,6 +24,36 @@ def setup(h,monkeypatch):
     snap=MatchingSnapshot.model_validate(lease.payload)
     assert jobs.complete(h.db,lease,{'output':response(snap),'model_calls':1});h.db.commit()
     row=h.db.scalar(select(ScreeningResult));return app,base,head,wid,row
+
+
+def test_screening_status_during_queue_run_and_retry(harness,monkeypatch):
+    h=harness;app,doc,ext,base,head,wid=matching_setup(h,monkeypatch)
+    detail_url=f'/staff/applications/{app.id}/review'
+    queue_url=f'/staff/vacancies/{app.vacancy_id}/review-queue'
+    pending=application_overview.SCREENING_IN_PROGRESS
+
+    def assert_category(expected):
+        assert h.client.get(detail_url).json()['category']==expected
+        queue=h.client.get(queue_url).json()
+        assert queue['items'][0]['category']==expected
+        assert queue['counts'][expected]==1
+        assert queue['counts']['processing_issue']==int(expected=='processing_issue')
+        assert application_overview.for_application(h.db,app.id)['recommendation']==expected
+        for category in (pending, 'processing_issue'):
+            filtered=application_overview.statement(category,'all').with_only_columns(application_overview.Application.id)
+            assert (app.id in h.db.scalars(filtered).all())==(category==expected)
+
+    queued=enqueue(h,base,head,ext.id)
+    assert queued.status_code==202,queued.text
+    assert_category(pending)
+    lease=jobs.claim(h.db,wid);h.db.commit()
+    assert lease.job_id==queued.json()['id']
+    assert_category(pending)
+    assert jobs.fail(h.db,lease,'provider_temporary');h.db.commit()
+    assert job_store.get(h.db,lease.job_id).status=='queued'
+    assert_category(pending)
+    assert jobs.cancel(h.db,job_store.get(h.db,lease.job_id));h.db.commit()
+    assert_category('processing_issue')
 
 
 def test_recommendation_and_human_decision_isolation_history(harness,monkeypatch):

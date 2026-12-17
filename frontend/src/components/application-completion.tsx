@@ -17,9 +17,9 @@ type Kind = "resume"|"disc"|"iq"|"questions";
 
 const STEPS: {kind:Kind;label:string}[] = [
  {kind:"resume",label:"Resume"},
+ {kind:"questions",label:"Mandatory questions"},
  {kind:"disc",label:"DISC response"},
  {kind:"iq",label:"IQ test"},
- {kind:"questions",label:"Mandatory questions"},
 ];
 
 export function ApplicationCompletion({applicationId,submitted,current,roleTitle,onSubmissionChecked}:{
@@ -75,7 +75,7 @@ export function ApplicationCompletion({applicationId,submitted,current,roleTitle
    const successful=kind==="questions"?value.mandatory_questions==="submitted":received&&(kind==="resume"||state==="succeeded");
    const labels:Record<string,string>={failed:"Interpretation failed",queued:"Interpretation queued",running:"Interpreting…",awaiting_staff:"Awaiting staff processing",needs_review:"Report needs review",awaiting_scoring:"Answers saved · scoring not configured",awaiting_commentary:"Scores ready · AI commentary unavailable",succeeded:"Interpretation complete"};
    const statusLabel=kind==="questions"?mandatoryLabels[value.mandatory_questions]:!received?(kind==="disc"?"Questionnaire required":kind==="iq"?"Test required":"Upload required"):kind==="resume"?"File uploaded":kind==="iq"&&state==="succeeded"?"Test complete":labels[state||""]||"Uploaded · processing unconfirmed";
-   const href=kind==="questions"?(current==="resume"?"#mandatory-questions":`${resumeUrl}#mandatory-questions`):kind==="resume"?resumeUrl:`/candidate/assessments/${kind}?application_id=${applicationId}`;
+   const href=kind==="resume"?resumeUrl:`/candidate/assessments/${kind}?application_id=${applicationId}`;
    return <li key={kind}><Link aria-current={here?"page":undefined} href={href}
     className={cn("group flex h-full items-center gap-3 rounded-2xl border px-4 py-3 transition duration-200 hover:-translate-y-px hover:shadow-lift",
      problem?"border-amber-300 bg-amber-50/70":here?"border-brand-300 bg-brand-50/70 ring-2 ring-brand-100":successful?"border-emerald-200/80 bg-emerald-50/50":"border-slate-200/80 bg-white/50")}>

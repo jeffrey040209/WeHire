@@ -4,6 +4,7 @@ from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.agents.model_client import configured
 from app.crud import review as store,jobs as job_store,documents as document_store,vacancies as vacancy_store,assistant as assistant_store
+from app.crud.application_overview import SCREENING_IN_PROGRESS, is_screening_in_progress
 from app.schemas.review import RecommendationSnapshot,RecommendationResult,validate_recommendation,CATEGORIES
 from app.schemas.matching import MatchingSnapshot
 from app.schemas.vacancy import RoleBriefInput
@@ -112,7 +113,8 @@ def view(db,auth,app_id):
         'document_version':latest.version if latest else None,'eligibility':mandatory}
     validation=quality.latest(db,current.id) if current else None
     # Resume evidence contradicting a candidate's mandatory answer is a requirement check for HR.
-    category=('processing_issue' if technical_issue or stale else 'requirement_check'
+    active=latest is not None and is_screening_in_progress(db,app_id,latest.id)
+    category=(SCREENING_IN_PROGRESS if active else 'processing_issue' if technical_issue or stale else 'requirement_check'
         if mandatory['current']['state'] in {'unknown','not_met'} or quality.contradicted(validation) else current.category if current else None)
     assisted=assistant_store.decision_actions(db,app_id)
     def rec(row):return {'id':row.id,'job_id':row.job_id,'screening_result_id':row.screening_result_id,'created_at':display_datetime(row.created_at),
@@ -159,5 +161,5 @@ def decide(db,auth,app_id,payload,key):
 def queue(db,auth,vacancy_id,limit=25,offset=0):
     listing=documents.staff_applications(db,vacancy_id,auth.user.id,limit,offset)
     items=[{**app,**view(db,auth,app['application_id'])} for app in listing['items']]
-    return {'items':items,'total':listing['total'],'limit':limit,'offset':offset,'counts':{c:sum(i['category']==c for i in items) for c in CATEGORIES},
+    return {'items':items,'total':listing['total'],'limit':limit,'offset':offset,'counts':{c:sum(i['category']==c for i in items) for c in (*CATEGORIES, SCREENING_IN_PROGRESS)},
         'unrecommended':sum(i['category'] is None for i in items),'timezone':'Asia/Kuala_Lumpur'}

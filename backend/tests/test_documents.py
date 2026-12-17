@@ -60,6 +60,11 @@ def test_upload_original_download_and_context(harness,monkeypatch,kind):
     contexts=h.client.get("/candidate/resume-contexts")
     assert contexts.status_code==200 and contexts.headers["cache-control"]=="no-store"
     assert [x["application_id"] for x in contexts.json()["items"]]==[application.id]
+    assert contexts.json()["items"][0]["applied_at"]
+    assert contexts.json()["items"][0]["has_resume"] is False
+    progress=contexts.json()["items"][0]["progress"]
+    assert progress["resume"] is False and progress["disc"] is False and progress["iq"] is False and progress["complete"] is False
+    assert isinstance(progress["questions"],str)
     data=pdf() if kind=="pdf" else docx()
     response=upload(h,path,head,data,"resume."+kind)
     assert response.status_code==201,response.text
@@ -73,6 +78,8 @@ def test_upload_original_download_and_context(harness,monkeypatch,kind):
     assert download.headers["content-disposition"].startswith("attachment;")
     assert download.headers["cache-control"]=="no-store" and download.headers["x-content-type-options"]=="nosniff"
     assert h.client.get(path).json()["items"][0]["id"]==record["id"]
+    after=h.client.get("/candidate/resume-contexts").json()["items"][0]
+    assert after["has_resume"] is True and after["progress"]["resume"] is True and after["progress"]["complete"] is False
     events=list(h.db.scalars(select(AuditEvent).where(AuditEvent.application_id==application.id)))
     assert [e.action for e in events]==["application.configuration_bound","resume.submitted"]
     assert h.db.scalar(select(func.count()).select_from(ResumeUploadReceipt))==1

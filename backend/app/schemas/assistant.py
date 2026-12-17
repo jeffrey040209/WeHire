@@ -34,6 +34,7 @@ class ApplicationListInput(PageInput):
         "standard_review",
         "lower_match",
         "requirement_check",
+        "screening_in_progress",
         "processing_issue",
     ] = "all"
     decision: Literal["all", "not_reviewed", "shortlist", "hold", "reject"] = "all"

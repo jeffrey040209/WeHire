@@ -155,21 +155,26 @@ def test_external_worker_pipeline_and_accounting(queue, monkeypatch):
         aid=item['application_id']
         external_screening.start(db,vid,auth,StartScreening(application_ids=[aid]))
         rid=db.scalar(select(RecruitmentRun.id).where(RecruitmentRun.application_id==aid))
+        assert review.view(db,auth,aid)['category']=='screening_in_progress'
     worker=Worker(sessions=q.sessions);worker.register()
     mock(monkeypatch,[evidence_output()]);assert worker.tick()
     with q.sessions() as db:
         stage=job_store.get(db,db.get(RecruitmentRun,rid).stage_job_id)
         assert stage.task_type=='resume.match'
+        assert review.view(db,auth,aid)['category']=='screening_in_progress'
         snap=MatchingSnapshot.model_validate(stage.payload)
     mock(monkeypatch,[response(snap)]);assert worker.tick()
     with q.sessions() as db:
         row = external_screening.listing(db, vid, auth)["items"][0]
         assert row["screening_score"] is None
     mock(monkeypatch,[{'category':'standard_review','rationale':'Evidence supports staff review.','strengths':[],'gaps':[],'human_review_required':True}]);assert worker.tick()
+    with q.sessions() as db:
+        assert review.view(db,auth,aid)['category']=='screening_in_progress'
     mock(monkeypatch,[{'issues':[]}]);assert worker.tick()
     with q.sessions() as db:
         run=db.get(RecruitmentRun,rid)
         assert run.status=='ready',run.state
+        assert review.view(db,auth,aid)['category']=='standard_review'
         row = external_screening.listing(db, vid, auth)["items"][0]
         assert row["progress"]["status"] == "ready"
         assert row["screening_score"] == "75.00"

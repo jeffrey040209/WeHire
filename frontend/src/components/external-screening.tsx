@@ -88,8 +88,18 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
   }
   async function start() {
     setBusy(true); setError("");
-    try { await adminRequest(`${base}/start`, "POST", { application_ids: selected }); setSelected([]); await load(); }
-    catch (e) { setError((e as Error).message); }
+    // Fresh uploads start screening; failed ones resume their existing run, as the row Retry button does.
+    const fresh = selected.filter(id => !retryable.has(id)), failures: string[] = [];
+    try {
+      if (fresh.length) await adminRequest(`${base}/start`, "POST", { application_ids: fresh });
+      for (const id of selected) {
+        const runId = retryable.get(id);
+        if (runId == null) continue;
+        try { await adminRequest(`/staff/vacancies/${vacancyId}/pipeline-runs/${runId}/resume`, "POST"); }
+        catch (e) { failures.push(`${rows.find(row => row.application_id === id)?.document?.original_filename ?? "Resume"}: ${(e as Error).message}`); }
+      }
+      setSelected([]); setError(failures.join(" · ")); await load();
+    } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
   async function remove(row: Intake) {
@@ -111,7 +121,9 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
     finally { setBusy(false); }
   }
 
-  const selectable = rows.filter(row => !row.progress).map(row => row.application_id);
+  const retryable = new Map(rows.flatMap(row => row.progress && describe(row.progress).tone === "attention" ? [[row.application_id, row.progress.id] as const] : []));
+  const selectable = rows.filter(row => !row.progress || retryable.has(row.application_id)).map(row => row.application_id);
+  const retrying = selected.length > 0 && selected.every(id => retryable.has(id));
   const allSelected = selectable.length > 0 && selectable.every(id => selected.includes(id));
   const paged = offset > 0 || rows.length === LIMIT;
 
@@ -150,14 +162,14 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
         <h3 className="font-semibold tracking-tight">Uploaded resumes{rows.length > 0 && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600 dark:bg-white/10 dark:text-white/80">{rows.length}</span>}</h3>
         <div className="flex items-center gap-2">
           <button type="button" disabled={busy} onClick={() => void load()} aria-label="Refresh screening progress" className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden /></button>
-          <button type="button" disabled={busy || !selected.length} onClick={() => void start()} className={cn(buttonClass({ variant: selected.length ? "primary" : "secondary", size: "sm" }), "dark:disabled:opacity-75")}>{selected.length ? `Screen ${plural(selected.length, "resume")}` : "Select resumes to screen"}</button>
+          <button type="button" disabled={busy || !selected.length} onClick={() => void start()} className={cn(buttonClass({ variant: selected.length ? "primary" : "secondary", size: "sm" }), "dark:disabled:opacity-75")}>{selected.length ? `${retrying ? "Retry" : "Screen"} ${plural(selected.length, "resume")}` : "Select resumes to screen"}</button>
         </div>
       </div>
 
       <div className="@container mt-3 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/60 dark:border-white/10 dark:bg-white/5">
         {rows.length > 0 ? <>
           <div className={cn("flex items-center gap-4 border-b border-slate-200/70 bg-slate-50/70 px-4 py-2 text-xs font-medium text-slate-500 dark:border-white/10 dark:bg-white/5 @2xl:grid", RESUME_COLUMNS)}>
-            <input type="checkbox" aria-label="Select all resumes ready to screen" checked={allSelected} disabled={busy || !selectable.length} onChange={event => setSelected(event.target.checked ? selectable : [])} className="size-4 accent-brand-600" />
+            <input type="checkbox" aria-label="Select all resumes ready to screen or retry" checked={allSelected} disabled={busy || !selectable.length} onChange={event => setSelected(event.target.checked ? selectable : [])} className="size-4 accent-brand-600" />
             <span>Resume</span><span className="hidden @2xl:block">Status</span><span className="hidden @2xl:block">Screening score</span><span className="hidden @2xl:block" title="Malaysia time">Uploaded at</span>
           </div>
           <ul className="divide-y divide-slate-100 dark:divide-white/5">{rows.map(row => {
@@ -165,7 +177,7 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
             const score = state.tone === "done" ? row.screening_score : null;
             const uploadedAt = row.document?.created_at;
             return <li key={row.application_id} className={cn("grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-brand-50/40 dark:hover:bg-white/5", RESUME_COLUMNS)}>
-              <input type="checkbox" aria-label={`Select ${row.document?.original_filename ?? row.name}`} checked={selected.includes(row.application_id)} disabled={busy || !!row.progress}
+              <input type="checkbox" aria-label={`Select ${row.document?.original_filename ?? row.name}`} checked={selected.includes(row.application_id)} disabled={busy || !selectable.includes(row.application_id)}
                 onChange={event => setSelected(values => event.target.checked ? [...values, row.application_id] : values.filter(id => id !== row.application_id))} className="size-4 accent-brand-600 disabled:opacity-30" />
               <div className="col-span-2 min-w-0 @2xl:col-span-1">
                 <p className="truncate text-sm font-medium" title={row.document?.original_filename ?? row.name}>{row.document?.original_filename ?? row.name}</p>

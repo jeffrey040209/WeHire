@@ -13,6 +13,7 @@ export const recommendationTones: Record<string, Tone> = {
   standard_review: { label: "Standard review", color: "#0ea5e9", badge: "info" },
   lower_match: { label: "Lower match", color: "#64748b", badge: "neutral" },
   requirement_check: { label: "Requirement check", color: "#f59e0b", badge: "warning" },
+  screening_in_progress: { label: "Screening in progress", color: "#8b5cf6", badge: "brand" },
   processing_issue: { label: "Processing issue", color: "#ef4444", badge: "danger" },
 };
 

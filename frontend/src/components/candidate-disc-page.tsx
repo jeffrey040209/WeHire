@@ -24,7 +24,7 @@ export function CandidateDiscPage({user,initialApplicationId}:{user:Identity;ini
   <main id="main" className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
    <Link href="/candidate" className={buttonClass({variant:"ghost",size:"sm"})}><ArrowLeft aria-hidden/>Your input pages</Link>
    <Reveal className="feature-panel relative mt-5 overflow-hidden rounded-[2rem] p-7 text-white shadow-lift sm:p-9"><div aria-hidden className="grid-fade absolute inset-0"/><div className="relative">
-    <Badge tone="neutral" className="bg-white/15 text-white">Step 02 · DISC questionnaire</Badge>
+    <Badge tone="neutral" className="bg-white/15 text-white">Candidate · DISC questionnaire</Badge>
     <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Show us how you work.</h1>
     <p className="mt-3 max-w-xl text-sm leading-7 text-white/80">Complete all 28 groups in WeHire. DISC stays separate from job matching.</p>
    </div></Reveal>

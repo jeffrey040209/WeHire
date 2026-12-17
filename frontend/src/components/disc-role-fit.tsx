@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, CircleAlert, MessageSquareText, Target } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
+import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { buttonClass, cn } from "@/components/ui/styles";
 
 export type RoleFit = {
@@ -69,7 +70,7 @@ export function DiscRoleFit({ applicationId, value, canRequest, onRefresh }: {
 
   return <section aria-label="DISC role fit" className="rounded-2xl border border-slate-200/80 bg-white/60 p-5 sm:p-6 dark:border-white/10 dark:bg-white/5">
     {heading}
-    <p className="mt-3 text-sm leading-7 text-slate-700 dark:text-white/85">{fit.summary}</p>
+    <p className="mt-3 text-sm leading-7 text-slate-700 dark:text-white/85"><EmphasizedText text={fit.summary} /></p>
     <div className={cn("mt-5 grid gap-4", fit.considerations.length > 0 && "md:grid-cols-2")}>
       <FitList title="Where the style suits the role" items={fit.strengths} icon={<Check className="size-3" strokeWidth={3} />}
         dot="bg-emerald-500 text-white" box="border-emerald-200/70 bg-emerald-50/50 dark:border-emerald-400/20 dark:bg-emerald-400/[0.07]" />
@@ -90,7 +91,7 @@ function FitList({ title, items, icon, dot, box }: { title: string; items: strin
   return <div className={cn("rounded-xl border p-4", box)}>
     <h4 className="text-sm font-semibold">{title}</h4>
     <ul className="mt-3 space-y-2.5">{items.map((item, index) => <li key={index} className="flex gap-2.5 text-sm leading-6 text-slate-700 dark:text-white/85">
-      <span aria-hidden className={cn("mt-1 grid size-4 shrink-0 place-items-center rounded-full", dot)}>{icon}</span>{item}
+      <span aria-hidden className={cn("mt-1 grid size-4 shrink-0 place-items-center rounded-full", dot)}>{icon}</span><span><EmphasizedText text={item} /></span>
     </li>)}</ul>
   </div>;
 }

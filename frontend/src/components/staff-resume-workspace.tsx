@@ -214,12 +214,6 @@ function DocumentReview({ document, latest, canExtract }: { document: ResumeDocu
       {jobs.length > 1 && <details className="mt-4 text-sm"><summary className="cursor-pointer font-medium">Processing history ({jobs.length})</summary><ul className="mt-3 space-y-2">{jobs.map(item => <li key={item.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3"><Badge tone={tones[item.status]}>{item.status}</Badge><span className="text-xs text-slate-500">{formatDateTime(item.created_at)}</span>{item.failure_reason && <span className="w-full text-xs text-red-700">{item.failure_reason}</span>}</li>)}</ul></details>}
     </section>}
     {run ? <>
-      <section aria-labelledby="saved-evidence-heading" className="rounded-2xl border border-brand-200/70 bg-white/50 p-5 sm:p-6">
-        <h3 id="saved-evidence-heading" className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
-          Latest saved evidence
-        </h3>
-        <p id="evidence-run-help" className="mb-4 mt-2 text-sm leading-6 text-slate-600">Review the latest completed extraction and its source evidence.</p>
-      </section>
       {run.superseded_at_completion && <Alert tone="warning">A newer resume was uploaded before this result finished. Treat this as historical evidence.</Alert>}
       <EvidenceCards key={run.id} run={run} />
       <MatchingPanel key={`${document.id}:${run.id}`} applicationId={document.application_id} documentId={document.id} extractionId={run.id} enabled={latest && canExtract && !evidence?.superseded} />
@@ -245,11 +239,12 @@ function EvidenceCards({ run }: { run: EvidenceRun }) {
     setExpanded(current => { const next = new Set(current); for (const fact of facts) { if (open) next.add(fact.id); else next.delete(fact.id); } return next; });
   }
   const counts = (Object.keys(labels) as (keyof typeof labels)[]).map(key => [key, run.evidence.filter(item => item.category === key).length] as const);
-  return <section aria-label="Extracted professional evidence" className="rounded-2xl border border-slate-200/70 bg-white/50 dark:bg-white/[0.02]">
-    <h3><button type="button" aria-expanded={shown} aria-controls="evidence-list" onClick={() => reveal(!shown)} className="flex w-full items-center gap-4 rounded-2xl px-5 py-4 text-left transition hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:hover:bg-white/[0.03]">
+  return <section aria-label="Latest saved evidence" className="rounded-2xl border border-slate-200/70 bg-white/50 dark:bg-white/[0.02]">
+    <h3><button type="button" aria-expanded={shown} aria-controls="evidence-list" onClick={() => reveal(!shown)} className="flex w-full items-center gap-4 rounded-2xl px-5 py-5 text-left sm:px-6 transition hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:hover:bg-white/[0.03]">
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-slate-900">Extracted evidence <span className="font-normal tabular-nums text-slate-400">· {run.evidence.length} items</span></span>
-        <span className="mt-0.5 block truncate text-xs text-slate-500">{counts.map(([key, count]) => `${labels[key]} ${count}`).join(" · ")}</span>
+        <span className="block text-xl font-semibold tracking-tight text-slate-900">Latest saved evidence</span>
+        <span className="mt-1 block text-sm leading-6 text-slate-600">Review the latest completed extraction and its source evidence.</span>
+        <span className="mt-2 block truncate text-xs text-slate-500"><span className="font-medium tabular-nums text-slate-700 dark:text-white/80">{run.evidence.length} items</span> · {counts.map(([key, count]) => `${labels[key]} ${count}`).join(" · ")}</span>
       </span>
       <span className="shrink-0 text-xs font-medium text-slate-500">{shown ? "Hide" : "Show"}</span>
       <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-slate-400 transition-transform duration-200", shown && "rotate-180 text-brand-500")} />

@@ -51,6 +51,8 @@ def test_schema_and_validator_reject_numbers_links_and_hiring_shape():
     with pytest.raises(ValueError):
         agent.validate_fit(DiscRoleFit.model_validate({**fit(), "summary": "Dominance sits at 72% which suits the role."}))
     assert "Never say the candidate is qualified" in agent.SYSTEM_PROMPT and "third person" in agent.SYSTEM_PROMPT
+    assert "plain, everyday English" in agent.SYSTEM_PROMPT and "Do not name the DISC factors" in agent.SYSTEM_PROMPT
+    assert "Put **bold** around the most important words" in agent.SYSTEM_PROMPT
 
 
 def test_fit_is_queued_per_application_saved_by_worker_and_staff_only(queue, monkeypatch):

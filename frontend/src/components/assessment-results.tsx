@@ -3,7 +3,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { API_URL } from "@/lib/api";
-import { Brain, Check, CircleAlert, FileText, Files, Fingerprint, ImageOff, LoaderCircle, RefreshCw } from "lucide-react";
+import { Brain, Check, ChevronDown, CircleAlert, FileText, Files, Fingerprint, ImageOff, LoaderCircle, RefreshCw } from "lucide-react";
 import { DiscResponse, type SavedDisc } from "@/components/disc-response";
 import { IqResult, type SavedIq } from "@/components/iq-result";
 import { Dialog } from "@/components/ui/dialog";
@@ -30,6 +30,12 @@ function BoldSummary({value}:{value:Explanation}){
 }
 
 type Artifact="resume"|"disc"|"iq";
+type Section="disc"|"iq";
+const COLLAPSED_KEY="wehire:assessments-collapsed";
+function savedCollapsed():Record<Section,boolean>{
+ try{const value=JSON.parse(localStorage.getItem(COLLAPSED_KEY)??"{}");return{disc:value.disc===true,iq:value.iq===true};}
+ catch{return{disc:false,iq:false};}
+}
 
 export function AssessmentResults({applicationId,mode="staff",kind,focus}:{applicationId:number;mode?:"staff"|"admin"|"candidate";kind?:"disc"|"iq";focus?:Artifact}){
  const [data,setData]=useState<Data|null>(null),[error,setError]=useState("");
@@ -40,6 +46,10 @@ export function AssessmentResults({applicationId,mode="staff",kind,focus}:{appli
  useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>clearTimeout(timer);},[load]);
  const pending=data?.items.some(item=>["queued","running"].includes(item.status))||!!data?.builtin_disc?.report_job&&["queued","running"].includes(data.builtin_disc.report_job.status);
  const root=useRef<HTMLElement>(null),focused=useRef(false);
+ // Sections start open; a reviewer's collapsed choice is remembered. A section opened from a file chip always shows.
+ const [collapsed,setCollapsed]=useState<Record<Section,boolean>>({disc:false,iq:false});
+ useEffect(()=>{const timer=setTimeout(()=>{const saved=savedCollapsed();if(focus==="disc"||focus==="iq")saved[focus]=false;setCollapsed(saved);},0);return()=>clearTimeout(timer);},[focus]);
+ function toggle(type:Section){setCollapsed(current=>{const next={...current,[type]:!current[type]};try{localStorage.setItem(COLLAPSED_KEY,JSON.stringify(next));}catch{/* storage unavailable */}return next;});}
  // Opened from a specific file chip: bring that file's section into view once, with a brief highlight.
  useEffect(()=>{
   if(!data||!focus||focused.current)return;
@@ -67,15 +77,15 @@ export function AssessmentResults({applicationId,mode="staff",kind,focus}:{appli
   {(["disc","iq"] as const).filter(type=>!kind||type===kind).map(type=>{
    const rows=data?.items.filter(item=>item.kind===type)||[];const item=rows[0];
    const Icon=type==="disc"?Fingerprint:Brain;const working=item&&["queued","running"].includes(item.status);
-   return <section key={type} data-artifact={type} className="scroll-mt-2 rounded-2xl border border-slate-200/80 bg-white/60 p-4 sm:p-5"><div className="flex items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-500/10 text-brand-600"><Icon aria-hidden className="size-[18px]"/></span><h3 className="min-w-0 flex-1 font-semibold">{type==="disc"?"DISC report":data?.builtin_iq?"IQ test":"IQ challenge / test result"}</h3><button type="button" onClick={()=>void load()} aria-label={`Refresh ${type.toUpperCase()} results`} className={buttonClass({variant:"ghost",size:"sm",className:"size-8 px-0"})}><RefreshCw aria-hidden/></button></div>
-    {type==="disc"&&data?.builtin_disc?<div className="mt-4"><DiscResponse value={data.builtin_disc} canRequest={mode==="candidate"} staff={mode!=="candidate"} canRequestFit={mode==="staff"} onRefresh={load}/></div>:type==="iq"&&data?.builtin_iq?<div className="mt-4"><IqResult value={data.builtin_iq} staff={mode!=="candidate"}/></div>:!item?<div className="mt-4 flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-7 text-center">{data?<><ImageOff aria-hidden className="size-7 text-slate-300"/><p className="text-sm font-medium text-slate-600">{type==="iq"?"IQ test not taken yet":"DISC questionnaire not completed yet"}</p><p className="text-xs text-slate-400">Required for this application.</p></>:<p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Spinner/>Loading results…</p>}</div>:<div className="mt-4 space-y-3">
+   return <section key={type} data-artifact={type} className="scroll-mt-2 rounded-2xl border border-slate-200/80 bg-white/60 p-4 sm:p-5"><div className="flex items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-500/10 text-brand-600"><Icon aria-hidden className="size-[18px]"/></span><h3 className="min-w-0 flex-1"><button type="button" aria-expanded={!collapsed[type]} onClick={()=>toggle(type)} className="group -my-1 flex w-full items-center gap-2 rounded-lg py-1 text-left font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"><span className="min-w-0 truncate">{type==="disc"?"DISC report":data?.builtin_iq?"IQ test":"IQ challenge / test result"}</span>{collapsed[type]&&data&&<span className="shrink-0 text-xs font-normal text-slate-500">{(type==="disc"?data.builtin_disc:data.builtin_iq)?"Completed":item?words(item.status):"Not completed"}</span>}<ChevronDown aria-hidden className={cn("ml-auto size-4 shrink-0 text-slate-400 transition-transform duration-200 group-hover:text-slate-600",!collapsed[type]&&"rotate-180 text-brand-500")}/></button></h3><button type="button" onClick={()=>void load()} aria-label={`Refresh ${type.toUpperCase()} results`} className={buttonClass({variant:"ghost",size:"sm",className:"size-8 px-0"})}><RefreshCw aria-hidden/></button></div>
+    {!collapsed[type]&&(type==="disc"&&data?.builtin_disc?<div className="mt-4"><DiscResponse value={data.builtin_disc} canRequest={mode==="candidate"} staff={mode!=="candidate"} canRequestFit={mode==="staff"} onRefresh={load}/></div>:type==="iq"&&data?.builtin_iq?<div className="mt-4"><IqResult value={data.builtin_iq} staff={mode!=="candidate"}/></div>:!item?<div className="mt-4 flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-7 text-center">{data?<><ImageOff aria-hidden className="size-7 text-slate-300"/><p className="text-sm font-medium text-slate-600">{type==="iq"?"IQ test not taken yet":"DISC questionnaire not completed yet"}</p><p className="text-xs text-slate-400">Required for this application.</p></>:<p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Spinner/>Loading results…</p>}</div>:<div className="mt-4 space-y-3">
      <div className="flex flex-wrap items-center gap-1.5"><Badge tone={STATUS_TONE[item.status]??"neutral"} dot={!working}>{working&&<Spinner className="size-3"/>}{words(item.status)}</Badge><Badge tone="brand">Version {item.version}</Badge><Badge>{item.provider}</Badge>{item.report_status&&<Badge>{words(item.report_status)}</Badge>}<span className="text-xs text-slate-400">Candidate-uploaded · unverified</span></div>
      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{item.images.map(image=><a key={image.id} href={`${API_URL}${base}/assessments/${item.id}/images/${image.id}`} target="_blank" rel="noreferrer" className="group block overflow-hidden rounded-xl border border-slate-200/80 bg-white/70 transition hover:-translate-y-px hover:shadow-lift"><Image unoptimized src={`${API_URL}${base}/assessments/${item.id}/images/${image.id}`} alt={`${type.toUpperCase()} result screenshot ${image.position}`} width={160} height={120} className="aspect-[4/3] h-auto w-full bg-slate-50 object-contain"/><span className="block truncate border-t border-slate-200/70 px-2.5 py-1.5 text-[0.7rem] text-slate-500 group-hover:text-brand-700">{image.original_filename}</span></a>)}</div>
      {item.explanation&&mode!=="candidate"&&<><BoldSummary value={item.explanation}/><details className="text-xs text-slate-500"><summary className="cursor-pointer">Reported fields and limitations</summary><dl className="mt-2 space-y-1">{item.extracted?.fields.map((field,i)=><div key={i}><dt className="font-medium">{field.label}: {field.value}</dt><dd>Image {field.image} · “{field.quote}”</dd></div>)}</dl><ul className="mt-2 list-disc pl-4">{item.explanation.limitations.map((text,i)=><li key={i}>{text}</li>)}</ul></details></>}
      {mode!=="candidate"&&item.interpretation_history&&item.interpretation_history.length>1&&<details className="text-xs text-slate-500"><summary className="cursor-pointer">Interpretation history</summary>{item.interpretation_history.map(old=><div key={old.job_id} className="mt-2 rounded-lg border p-3"><p>Earlier run · {old.status}</p>{old.explanation&&<BoldSummary value={old.explanation}/>}</div>)}</details>}
      {item.failure_reason&&<Alert tone="warning">{item.failure_reason}</Alert>}
      {mode==="staff"&&!["queued","running"].includes(item.status)&&<button disabled={busy} onClick={()=>void retry(item.id)} className={buttonClass({variant:"secondary",size:"sm"})}>Reinterpret result</button>}
-    </div>}
+    </div>)}
    </section>;
   })}
   <p className={cn("text-xs leading-5 text-slate-500",mode==="candidate"&&"pt-1")}>DISC and IQ do not affect eligibility, screening points, recommendations, ranking or routing. The built-in IQ test gives an indicative score; it does not verify intelligence or Mensa membership.</p>

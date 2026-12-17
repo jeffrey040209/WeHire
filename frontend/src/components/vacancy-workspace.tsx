@@ -94,10 +94,10 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
         {error && <Alert className="mt-4" action={<button className="underline" onClick={() => void reload()}>Retry</button>}>{error}</Alert>}
         {loading ? <div role="status" className="flex items-center justify-center gap-3 py-20 text-sm text-slate-500"><Spinner />Loading vacancies…</div> : rows.length ? <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{rows.map((v, index) => <motion.button key={v.id} initial={{ opacity: 0, y: 32, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: Math.min(index, 8) * 0.08, opacity: { duration: 0.6, delay: Math.min(index, 8) * 0.08 } }} onClick={() => open(v.id)} className={cn(interactiveCardClass, "group flex flex-col overflow-hidden p-5 text-left")}>
           <span aria-hidden className={cn("pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br to-transparent to-60% opacity-80", tints[index % tints.length])} />
-          {v.is_external && <span className="pointer-events-none absolute right-0 top-0 z-10 whitespace-nowrap bg-violet-700 py-1.5 pl-5 pr-6 text-[0.7rem] font-semibold text-white [clip-path:polygon(10px_0,100%_0,100%_100%,10px_100%,0_50%)]">External vacancy</span>}
+          {v.is_external && <span className="pointer-events-none absolute right-0 top-4 z-10 whitespace-nowrap rounded-l-lg bg-[#5b4cc4] py-1 pl-3.5 pr-4 text-xs font-semibold text-white shadow-[0_6px_16px_-8px_rgb(76_60_190/0.75)] ring-1 ring-inset ring-white/10">External vacancy</span>}
           <div className="flex items-center justify-between gap-2">
             <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white/70 text-slate-700 shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:text-white dark:ring-white/10"><BriefcaseBusiness aria-hidden className="size-5" /></span>
-            <Badge tone={statusTone[v.status]} dot className={cn(v.is_external && "self-end")}>{v.status}</Badge>
+            <Badge tone={statusTone[v.status]} dot className={cn(v.is_external && "translate-y-2 self-end")}>{v.status}</Badge>
           </div>
           <h2 className="mt-5 break-words text-lg font-semibold">{v.title}</h2><p className="mt-2 flex items-center gap-2 text-xs text-slate-500"><RecordId value={v.id} />{v.details?.seniority && <span className="capitalize">{v.details.seniority}</span>}</p>
           {v.details && <CardDetails details={v.details} />}

@@ -67,6 +67,9 @@ def test_matching_prompt_explains_half_steps():
 def test_prompts_credit_used_and_alternative_technologies_consistently():
     from app.prompts.matching import SYSTEM_PROMPT as matching_prompt
     from app.prompts.quality_validation import SYSTEM_PROMPT as quality_prompt
+    # Experience answers: internships count, and half the required time is enough before flagging.
+    assert 'internships all count' in quality_prompt and 'Compare the total with HALF' in quality_prompt
+    assert 'fully supports a 1 year minimum' in quality_prompt
     assert 'routine skills that' in matching_prompt and 'alternative and equivalent technologies' in matching_prompt
     assert 'only listed as a' in matching_prompt and 'at most 1' in matching_prompt
     assert 'Rate a criterion 0 only when nothing in the resume relates to it' in matching_prompt

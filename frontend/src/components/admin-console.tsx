@@ -236,7 +236,9 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
   const [recommendation,setRecommendation]=useState("all"),[decision,setDecision]=useState("all");
   const [scoreScopes, setScoreScopes] = useState<ScoreScope[]>([]);
   const [scoreScope, setScoreScope] = useState("");
-  const [scoreOrder, setScoreOrder] = useState("default");
+  const [sortOrder, setSortOrder] = useState("default");
+  const appliedOrder = sortOrder === "applied-asc" ? "asc" : sortOrder === "applied-desc" ? "desc" : undefined;
+  const scoreOrder = appliedOrder ? "default" : sortOrder;
   const [archived, setArchived] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -260,7 +262,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({ limit: "25", offset: String(page * 25), include_archived: String(archived), ...(["users", "vacancies"].includes(section) ? { q: query } : {}), ...(section==="applications"?{recommendation,decision,score_order:scoreOrder,...(scoreScope?{configuration_id:scoreScope}:{})}:{}) });
+      const params = new URLSearchParams({ limit: "25", offset: String(page * 25), include_archived: String(archived), ...(["users", "vacancies"].includes(section) ? { q: query } : {}), ...(section==="applications"?{recommendation,decision,score_order:scoreOrder,...(appliedOrder?{applied_order:appliedOrder}:{}),...(scoreScope?{configuration_id:scoreScope}:{})}:{}) });
       const [data, counts] = await Promise.all([adminRequest<Page>(`/admin/${section}?${params}`), adminRequest<Partial<Record<Section, number>>>("/admin/summary")]);
       if (version !== loadVersion.current) return;
       setRows(data.items); setTotal(data.total); setSummary(counts);
@@ -268,7 +270,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
       if (page > 0 && page * 25 >= data.total) setPage(Math.max(0, Math.ceil(data.total / 25) - 1));
     } catch (error) { if (version === loadVersion.current) setError(error instanceof Error ? error.message : "Unable to load records."); }
     finally { if (version === loadVersion.current) setLoading(false); }
-  }, [section, page, query, archived,recommendation,decision,scoreScope,scoreOrder]);
+  }, [section, page, query, archived,recommendation,decision,scoreScope,scoreOrder,appliedOrder]);
   useEffect(() => { const timer = setTimeout(() => { void load(); }, 180); return () => clearTimeout(timer); }, [load]);
 
   // Success toast dismisses itself.
@@ -417,8 +419,8 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
           </div>
 
           {section==="applications"&&<div className="flex flex-wrap gap-4 border-b border-slate-200 p-4">
-           <label className="text-xs font-medium">Vacancy / scorecard<select aria-label="Filter vacancy scorecard" className={cn(inputClass,"mt-1 h-10 min-w-48")} value={scoreScope} onChange={e=>{setScoreScope(e.target.value);setScoreOrder(e.target.value ? "desc" : "default");setPage(0);}}><option value="">All vacancies</option>{scoreScopes.map(scope=><option key={scope.configuration_id} value={scope.configuration_id}>{scope.title}{scoreScopes.filter(other=>other.title===scope.title).length>1?` (scorecard v${scope.version})`:""}</option>)}</select></label>
-           <label className="text-xs font-medium">Sort by<select aria-label="Sort screening scores" className={cn(inputClass,"mt-1 h-10 min-w-40")} value={scoreOrder} onChange={e=>{setScoreOrder(e.target.value);setPage(0);}}><option value="default">Application order</option><option value="desc" disabled={!scoreScope}>Score: highest first</option><option value="asc" disabled={!scoreScope}>Score: lowest first</option></select></label>
+           <label className="text-xs font-medium">Vacancy / scorecard<select aria-label="Filter vacancy scorecard" className={cn(inputClass,"mt-1 h-10 min-w-48")} value={scoreScope} onChange={e=>{setScoreScope(e.target.value);if(!appliedOrder)setSortOrder(e.target.value ? "desc" : "default");setPage(0);}}><option value="">All vacancies</option>{scoreScopes.map(scope=><option key={scope.configuration_id} value={scope.configuration_id}>{scope.title}{scoreScopes.filter(other=>other.title===scope.title).length>1?` (scorecard v${scope.version})`:""}</option>)}</select></label>
+           <label className="text-xs font-medium">Sort by<select aria-label="Sort applications" className={cn(inputClass,"mt-1 h-10 min-w-40")} value={sortOrder} onChange={e=>{setSortOrder(e.target.value);setPage(0);}}><option value="default">Application order</option><option value="applied-desc">Applied date: newest first</option><option value="applied-asc">Applied date: oldest first</option><option value="desc" disabled={!scoreScope}>Score: highest first</option><option value="asc" disabled={!scoreScope}>Score: lowest first</option></select></label>
            <label className="text-xs font-medium">AI recommendation<select aria-label="Filter AI recommendation" className={cn(inputClass,"mt-1 h-10 min-w-48")} value={recommendation} onChange={e=>{setRecommendation(e.target.value);setPage(0);}}>{['all',...Object.keys(recommendationTones)].map(value=><option key={value} value={value}>{recommendationTones[value]?.label??"All recommendations"}</option>)}</select></label>
            <label className="text-xs font-medium">Decision<select aria-label="Filter decision" className={cn(inputClass,"mt-1 h-10 min-w-40")} value={decision} onChange={e=>{setDecision(e.target.value);setPage(0);}}>{['all',...Object.keys(decisionTones)].map(value=><option key={value} value={value}>{decisionTones[value]?.label??"All decisions"}</option>)}</select></label>
           </div>}
@@ -438,7 +440,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[720px] text-left text-sm">
                 <caption className="sr-only">{labels[section]}</caption>
-                <thead className="bg-slate-50 text-[0.7rem] uppercase tracking-wider text-slate-500"><tr><th scope="col" className="px-5 py-3 font-semibold">ID</th><th scope="col" className="px-5 py-3 font-semibold">{section === "users" ? "Account" : section === "vacancies" ? "Vacancy" : "Person & vacancy"}</th><th scope="col" className="px-5 py-3 font-semibold">Status</th>{section==="applications"&&<><th scope="col" aria-sort={scoreOrder==="default"?"none":scoreOrder==="desc"?"descending":"ascending"} className="px-5 py-3 font-semibold"><button type="button" disabled={!scoreScope} title={scoreScope?"Toggle screening score order":"Select a vacancy scorecard to sort"} onClick={()=>{setScoreOrder(scoreOrder==="desc"?"asc":"desc");setPage(0);}} className="whitespace-nowrap uppercase tracking-wider disabled:cursor-default">Screening score {scoreOrder==="desc"?"↓":scoreOrder==="asc"?"↑":""}</button></th><th scope="col" className="px-5 py-3 font-semibold">Resume · DISC · IQ</th></>}<th scope="col" className="px-5 py-3 font-semibold">Created</th><th scope="col" className="px-5 py-3 text-right font-semibold"><span className="sr-only">Actions</span><span aria-hidden>Actions</span></th></tr></thead>
+                <thead className="bg-slate-50 text-[0.7rem] uppercase tracking-wider text-slate-500"><tr><th scope="col" className="px-5 py-3 font-semibold">ID</th><th scope="col" className="px-5 py-3 font-semibold">{section === "users" ? "Account" : section === "vacancies" ? "Vacancy" : "Person & vacancy"}</th><th scope="col" className="px-5 py-3 font-semibold">Status</th>{section==="applications"&&<><th scope="col" aria-sort={scoreOrder==="default"?"none":scoreOrder==="desc"?"descending":"ascending"} className="px-5 py-3 font-semibold"><button type="button" disabled={!scoreScope} title={scoreScope?"Toggle screening score order":"Select a vacancy scorecard to sort"} onClick={()=>{setSortOrder(scoreOrder==="desc"?"asc":"desc");setPage(0);}} className="whitespace-nowrap uppercase tracking-wider disabled:cursor-default">Screening score {scoreOrder==="desc"?"↓":scoreOrder==="asc"?"↑":""}</button></th><th scope="col" className="px-5 py-3 font-semibold">Resume · DISC · IQ</th></>}<th scope="col" aria-sort={section==="applications"?(appliedOrder==="asc"?"ascending":appliedOrder==="desc"?"descending":"none"):undefined} className="px-5 py-3 font-semibold">{section==="applications"?"Applied at":"Created"}</th><th scope="col" className="px-5 py-3 text-right font-semibold"><span className="sr-only">Actions</span><span aria-hidden>Actions</span></th></tr></thead>
                 <tbody className="divide-y divide-slate-200/60">
                   {rows.map((row, index) => {
                     const created = splitDate(row.created_at);

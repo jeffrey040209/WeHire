@@ -241,7 +241,9 @@ def test_interpretation_prompt_allows_bold_without_repeating_method_notices():
     result=disc_profile.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())
     assert result["commentary"]["overview"]==body["overview"]
     assert len(seen)==2 and result["model_calls"]==1
-    assert "do not include methodological disclaimers" in seen[0]["content"]
+    assert "no method notes, validation notices" in seen[0]["content"]
     assert "Use **bold** around 2–4 short key phrases" in seen[0]["content"]
+    assert "Do not name the DISC factors" in seen[0]["content"] and "concrete examples of everyday work moments" in seen[0]["content"]
+    assert "plain, everyday English" in seen[0]["content"]
     assert "Never recommend hiring" in seen[0]["content"]
     assert "level 7 very strong" in seen[0]["content"] and "6.38 sits low in level 7" in seen[0]["content"]

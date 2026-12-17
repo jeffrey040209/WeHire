@@ -318,10 +318,17 @@ def unassign_vacancy(assignment_id: RecordId, auth: AuthContext = Depends(requir
 @router.get("/applications")
 def applications(include_archived: bool = False, recommendation: Literal["all","priority_review","standard_review","lower_match","requirement_check","screening_in_progress","processing_issue"] = "all", decision: Literal["all","not_reviewed","shortlist","hold","reject"] = "all", limit: int = Query(default=25, ge=1, le=100),
                  offset: int = Query(default=0, ge=0), configuration_id: int | None = Query(default=None, gt=0),
-                 score_order: Literal["default", "desc", "asc"] = "default", db: Session = Depends(get_db_session)) -> dict:
+                 score_order: Literal["default", "desc", "asc"] = "default",
+                 applied_order: Literal["asc", "desc"] | None = None, db: Session = Depends(get_db_session)) -> dict:
     if score_order != "default" and configuration_id is None:
         raise HTTPException(422, "Select a vacancy scorecard configuration before sorting scores")
-    records, total = page(db, application_overview.scored_statement(recommendation,decision,configuration_id,score_order,application_overview.contradicted_applications(db)), Application, include_archived, limit, offset)
+    statement = application_overview.scored_statement(
+        recommendation, decision, configuration_id, "default" if applied_order else score_order,
+        application_overview.contradicted_applications(db))
+    if applied_order:
+        applied_at = Application.created_at
+        statement = statement.order_by(applied_at.asc() if applied_order == "asc" else applied_at.desc())
+    records, total = page(db, statement, Application, include_archived, limit, offset)
     items = []
     for record in records:
         user = get_record(db, User, record.candidate_user_id, archived=True) if record.candidate_user_id else None

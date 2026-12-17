@@ -1,4 +1,6 @@
 """Stored scores, scoped ordering and access checks; mocked provider results only."""
+from datetime import datetime, timezone
+
 from test_auth import harness  # noqa: F401
 from test_matching_api import setup, enqueue
 from test_matching_postgresql import response
@@ -54,3 +56,24 @@ def test_admin_score_display_sort_and_invalidation(harness, monkeypatch):
     for who in ['bob', 'manager']:
         h.login(who)
         assert h.client.get(endpoint + query).status_code == 403
+
+
+def test_admin_sorts_by_applied_timestamp_before_pagination(harness):
+    h = harness
+    h.db.add(Administrator(user_id=h.users['hr'].id))
+    bob = h.applications['bob']
+    carol = h.applications['carol']
+    latest = h.applications['carol_same_vacancy']
+    bob.created_at = datetime(2025, 12, 17, 3, 45, tzinfo=timezone.utc)
+    carol.created_at = datetime(2025, 12, 17, 3, 30, tzinfo=timezone.utc)
+    latest.created_at = datetime(2025, 12, 17, 4, 0, tzinfo=timezone.utc)
+    h.db.commit()
+    h.login('hr')
+
+    endpoint = '/admin/applications'
+    oldest = h.client.get(endpoint + '?applied_order=asc&limit=1')
+    assert oldest.status_code == 200, oldest.text
+    assert oldest.json()['items'][0]['id'] == carol.id
+    newest = h.client.get(endpoint + '?applied_order=desc')
+    assert newest.status_code == 200, newest.text
+    assert [item['id'] for item in newest.json()['items']] == [latest.id, bob.id, carol.id]

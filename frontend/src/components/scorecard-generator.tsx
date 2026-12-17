@@ -5,7 +5,7 @@ import { ArrowRight, Check, RefreshCw } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { HALF_STEP_RULE, ratingScale, type Configuration, type Criterion, type Rule, type Vacancy } from "@/lib/vacancies";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
-import { autoTextareaClass, buttonClass } from "@/components/ui/styles";
+import { autoTextareaClass, buttonClass, cn } from "@/components/ui/styles";
 
 type Proposal = { mandatory_rules: Rule[]; criteria: Criterion[]; assumptions: string[]; unsupported_requirements: string[] };
 type Job = { id: number; status: "queued" | "running" | "succeeded" | "failed"; attempts: number; max_attempts: number;
@@ -76,7 +76,7 @@ export function ScorecardGenerator({ vacancyId, version, dirty, locked, onApplie
       <div className="text-xs leading-5 text-slate-500">{approvedSource ? "Applied to this approved snapshot." : "Proposal history; view the saved configuration in the Preview tab."}</div>
       <ReviewNotes proposal={proposal} />
       <h3 className="text-sm font-semibold">Proposed mandatory rules</h3>{proposal.mandatory_rules.length ? proposal.mandatory_rules.map(r => <div key={r.name} className="rounded-xl border border-slate-200/70 bg-slate-50 p-3.5 text-sm"><strong>{r.name}</strong><p className="mt-1 text-slate-500">{r.requirement}</p></div>) : <p className="text-sm text-slate-500">No explicit mandatory rules proposed.</p>}
-      <h3 className="text-sm font-semibold">Proposed weighted criteria · 100%</h3>{proposal.criteria.map(c => <details key={c.name} className="rounded-xl border border-slate-200/70 bg-slate-50 p-4"><summary className="cursor-pointer text-sm font-semibold">{c.name} <span className="ml-2 text-brand-600">{c.weight}%</span></summary><p className="mt-3 text-sm text-slate-500">{c.description}</p><ol className="mt-3 space-y-2">{ratingScale(c.anchors).map(a => <li key={a.rating} className={a.half ? "flex gap-3 text-xs text-slate-500" : "flex gap-3 text-sm"}><strong className={a.half ? "w-6 shrink-0 font-medium tabular-nums" : "w-6 shrink-0 tabular-nums"}>{a.rating}</strong><span>{a.description}</span></li>)}</ol><p className="mt-3 text-xs text-slate-500">{HALF_STEP_RULE}</p></details>)}
+      <h3 className="text-sm font-semibold">Proposed weighted criteria · 100%</h3>{proposal.criteria.map(c => <details key={c.name} className="rounded-xl border border-slate-200/70 bg-slate-50 p-4"><summary className="cursor-pointer text-sm font-semibold">{c.name} <span className="ml-2 text-brand-600">{c.weight}%</span></summary><p className="mt-3 text-sm text-slate-500">{c.description}</p><ol className="mt-3 space-y-2">{ratingScale(c.anchors).map(a => <li key={a.rating} className={cn("flex gap-3 text-sm", a.half && "text-slate-500")}><strong className="w-6 shrink-0 font-semibold tabular-nums">{a.rating}</strong><span>{a.description}</span></li>)}</ol><p className="mt-3 text-xs text-slate-500">{HALF_STEP_RULE}</p></details>)}
       {!locked && <>
         {!job.applied_revision && !job.stale && <><label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} className="mt-1" />I reviewed the criteria and unsupported requirements for job relevance.</label><button type="button" disabled={unavailable || !reviewed} onClick={() => void apply()} className={buttonClass()}><Check aria-hidden />Apply proposal to draft</button></>}
         {appliedHere && <Badge tone="success" dot>Applied to draft</Badge>}

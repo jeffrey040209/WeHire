@@ -58,7 +58,7 @@ export function MatchingPanel({ applicationId, documentId, extractionId, enabled
     : result.status === "complete" ? `${result.final_total ?? result.earned_points} / 100 rubric points` : `${result.earned_points} partial points`;
   return <section className={cn(cardClass, "p-5 sm:p-6", open && "space-y-5")} aria-label="Resume matching">
     <div className="flex flex-wrap items-center justify-between gap-4">
-      <h3 className="min-w-0 flex-1"><button type="button" aria-expanded={open} aria-controls="matching-body" onClick={toggle} className="group -m-2 flex w-full items-center gap-3 rounded-2xl p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
+      <h3 className="min-w-0 flex-1 basis-56"><button type="button" aria-expanded={open} aria-controls="matching-body" onClick={toggle} className="group -m-2 flex w-full items-center gap-3 rounded-2xl p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
         <Calculator aria-hidden className="size-5 shrink-0" />
         <span className="min-w-0">
           <span className="block text-xl font-semibold">Resume matching</span>

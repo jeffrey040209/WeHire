@@ -2746,10 +2746,12 @@ production migrations, historical backfills or existing-data resets were perform
 
 ## Step 14 — screening recommendations and staff outcomes (implemented)
 
-Open **Resumes → choose an assigned vacancy → Screening recommendations and decisions**.
-Select an application to inspect its rationale, cited strengths, criterion-linked gaps, source
-context, points/coverage, separate mandatory confirmations, processing status and history.
-The existing original-resume, evidence and matching panels remain available below.
+Open **Applications → choose an assigned vacancy**. One filtered list of applications sits on
+top; selecting one opens a single review that reads top to bottom: points and rationale,
+mandatory eligibility (with the candidate's answers), cited strengths and criterion-linked gaps,
+quality check, the resume with its evidence and matching, DISC and IQ, the human decision and
+its history, then tools to re-run the recommendation or evidence extraction. Previous/Next in
+the review header moves through the filtered list.
 
 | Review category | Meaning and precedence |
 | --- | --- |

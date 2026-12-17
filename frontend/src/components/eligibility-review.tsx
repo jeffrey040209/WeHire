@@ -5,7 +5,7 @@ import { RefreshCw } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { formatDateTime } from "@/lib/datetime";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
-import { buttonClass } from "@/components/ui/styles";
+import { buttonClass, cn } from "@/components/ui/styles";
 
 type State = "met" | "not_met" | "unknown";
 type Rule = { rule_id: number; name: string; requirement: string; state: State; reason: string; combination: string | null; questions: { question_id: number; question: string; position: number; answer: string | null; condition_state: State }[] };
@@ -16,13 +16,14 @@ const tone = { met: "success", not_met: "warning", unknown: "neutral" } as const
 const labels = { yes: "Yes", no: "No", need_to_discuss: "Need to discuss" };
 const reasons: Record<string, string> = { configuration_mismatch: "The application, answers or resume configuration do not match. Manual review is required.", configuration_unavailable: "The approved requirements are unavailable or inactive.", unpublished_questionnaire: "HR has not published this configuration's questionnaire.", manual_review_required: "This requirement has a review flag and remains unresolved.", missing_question: "No published question covers this requirement.", invalid_question_group: "Question coverage or All/Any policy needs review.", condition_declined: "At least one required condition was answered No.", alternative_confirmed: "At least one accepted alternative was answered Yes.", all_conditions_confirmed: "Every required condition was answered Yes.", all_alternatives_declined: "Every accepted alternative was answered No.", needs_discussion: "The candidate selected Need to discuss; HR review is required.", unanswered: "At least one unresolved condition has no answer." };
 
-export function EligibilityReview({ applicationId }: { applicationId: number }) {
+/** embedded: shown inside the review's eligibility section, which already has its own heading and summary. */
+export function EligibilityReview({ applicationId, embedded = false }: { applicationId: number; embedded?: boolean }) {
   const [data, setData] = useState<View | null>(null);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const load = useCallback(() => request<View>(`/staff/applications/${applicationId}/eligibility`), [applicationId]);
   useEffect(() => { let cancelled = false; load().then(value => { if (!cancelled) { setData(value); setError(""); } }).catch(e => { if (!cancelled) { setData(null); setError(e.message); } }); return () => { cancelled = true; }; }, [load, refresh]);
-  return <section aria-label="Mandatory eligibility review" className="mt-7 space-y-4 border-t border-slate-200/70 pt-6"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">Mandatory requirement confirmations</h2><button onClick={() => setRefresh(value => value + 1)} className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden />Refresh confirmations</button></div>
+  return <section aria-label="Mandatory eligibility review" className={embedded ? "space-y-4" : "mt-7 space-y-4 border-t border-slate-200/70 pt-6"}><div className={cn("flex flex-wrap items-center gap-3", embedded ? "justify-end" : "justify-between")}>{!embedded && <h2 className="text-xl font-semibold">Mandatory requirement confirmations</h2>}<button onClick={() => setRefresh(value => value + 1)} className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden />Refresh confirmations</button></div>
     {error && <Alert>{error}</Alert>}{!data && !error && <p role="status" className="flex items-center gap-2 text-sm"><Spinner />Loading confirmations…</p>}
     {data && <>{(!data.configuration_id || !data.questionnaire_id) && <p className="text-sm text-slate-500">{!data.configuration_id ? "This application is not linked to an approved vacancy version yet." : "The mandatory questions for this vacancy are not published yet."}</p>}
       {data.requirements_changed && <Alert tone="info">Newer vacancy requirements exist. This application remains on its original configuration; responses were not copied.</Alert>}{data.resume_configuration_mismatch && <Alert tone="warning">The latest resume uses a different configuration. Confirmations remain unresolved for manual review.</Alert>}

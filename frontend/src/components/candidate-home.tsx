@@ -48,8 +48,12 @@ export function CandidateHome({ user, applications, listing }: { user: Identity;
     <AppHeader caption="Candidate account" account={<UserMenu user={user} />} />
     <main id="main" className="mx-auto max-w-6xl px-4 pb-20 pt-8 sm:px-6 sm:pt-10">
       <Stagger as="section" aria-labelledby="candidate-heading" className="feature-panel relative overflow-hidden rounded-[2rem] text-white shadow-lift ring-1 ring-white/10">
+        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+          <span className="hero-aurora -right-24 -top-32 size-[26rem] bg-[#7c5cff]/45" />
+          <span className="hero-aurora -bottom-40 left-[18%] size-[22rem] bg-[#c4b5fd]/25 [animation-delay:-9s] [animation-duration:28s]" />
+        </div>
         <div aria-hidden className="grid-fade absolute inset-0" />
-        <HeroTrail />
+        <HeroTrail comet />
         <div className="relative grid gap-8 p-6 sm:p-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:items-center lg:gap-12">
           <div className="min-w-0">
             <Item className="relative w-fit">
@@ -131,26 +135,28 @@ function heroButton(kind: "solid" | "outline") {
 }
 
 function NextStep({ next, hasApplications }: { next: ReturnType<typeof nextStep>; hasApplications: boolean }) {
-  const shell = "rounded-3xl bg-white/[0.07] p-6 ring-1 ring-inset ring-white/15 backdrop-blur-md";
-  if (!next) return <div className={shell}>
+  const shell = "hero-rim relative rounded-3xl bg-white/[0.07] p-6 ring-1 ring-inset ring-white/15 backdrop-blur-md";
+  if (!next) return <div className="hero-float"><div className={shell}>
     <p className="text-sm font-medium text-[#c4b5fd]">{hasApplications ? "You are all set" : "Get started"}</p>
     <h2 className="mt-2 text-xl font-semibold tracking-tight">{hasApplications ? "Everything has been submitted" : "Start your first application"}</h2>
     <p className="mt-2 text-sm leading-6 text-white/65">{hasApplications ? "The hiring team will review your applications. You can still apply for other roles." : "Find a role that fits you. Applying takes a minute, and your checklist will appear here."}</p>
-    <Link href="/candidate/vacancies" className={cn(heroButton("solid"), "mt-5 h-10")}>{hasApplications ? "Browse more roles" : "Explore vacancies"}<ArrowRight aria-hidden className="size-4" /></Link>
-  </div>;
+    <Link href="/candidate/vacancies" className={cn(heroButton("solid"), "group mt-5 h-10")}>{hasApplications ? "Browse more roles" : "Explore vacancies"}<ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" /></Link>
+  </div></div>;
   const { application, step, summary } = next;
-  return <div className={shell}>
-    <p className="text-sm font-medium text-[#c4b5fd]">Your next step</p>
+  return <div className="hero-float"><div className={shell}>
+    <p className="flex items-center gap-2 text-sm font-medium text-[#c4b5fd]"><span aria-hidden className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-[#c4b5fd] opacity-60 motion-reduce:hidden" /><span className="relative inline-flex size-2 rounded-full bg-[#c4b5fd]" /></span>Your next step</p>
     <h2 className="mt-2 text-xl font-semibold tracking-tight">{step.key === "questions" ? "Answer the mandatory questions" : step.key === "resume" ? "Upload your resume" : `Complete the ${step.label}`}</h2>
     <p className="mt-1 truncate text-sm text-white/65" title={application.role_title}>For {application.role_title}</p>
     <div className="mt-5 flex items-center gap-3">
       <div aria-hidden className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
-        <div className="h-full rounded-full bg-gradient-to-r from-[#a78bfa] to-white" style={{ width: `${(summary.done / summary.total) * 100}%` }} />
+        <div className="progress-grow relative h-full overflow-hidden rounded-full bg-gradient-to-r from-[#a78bfa] to-white" style={{ width: `${(summary.done / summary.total) * 100}%` }}>
+          <span className="progress-sheen absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/90 to-transparent" />
+        </div>
       </div>
       <span className="text-xs font-medium tabular-nums text-white/70">{summary.label}</span>
     </div>
-    <Link href={stepHref(application.application_id, step.key)} className={cn(heroButton("solid"), "mt-5 h-10")}>Continue<ArrowRight aria-hidden className="size-4" /></Link>
-  </div>;
+    <Link href={stepHref(application.application_id, step.key)} className={cn(heroButton("solid"), "group mt-5 h-10")}>Continue<ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" /></Link>
+  </div></div>;
 }
 
 function Meter({ done, total, complete }: { done: number; total: number; complete: boolean }) {

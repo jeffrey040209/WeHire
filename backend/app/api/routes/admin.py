@@ -353,23 +353,30 @@ def application_workbook(sections):
         sheet = workbook.add_worksheet("Application report")
         sheet.hide_gridlines(2)
         sheet.set_column("A:A", 38)
-        sheet.set_column("B:B", 105)
+        sheet.set_column("B:B", 16)
+        sheet.set_column("C:C", 19)
+        sheet.set_column("D:D", 105)
         heading = workbook.add_format({"bold": True, "bg_color": "#432188", "font_color": "#FFFFFF", "valign": "vcenter"})
         body = {"text_wrap": True, "valign": "top", "bottom": 1, "bottom_color": "#E6E0F0"}
         label_style = workbook.add_format({**body, "bold": True, "bg_color": "#F4EFFB"})
         value_style = workbook.add_format(body)
         row = 0
         for title, fields in sections:
-            sheet.merge_range(row, 0, row, 1, title, heading)
+            sheet.merge_range(row, 0, row, 3, title, heading)
             sheet.set_row(row, 26)
             row += 1
-            for label, value in fields:
+            for label, *values in fields:
+                value = values[-1]
                 text = "" if value is None else str(value)
                 # Estimate height with a margin for differences between spreadsheet apps.
                 line_count = max(len(wrap(label, 30)), sum(max(1, len(wrap(line, 80))) for line in text.splitlines()))
                 sheet.set_row(row, max(24, min(409, 16 * line_count + 8)))
                 sheet.write_string(row, 0, label, label_style)
-                sheet.write_string(row, 1, text, value_style)
+                if len(values) == 1:
+                    sheet.merge_range(row, 1, row, 3, "", value_style)
+                for column, field in enumerate(values[:-1], start=1):
+                    sheet.write_string(row, column, field, value_style)
+                sheet.write_string(row, len(values), text, value_style)
                 row += 1
             row += 1
     return output.getvalue()
@@ -384,7 +391,6 @@ def export_application(application_id: RecordId, format: Literal["csv", "xlsx"] 
     labels = application_overview.for_application(db, record.id)
     calculation = application_overview.score_for_application(db, record.id) or {}
     criteria = calculation.get("criteria", [])
-    explanations = [criterion for criterion in criteria if criterion.get("explanation")]
     evidence = [criterion for criterion in criteria if criterion.get("rating") and criterion.get("citations")][:3]
 
     decision = {"shortlist": "Shortlisted", "hold": "On hold", "reject": "Rejected", "not_reviewed": "Not reviewed"}
@@ -405,8 +411,22 @@ def export_application(application_id: RecordId, format: Literal["csv", "xlsx"] 
         ("AI recommendation", labels["recommendation"].replace("_", " ").capitalize()),
         ("HR decision", decision[labels["decision"]]),
     ])]
-    if explanations:
-        sections.append(("ASSESSMENT DETAILS", [(criterion["name"], criterion["explanation"]) for criterion in explanations]))
+    if criteria:
+        assessments = [("Criterion", "Rating", "Weighted score", "Assessment explanation")]
+        for criterion in criteria:
+            rating = criterion.get("rating") if criterion.get("state") != "unknown" else None
+            points = criterion.get("points")
+            weight = criterion.get("weight")
+            weighted_score = "—"
+            if points is not None:
+                weighted_score = f"{points} of {weight}" if weight is not None else str(points)
+            assessments.append((
+                criterion["name"],
+                "Not assessed" if rating is None else f"{rating} of 4",
+                weighted_score,
+                criterion.get("explanation"),
+            ))
+        sections.append(("ASSESSMENT DETAILS", assessments))
     sections.append(("KEY RESUME EVIDENCE", [
         (criterion["name"], criterion["citations"][0]["quote"]) for criterion in evidence
     ] or [("Evidence", "No cited evidence available")]))
@@ -421,7 +441,7 @@ def export_application(application_id: RecordId, format: Literal["csv", "xlsx"] 
             if index:
                 writer.writerow([])
             writer.writerow([title, ""])
-            writer.writerows((csv_cell(label), csv_cell(value)) for label, value in fields)
+            writer.writerows(map(csv_cell, row) for row in fields)
         content = "\ufeff" + output.getvalue()
         media_type = "text/csv"
 

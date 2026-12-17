@@ -73,8 +73,10 @@ def test_export_application_downloads_one_record_for_administrators(administrato
         "final_total": "75.00",
         "status": "complete",
         "criteria": [
-            {"name": "SQL", "rating": 3, "explanation": explanation, "citations": [{"quote": quote}]},
-            {"name": "Spreadsheets", "rating": 3, "citations": [{"quote": "=SUM(B2:B10)"}]},
+            {"name": "SQL", "rating": 3, "weight": "30.00", "points": "22.50", "explanation": explanation, "citations": [{"quote": quote}]},
+            {"name": "Spreadsheets", "rating": 3, "weight": "40.00", "points": "30.00", "citations": [{"quote": "=SUM(B2:B10)"}]},
+            {"name": "Testing", "state": "assessed", "rating": 0, "weight": "15.00", "points": "0.00", "explanation": "No evidence found."},
+            {"name": "Documentation", "state": "unknown", "rating": None, "weight": "15.00", "points": None, "explanation": "Assessment unavailable."},
         ],
     } if identifier == application_id else None)
 
@@ -84,15 +86,21 @@ def test_export_application_downloads_one_record_for_administrators(administrato
     assert response.headers["cache-control"] == "no-store"
     rows = list(csv.reader(StringIO(response.content.decode("utf-8-sig"))))
     assert rows[0] == ["WEHIRE APPLICATION REPORT", ""]
-    fields = dict(row for row in rows if row)
+    assessment_start = rows.index(["ASSESSMENT DETAILS", ""]) + 1
+    fields = dict(row for row in rows[:assessment_start - 1] if len(row) == 2)
     assert fields["Application ID"] == str(application_id)
     assert fields["Candidate"] == h.users["bob"].email
     assert fields["Source"] == "Candidate portal"
     assert fields["Screening score"] == "75.00 / 100"
     assert fields["HR decision"] == "Not reviewed"
-    assessment_start = rows.index(["ASSESSMENT DETAILS", ""]) + 1
     evidence_start = rows.index(["KEY RESUME EVIDENCE", ""]) + 1
-    assert rows[assessment_start:evidence_start - 2] == [["SQL", explanation]]
+    assert rows[assessment_start:evidence_start - 2] == [
+        ["Criterion", "Rating", "Weighted score", "Assessment explanation"],
+        ["SQL", "3 of 4", "22.50 of 30.00", explanation],
+        ["Spreadsheets", "3 of 4", "30.00 of 40.00", ""],
+        ["Testing", "0 of 4", "0.00 of 15.00", "No evidence found."],
+        ["Documentation", "Not assessed", "—", "Assessment unavailable."],
+    ]
     assert rows[evidence_start:-1] == [["SQL", quote]]
     assert rows[-1] == ["Spreadsheets", "'=SUM(B2:B10)"]
 
@@ -110,11 +118,13 @@ def test_export_application_downloads_one_record_for_administrators(administrato
         tuple(texts[int(cell.findtext("x:v", namespaces=namespace))] for cell in row if cell.get("t") == "s"):
         row for row in sheet.findall(".//x:row", namespace)
     }
-    assessment = workbook_rows[("SQL", explanation)]
+    assessment = workbook_rows[("SQL", "3 of 4", "22.50 of 30.00", explanation)]
+    assert ("Testing", "0 of 4", "0.00 of 15.00", "No evidence found.") in workbook_rows
+    assert ("Documentation", "Not assessed", "—", "Assessment unavailable.") in workbook_rows
     assert ("SQL", quote) in workbook_rows
     assert ("Spreadsheets", "=SUM(B2:B10)") in workbook_rows
     assert sheet.find(".//x:f", namespace) is None
-    value_style = int(assessment[1].attrib["s"])
+    value_style = int(assessment[3].attrib["s"])
     cell_format = styles.findall("x:cellXfs/x:xf", namespace)[value_style]
     assert cell_format.find("x:alignment", namespace).attrib["wrapText"] == "1"
     assert float(assessment.attrib["ht"]) > 24

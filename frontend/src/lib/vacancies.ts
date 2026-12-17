@@ -1,6 +1,35 @@
 export type Rule = { name: string; requirement: string };
 export type Anchor = { rating: number; description: string; points?: string };
 export type Criterion = { name: string; description: string; weight: string; anchors: Anchor[] };
+
+/** One step of the 0-4 rating scale; half steps are a fixed rule, not separately written anchors. */
+export type ScaleStep = Anchor & { half: boolean };
+
+/** Shown under a rating guide: what every x.5 rating means. */
+export const HALF_STEP_RULE = "Half points (0.5 to 3.5): fully meets the level below, with cited evidence for part of the level above.";
+
+/** "Meets level 3, with some evidence of level 4" for 3.5. */
+export function halfStepText(rating: number) {
+  const low = Math.floor(rating);
+  return `Meets level ${low}, with some evidence of level ${low + 1}`;
+}
+
+/** Points for a rating: weight × rating ÷ 4, rounded half-up to two decimals, as the backend scores it. */
+export function ratingPoints(weight: string | number, rating: number) {
+  return (Math.round(Number(weight) * rating * 25 + 1e-9) / 100).toFixed(2);
+}
+
+/** The full 0-4 scale in half steps: each approved anchor, with the fixed half-step rule between them. */
+export function ratingScale(anchors: Anchor[], weight?: string): ScaleStep[] {
+  const sorted = [...anchors].sort((a, b) => a.rating - b.rating);
+  return sorted.flatMap((anchor, index): ScaleStep[] => {
+    const next = sorted[index + 1];
+    const step: ScaleStep = { ...anchor, half: false };
+    if (!next || next.rating !== anchor.rating + 1) return [step];
+    const rating = anchor.rating + 0.5;
+    return [step, { rating, description: halfStepText(rating), half: true, points: weight && anchor.points ? ratingPoints(weight, rating) : undefined }];
+  });
+}
 /** Human-editable role details only. Scorecards are not part of public write payloads. */
 export type Brief = {
   title: string; jd: string; responsibilities: string; seniority: string; location: string;

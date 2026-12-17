@@ -5,7 +5,7 @@ import re
 import unicodedata
 from decimal import Decimal
 from typing import Literal
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_serializer, field_validator, model_validator
 from app.schemas.vacancy import Input, CriterionInput
 
 logger = logging.getLogger(__name__)
@@ -31,12 +31,14 @@ class Citation(Input):
     quote: str = Field(min_length=1, max_length=4000)
 
 class Rating(Input):
-    """Every criterion is rated 0-4. A 0 means the evidence does not demonstrate the anchor
-    (including no relevant evidence); 1-4 must cite the supporting evidence. Older stored
-    results may still contain state "unknown"; new model output is always assessed."""
+    """Every criterion is rated 0-4 in half steps. Whole ratings match one approved anchor; a half
+    rating (x.5) fully meets anchor x with evidence for part of anchor x+1. A 0 means the evidence
+    does not demonstrate the anchor (including no relevant evidence); anything above 0 must cite the
+    supporting evidence. Older stored results may still contain state "unknown"; new model output is
+    always assessed."""
     criterion_id: int = Field(gt=0, strict=True)
     state: Literal["assessed"] = "assessed"
-    rating: int = Field(ge=0, le=4, strict=True)
+    rating: float = Field(ge=0, le=4, multiple_of=0.5, strict=True)
     explanation: str = Field(min_length=1, max_length=4000)
     citations: list[Citation] = Field(max_length=50)
 
@@ -51,6 +53,11 @@ class Rating(Input):
             if isinstance(citation, dict) else citation
             for citation in value
         ]
+
+    @field_serializer("rating")
+    def whole_rating(self, value):
+        # Whole ratings stay integers (3, not 3.0), exactly as results stored before half steps.
+        return int(value) if value.is_integer() else value
 
     @model_validator(mode="after")
     def resolved(self):

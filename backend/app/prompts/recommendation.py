@@ -7,7 +7,8 @@ Assess missing evidence contextually. Do not assume missing skills exist, award 
 weights/ratings, rank applicants, reject or shortlist them, or waive mandatory requirements.
 Mandatory not_met or unknown MUST produce requirement_check, regardless of score.
 Otherwise choose priority_review, standard_review or lower_match using the supplied definitions.
-Every criterion is rated 0-4; a 0 means the resume showed no supporting evidence for it.
+Every criterion is rated 0-4 in half steps (x.5 fully meets level x with part of level x+1);
+a 0 means the resume showed no supporting evidence for it.
 Judge alignment against the role seniority and minimum experience. Experience is not strict:
 about half or more of the required years with relevant work is acceptable (for example 0.5 years
 for a 1 year minimum) and should not lower the category. Experience far below that (for example

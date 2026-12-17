@@ -94,7 +94,13 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
         {error && <Alert className="mt-4" action={<button className="underline" onClick={() => void reload()}>Retry</button>}>{error}</Alert>}
         {loading ? <div role="status" className="flex items-center justify-center gap-3 py-20 text-sm text-slate-500"><Spinner />Loading vacancies…</div> : rows.length ? <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{rows.map((v, index) => <motion.button key={v.id} initial={{ opacity: 0, y: 32, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: Math.min(index, 8) * 0.08, opacity: { duration: 0.6, delay: Math.min(index, 8) * 0.08 } }} onClick={() => open(v.id)} className={cn(interactiveCardClass, "group flex flex-col overflow-hidden p-5 text-left")}>
           <span aria-hidden className={cn("pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br to-transparent to-60% opacity-80", tints[index % tints.length])} />
-          <div className="flex items-center justify-between"><span className="grid size-11 place-items-center rounded-2xl bg-white/70 text-slate-700 shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:text-white dark:ring-white/10"><BriefcaseBusiness aria-hidden className="size-5" /></span><Badge tone={statusTone[v.status]} dot>{v.status}</Badge></div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white/70 text-slate-700 shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:text-white dark:ring-white/10"><BriefcaseBusiness aria-hidden className="size-5" /></span>
+            <div className="flex flex-wrap justify-end gap-1.5">
+              {v.is_external && <Badge tone="brand">External vacancy</Badge>}
+              <Badge tone={statusTone[v.status]} dot>{v.status}</Badge>
+            </div>
+          </div>
           <h2 className="mt-5 break-words text-lg font-semibold">{v.title}</h2><p className="mt-2 flex items-center gap-2 text-xs text-slate-500"><RecordId value={v.id} />{v.details?.seniority && <span className="capitalize">{v.details.seniority}</span>}</p>
           {v.details && <CardDetails details={v.details} />}
           <div className="mt-auto pt-6" />

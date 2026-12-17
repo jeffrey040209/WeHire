@@ -6,7 +6,7 @@ from copy import deepcopy
 import pytest
 from pydantic import ValidationError
 from app.schemas.matching import MatchingSnapshot, MatchingOutput, validate_support
-from app.services.scoring import calculate
+from app.services.scoring import calculate, rating_meaning
 from app.agents import matching
 from app.agents.model_client import ProviderError
 
@@ -38,6 +38,32 @@ def test_rounding_final_and_zero_for_missing_evidence():
     assert zero['criteria'][1]['points']=='0.00' and zero['criteria'][1]['citations']==[]
 
 
+def test_half_step_ratings_score_exactly_and_whole_ratings_stay_integers():
+    data=output();data['criteria'][0]['rating']=2.5;data['criteria'][1]['rating']=3.5
+    parsed=MatchingOutput.model_validate(data)
+    final=calculate(snapshot(),parsed)
+    # 33.33 x 2.5 / 4 = 20.83125 and 66.67 x 3.5 / 4 = 58.33625, each rounded half-up to 2 places.
+    assert [c['points'] for c in final['criteria']]==['20.83','58.34'] and final['final_total']=='79.17'
+    assert [c['rating'] for c in final['criteria']]==[2.5,3.5]
+    # Whole ratings are stored as 3, not 3.0, exactly like results saved before half steps.
+    whole=MatchingOutput.model_validate(output()).model_dump(mode='json')
+    assert [c['rating'] for c in whole['criteria']]==[1,1] and '"rating":1,' in json.dumps(whole,separators=(',',':'))
+
+
+def test_half_rating_meaning_is_built_from_the_neighbouring_anchors():
+    anchors=[{'rating':v,'description':f'Level {v} text.'} for v in range(5)]
+    assert rating_meaning(anchors,3)=='Level 3 text.' and rating_meaning(anchors,3.0)=='Level 3 text.'
+    assert rating_meaning(anchors,3.5)=='Meets level 3: Level 3 text. Partly level 4: Level 4 text.'
+    assert rating_meaning(anchors,0.5).startswith('Meets level 0: Level 0 text. Partly level 1')
+    assert rating_meaning(anchors,None) is None and rating_meaning([],2.5) is None
+
+
+def test_matching_prompt_explains_half_steps():
+    from app.prompts.matching import SYSTEM_PROMPT
+    assert 'steps of 0.5' in SYSTEM_PROMPT and 'fully meets anchor x' in SYSTEM_PROMPT
+    assert 'multipleOf' in json.dumps(MatchingOutput.model_json_schema())
+
+
 def test_role_level_defaults_keep_old_snapshots_valid():
     assert snapshot().seniority=='' and snapshot().min_experience_years is None
     s=snapshot(seniority='senior',min_experience_years=3)
@@ -59,7 +85,8 @@ def test_invalid_references_and_coverage(kind):
     if kind=='mismatch':s.evidence[0].citations=[]
     with pytest.raises(ValueError):validate_support(MatchingOutput.model_validate(data),s)
 
-@pytest.mark.parametrize('update',[{'rating':5},{'rating':True},{'rating':None},{'citations':[]},{'state':'unknown','rating':0},{'state':'unknown'},{'points':100}])
+@pytest.mark.parametrize('update',[{'rating':5},{'rating':True},{'rating':None},{'citations':[]},{'state':'unknown','rating':0},{'state':'unknown'},{'points':100},
+    {'rating':2.25},{'rating':4.5},{'rating':'3'},{'rating':0.5,'citations':[]}])
 def test_strict_ratings_and_no_model_points(update):
     data=output();data['criteria'][0].update(update)
     with pytest.raises(ValidationError):MatchingOutput.model_validate(data)

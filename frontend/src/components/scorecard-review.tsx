@@ -4,7 +4,7 @@ import { useId, useState, type CSSProperties } from "react";
 import { ChevronDown, ClipboardCheck, LockKeyhole } from "lucide-react";
 import { Alert } from "@/components/ui/feedback";
 import { cn } from "@/components/ui/styles";
-import type { Configuration } from "@/lib/vacancies";
+import { HALF_STEP_RULE, ratingScale, type Configuration } from "@/lib/vacancies";
 
 const serif = { fontFamily: 'Georgia, "Times New Roman", ui-serif, serif' } as const;
 
@@ -96,13 +96,19 @@ export function ScorecardReview({ version, dirty = false }: { version?: Configur
               </summary>
               <div className="pb-5 pl-[2.6rem] pr-1">
                 <p className="break-words text-sm leading-6 text-slate-600">{c.description}</p>
-                {c.anchors.length > 0 && <ol aria-label={`Rating guide for ${c.name}`} className="mt-4 space-y-1.5">
-                  {c.anchors.map(a => <li key={a.rating} className="flex items-start gap-3 rounded-xl bg-slate-50/80 px-3.5 py-3 dark:bg-white/[0.03]">
-                    <span aria-label={`Rating ${a.rating}`} className="grid size-6 shrink-0 place-items-center rounded-full bg-surface text-xs font-semibold tabular-nums text-slate-700 ring-1 ring-inset ring-slate-200">{a.rating}</span>
-                    <p className="min-w-0 flex-1 break-words pt-0.5 text-sm leading-6 text-slate-600">{a.description}</p>
-                    {a.points && <span className="shrink-0 pt-0.5 text-xs leading-6 tabular-nums text-slate-400">{Number(a.points)} pts</span>}
-                  </li>)}
-                </ol>}
+                {c.anchors.length > 0 && <><ol aria-label={`Rating guide for ${c.name}`} className="mt-4 space-y-1.5">
+                  {ratingScale(c.anchors, c.weight).map(a => a.half
+                    ? <li key={a.rating} className="flex items-center gap-3 px-3.5 py-0.5">
+                      <span aria-label={`Rating ${a.rating}`} className="w-6 shrink-0 text-center text-[11px] font-medium tabular-nums text-slate-400">{a.rating}</span>
+                      <p className="min-w-0 flex-1 break-words text-xs leading-5 text-slate-500">{a.description}</p>
+                      {a.points && <span className="shrink-0 text-[11px] leading-5 tabular-nums text-slate-400">{Number(a.points)} pts</span>}
+                    </li>
+                    : <li key={a.rating} className="flex items-start gap-3 rounded-xl bg-slate-50/80 px-3.5 py-3 dark:bg-white/[0.03]">
+                      <span aria-label={`Rating ${a.rating}`} className="grid size-6 shrink-0 place-items-center rounded-full bg-surface text-xs font-semibold tabular-nums text-slate-700 ring-1 ring-inset ring-slate-200">{a.rating}</span>
+                      <p className="min-w-0 flex-1 break-words pt-0.5 text-sm leading-6 text-slate-600">{a.description}</p>
+                      {a.points && <span className="shrink-0 pt-0.5 text-xs leading-6 tabular-nums text-slate-400">{Number(a.points)} pts</span>}
+                    </li>)}
+                </ol><p className="mt-3 text-xs leading-5 text-slate-500">{HALF_STEP_RULE}</p></>}
               </div>
             </details>
           </li>)}
@@ -110,7 +116,7 @@ export function ScorecardReview({ version, dirty = false }: { version?: Configur
       </section>}
 
       <footer className="space-y-3 text-xs leading-5 text-slate-500">
-        <p><span className="font-medium text-slate-700">How points work.</span> Points = weight × rating ÷ 4, rounded half-up to two decimals per criterion, then added up. Missing evidence stays unknown instead of scoring zero. DISC is assessed separately.</p>
+        <p><span className="font-medium text-slate-700">How points work.</span> Each criterion is rated 0–4 in half steps. Points = weight × rating ÷ 4, rounded half-up to two decimals per criterion, then added up. Missing evidence stays unknown instead of scoring zero. DISC is assessed separately.</p>
         {provenance && <div>
           <p>Drafted with AI from the saved role brief.</p>
           {unsupported.length > 0 && <details className="group mt-1.5">

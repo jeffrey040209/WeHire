@@ -11,7 +11,7 @@ from app.crud import (
     evidence as evidence_store,
 )
 from app.core.datetime_display import display_datetime
-from app.services import dashboard, documents, review, eligibility, assessments, jobs, assistant_attachments
+from app.services import dashboard, documents, review, eligibility, assessments, jobs, assistant_attachments, scoring
 
 
 def application_url(vacancy_id, application_id):
@@ -42,8 +42,9 @@ def scope_reference(db, user_id, kind="metrics"):
     }
 
 
-# Criterion ratings are 0-4 (app.schemas.matching.Rating); points = weight x rating / 4.
-RATING_SCALE = "Each criterion is rated 0-4 (write as n/4); points = weight x rating / 4."
+# Criterion ratings are 0-4 in half steps (app.schemas.matching.Rating); points = weight x rating / 4.
+RATING_SCALE = ("Each criterion is rated 0-4 in half steps (write as n/4, e.g. 3/4 or 3.5/4). A half rating "
+    "fully meets the lower level with part of the higher one; points = weight x rating / 4.")
 
 
 def compare(db, user_id, args):
@@ -130,8 +131,7 @@ def calculation_summary(calculation, *, evidence=False, sources=None):
             item.update(
                 description=criterion.get("description"),
                 explanation=criterion.get("explanation"),
-                rating_meaning=next((anchor.get("description") for anchor in criterion.get("anchors") or []
-                    if anchor.get("rating") == criterion.get("rating")), None),
+                rating_meaning=scoring.rating_meaning(criterion.get("anchors"), criterion.get("rating")),
                 citations=[{"quote": cite.get("quote"), "location": (sources or {}).get(cite.get("source_id"))}
                     for cite in (criterion.get("citations") or [])[:6]],
             )

@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from app.db.soft_delete import soft_delete
 from app.core.datetime_display import display_datetime
 from app.crud import disc as store, documents as document_store
-from app.services import documents, application_policy, application_context, audit, disc_reports, jobs
+from app.services import documents, application_policy, application_context, audit, disc_reports, disc_fit, jobs
 
 
 @lru_cache(maxsize=1)
@@ -101,6 +101,7 @@ def submit(db, application_id, user_id, payload, key):
         if draft := store.draft(db, application_id):
             soft_delete(db, draft)
         disc_reports.enqueue(db, application, record, "submission", automatic=True)
+        disc_fit.enqueue(db, application, user_id, "submission", automatic=True)
         audit.record(db, "assessment.submitted", actor_id=user_id, vacancy_id=application.vacancy_id,
             application_id=application_id, configuration_id=config.id)
         db.commit()

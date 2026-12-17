@@ -20,9 +20,7 @@ from app.crud import disc as store, jobs as job_store
 from app.models import User, ProcessingJob, LLMCall, ScreeningResult, ScreeningRecommendation, RecruitmentRun
 from app.models.disc import BuiltinDiscReport
 from app.schemas.disc import DiscSubmissionInput
-from app.schemas.disc_report import DiscReportSnapshot, DiscCommentary, DiscFactorValidationError
-from app.agents.assessment_common import feedback
-from app.services.llm_calls import safe_validation_errors
+from app.schemas.disc_report import DiscReportSnapshot, DiscCommentary
 from app.services import disc_scoring, disc_reports, disc_questionnaire, candidate_vacancies, jobs
 from app.workers.process_jobs import Worker
 
@@ -184,60 +182,33 @@ def test_candidate_owned_worker_accounting_and_screening_separation(queue,monkey
         assert len(seen)==1
 
 
-@pytest.mark.parametrize("ranks,expected",[
-    ([["D"],["S"],["I"],["C"]],["D","S"]),
-    ([["D"],["S","I"],["C"]],["D","S","I"]),
-    ([["D","I","S"],["C"]],["D","I","S"]),
-    ([["D","I","S","C"]],["D","I","S","C"]),
-])
-def test_factor_schema_matches_validator_including_ties(ranks,expected):
-    value={"rank_groups":ranks}
-    schema=disc_profile.commentary_schema(value)
-    field=schema["$defs"]["CareerExploration"]["properties"]["factors"]
-    assert field["items"]["enum"]==expected
-    assert field["uniqueItems"] is True and field["minItems"]==field["maxItems"]==2
-    body=commentary();body["career_exploration"][0]["factors"]=expected
-    assert disc_profile.validate_commentary(DiscCommentary.model_validate(body),value)
-    # Generating a scoped schema must not mutate the shared storage contract.
-    assert DiscCommentary.model_json_schema()["$defs"]["CareerExploration"]["properties"]["factors"]["items"]["enum"]==["D","I","S","C"]
+def test_schema_asks_for_overview_only_and_old_career_themes_are_dropped_on_read():
+    schema=disc_profile.commentary_schema()
+    assert set(schema["properties"])=={"overview","self_reflection_only"} and "$defs" not in schema
+    # Saved reports from before the change still carry career themes; they read cleanly without them.
+    legacy=DiscCommentary.model_validate(commentary())
+    assert "career_exploration" not in legacy.model_dump() and legacy.work_preferences
+    assert disc_profile.validate_commentary(legacy) is legacy
 
 
-@pytest.mark.parametrize("factors,code,index",[
-    (["I"],"disc_factor_not_allowed",0),
-    (["D","C"],"disc_factor_not_allowed",1),
-    (["D","D"],"disc_duplicate_factor",1),
-])
-def test_factor_diagnostics_preserve_only_codes_and_paths(factors,code,index):
-    body=commentary();body["career_exploration"][0]["factors"]=factors
-    with pytest.raises(DiscFactorValidationError) as error:
-        disc_profile.validate_commentary(DiscCommentary.model_validate(body),{"rank_groups":[["D"],["S"],["I"],["C"]]})
-    expected=[{"type":code,"path":["career_exploration",0,"factors",index]}]
-    assert feedback(error.value)==expected
-    assert safe_validation_errors(feedback(error.value))==expected
-
-
-def test_agent_sends_explicit_allowed_factors_and_scoped_schema():
-    seen=[];body=commentary();body["career_exploration"][0]["factors"]=["D","S"]
+def test_agent_asks_for_overview_only_without_job_titles():
+    seen=[];body={"overview":commentary()["overview"],"self_reflection_only":True}
     snap=snapshot().model_copy(update={"scores":{"rank_groups":[["D"],["S"],["I"],["C"]]}})
     class Provider:
         def generate(self,snap,messages,context):seen.append(messages);return json.dumps(body)
     result=disc_profile.run(SimpleNamespace(check=lambda:None),snap,provider=Provider())
     prompt=seen[0][1]["content"]
-    assert 'allowed_factors' in prompt and '["D", "S"]' in prompt
-    assert '"enum": ["D", "S"]' in prompt and '"uniqueItems": true' in prompt
-    assert '"enum": ["D", "I", "S", "C"]' not in prompt
+    assert 'allowed_factors' not in prompt and 'career_exploration' not in prompt and '"overview"' in prompt
+    assert "Do not suggest job titles" in disc_profile.SYSTEM_PROMPT
+    assert "career_exploration" not in result["commentary"]
     assert len(seen)==1 and result["model_calls"]==1
 
 
-@pytest.mark.parametrize("factors,code,index",[
-    (["S"],"disc_factor_not_allowed",0),
-    (["I","I"],"disc_duplicate_factor",1),
-])
-def test_worker_records_specific_factor_failure_without_repairs(queue,monkeypatch,factors,code,index):
+def test_worker_fails_numeric_commentary_without_repairs(queue,monkeypatch):
     q=queue;vid,uid=prepare(q)
     q.settings.llm_api_key=SecretStr("synthetic-only")
     monkeypatch.setattr(disc_reports,"get_settings",lambda:q.settings)
-    body=commentary();body["career_exploration"][0]["factors"]=factors;calls=[]
+    body={"overview":"Your responses suggest Dominance at 72% shapes how you take decisions at work.","self_reflection_only":True};calls=[]
     def generate(self,snap,messages,ctx):
         calls.append(messages)
         ctx.record_response({"model":snap.model,"usage":{"prompt_tokens":12,"completion_tokens":34,"total_tokens":46}})
@@ -252,7 +223,6 @@ def test_worker_records_specific_factor_failure_without_repairs(queue,monkeypatc
         job=job_store.get(db,identifier)
         assert job.status=="failed" and job.failure_code=="invalid_model_output" and job.attempts==1
         row=db.scalar(select(LLMCall).where(LLMCall.job_id==identifier))
-        assert row.validation_errors==[{"type":code,"path":["career_exploration",0,"factors",index]}]
         assert row.total_tokens==46 and row.validation_status=="failed"
         value=disc_questionnaire.view(db,app_id,uid)["submission"]
         assert value["scores"]==before and value["commentary"] is None
@@ -275,22 +245,3 @@ def test_interpretation_prompt_allows_bold_without_repeating_method_notices():
     assert "Use **bold** around 2–4 short key phrases" in seen[0]["content"]
     assert "Never recommend hiring" in seen[0]["content"]
     assert "level 7 very strong" in seen[0]["content"] and "6.38 sits low in level 7" in seen[0]["content"]
-
-
-def test_career_themes_accept_roles_only_and_preserve_legacy_commentary():
-    body=commentary()
-    body.pop("work_preferences");body.pop("reflection_questions")
-    group=body["career_exploration"][0]
-    group.pop("activities")
-    group["theme"]="Careers combining persuasive communication (I) and decisive action (D)"
-    group["factors"]=["I","D"]
-    result=disc_profile.validate_commentary(DiscCommentary.model_validate(body),scores())
-    assert result.work_preferences==[] and result.reflection_questions==[]
-    assert result.career_exploration[0].activities==[]
-    assert DiscCommentary.model_validate(commentary()).career_exploration[0].activities
-    schema=disc_profile.commentary_schema(scores())
-    assert "activities" not in schema["$defs"]["CareerExploration"]["properties"]
-    assert "work_preferences" not in schema["properties"] and "reflection_questions" not in schema["properties"]
-    assert schema["$defs"]["CareerExploration"]["properties"]["factors"]["minItems"]==2
-    assert "omit activities" in disc_profile.SYSTEM_PROMPT
-    assert "Each theme combines two different factors" in disc_profile.SYSTEM_PROMPT

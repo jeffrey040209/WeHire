@@ -33,7 +33,7 @@ DIAGNOSTIC_TYPES = frozenset({"disc_factor_not_allowed", "disc_duplicate_factor"
     "assistant_mixed_answer_tools", "assistant_native_response_invalid",
     "missing_salary_proposal", "proposal_unit_mismatch", "unsupported_proposal_source", "insufficient_proposal_sources",
     *CITATION_REASONS})
-DIAGNOSTIC_FIELDS = frozenset({"overview", "work_preferences", "career_exploration", "reflection_questions", "self_reflection_only", "theme", "factors", "activities", "example_roles", "illustrative_only", "proposal", "source_ids", "kind", "answer", "reference_ids", "limit", "offset", "vacancy_id", "application_id", "recommendation", "decision", "start_date", "end_date", "title", "about_role", "responsibilities", "essential_requirements",
+DIAGNOSTIC_FIELDS = frozenset({"overview", "profile", "alignment", "summary", "strengths", "considerations", "interview_questions", "advisory_only", "work_preferences", "career_exploration", "reflection_questions", "self_reflection_only", "theme", "factors", "activities", "example_roles", "illustrative_only", "proposal", "source_ids", "kind", "answer", "reference_ids", "limit", "offset", "vacancy_id", "application_id", "recommendation", "decision", "start_date", "end_date", "title", "about_role", "responsibilities", "essential_requirements",
     "desirable_requirements", "role_details", "seniority", "location", "employment_type", "work_mode",
     "salary_range", "minimum", "maximum", "currency", "period",
     "project_tech_stack", "common_tech_stack", "skill_tags", "evidence", "source_id", "basis", "comparable",
@@ -136,7 +136,7 @@ class Recorder:
         self.sessions,self.lease=sessions,lease
 
     def start(self, snapshot, number, parent_id=None, *, agent_name="scorecard_drafting", purpose=None):
-        if agent_name not in {"disc_profile", "candidate_discovery", "scorecard_drafting", "evidence_extraction", "resume_ocr", "clarification", "matching", "recommendation", "quality_validation", "vacancy_drafting", "interview_drafting", "salary_research", "assessment_ocr", "disc_interpretation", "iq_interpretation", "staff_assistant"}:
+        if agent_name not in {"disc_profile", "disc_fit", "candidate_discovery", "scorecard_drafting", "evidence_extraction", "resume_ocr", "clarification", "matching", "recommendation", "quality_validation", "vacancy_drafting", "interview_drafting", "salary_research", "assessment_ocr", "disc_interpretation", "iq_interpretation", "staff_assistant"}:
             raise CallLoggingError("llm_call_conflict")
         if purpose not in {None, "tool_selection", "recommendation", "validation", "matching", "extraction", "transcription", "generation", "revision"}:
             raise CallLoggingError("llm_call_conflict")

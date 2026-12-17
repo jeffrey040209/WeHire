@@ -37,6 +37,10 @@ def staff_list(application_id:Id,auth:AuthContext=Depends(require_staff),db:Sess
 def retry(application_id:Id,submission_id:Id,idempotency_key:Key,auth:AuthContext=Depends(staff_mutation),db:Session=Depends(get_db_session)):
     return call(service.retry,db,application_id,submission_id,auth,idempotency_key)
 
+@router.post('/staff/applications/{application_id}/disc-role-fit',status_code=202)
+def role_fit(application_id:Id,idempotency_key:Key,auth:AuthContext=Depends(staff_mutation),db:Session=Depends(get_db_session)):
+    return call(service.request_role_fit,db,application_id,auth,idempotency_key)
+
 @router.get('/admin/applications/{application_id}/assessments')
 def admin_list(application_id:Id,auth:AuthContext=Depends(require_admin),db:Session=Depends(get_db_session)):
     data=call(service.listing,db,application_id,auth.user.id,admin=True)

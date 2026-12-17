@@ -1,18 +1,18 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { BriefcaseBusiness } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { Alert, Spinner } from "@/components/ui/feedback";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { buttonClass } from "@/components/ui/styles";
+import { DiscRoleFit, type RoleFitValue } from "@/components/disc-role-fit";
 
 export type Factor="D"|"I"|"S"|"C";
 type LevelPoint={factor:Factor;name:string;raw:number;position:string;level:number};
 type Graphs={most:LevelPoint[];least:LevelPoint[];difference:LevelPoint[]};
 export type DiscScores={method_id:string;custom_method:true;validated:false;balanced:boolean;rank_groups:Factor[][];interpretation:string;method?:"classic";graphs?:Graphs;counts?:{most:Record<Factor|"N",number>;least:Record<Factor|"N",number>};high_factors?:Factor[];factors:{factor:Factor;name:string;most:number;least:number;opportunities?:number;net:number;percentage?:string;level?:number;position?:string}[]};
-export type DiscCommentary={overview:string;work_preferences:string[];career_exploration:{theme:string;factors:Factor[];activities:string[];example_roles:string[];illustrative_only:true}[];reflection_questions:string[];self_reflection_only:true};
-export type DiscReportValue={application_id:number;scores:DiscScores;commentary:DiscCommentary|null;commentary_available:boolean;report_job:{id:number;status:string;failure_reason:string|null}|null};
+export type DiscCommentary={overview:string;work_preferences?:string[];reflection_questions?:string[];self_reflection_only:true};
+export type DiscReportValue={application_id:number;scores:DiscScores;commentary:DiscCommentary|null;commentary_available:boolean;report_job:{id:number;status:string;failure_reason:string|null}|null;role_fit?:RoleFitValue|null};
 export const COLORS:Record<Factor,string>={D:"#ef4444",I:"#f59e0b",S:"#10b981",C:"#0ea5e9"};
 
 export function Pie({scores}:{scores:DiscScores}){
@@ -65,7 +65,8 @@ function ClassicProfile({scores,graphs}:{scores:DiscScores;graphs:Graphs}){
  </>;
 }
 
-export function DiscReport({value,canRequest=false,onRefresh}:{value:DiscReportValue;canRequest?:boolean;onRefresh?:()=>Promise<void>}){
+/** staff: shows the recruiter profile and role fit (staff only); canRequestFit lets assigned staff start it. */
+export function DiscReport({value,canRequest=false,staff=false,canRequestFit=false,onRefresh}:{value:DiscReportValue;canRequest?:boolean;staff?:boolean;canRequestFit?:boolean;onRefresh?:()=>Promise<void>}){
  const [busy,setBusy]=useState(false),[error,setError]=useState("");const key=useRef<string|null>(null);
  const {scores,commentary,report_job:job}=value;
  const pending=!!job&&["queued","running"].includes(job.status);
@@ -81,10 +82,11 @@ export function DiscReport({value,canRequest=false,onRefresh}:{value:DiscReportV
   </div>
   <details className="rounded-xl border border-slate-200/80 p-4"><summary className="cursor-pointer text-sm font-medium">How your scores are calculated</summary><div className="mt-3 space-y-3 text-sm leading-6 text-slate-600"><p>Each statement has a fixed, assumption-based D/I/S/C mapping. A most-like selection adds one; a least-like selection subtracts one. We adjust for the number of statements mapped to each factor.</p><p className="rounded-lg bg-slate-50 p-3 font-mono text-xs">Weight = (1 + (most − least) / mapped statements) / 2<br/>Share = weight / total of four weights × 100</p><p>Percentages use deterministic rounding to total exactly 100.00%. This is an unvalidated WeHire method, not the original 123test scoring key.</p><div className="overflow-x-auto"><table className="w-full text-left text-xs"><caption className="sr-only">Auditable DISC selection counts</caption><thead><tr>{["Factor","Most","Least","Mapped statements"].map(label=><th key={label} className="px-2 py-2 font-medium">{label}</th>)}</tr></thead><tbody>{scores.factors.map(item=><tr key={item.factor}><th scope="row" className="px-2 py-1.5 font-medium">{item.factor}</th><td className="px-2">{item.most}</td><td className="px-2">{item.least}</td><td className="px-2">{item.opportunities}</td></tr>)}</tbody></table></div></div></details>
   </>}
-  {commentary?<>
-   <section className="rounded-2xl border border-brand-100 bg-brand-50/40 p-5"><h3 className="text-lg font-semibold">Your DISC personality type</h3><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-700"><EmphasizedText text={commentary.overview} highlights={scores.factors.map(item=>item.name)}/></p></section>
-   <section><h3 className="flex items-center gap-2 text-lg font-semibold"><BriefcaseBusiness aria-hidden className="size-5 text-brand-600"/>DISC work activities and typical jobs</h3><p className="mt-2 text-sm leading-6 text-slate-500">Role examples to explore based on different aspects of your leading DISC factors.</p><div className="mt-5 space-y-5">{commentary.career_exploration.map((group,index)=><article key={index} className="rounded-2xl border border-slate-200/80 bg-white/60 p-5 sm:p-6"><h4 className="text-lg font-semibold leading-7"><EmphasizedText text={group.theme}/></h4><ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-700">{group.example_roles.map((role,n)=><li key={n}><EmphasizedText text={role}/></li>)}</ul></article>)}</div></section>
-  </>:<section className="rounded-xl border border-slate-200/70 p-4"><h4 className="font-medium">Your DISC personality type</h4>{pending?<p role="status" className="mt-3 flex items-center gap-2 text-sm text-slate-500"><Spinner/>Preparing your commentary. Your calculated scores are already available.</p>:<><p className="mt-2 text-sm leading-6 text-slate-500">{value.commentary_available?"Generate your DISC personality type interpretation with activities and role examples using your saved scores.":"AI commentary is currently unavailable. Your scores and answers remain available."}</p>{canRequest&&value.commentary_available&&<button type="button" disabled={busy} onClick={()=>void generate()} className={buttonClass({variant:"secondary",className:"mt-3"})}>{busy?<Spinner/>:null}{job?.status==="failed"?"Retry AI commentary":"Generate AI commentary"}</button>}</>}{job?.failure_reason&&<Alert className="mt-3" tone="warning">{job.failure_reason} Your scores have not changed.</Alert>}</section>}
+  {staff?<>
+   {(value.role_fit?.fit?.profile??commentary?.overview)&&<section className="rounded-2xl border border-brand-100 bg-brand-50/40 p-5"><h3 className="text-lg font-semibold">Personality profile</h3><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-700"><EmphasizedText text={value.role_fit?.fit?.profile??commentary!.overview} highlights={scores.factors.map(item=>item.name)}/></p>{!value.role_fit?.fit&&<p className="mt-2 text-xs text-slate-500">Written for the candidate. A recruiter summary appears with the role fit.</p>}</section>}
+   {value.role_fit&&<DiscRoleFit applicationId={value.application_id} value={value.role_fit} canRequest={canRequestFit} onRefresh={onRefresh}/>}
+  </>:commentary?<section className="rounded-2xl border border-brand-100 bg-brand-50/40 p-5"><h3 className="text-lg font-semibold">Your DISC personality type</h3><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-700"><EmphasizedText text={commentary.overview} highlights={scores.factors.map(item=>item.name)}/></p></section>
+  :<section className="rounded-xl border border-slate-200/70 p-4"><h4 className="font-medium">Your DISC personality type</h4>{pending?<p role="status" className="mt-3 flex items-center gap-2 text-sm text-slate-500"><Spinner/>Preparing your commentary. Your calculated scores are already available.</p>:<><p className="mt-2 text-sm leading-6 text-slate-500">{value.commentary_available?"Generate your DISC personality type interpretation using your saved scores.":"AI commentary is currently unavailable. Your scores and answers remain available."}</p>{canRequest&&value.commentary_available&&<button type="button" disabled={busy} onClick={()=>void generate()} className={buttonClass({variant:"secondary",className:"mt-3"})}>{busy?<Spinner/>:null}{job?.status==="failed"?"Retry AI commentary":"Generate AI commentary"}</button>}</>}{job?.failure_reason&&<Alert className="mt-3" tone="warning">{job.failure_reason} Your scores have not changed.</Alert>}</section>}
   {error&&<Alert>{error}</Alert>}
  </div>;
 }

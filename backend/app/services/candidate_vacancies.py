@@ -2,7 +2,7 @@
 from sqlalchemy.exc import IntegrityError
 from app.crud import candidate_vacancies as store
 from app.schemas.candidate_vacancy import CandidateVacancy, SelfApplicationResult
-from app.services import audit,application_context,application_policy
+from app.services import audit,application_context,application_policy,disc_fit
 from app.core.security import now
 from app.core.datetime_display import display_datetime
 
@@ -39,7 +39,11 @@ def apply(db, auth, vacancy_id):
     created=eligible
     try:
         record=store.create(db,auth.user.id,vacancy_id,created_at=now()) if created else existing
-        if created:application_context.pin(db,record,config,auth.user.id,"self_application")
+        if created:
+            application_context.pin(db,record,config,auth.user.id,"self_application")
+            # A DISC result reused from another role still needs reading against this one.
+            if application_policy.reused(db,record,"disc"):
+                disc_fit.enqueue(db,record,auth.user.id,"application",automatic=True)
         pinned=application_context.pinned(db,record)
         config=pinned or config
         audit.record(db,"application.self_applied" if created else "application.reused",actor_id=auth.user.id,

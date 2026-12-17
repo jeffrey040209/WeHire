@@ -36,3 +36,16 @@ class BuiltinDiscReport(SoftDeleteMixin, Base):
     scores: Mapped[dict] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
     job_id: Mapped[int | None] = mapped_column(ForeignKey("processing_jobs.id", ondelete="RESTRICT"), nullable=True)
     commentary: Mapped[dict | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
+
+
+class BuiltinDiscRoleFit(SoftDeleteMixin, Base):
+    """Staff-only reading of the DISC result that counts for one application, against that application's role.
+    Kept per application because one DISC result is reused across roles."""
+    __tablename__ = "builtin_disc_role_fits"
+    __table_args__ = (UniqueConstraint("application_id", "submission_id"),)
+    id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="RESTRICT"), index=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("builtin_disc_submissions.id", ondelete="RESTRICT"))
+    configuration_id: Mapped[int] = mapped_column(ForeignKey("vacancy_configurations.id", ondelete="RESTRICT"))
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("processing_jobs.id", ondelete="RESTRICT"), nullable=True)
+    fit: Mapped[dict | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"), nullable=True)

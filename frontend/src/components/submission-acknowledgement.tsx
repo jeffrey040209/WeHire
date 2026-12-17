@@ -93,7 +93,7 @@ function Surface({ onClose, applicationId, roleTitle, mandatoryAnswersSubmitted 
 
           <motion.div {...step(0.9)} className="mt-7 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-center">
             <button type="button" onClick={onClose} className={buttonClass({ variant: "secondary", className: "h-11 rounded-xl px-5" })}>Stay on this page</button>
-            <Link href="/candidate/applications" onClick={onClose} className={buttonClass({ className: "h-11 rounded-xl px-5" })}>Back to my applications</Link>
+            <Link href="/candidate" onClick={onClose} className={buttonClass({ className: "h-11 rounded-xl px-5" })}>Back to home</Link>
           </motion.div>
         </div>
       </motion.section>

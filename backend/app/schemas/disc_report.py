@@ -1,34 +1,17 @@
-"""Bounded commentary contract: scores stay backend-owned and jobs are illustrative only."""
+"""Bounded commentary contract: scores stay backend-owned. How a result relates to a role lives in disc_fit."""
 from typing import Annotated, Literal
-from pydantic import Field
+from pydantic import ConfigDict, Field
 from app.schemas.vacancy import Input
 
 Text = Annotated[str, Field(min_length=2, max_length=300)]
-Factor = Literal["D", "I", "S", "C"]
-
-
-class DiscFactorValidationError(ValueError):
-    """Code-owned factor diagnostics containing only a code and bounded array indexes."""
-    def __init__(self, code, group_index, factor_index):
-        if code not in {"disc_factor_not_allowed", "disc_duplicate_factor"}:
-            raise ValueError("Unknown DISC validation code")
-        self.code = code
-        self.path = ["career_exploration", group_index, "factors", factor_index]
-        super().__init__(code)
-
-
-class CareerExploration(Input):
-    theme: str = Field(min_length=3, max_length=180, description="Careers combining [aspect] ([factor]) and [aspect] ([factor]); use two distinct allowed factors.")
-    factors: list[Factor] = Field(min_length=1, max_length=4)
-    activities: list[Text] = Field(default_factory=list, max_length=4, description="Legacy field; omit from new commentary.")
-    example_roles: list[Annotated[str, Field(min_length=2, max_length=80)]] = Field(min_length=2, max_length=5)
-    illustrative_only: Literal[True]
 
 
 class DiscCommentary(Input):
+    # Older reports also stored career_exploration (job-title themes); it is no longer generated or shown,
+    # so it is dropped on read rather than rejected. Saved rows are append-only and keep it.
+    model_config = ConfigDict(extra="ignore")
     overview: str = Field(min_length=30, max_length=1200)
     work_preferences: list[Text] = Field(default_factory=list, max_length=5, description="Legacy field; omit from new commentary.")
-    career_exploration: list[CareerExploration] = Field(min_length=1, max_length=3)
     reflection_questions: list[Text] = Field(default_factory=list, max_length=3, description="Legacy field; omit from new commentary.")
     self_reflection_only: Literal[True]
 

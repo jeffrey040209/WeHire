@@ -11,7 +11,7 @@ from test_candidate_vacancies_postgresql import prepare
 from test_jobs_postgresql import queue  # noqa: F401
 from test_admin_concurrency import isolated_admin_engine  # noqa: F401
 from app.core.config import Settings
-from app.services import disc_reports
+from app.services import disc_reports, disc_fit
 from app.services import documents
 from app.services.assessment_images import validate
 from app.models import Administrator, ProcessingJob, User
@@ -24,6 +24,7 @@ from app.db.soft_delete import soft_delete
 @pytest.fixture(autouse=True)
 def no_automatic_commentary(monkeypatch):
     monkeypatch.setattr(disc_reports,"get_settings",lambda:Settings(_env_file=None,llm_api_key=None))
+    monkeypatch.setattr(disc_fit,"get_settings",lambda:Settings(_env_file=None,llm_api_key=None))
 
 
 def payload():

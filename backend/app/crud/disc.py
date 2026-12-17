@@ -1,7 +1,7 @@
 """Persistence only; caller holds vacancy/application locks and checks permissions."""
 from sqlalchemy import select
 from app.models import Application
-from app.models.disc import BuiltinDiscSubmission, BuiltinDiscDraft, BuiltinDiscReport
+from app.models.disc import BuiltinDiscSubmission, BuiltinDiscDraft, BuiltinDiscReport, BuiltinDiscRoleFit
 
 
 def submission(db, application_id, *, include_deleted=False):
@@ -54,3 +54,15 @@ def set_job(row, job_id):
 
 def save_commentary(row, data):
     row.commentary = data
+
+
+def role_fit(db, application_id, submission_id):
+    return db.scalar(select(BuiltinDiscRoleFit).where(BuiltinDiscRoleFit.application_id == application_id,
+        BuiltinDiscRoleFit.submission_id == submission_id))
+
+
+def add_role_fit(db, **values):
+    row = BuiltinDiscRoleFit(**values)
+    db.add(row)
+    db.flush()
+    return row

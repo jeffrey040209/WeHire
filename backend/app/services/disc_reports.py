@@ -82,7 +82,7 @@ def finish(db, job, raw):
         raise ValueError("DISC report scope mismatch")
     if result.submission_id!=snapshot.submission_id or result.method_id!=snapshot.method_id or snapshot.scores!=report.scores:
         raise ValueError("DISC report provenance mismatch")
-    commentary = disc_profile.validate_commentary(result.commentary,snapshot.scores).model_dump(mode="json")
+    commentary = disc_profile.validate_commentary(result.commentary).model_dump(mode="json")
     if report.commentary is not None and report.commentary!=commentary:
         raise ValueError("Conflicting DISC commentary")
     store.save_commentary(report,commentary)

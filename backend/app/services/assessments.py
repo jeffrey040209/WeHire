@@ -8,7 +8,7 @@ from app.services import documents, jobs, audit, application_context, applicatio
 from app.services.assessment_images import preview
 from app.agents.assessment_common import validate_report
 from app.agents import disc_interpretation, iq_interpretation
-from app.services import recruitment_pipeline, disc_questionnaire
+from app.services import recruitment_pipeline, disc_questionnaire, disc_fit
 from app.crud import disc as disc_store, iq as iq_store
 from app.services import iq_test
 from app.services.document_processing import ProcessingError
@@ -50,7 +50,10 @@ def listing(db,app_id,user_id,*,staff=False,admin=False):
         mandatory = eligibility.mandatory_question_status(db, application)
         completion["mandatory_questions"] = mandatory
         completion["submissions_complete"] = completion["complete"] and mandatory in {"submitted", "not_required"}
-    return {'builtin_disc':disc_questionnaire.describe(db,builtin(db,application,app_id,'disc'),app_id), 'builtin_iq':iq_test.describe(builtin(db,application,app_id,'iq'),staff=staff or admin,application_id=app_id), 'items':items,'required':True,'completion':completion}
+    disc=disc_questionnaire.describe(db,builtin(db,application,app_id,'disc'),app_id)
+    if disc is not None and (staff or admin) and application is not None:
+        disc['role_fit']=disc_fit.describe(db,application)  # staff-only; candidates never see a fit judgement
+    return {'builtin_disc':disc, 'builtin_iq':iq_test.describe(builtin(db,application,app_id,'iq'),staff=staff or admin,application_id=app_id), 'items':items,'required':True,'completion':completion}
 
 
 def enqueue(db,application,submission,user_id,key):
@@ -102,6 +105,14 @@ def retry(db,app_id,submission_id,auth,key):
     if not active:raise documents.DocumentError(409,'Application is read-only')
     job=enqueue(db,application,submission,auth.user.id,key);db.commit()
     return {'job_id':job.id,'status':job.status}
+
+
+def request_role_fit(db,app_id,auth,key):
+    application=scope(db,app_id,auth.user.id,staff=True)
+    document_store.lock_application_vacancy(db,application);application=document_store.application(db,app_id,lock=True)
+    disc_fit.enqueue(db,application,auth.user.id,key)
+    db.commit()
+    return disc_fit.describe(db,application)
 
 
 def process(context,snapshot):

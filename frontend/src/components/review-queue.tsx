@@ -12,6 +12,7 @@ import { RecordId } from "@/components/ui/record-id";
 import { QualityCheck, type Quality } from "@/components/quality-check";
 import { recommendationTones } from "@/components/ui/tones";
 import { AssessmentResults } from "@/components/assessment-results";
+import { AssessmentInviteLink } from "@/components/assessment-invite-link";
 import { EligibilityReview } from "@/components/eligibility-review";
 import { PipelineStatus } from "@/components/pipeline-status";
 import { ResumeProof, ResumeTools, useApplicationResume, type ApplicationResume } from "@/components/application-resume";
@@ -118,7 +119,10 @@ export function ReviewQueue({vacancy,refreshSignal=0,initialCategory="all",initi
  {/* 7. Proof: the resume, its extracted evidence and the resume matching. */}
  <Group icon={<FileText/>} title="Resume and evidence"><ResumeProof resume={resume}/></Group>
  {/* 8. Assessments. */}
- <Group icon={<Brain/>} title="Assessments">{current.is_external?<p className="text-sm text-slate-500">External resume screening · DISC and IQ are not required.</p>:<AssessmentResults applicationId={current.application_id}/>}</Group>
+ <Group icon={<Brain/>} title="Assessments">
+  {current.is_external&&<div className="mb-4"><AssessmentInviteLink key={current.application_id} applicationId={current.application_id}/></div>}
+  <AssessmentResults key={current.application_id} applicationId={current.application_id}/>
+ </Group>
  {/* 9. The human decision, after everything it asks the reviewer to confirm. */}
  <div className="space-y-6 border-t border-slate-200/70 pt-6"><div className="space-y-4 rounded-2xl border border-brand-200/70 bg-white/60 p-5"><div><h4 className="font-semibold">Confirm a human decision</h4><p className="mt-1 text-xs leading-5 text-slate-500">Choose the outcome after reviewing the evidence. Add a remark if useful; the candidate is not notified.</p></div>
   <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Outcome">{(["shortlist","hold","reject"] as const).map(v=><button key={v} type="button" role="radio" aria-checked={outcome===v} onClick={()=>setOutcome(v)} className={cn("rounded-xl border px-4 py-2.5 text-sm font-medium transition",outcome===v?outcomeChoice[v]:"border-slate-200 bg-white/60 text-slate-600 hover:border-slate-300 hover:text-slate-900")}>{decisionLabel[v]}</button>)}</div>

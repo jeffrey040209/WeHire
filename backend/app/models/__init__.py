@@ -1,5 +1,5 @@
 """Register all models and their ORM soft-delete policy."""
-from app.models.external import ExternalResumeReceipt
+from app.models.external import ExternalAssessmentInvite, ExternalResumeReceipt
 from app.models.disc import BuiltinDiscSubmission, BuiltinDiscDraft, BuiltinDiscReport, BuiltinDiscRoleFit
 from app.models.iq import BuiltinIqSubmission, BuiltinIqDraft
 from app.models.review import ScreeningRecommendation, ScreeningDecision, ScreeningValidation

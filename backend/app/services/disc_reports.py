@@ -1,4 +1,4 @@
-"""Fixed scores with isolated candidate-owned commentary jobs; reads never enqueue paid work."""
+"""Fixed scores and separately queued DISC commentary; reads never enqueue paid work."""
 from app.agents.model_client import configured
 from app.agents import disc_profile
 from app.core.config import get_settings
@@ -22,14 +22,20 @@ def scope_valid(db, job):
     submission = store.submission(db, job.application_id)
     vacancy = document_store.vacancy_for_application(db, application) if application else None
     report = store.report(db,submission.id) if submission else None
-    return bool(user and role_names(db, user.id)=={"candidate"} and application and submission and vacancy
+    if not (user and application and submission and vacancy
         and vacancy.status=="approved" and application.vacancy_id==job.vacancy_id
-        and application.candidate_user_id==user.id and submission.submitted_by==user.id
         and submission.id==job.payload.get("submission_id") and submission.configuration_id==job.payload.get("configuration_id")
-        and report and report.job_id==job.id and report.scores==job.payload.get("scores"))
+        and report and report.job_id==job.id and report.scores==job.payload.get("scores")):
+        return False
+    roles = role_names(db, user.id)
+    if application.candidate_user_id is None:
+        return bool(vacancy.is_external and submission.submitted_by is None
+                    and roles.intersection({"hr", "hiring_manager"})
+                    and job_store.scoped_vacancy(db, user.id, vacancy.id))
+    return roles == {"candidate"} and application.candidate_user_id == user.id and submission.submitted_by == user.id
 
 
-def enqueue(db, application, submission, key, *, automatic=False):
+def enqueue(db, application, submission, key, *, automatic=False, staff_requester_id=None):
     report = ensure_report(db, submission)
     existing = job_store.get(db, report.job_id) if report.job_id else None
     if report.commentary is not None or (existing and existing.status in {"queued","running"}):
@@ -45,7 +51,8 @@ def enqueue(db, application, submission, key, *, automatic=False):
         method_id=report.scores["method_id"], scores=report.scores,
         model=settings.llm_model, base_url=settings.llm_base_url, temperature=settings.llm_temperature,
         max_tokens=min(settings.llm_max_tokens,3000), timeout_seconds=settings.scorecard_timeout_seconds)
-    job, created = job_store.insert_once(db, dict(requested_by_id=submission.submitted_by,
+    requester_id = staff_requester_id if staff_requester_id is not None else submission.submitted_by
+    job, created = job_store.insert_once(db, dict(requested_by_id=requester_id,
         vacancy_id=application.vacancy_id, application_id=application.id, task_type="disc.explain",
         payload=snapshot.model_dump(mode="json"), payload_hash=jobs.digest(snapshot.model_dump_json()),
         idempotency_hash=jobs.digest(f"disc:{submission.id}:{key}"), status="queued", attempts=0,

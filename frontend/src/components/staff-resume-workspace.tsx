@@ -10,7 +10,7 @@ import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 import { type Identity } from "@/lib/api";
 import { evidenceRequest as request } from "@/lib/resume-evidence";
 
-type Vacancy = { id: number; title: string; status: string };
+type Vacancy = { id: number; title: string; status: string; is_external?: boolean };
 
 /** Application review: pick a vacancy, then one list of its applications and one review per application. */
 export function StaffResumeWorkspace({ user, initialVacancy, initialApplication = null, initialRecommendation, initialDecision }: { user: Identity; initialVacancy: number | null; initialApplication?: number | null; initialRecommendation?:string; initialDecision?:string }) {
@@ -54,7 +54,7 @@ export function StaffResumeWorkspace({ user, initialVacancy, initialApplication 
       <div className={cn(cardClass, "mt-5 flex flex-wrap items-end gap-4 p-5")}>
         <div className="w-full min-w-0 sm:w-auto sm:flex-1"><label className="mb-2 block text-sm font-medium" htmlFor="review-vacancy">Vacancy</label>
           <select id="review-vacancy" value={vacancy ?? ""} disabled={!vacancies.length} onChange={event => changeVacancy(Number(event.target.value))} className={cn(inputClass, "h-12")}>
-            {!vacancies.length && <option value="">No active assigned vacancies</option>}{vacancies.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+            {!vacancies.length && <option value="">No active assigned vacancies</option>}{vacancies.map(item => <option key={item.id} value={item.id}><span className="min-w-0 truncate">{item.title}</span>{item.is_external && <><span className="sr-only"> · </span><span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-white/10 dark:text-white/75 dark:ring-white/15">External screening</span></>}</option>)}
           </select></div>
         <button type="button" disabled={vacancy === null} onClick={reload} className={buttonClass({ variant: "secondary", size: "lg", className: "w-full sm:w-auto" })}><RefreshCw aria-hidden />Refresh applications</button>
       </div>

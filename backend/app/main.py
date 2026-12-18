@@ -32,6 +32,7 @@ from app.api.routes.vacancy_context import router as vacancy_context_router
 from app.api.routes.setup import router as setup_router
 from app.api.routes.salary import router as salary_router
 from app.api.routes.assessments import router as assessment_router
+from app.api.routes.assessment_invites import router as assessment_invite_router
 from app.api.routes.disc import router as disc_router
 from app.api.routes.iq import router as iq_router
 from app.core.config import get_settings
@@ -70,6 +71,7 @@ app.include_router(jobs_router)
 app.include_router(scorecards_router)
 app.include_router(documents_router)
 app.include_router(assessment_router)
+app.include_router(assessment_invite_router)
 app.include_router(disc_router)
 app.include_router(iq_router)
 app.include_router(candidate_vacancies_router)
@@ -88,7 +90,7 @@ app.include_router(external_screening_router)
 
 @app.exception_handler(RequestValidationError)
 async def safe_validation_error(request: Request, exc: RequestValidationError):
-    if request.url.path.startswith(("/auth/", "/admin/", "/setup/", "/staff/vacancies", "/staff/jobs", "/applications/", "/candidate/", "/staff/applications/", "/staff/documents", "/staff/candidate-evidence", "/staff/assistant", "/staff/dashboard")):
+    if request.url.path.startswith(("/auth/", "/admin/", "/setup/", "/staff/vacancies", "/staff/jobs", "/applications/", "/candidate/", "/staff/applications/", "/staff/documents", "/staff/candidate-evidence", "/staff/assistant", "/staff/dashboard", "/assessment-invite")):
         return JSONResponse({"detail": "Invalid request data"}, status_code=422)
     return await request_validation_exception_handler(request, exc)
 
@@ -96,7 +98,7 @@ async def safe_validation_error(request: Request, exc: RequestValidationError):
 @app.middleware("http")
 async def private_response_headers(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path.startswith(("/auth/", "/staff/", "/applications/", "/candidate/", "/admin/", "/setup/")):
+    if request.url.path.startswith(("/auth/", "/staff/", "/applications/", "/candidate/", "/admin/", "/setup/", "/assessment-invite")):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
     response.headers["X-Content-Type-Options"] = "nosniff"

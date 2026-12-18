@@ -65,7 +65,15 @@ def test_upload_does_not_start_jobs_replays_and_scope(harness, monkeypatch):
     replay = h.client.post(url+'/uploads', files={'file':('resume.pdf',b'fake')}, headers={**head, 'Idempotency-Key':'another-key'})
     assert replay.json()['application_id'] == app_id and replay.json()['replayed']
     assert h.db.scalar(select(func.count()).select_from(ExternalResumeReceipt)) == 1
-    assert application_completion.status(h.db, app_id)['complete']
+    completion = application_completion.status(h.db, app_id)
+    assert completion['complete'] and completion['received'] == {'resume': True} and completion['missing'] == []
+    # DISC/IQ completed through an assessment link show as received but are never required.
+    with monkeypatch.context() as patch:
+        patch.setattr(application_completion.disc, 'submission', lambda db, application_id: SimpleNamespace(id=1))
+        patch.setattr(application_completion.disc, 'report', lambda db, submission_id: SimpleNamespace(commentary={'overview': 'x'}, job_id=None))
+        completion = application_completion.status(h.db, app_id)
+        assert completion['received'] == {'resume': True, 'disc': True} and completion['processing'] == {'disc': 'succeeded'}
+        assert completion['complete'] and completion['missing'] == []
     assert eligibility.staff(h.db, app_id, h.users['hr'].id)['current']['state'] == 'no_mandatory_checks'
     assert h.client.get(f"/staff/vacancies/{vacancy['id']}/applications").json()['items'][0]['candidate_email'] == 'resume'
     assert h.client.get(url).json()['items'][0]['progress'] is None

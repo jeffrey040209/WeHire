@@ -15,3 +15,10 @@ class ExternalResumeReceipt(SoftDeleteMixin, Base):
     uploaded_by: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     request_key: Mapped[str] = mapped_column(String(64))
     content_hash: Mapped[str] = mapped_column(String(64))
+
+
+class ExternalAssessmentInvite(SoftDeleteMixin, Base):
+    __tablename__ = "external_assessment_invites"
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="RESTRICT"), unique=True)
+    token: Mapped[str] = mapped_column(String(43), unique=True)

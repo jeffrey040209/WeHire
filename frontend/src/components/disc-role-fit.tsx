@@ -80,7 +80,7 @@ export function DiscRoleFit({ applicationId, value, canRequest, onRefresh }: {
     <div className="mt-5">
       <h4 className="flex items-center gap-2 text-sm font-semibold"><MessageSquareText aria-hidden className="size-4 text-brand-600 dark:text-[#c4b5fd]" />Questions for the interview</h4>
       <ol className="mt-3 space-y-2">{fit.interview_questions.map((question, index) => <li key={index} className="flex gap-3 rounded-xl border border-slate-200/70 bg-white/60 px-4 py-3 text-sm leading-6 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-white/85">
-        <span aria-hidden className="mt-px grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[0.7rem] font-semibold tabular-nums text-brand-700 dark:bg-white/10 dark:text-[#c4b5fd]">{index + 1}</span>{question}
+        <span aria-hidden className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[0.7rem] font-semibold leading-none tabular-nums text-brand-700 dark:bg-white/10 dark:text-[#c4b5fd]">{index + 1}</span><span className="min-w-0">{question}</span>
       </li>)}</ol>
     </div>
     <p className="mt-5 text-xs leading-5 text-slate-500">Based on preferred work style only, not skills, experience or ability. Use it alongside the screening results and interview.</p>

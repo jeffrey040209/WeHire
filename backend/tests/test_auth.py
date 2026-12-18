@@ -194,6 +194,7 @@ def test_staff_role_and_assignment_both_required(harness):
     h.login()
     visible = h.client.get("/staff/access").json()["vacancies"]
     assert [v["id"] for v in visible] == [h.vacancies[0].id]
+    assert visible[0]["is_external"] is False
     assert h.client.get(f'/staff/applications/{h.applications["bob"].id}/access').status_code == 200
     assert h.client.get(f'/staff/applications/{h.applications["carol"].id}/access').status_code == 404
     assert h.client.get(f'/applications/{h.applications["bob"].id}/access/resume-submission').status_code == 403

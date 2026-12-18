@@ -24,8 +24,6 @@ def enqueue(db, application, requester_id, key, *, automatic=False):
         if automatic:
             return None
         raise jobs.JobError(status, detail)
-    if application.candidate_user_id is None:
-        return refuse(409, "Role fit needs a candidate's own DISC result")
     submission = application_policy.result(db, application, "disc")
     if submission is None:
         return refuse(409, "The candidate has not completed the DISC questionnaire for this application")
@@ -83,7 +81,7 @@ def scope_valid(db, job):
 
 def describe(db, application):
     """Staff read model: the saved fit for the DISC result that counts now, plus job state."""
-    submission = application_policy.result(db, application, "disc") if application.candidate_user_id else None
+    submission = application_policy.result(db, application, "disc")
     if submission is None:
         return None
     row = store.role_fit(db, application.id, submission.id)

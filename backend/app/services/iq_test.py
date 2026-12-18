@@ -13,9 +13,9 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from app.core.datetime_display import display_datetime
 from app.core.security import aware
-from app.crud import iq as store, documents as document_store, jobs as job_store
+from app.crud import iq as store, jobs as job_store
 from app.db.soft_delete import soft_delete
-from app.services import documents, application_policy, application_context, audit
+from app.services import documents, application_policy, assessment_access, audit
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 GRACE_SECONDS = 60
@@ -88,7 +88,7 @@ def describe(record, *, staff=False, application_id=None):
 
 
 def open_for_answers(db, application):
-    return documents.context(db, application)[2] and application_policy.can_submit(db, application, "iq")
+    return assessment_access.can_submit(db, application, "iq")
 
 
 def deadline(row):
@@ -108,12 +108,12 @@ def describe_attempt(db, row):
 
 
 def view(db, application_id, user_id):
-    application = documents.owned(db, application_id, user_id)
+    application = assessment_access.owned(db, application_id, user_id)
     submission = application_policy.result(db, application, "iq")
     row = None if submission else store.draft(db, application_id)
     if row is not None and expired(db, row) and open_for_answers(db, application):
         expire(db, application_id, user_id)
-        application = documents.owned(db, application_id, user_id)
+        application = assessment_access.owned(db, application_id, user_id)
         submission = application_policy.result(db, application, "iq")
         row = None if submission else store.draft(db, application_id)
     can_submit = open_for_answers(db, application)
@@ -122,18 +122,9 @@ def view(db, application_id, user_id):
         "attempt": describe_attempt(db, row) if can_submit else None}
 
 
-def lock(db, application_id, user_id):
-    application = documents.owned(db, application_id, user_id)
-    document_store.lock_application_vacancy(db, application)
-    application = document_store.application(db, application_id, lock=True)
-    documents.owned(db, application_id, user_id)
-    return application
-
-
 def finalize(db, application, row, user_id, key, answers, *, timed_out):
     """Score and store the final answers, retire the attempt; the caller commits."""
-    config = documents.context(db, application)[1]
-    application_context.pin(db, application, config, user_id, "candidate_confirmation")
+    config = assessment_access.submission_configuration(db, application, user_id)
     finished = now(db)
     record = store.add(db, application_id=application.id, configuration_id=config.id, submitted_by=user_id,
         questionnaire_id=row.questionnaire_id, idempotency_key=key, started_at=row.started_at, answers=answers,
@@ -146,7 +137,7 @@ def finalize(db, application, row, user_id, key, answers, *, timed_out):
 
 def expire(db, application_id, user_id):
     """Submit an abandoned attempt from its saved answers once the time and grace are over."""
-    application = lock(db, application_id, user_id)
+    application = assessment_access.lock(db, application_id, user_id)
     row = store.draft(db, application_id)
     if store.submission(db, application_id, include_deleted=True) or row is None or not expired(db, row) \
             or not open_for_answers(db, application):
@@ -173,7 +164,7 @@ def active_attempt(db, application, application_id, user_id, questionnaire_id):
 
 def start(db, application_id, user_id, payload):
     """Start the clock once; starting again returns the running attempt unchanged."""
-    application = lock(db, application_id, user_id)
+    application = assessment_access.lock(db, application_id, user_id)
     row = active_attempt(db, application, application_id, user_id, payload.questionnaire_id)
     if row is None:
         if store.draft(db, application_id, include_deleted=True):
@@ -192,7 +183,7 @@ def answers_of(payload):
 
 
 def save_draft(db, application_id, user_id, payload):
-    application = lock(db, application_id, user_id)
+    application = assessment_access.lock(db, application_id, user_id)
     row = active_attempt(db, application, application_id, user_id, payload.questionnaire_id)
     if row is None:
         raise documents.DocumentError(409, "Start the IQ test before answering.")
@@ -212,7 +203,7 @@ def save_draft(db, application_id, user_id, payload):
 
 
 def submit(db, application_id, user_id, payload, key):
-    application = lock(db, application_id, user_id)
+    application = assessment_access.lock(db, application_id, user_id)
     existing = store.submission(db, application_id, include_deleted=True)
     if existing:
         if existing.deleted_at is None and existing.idempotency_key == key and existing.questionnaire_id == payload.questionnaire_id:

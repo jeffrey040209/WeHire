@@ -11,7 +11,7 @@ class BuiltinDiscSubmission(SoftDeleteMixin, Base):
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
     application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="RESTRICT"), index=True)
     configuration_id: Mapped[int] = mapped_column(ForeignKey("vacancy_configurations.id", ondelete="RESTRICT"))
-    submitted_by: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    submitted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     questionnaire_id: Mapped[str] = mapped_column(String(64))
     idempotency_key: Mapped[str] = mapped_column(String(128))
     questionnaire: Mapped[dict] = mapped_column(JSON().with_variant(JSONB, "postgresql"))

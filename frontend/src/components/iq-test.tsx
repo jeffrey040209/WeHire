@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Brain, Check, Clock3, Send, Timer } from "lucide-react";
-import { adminRequest as request } from "@/lib/admin-api";
+import { adminRequest } from "@/lib/admin-api";
 import { useLeaveGuard } from "@/lib/use-leave-guard";
 import { Alert, Spinner } from "@/components/ui/feedback";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
@@ -20,7 +20,9 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const serialize = (answers: Record<number, number>) => JSON.stringify(Object.entries(answers).map(([question, choice]) => ({ question: Number(question), choice })).sort((a, b) => a.question - b.question));
 const restore = (answers: Answer[]) => Object.fromEntries(answers.map(item => [item.question, item.choice])) as Record<number, number>;
 
-export function IqTest({ applicationId, onComplete, onPendingChange }: { applicationId: number; onComplete: () => void; onPendingChange: (value: boolean) => void }) {
+export function IqTest({ applicationId, onComplete, onPendingChange, inviteRequest }: { applicationId?: number; inviteRequest?: typeof adminRequest; onComplete: () => void; onPendingChange: (value: boolean) => void }) {
+  const request = inviteRequest ?? adminRequest;
+  const endpoint = inviteRequest ? "/assessment-invite/iq-test" : `/applications/${applicationId}/iq-test`;
   const [data, setData] = useState<View | null>(null), [answers, setAnswers] = useState<Record<number, number>>({});
   const [index, setIndex] = useState(0), [remaining, setRemaining] = useState<number | null>(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [saveError, setSaveError] = useState(""), [leaving, setLeaving] = useState(false);
@@ -40,11 +42,11 @@ export function IqTest({ applicationId, onComplete, onPendingChange }: { applica
   }, []);
   const load = useCallback(async () => {
     try {
-      const value = await request<View>(`/applications/${applicationId}/iq-test`);
+      const value = await request<View>(endpoint);
       if (mounted.current) { adopt(value); setError(""); return value; }
     } catch (e) { if (mounted.current) setError((e as Error).message); }
     return null;
-  }, [applicationId, adopt]);
+  }, [endpoint, request, adopt]);
   useEffect(() => { mounted.current = true; const timer = setTimeout(() => void load(), 0); return () => { mounted.current = false; clearTimeout(timer); }; }, [load]);
 
   const definition = data?.questionnaire, questions = useMemo(() => definition?.questions ?? [], [definition]);
@@ -59,7 +61,7 @@ export function IqTest({ applicationId, onComplete, onPendingChange }: { applica
     try {
       while (latest.current !== savedRef.current) {
         const next = latest.current;
-        await request(`/applications/${applicationId}/iq-test/attempt/answers`, "PUT", { questionnaire_id: definition.questionnaire_id, answers: JSON.parse(next) });
+        await request(`${endpoint}/attempt/answers`, "PUT", { questionnaire_id: definition.questionnaire_id, answers: JSON.parse(next) });
         if (!mounted.current) return false;
         savedRef.current = next; setSavedBody(next);
       }
@@ -74,7 +76,7 @@ export function IqTest({ applicationId, onComplete, onPendingChange }: { applica
       }
       setSaveError((e as Error).message); return false;
     } finally { saving.current = false; }
-  }, [applicationId, definition, load, onComplete]);
+  }, [endpoint, request, definition, load, onComplete]);
   useEffect(() => { latest.current = body; if (!running || body === savedRef.current) return; const timer = setTimeout(() => void persist(), 400); return () => clearTimeout(timer); }, [body, running, persist]);
   useEffect(() => { onPendingChange(running); return () => onPendingChange(false); }, [running, onPendingChange]);
   useLeaveGuard(running, () => setLeaving(true));
@@ -85,7 +87,7 @@ export function IqTest({ applicationId, onComplete, onPendingChange }: { applica
     const next = JSON.stringify(payload); if (fingerprint.current !== next) { fingerprint.current = next; key.current = crypto.randomUUID(); }
     submitting.current = true; setBusy(true); setError("");
     try {
-      const value = await request<View>(`/applications/${applicationId}/iq-test/submissions`, "POST", payload, { "Idempotency-Key": key.current! });
+      const value = await request<View>(`${endpoint}/submissions`, "POST", payload, { "Idempotency-Key": key.current! });
       if (mounted.current) { adopt(value); key.current = null; onComplete(); window.scrollTo({ top: 0, behavior: "smooth" }); }
     } catch (e) {
       if (!mounted.current) return;
@@ -94,7 +96,7 @@ export function IqTest({ applicationId, onComplete, onPendingChange }: { applica
         if (value?.submission && !value.submission.reused) onComplete();
       } else setError((e as Error).message);
     } finally { submitting.current = false; if (mounted.current) setBusy(false); }
-  }, [answers, applicationId, adopt, definition, load, onComplete]);
+  }, [answers, endpoint, request, adopt, definition, load, onComplete]);
 
   // The server owns the clock; this countdown mirrors it and submits when it reaches zero.
   useEffect(() => {
@@ -111,7 +113,7 @@ export function IqTest({ applicationId, onComplete, onPendingChange }: { applica
   async function start() {
     if (!definition || busy) return;
     setBusy(true); setError("");
-    try { const value = await request<View>(`/applications/${applicationId}/iq-test/attempt`, "POST", { questionnaire_id: definition.questionnaire_id }); if (mounted.current) { adopt(value); setIndex(0); } }
+    try { const value = await request<View>(`${endpoint}/attempt`, "POST", { questionnaire_id: definition.questionnaire_id }); if (mounted.current) { adopt(value); setIndex(0); } }
     catch (e) { if (mounted.current) setError((e as Error).message); }
     finally { if (mounted.current) setBusy(false); }
   }

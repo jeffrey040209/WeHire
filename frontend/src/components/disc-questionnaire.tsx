@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ClipboardList, RefreshCw, ThumbsDown, ThumbsUp } from "lucide-react";
-import { adminRequest as request } from "@/lib/admin-api";
+import { adminRequest } from "@/lib/admin-api";
 import { useLeaveGuard } from "@/lib/use-leave-guard";
 import { Alert, Spinner } from "@/components/ui/feedback";
 import { Dialog } from "@/components/ui/dialog";
@@ -24,17 +24,19 @@ function restore(answers:DraftAnswer[]){
  return Object.fromEntries(answers.map(({group,...choice})=>[group,choice])) as Record<number,Choice>;
 }
 
-export function DiscQuestionnaire({applicationId,onComplete,onPendingChange}:{applicationId:number;onComplete:()=>void;onPendingChange:(value:boolean)=>void}){
+export function DiscQuestionnaire({applicationId,onComplete,onPendingChange,inviteRequest}:{applicationId?:number;inviteRequest?:typeof adminRequest;onComplete:()=>void;onPendingChange:(value:boolean)=>void}){
+  const request = inviteRequest ?? adminRequest;
+  const endpoint = inviteRequest ? "/assessment-invite/disc-questionnaire" : `/applications/${applicationId}/disc-questionnaire`;
  const [data,setData]=useState<View|null>(null),[draft,setDraft]=useState<Record<number,Choice>>({});
  const [error,setError]=useState(""),[busy,setBusy]=useState(false),[attempted,setAttempted]=useState(false),[leaving,setLeaving]=useState(false);
  const [savedBody,setSavedBody]=useState("[]"),[savedAt,setSavedAt]=useState<string|null>(null),[saveError,setSaveError]=useState(""),[restored,setRestored]=useState(0);
  const mounted=useRef(false),key=useRef<string|null>(null),fingerprint=useRef("");
  // Autosave bookkeeping lives in refs so overlapping saves send the newest answers exactly once.
  const hydrated=useRef(false),savedRef=useRef("[]"),latest=useRef("[]"),saving=useRef(false);
- const load=useCallback(async()=>{try{const value=await request<View>(`/applications/${applicationId}/disc-questionnaire`);if(!mounted.current)return;
+ const load=useCallback(async()=>{try{const value=await request<View>(endpoint);if(!mounted.current)return;
   if(!hydrated.current){hydrated.current=true;const answers=value.submission?[]:value.draft?.answers??[],body=serialize(restore(answers));
    savedRef.current=latest.current=body;setSavedBody(body);setDraft(restore(answers));setSavedAt(value.draft?.saved_at??null);setRestored(answers.length);}
-  setData(value);setError("");}catch(e){if(mounted.current)setError((e as Error).message);}},[applicationId]);
+  setData(value);setError("");}catch(e){if(mounted.current)setError((e as Error).message);}},[endpoint, request]);
  useEffect(()=>{mounted.current=true;const timer=setTimeout(()=>void load(),0);return()=>{mounted.current=false;clearTimeout(timer);};},[load]);
  const pending=!!data?.submission?.report_job&&["queued","running"].includes(data.submission.report_job.status);
  useEffect(()=>{if(!pending)return;const timer=setInterval(()=>void load(),2500);return()=>clearInterval(timer);},[pending,load]);
@@ -51,14 +53,14 @@ export function DiscQuestionnaire({applicationId,onComplete,onPendingChange}:{ap
   try{
    while(latest.current!==savedRef.current){
     const next=latest.current;
-    const value=await request<Draft>(`/applications/${applicationId}/disc-questionnaire/draft`,"PUT",{questionnaire_id:questionnaireId,answers:JSON.parse(next)});
+    const value=await request<Draft>(`${endpoint}/draft`,"PUT",{questionnaire_id:questionnaireId,answers:JSON.parse(next)});
     if(!mounted.current)return false;
     savedRef.current=next;setSavedBody(next);setSavedAt(value.saved_at);
    }
    setSaveError("");return true;
   }catch(e){if(mounted.current)setSaveError((e as Error).message);return false;}
   finally{saving.current=false;}
- },[applicationId,questionnaireId]);
+ },[endpoint, request,questionnaireId]);
  useEffect(()=>{latest.current=body;if(!editable||body===savedRef.current)return;const timer=setTimeout(()=>void persist(),600);return()=>clearTimeout(timer);},[body,editable,persist]);
  useEffect(()=>{onPendingChange(unsaved);return()=>onPendingChange(false);},[unsaved,onPendingChange]);
  useLeaveGuard(unsaved,()=>{setLeaving(true);void persist();});
@@ -77,14 +79,14 @@ export function DiscQuestionnaire({applicationId,onComplete,onPendingChange}:{ap
   const payload={questionnaire_id:data.questionnaire.questionnaire_id,answers};
   const next=JSON.stringify(payload);if(fingerprint.current!==next){fingerprint.current=next;key.current=crypto.randomUUID();}
   setBusy(true);setError("");
-  try{const value=await request<View>(`/applications/${applicationId}/disc-questionnaire/submissions`,"POST",payload,{"Idempotency-Key":key.current!});if(mounted.current){setData(value);setDraft({});key.current=null;onComplete();}}
+  try{const value=await request<View>(`${endpoint}/submissions`,"POST",payload,{"Idempotency-Key":key.current!});if(mounted.current){setData(value);setDraft({});key.current=null;onComplete();}}
   catch(e){if(mounted.current)setError((e as Error).message);}finally{if(mounted.current)setBusy(false);}
  }
  return <section aria-label="Built-in DISC questionnaire" className={cn(cardClass,"mt-6 p-5 sm:p-8")}>
   <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-widest text-brand-600">Complete here in WeHire</p><h2 className="mt-2 text-2xl font-semibold tracking-tight">DISC questionnaire</h2></div><ClipboardList aria-hidden className="size-7 text-brand-500"/></div>
   {error&&<Alert className="mt-4" action={!data?<button type="button" onClick={()=>void load()} className="underline">Retry</button>:undefined}>{error}</Alert>}
   {!data&&!error&&<p role="status" className="mt-5 flex items-center gap-2 text-sm"><Spinner/>Loading questionnaire…</p>}
-  {data?.submission?<div className="mt-5"><DiscResponse value={data.submission} canRequest onRefresh={load}/></div>:data&&!data.can_submit?<p className="mt-5 text-sm leading-6 text-slate-600">DISC responses are closed for this application. Submitted questionnaire answers cannot be changed.</p>:data&&<>
+  {data?.submission?<div className="mt-5"><DiscResponse value={data.submission} canRequest={!inviteRequest} onRefresh={load}/></div>:data&&!data.can_submit?<p className="mt-5 text-sm leading-6 text-slate-600">DISC responses are closed for this application. Submitted questionnaire answers cannot be changed.</p>:data&&<>
    <p className="mt-4 text-sm leading-7 text-slate-600">There are 28 groups of four statements. In each group, choose <strong>one most like you</strong> with the green thumb and <strong>one different statement least like you</strong> with the red thumb. There are no right or wrong answers.</p>
    <div role="status" aria-live="polite" className="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm"><span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="font-semibold tabular-nums">{answered} / {groups.length} groups complete</span><SaveStatus unsaved={unsaved} error={saveError} savedAt={savedAt} onRetry={()=>void persist()}/></span><span className="flex gap-4 text-xs text-slate-500"><span className="inline-flex items-center gap-1"><ThumbsUp aria-hidden className="size-4 text-emerald-600"/>Most like me</span><span className="inline-flex items-center gap-1"><ThumbsDown aria-hidden className="size-4 text-rose-600"/>Least like me</span></span></div>
    <div role="progressbar" aria-label="Questionnaire completion" aria-valuemin={0} aria-valuemax={28} aria-valuenow={answered} className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200/70"><div className="h-full rounded-full bg-brand-500 transition-[width] duration-300 motion-reduce:transition-none" style={{width:`${answered/28*100}%`}}/></div>

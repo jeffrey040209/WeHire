@@ -1,11 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
-import { FileText, Inbox, RefreshCw, Trash2, UploadCloud, X } from "lucide-react";
+import { ArrowRight, FileText, Inbox, RefreshCw, Trash2, UploadCloud, X } from "lucide-react";
 import { API_URL } from "@/lib/api";
 import { adminRequest } from "@/lib/admin-api";
 import { formatDate, formatTime } from "@/lib/datetime";
 import { Alert } from "@/components/ui/feedback";
+import { AssessmentInviteLink } from "@/components/assessment-invite-link";
 import { useConfirm } from "@/components/ui/dialog";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 
@@ -194,15 +195,16 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
                   <span className="whitespace-nowrap">{formatTime(uploadedAt)}</span>
                 </time> : "—"}
               </span>
-              <span className="col-span-2 col-start-2 flex flex-wrap items-center justify-end gap-2 empty:hidden @2xl:col-span-1 @2xl:col-start-auto">
+              <div className="col-span-2 col-start-2 flex flex-wrap items-center justify-end gap-2 @2xl:col-span-1 @2xl:col-start-auto">
+                <AssessmentInviteLink applicationId={row.application_id} />
                 {state.tone === "attention" && row.progress && <button type="button" disabled={busy} onClick={() => void retry(row.progress!.id)} className={buttonClass({ variant: "secondary", size: "sm" })}>Retry</button>}
-                {row.progress && <Link href={`/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}`} className={buttonClass({ variant: "ghost", size: "sm" })}>View results</Link>}
+                {row.progress && <Link href={`/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}`} className="group inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full bg-white/80 pl-3 pr-2.5 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgb(28_23_29/0.06)] ring-1 ring-inset ring-slate-200 transition hover:-translate-y-px hover:text-slate-900 hover:ring-slate-300 hover:shadow-[0_6px_14px_-8px_rgb(28_23_29/0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 active:translate-y-0 dark:bg-white/[0.06] dark:text-white/85 dark:ring-white/15 dark:hover:bg-white/[0.1] dark:hover:text-white">View results<ArrowRight data-button-icon aria-hidden className="size-3.5 transition-transform group-hover:translate-x-0.5" /></Link>}
                 {!row.progress && <button type="button" disabled={busy} onClick={() => void remove(row)}
                   aria-label={`Remove ${row.document?.original_filename ?? row.name}`} title="Remove resume"
                   className="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-600 focus-visible:bg-red-50 focus-visible:text-red-600 disabled:opacity-50 dark:text-white/50 dark:hover:bg-red-500/15 dark:hover:text-red-300">
                   <Trash2 aria-hidden className="size-4" />
                 </button>}
-              </span>
+              </div>
             </li>;
           })}</ul>
         </> : <div className="flex flex-col items-center px-6 py-12 text-center">

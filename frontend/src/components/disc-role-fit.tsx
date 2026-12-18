@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, CircleAlert, Copy, MessageSquareText } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
-import { EmphasizedText } from "@/components/ui/emphasized-text";
+import { RevealScope, TypedText, revealPlan, useRevealAfterWait, type RevealSlot } from "@/components/ui/typing-reveal";
 import { buttonClass, cn } from "@/components/ui/styles";
 
 export type RoleFit = {
@@ -31,6 +31,10 @@ export function DiscRoleFit({ applicationId, value, canRequest, onRefresh }: {
   const { fit, job } = value;
   const pending = !!job && ["queued", "running"].includes(job.status);
   const role = value.role_title ?? "This role";
+  // Generated while watching (job seen running, then a new result): reveal summary, lists, then questions.
+  const reveal = useRevealAfterWait(applicationId, pending, fit?.summary);
+  const plan = fit ? revealPlan([fit.summary, ...fit.strengths, ...fit.considerations, ...fit.interview_questions]) : [];
+  const slots = (from: number, length: number) => plan.slice(from, from + length);
 
   useEffect(() => {
     if (!pending || !onRefresh) return;
@@ -70,13 +74,13 @@ export function DiscRoleFit({ applicationId, value, canRequest, onRefresh }: {
     {error && <Alert className="mt-3">{error}</Alert>}
   </section>;
 
-  return <section aria-label="DISC role fit" className="rounded-2xl border border-slate-200/80 bg-white/60 p-5 sm:p-6 dark:border-white/10 dark:bg-white/5">
+  return <RevealScope active={reveal} revealKey={fit.summary}><section aria-label="DISC role fit" className="rounded-2xl border border-slate-200/80 bg-white/60 p-5 sm:p-6 dark:border-white/10 dark:bg-white/5">
     {heading}
-    <p className="mt-3 text-sm leading-7 text-slate-700 dark:text-white/85"><EmphasizedText text={fit.summary} /></p>
+    <p className="mt-3 text-sm leading-7 text-slate-700 dark:text-white/85"><TypedText text={fit.summary} slot={plan[0]} /></p>
     <div className={cn("mt-5 grid gap-4", fit.considerations.length > 0 && "md:grid-cols-2")}>
-      <FitList title="Where the style suits the role" items={fit.strengths} icon={<Check className="size-3" strokeWidth={3} />}
+      <FitList title="Where the style suits the role" items={fit.strengths} slots={slots(1, fit.strengths.length)} icon={<Check className="size-3" strokeWidth={3} />}
         dot="bg-emerald-500 text-white" box="border-emerald-200/70 bg-emerald-50/50 dark:border-emerald-400/20 dark:bg-emerald-400/[0.07]" />
-      {fit.considerations.length > 0 && <FitList title="Worth exploring" items={fit.considerations} icon={<CircleAlert className="size-3.5" />}
+      {fit.considerations.length > 0 && <FitList title="Worth exploring" items={fit.considerations} slots={slots(1 + fit.strengths.length, fit.considerations.length)} icon={<CircleAlert className="size-3.5" />}
         dot="text-amber-600 dark:text-amber-300" box="border-amber-200/70 bg-amber-50/50 dark:border-amber-400/20 dark:bg-amber-400/[0.07]" />}
     </div>
     <div className="mt-5">
@@ -85,12 +89,12 @@ export function DiscRoleFit({ applicationId, value, canRequest, onRefresh }: {
         {fit.interview_questions.length > 1 && <CopyButton text={fit.interview_questions.map((question, index) => `${index + 1}. ${question}`).join("\n")} label="Copy all questions" caption="Copy all" />}
       </div>
       <ol className="mt-3 space-y-2">{fit.interview_questions.map((question, index) => <li key={index} className="group flex items-start gap-3 rounded-xl border border-slate-200/70 bg-white/60 py-3 pl-4 pr-2 text-sm leading-6 text-slate-700 transition-colors hover:border-brand-200 dark:border-white/10 dark:bg-white/5 dark:text-white/85 dark:hover:border-white/20">
-        <span aria-hidden className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[0.7rem] font-semibold leading-none tabular-nums text-brand-700 dark:bg-white/10 dark:text-[#c4b5fd]">{index + 1}</span><span className="min-w-0 flex-1 select-text">{question}</span>
+        <span aria-hidden className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[0.7rem] font-semibold leading-none tabular-nums text-brand-700 dark:bg-white/10 dark:text-[#c4b5fd]">{index + 1}</span><span className="min-w-0 flex-1 select-text"><TypedText text={question} slot={plan[1 + fit.strengths.length + fit.considerations.length + index]} /></span>
         <CopyButton text={question} label={`Copy question ${index + 1}`} />
       </li>)}</ol>
     </div>
     <p className="mt-5 text-xs leading-5 text-slate-500">Based on preferred work style only, not skills, experience or ability. Use it alongside the screening results and interview.</p>
-  </section>;
+  </section></RevealScope>;
 }
 
 /** Copies text to the clipboard; icon-only unless a caption is given. Shows a tick briefly after copying. */
@@ -115,11 +119,11 @@ function CopyButton({ text, label, caption }: { text: string; label: string; cap
   </button>;
 }
 
-function FitList({ title, items, icon, dot, box }: { title: string; items: string[]; icon: React.ReactNode; dot: string; box: string }) {
+function FitList({ title, items, slots, icon, dot, box }: { title: string; items: string[]; slots: RevealSlot[]; icon: React.ReactNode; dot: string; box: string }) {
   return <div className={cn("rounded-xl border p-4", box)}>
     <h4 className="text-sm font-semibold">{title}</h4>
     <ul className="mt-3 space-y-2.5">{items.map((item, index) => <li key={index} className="flex gap-2.5 text-sm leading-6 text-slate-700 dark:text-white/85">
-      <span aria-hidden className={cn("mt-1 grid size-4 shrink-0 place-items-center rounded-full", dot)}>{icon}</span><span><EmphasizedText text={item} /></span>
+      <span aria-hidden className={cn("mt-1 grid size-4 shrink-0 place-items-center rounded-full", dot)}>{icon}</span><span><TypedText text={item} slot={slots[index]} /></span>
     </li>)}</ul>
   </div>;
 }

@@ -53,14 +53,17 @@ export function useConversation() {
     // The job being answered, and whether staff asked to stop it.
     active = useRef<{ job: number; cid: number } | null>(null),
     stopping = useRef(false);
-  const load = useCallback(async (id: number) => {
+  /** reveal: mark assistant answers that were not on screen before, so they type in. */
+  const load = useCallback(async (id: number, reveal = false) => {
     const h = await request<History>(
       `/staff/assistant/conversations/${id}/messages`,
     );
     if (alive.current) {
       setConversation(id);
-      setMessages(
-        h.items.map((m) => ({
+      const arrivedAt = Date.now();
+      setMessages((shown) => {
+        const known = new Set(shown.map((m) => m.id));
+        return h.items.map((m) => ({
           id: String(m.id),
           role: m.role,
           text: m.content,
@@ -71,8 +74,9 @@ export function useConversation() {
           stopped: m.stopped ?? false,
           actions: m.actions ?? [],
           at: m.created_at ?? undefined,
-        })),
-      );
+          arrivedAt: reveal && m.role === "assistant" && !known.has(String(m.id)) ? arrivedAt : undefined,
+        }));
+      });
     }
   }, []);
   const poll = useCallback(
@@ -93,7 +97,7 @@ export function useConversation() {
         }
         setThinking(null);
         active.current = null;
-        if (job.status === "succeeded" && job.result) await load(cid);
+        if (job.status === "succeeded" && job.result) await load(cid, true);
         else if (!job.stopped)
           setError(
             job.failure_reason ||

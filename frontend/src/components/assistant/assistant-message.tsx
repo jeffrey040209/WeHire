@@ -9,7 +9,7 @@ import { parseMessage, type Block } from "./message-format";
 import { AttachmentCards } from "./attachment-cards";
 import { ResultCharts } from "./result-charts";
 import { LogoGlyph } from "@/components/ui/brand";
-import { EmphasizedText } from "@/components/ui/emphasized-text";
+import { RevealScope, TypedText, revealPlan } from "@/components/ui/typing-reveal";
 import { cn } from "@/components/ui/styles";
 import type { Thinking } from "./thinking";
 
@@ -21,16 +21,21 @@ function referenceHref(ref: Reference) {
   return id && /^\/staff\/resumes\?vacancy_id=\d+$/.test(ref.url) ? `${ref.url}&application_id=${id}` : ref.url;
 }
 
-/** Plain-text renderer (see message-format.ts). No HTML or links are interpreted. */
+/** Plain-text renderer (see message-format.ts). No HTML or links are interpreted. Inside an active
+ *  RevealScope each paragraph, label and list item types in, in reading order. */
 function MessageText({ text }: { text: string }) {
   const blocks = parseMessage(text);
+  // Same order as rendering below: a label's list renders with the label, before later blocks.
+  const plan = revealPlan(blocks.flatMap(block => block.kind === "list" ? block.items.map(item => item.text) : [block.text]));
+  let slot = 0;
+  const nextSlot = () => plan[slot++];
   const list = (block: Extract<Block, { kind: "list" }>, key: number) => {
     const Tag = block.ordered ? "ol" : "ul";
     return <Tag key={key} className="space-y-1.5">{block.items.map((item, i) => <li key={i} className={cn("flex gap-2.5", item.depth === 1 && "pl-5")}>
       {block.ordered && item.depth === 0
         ? <span aria-hidden className="mt-[0.2rem] grid h-[1.15rem] min-w-[1.15rem] shrink-0 place-items-center rounded-full bg-brand-50 px-1 text-[0.65rem] font-semibold tabular-nums text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:text-[#ddd3ff] dark:ring-brand-400/20">{item.marker || i + 1}</span>
         : <span aria-hidden className={cn("mt-[0.6rem] size-1.5 shrink-0 rounded-full", item.depth === 1 ? "ring-1 ring-inset ring-slate-400 dark:ring-white/40" : "bg-brand-400 dark:bg-[#b9a5ff]")} />}
-      <span className="min-w-0"><EmphasizedText text={item.text}/></span>
+      <span className="min-w-0"><TypedText text={item.text} slot={nextSlot()}/></span>
     </li>)}</Tag>;
   };
   const out: ReactNode[] = [];
@@ -43,12 +48,12 @@ function MessageText({ text }: { text: string }) {
     if (block.kind === "label") {
       const next = blocks[index + 1];
       out.push(<section key={index} className="space-y-1.5">
-        <p className="text-[0.82rem] font-semibold text-slate-900">{block.text}</p>
+        <p className="text-[0.82rem] font-semibold text-slate-900"><TypedText text={block.text} slot={nextSlot()}/></p>
         {next?.kind === "list" && list(next, index + 1)}
       </section>);
       return;
     }
-    out.push(<p key={index}><EmphasizedText text={block.text}/></p>);
+    out.push(<p key={index}><TypedText text={block.text} slot={nextSlot()}/></p>);
   });
   return <div className="space-y-3">{out}</div>;
 }
@@ -100,6 +105,8 @@ function MessageTime({ value, className }: { value?: string; className?: string 
 
 export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }: { message: ChatMessage; delay?: number; onAnnounce: (text: string) => void; onActionChange: (action: AssistantAction) => void }) {
   const user = message.role === "user";
+  // Type in only an answer that arrived moments ago; reopening the panel later shows it at once.
+  const [reveal] = useState(() => message.arrivedAt !== undefined && Date.now() - message.arrivedAt < 4000);
   const transition = { ...enter, delay, opacity: { duration: 0.25, delay } };
 
   if (user) return <motion.li initial={{ opacity: 0, y: 14, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={transition}
@@ -118,7 +125,7 @@ export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }
       <span className="text-[0.8rem] font-semibold text-slate-800">Assistant</span>
     </div>
     <div className="mt-2 break-words pl-9 pr-2 text-[0.9rem] leading-[1.65] text-slate-700">
-      <MessageText text={message.text} />
+      <RevealScope active={reveal} revealKey={message.id}><MessageText text={message.text} /></RevealScope>
       {!!message.results?.length && <ResultCharts results={message.results} />}
       {!!message.attachments?.length && <AttachmentCards attachments={message.attachments} />}
       {!!message.actions?.length && <ActionCards actions={message.actions} onChange={onActionChange} />}

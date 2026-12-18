@@ -55,6 +55,8 @@ export type ChatMessage = {
   actions?: AssistantAction[];
   /** A user message whose answer staff stopped. */
   stopped?: boolean;
+  /** Client only: an answer that just arrived from a finished job (ms timestamp), revealed word by word. */
+  arrivedAt?: number;
   /** When the message was saved, "YYYY-MM-DD HH:MM:SS" in the workspace's local time. */
   at?: string;
 };

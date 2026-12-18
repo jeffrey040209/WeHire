@@ -76,10 +76,10 @@ export function WelcomeScreen() {
       </motion.p>
 
       <motion.div className="mt-10 flex flex-col items-center gap-3 sm:flex-row" {...rise(reveal + 0.65)}>
-        <Link href="/sign-in" className="inline-flex h-12 items-center rounded-full bg-white px-8 text-[0.95rem] font-semibold text-[#1B1030] shadow-[0_0_0_1px_rgb(255_255_255/0.6),0_18px_40px_-14px_rgb(196_181_253/0.8)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_0_1px_rgb(255_255_255/0.8),0_24px_50px_-14px_rgb(196_181_253/0.95)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C4B5FD]">
+        <Link href="/sign-in" className="inline-flex h-12 items-center rounded-full bg-white px-8 text-[1rem] font-semibold text-[#1B1030] shadow-[0_0_0_1px_rgb(255_255_255/0.6),0_18px_40px_-14px_rgb(196_181_253/0.8)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_0_1px_rgb(255_255_255/0.8),0_24px_50px_-14px_rgb(196_181_253/0.95)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C4B5FD]">
           Sign in
         </Link>
-        <Link href="/sign-up" className="inline-flex h-12 items-center rounded-full px-6 text-[0.95rem] font-medium text-white/80 ring-1 ring-inset ring-white/15 backdrop-blur-sm transition duration-300 hover:bg-white/[0.06] hover:text-white hover:ring-white/30 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C4B5FD]">
+        <Link href="/sign-up" className="inline-flex h-12 items-center rounded-full px-6 text-[1rem] font-medium text-white/80 ring-1 ring-inset ring-white/15 backdrop-blur-sm transition duration-300 hover:bg-white/[0.06] hover:text-white hover:ring-white/30 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C4B5FD]">
           Create a candidate account
         </Link>
       </motion.div>

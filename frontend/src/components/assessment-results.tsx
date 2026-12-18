@@ -3,7 +3,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { API_URL } from "@/lib/api";
-import { Brain, Check, ChevronDown, CircleAlert, FileText, Files, Fingerprint, ImageOff, LoaderCircle, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, FileText, Files, ImageOff, LoaderCircle, RefreshCw } from "lucide-react";
 import { DiscResponse, type SavedDisc } from "@/components/disc-response";
 import { IqResult, type SavedIq } from "@/components/iq-result";
 import { Dialog } from "@/components/ui/dialog";
@@ -85,7 +85,7 @@ export function AssessmentResults({applicationId,mode="staff",kind,focus,onSumma
    return <section key={type} data-artifact={type} className="scroll-mt-2 rounded-2xl border border-slate-200/80 bg-white/60 p-4 sm:p-5"><div className="flex items-center gap-3"><h3 className="min-w-0 flex-1"><button type="button" aria-expanded={!collapsed[type]} onClick={()=>toggle(type)} className="group -my-1 flex w-full items-center gap-2 rounded-lg py-1 text-left font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"><span className="min-w-0 truncate">{type==="disc"?"DISC report":data?.builtin_iq?"IQ test":"IQ challenge / test result"}</span>{collapsed[type]&&data&&<span className="shrink-0 text-xs font-normal text-slate-500">{(type==="disc"?data.builtin_disc:data.builtin_iq)?"Completed":item?words(item.status):"Not completed"}</span>}<ChevronDown aria-hidden className={cn("ml-auto size-4 shrink-0 text-slate-400 transition-transform duration-200 group-hover:text-slate-600",!collapsed[type]&&"rotate-180 text-brand-500")}/></button></h3><button type="button" onClick={()=>void load()} aria-label={`Refresh ${type.toUpperCase()} results`} className={buttonClass({variant:"ghost",size:"sm",className:"size-8 px-0"})}><RefreshCw aria-hidden/></button></div>
     {!collapsed[type]&&(type==="disc"&&data?.builtin_disc?<div className="mt-4"><DiscResponse value={data.builtin_disc} canRequest={mode==="candidate"} staff={mode!=="candidate"} canRequestFit={mode==="staff"} onRefresh={load}/></div>:type==="iq"&&data?.builtin_iq?<div className="mt-4"><IqResult value={data.builtin_iq} staff={mode!=="candidate"}/></div>:!item?<div className="mt-4 flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-7 text-center">{data?<><ImageOff aria-hidden className="size-7 text-slate-300"/><p className="text-sm font-medium text-slate-600">{type==="iq"?"IQ test not taken yet":"DISC questionnaire not completed yet"}</p><p className="text-xs text-slate-400">Required for this application.</p></>:<p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Spinner/>Loading results…</p>}</div>:<div className="mt-4 space-y-3">
      <div className="flex flex-wrap items-center gap-1.5"><Badge tone={STATUS_TONE[item.status]??"neutral"} dot={!working}>{working&&<Spinner className="size-3"/>}{words(item.status)}</Badge><Badge tone="brand">Version {item.version}</Badge><Badge>{item.provider}</Badge>{item.report_status&&<Badge>{words(item.report_status)}</Badge>}<span className="text-xs text-slate-400">Candidate-uploaded · unverified</span></div>
-     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{item.images.map(image=><a key={image.id} href={`${API_URL}${base}/assessments/${item.id}/images/${image.id}`} target="_blank" rel="noreferrer" className="group block overflow-hidden rounded-xl border border-slate-200/80 bg-white/70 transition hover:-translate-y-px hover:shadow-lift"><Image unoptimized src={`${API_URL}${base}/assessments/${item.id}/images/${image.id}`} alt={`${type.toUpperCase()} result screenshot ${image.position}`} width={160} height={120} className="aspect-[4/3] h-auto w-full bg-slate-50 object-contain"/><span className="block truncate border-t border-slate-200/70 px-2.5 py-1.5 text-[0.7rem] text-slate-500 group-hover:text-brand-700">{image.original_filename}</span></a>)}</div>
+     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{item.images.map(image=><a key={image.id} href={`${API_URL}${base}/assessments/${item.id}/images/${image.id}`} target="_blank" rel="noreferrer" className="group block overflow-hidden rounded-xl border border-slate-200/80 bg-white/70 transition hover:-translate-y-px hover:shadow-lift"><Image unoptimized src={`${API_URL}${base}/assessments/${item.id}/images/${image.id}`} alt={`${type.toUpperCase()} result screenshot ${image.position}`} width={160} height={120} className="aspect-[4/3] h-auto w-full bg-slate-50 object-contain"/><span className="block truncate border-t border-slate-200/70 px-2.5 py-1.5 text-[0.76rem] text-slate-500 group-hover:text-brand-700">{image.original_filename}</span></a>)}</div>
      {item.explanation&&mode!=="candidate"&&<><BoldSummary value={item.explanation}/><details className="text-xs text-slate-500"><summary className="cursor-pointer">Reported fields and limitations</summary><dl className="mt-2 space-y-1">{item.extracted?.fields.map((field,i)=><div key={i}><dt className="font-medium">{field.label}: {field.value}</dt><dd>Image {field.image} · “{field.quote}”</dd></div>)}</dl><ul className="mt-2 list-disc pl-4">{item.explanation.limitations.map((text,i)=><li key={i}>{text}</li>)}</ul></details></>}
      {mode!=="candidate"&&item.interpretation_history&&item.interpretation_history.length>1&&<details className="text-xs text-slate-500"><summary className="cursor-pointer">Interpretation history</summary>{item.interpretation_history.map(old=><div key={old.job_id} className="mt-2 rounded-lg border p-3"><p>Earlier run · {old.status}</p>{old.explanation&&<BoldSummary value={old.explanation}/>}</div>)}</details>}
      {item.failure_reason&&<Alert tone="warning">{item.failure_reason}</Alert>}
@@ -97,7 +97,7 @@ export function AssessmentResults({applicationId,mode="staff",kind,focus,onSumma
  </section>;
 }
 
-const ARTIFACTS=[["resume","Resume",FileText],["disc","DISC",Fingerprint],["iq","IQ",Brain]] as const;
+const ARTIFACTS=[["resume","Resume"],["disc","DISC"],["iq","IQ"]] as const;
 
 type ChipState="loading"|"missing"|"ready"|"reading"|"attention";
 const CHIP_NOTE:Record<ChipState,string>={loading:"checking",missing:"not uploaded",ready:"received",reading:"being read",attention:"needs attention"};
@@ -116,7 +116,7 @@ export function ApplicationArtifacts({applicationId}:{applicationId:number}){
  const label=ARTIFACTS.find(([key])=>key===open)?.[1];
  return <>
   <ul aria-label={`Files for application ${applicationId}`} className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
-   {ARTIFACTS.map(([key,name,Icon])=>{const s=state(key);const missing=s==="missing";return <li key={key}>
+   {ARTIFACTS.map(([key,name])=>{const s=state(key);const missing=s==="missing";return <li key={key}>
     <button type="button" disabled={s==="loading"||missing} onClick={()=>setOpen(key)} aria-haspopup="dialog"
      aria-label={`${name}: ${CHIP_NOTE[s]}${missing||s==="loading"?"":". Open"}`} title={missing?`${name} not uploaded yet`:`Open ${name}`}
      className={cn("group/chip inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-100",
@@ -124,7 +124,6 @@ export function ApplicationArtifacts({applicationId}:{applicationId:number}){
       missing&&"cursor-not-allowed border-dashed border-slate-300 bg-transparent text-slate-400 dark:border-white/20 dark:text-white/40",
       !missing&&s!=="loading"&&"border-slate-200/90 bg-surface text-slate-700 shadow-[0_1px_2px_rgb(28_23_29/0.05)] hover:-translate-y-px hover:border-brand-300 hover:text-slate-900 hover:shadow-[0_6px_16px_-8px_var(--color-accent-glow)] dark:border-white/10 dark:hover:border-brand-400/50")}>
      {s!=="loading"&&<>
-      <Icon aria-hidden strokeWidth={1.6} className={cn("size-3.5",missing?"text-slate-300 dark:text-white/25":"text-brand-600 dark:text-brand-300")}/>
       <span>{name}</span>
       {s==="ready"&&<Check aria-hidden strokeWidth={3} className="size-3 text-emerald-600 dark:text-emerald-400"/>}
       {s==="reading"&&<LoaderCircle aria-hidden className="size-3 animate-spin text-slate-400"/>}

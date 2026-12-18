@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ClipboardList, Copy, FilePenLine, PencilLine, RefreshCw, Save, Send, Wallet } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { formatSalary, type Brief, type Configuration, type Vacancy } from "@/lib/vacancies";
-import { EmphasizedText } from "@/components/ui/emphasized-text";
+import { RevealIn, RevealScope, TypedText, revealEnd, revealPlan, useRevealAfterWait } from "@/components/ui/typing-reveal";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
-import { autoTextareaClass, buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
+import { autoTextareaClass, buttonClass, cardClass, cn, inputClass, textareaClass } from "@/components/ui/styles";
 import { failureReasonLabel } from "@/lib/failure-reasons";
 
 type SalaryRange = { minimum: number; maximum: number; currency: string; period: string };
@@ -60,7 +60,7 @@ function TechStack({ project, common, legacy = [] }: { project: string[]; common
   if (!project.length && !common.length) return null;
   const group = (label: string, note: string, items: string[], sourced: boolean) => items.length ? <div>
     <div className="flex items-center gap-3">
-      <p className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{label}</p>
+      <p className="shrink-0 text-[12px] font-semibold uppercase tracking-[0.16em] text-slate-500">{label}</p>
       <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-slate-200 to-transparent" />
       <span className="shrink-0 text-xs tabular-nums text-slate-400">{items.length}</span>
     </div>
@@ -68,7 +68,7 @@ function TechStack({ project, common, legacy = [] }: { project: string[]; common
     <ul aria-label={label} className="mt-3 flex flex-wrap gap-2">{items.map(item => {
       // "Tool (e.g. A or B)": the term leads, the examples sit quieter beside it.
       const [, term, examples] = item.match(/^(.*?)\s*(\(e\.g\..*\))$/) ?? [, item, ""];
-      return <li key={item} className={cn("inline-flex items-center gap-2 rounded-full py-1 pl-2.5 pr-3 text-[13px] font-medium leading-5 transition-colors", sourced
+      return <li key={item} className={cn("inline-flex items-center gap-2 rounded-full py-1 pl-2.5 pr-3 text-[14px] font-medium leading-5 transition-colors", sourced
         ? "bg-brand-600 text-white shadow-[0_6px_14px_-6px_var(--color-accent-glow)] hover:bg-brand-700 dark:bg-brand-500 dark:text-[#1b1233] dark:shadow-none dark:hover:bg-brand-600"
         : "bg-brand-100 text-brand-700 hover:bg-brand-200 dark:bg-brand-500/[0.18] dark:text-brand-700 dark:ring-1 dark:ring-inset dark:ring-brand-500/25 dark:hover:bg-brand-500/[0.28]")}>
         <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", sourced ? "bg-white dark:bg-[#1b1233]" : "bg-brand-500 dark:bg-brand-400")} />
@@ -153,6 +153,12 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
   const vp = current?.result?.kind === "vacancy" ? current.result.proposal as VacancyProposal : null;
   const vacancyHighlights = vp ? [...(vp.highlights ?? []), vp.title, ...vp.skill_tags, ...(vp.project_tech_stack ?? []), ...(vp.common_tech_stack ?? [])] : [];
   const ip = current?.result?.kind === "interview" ? current.result.proposal as InterviewProposal : null;
+  // A proposal that finishes while this panel watched the job run types in, in reading order.
+  const reveal = useRevealAfterWait(base + kind, running, current?.result ? current.id : null);
+  const sections: [string, string[]][] = vp ? [["Key Responsibilities", vp.responsibilities], ["Requirements", vp.essential_requirements], ["Nice to Have", vp.desirable_requirements]] : [];
+  const plan = revealPlan(vp ? [vp.title, vp.about_role, ...sections.flatMap(([, items]) => items)]
+    : ip ? ip.questions.flatMap(q => [q.question, q.purpose]) : []);
+  const sectionStart = (index: number) => 2 + sections.slice(0, index).reduce((sum, [, items]) => sum + items.length, 0);
   async function copy() {
     try {
       const text = ip ? ip.questions.map((q, i) => `${i + 1}. ${q.question}\nPurpose: ${q.purpose}\nIllustrative indicators: ${q.expected_indicators.join("; ")}\nFollow-ups: ${q.follow_ups.join("; ")}`).join("\n\n")
@@ -167,7 +173,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
     {dirty && kind === "vacancy" && <Alert tone="info">Your current role details will be used for drafting. Applying a reviewed proposal saves those details and replaces the title, job description and responsibilities with the proposal.</Alert>}
     {dirty && kind !== "vacancy" && <Alert tone="info">Save or discard your manual changes before drafting interview questions.</Alert>}
     {kind === "vacancy" ? <>
-      <label className="block text-sm font-medium">Short role brief<textarea value={brief} maxLength={4000} onChange={e => setBrief(e.target.value)} className={cn(inputClass, "mt-2 min-h-28 py-3")} placeholder="e.g. Hire a junior AI engineer to help build our internal support chatbot." /></label>
+      <label className="block text-sm font-medium">Short role brief<textarea value={brief} maxLength={4000} onChange={e => setBrief(e.target.value)} className={cn(textareaClass, "mt-2 min-h-28 py-3")} placeholder="e.g. Hire a junior AI engineer to help build our internal support chatbot." /></label>
     </> : <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Number of questions<input type="number" min={1} max={15} value={count} onChange={e => setCount(Number(e.target.value))} className={cn(inputClass, "mt-2 h-11")} /></label><label className="text-sm font-medium">Application ID (optional)<input type="number" min={1} value={application} onChange={e => setApplication(e.target.value)} className={cn(inputClass, "mt-2 h-11")} placeholder="Leave blank for a role-level set" /><span className="mt-1 block text-xs font-normal text-slate-500">Must be pinned to this exact approved configuration. No applicant answers or personal data are used.</span></label></div>}
     <div className="flex flex-wrap items-center gap-3"><button type="button" disabled={busy || running || locked || (kind === "vacancy" && !brief.trim()) || count < 1 || count > 15} onClick={() => void generate()} className={buttonClass()}>{busy || running ? <Spinner /> : kind === "vacancy" ? <FilePenLine /> : <ClipboardList />}{running ? "Processing…" : kind === "vacancy" ? "Generate vacancy proposal" : "Generate interview questions"}</button><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost" })}><RefreshCw />Refresh proposal</button></div>
     {current && <p role="status" className="text-sm text-slate-500">{current.status}{current.failure_reason ? ` · ${current.failure_reason}` : ""}</p>}
@@ -184,11 +190,13 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
     {current?.status === "failed" && !current.llm_calls?.some(call => call.validation_errors?.length) && <p className="text-sm text-slate-500">Detailed validation diagnostics are unavailable for this request. Older requests cannot be reconstructed.</p>}
 
     {current?.stale && <Alert tone="info">Source inputs changed, or this proposal was applied. Historical content is retained; generate a fresh proposal before applying again.</Alert>}
-    {vp && <article className="space-y-5 rounded-2xl border border-slate-200 bg-white/50 p-5"><header><h3 className="text-xl font-semibold">{vp.title}</h3><ProposalDetails proposal={vp} version={version} /></header><section><h4 className="font-semibold">About the Role</h4><p className="mt-2 whitespace-pre-wrap text-sm leading-7"><EmphasizedText text={vp.about_role} highlights={vacancyHighlights} /></p></section>{[["Key Responsibilities", vp.responsibilities], ["Requirements", vp.essential_requirements], ["Nice to Have", vp.desirable_requirements]].map(([title, items]) => <section key={title as string}><h4 className="font-semibold">{title as string}</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-7">{(items as string[]).map((x, i) => <li key={i}><EmphasizedText text={x} highlights={vacancyHighlights} /></li>)}</ul></section>)}<TechStack project={vp.project_tech_stack ?? []} common={vp.common_tech_stack ?? []} legacy={vp.skill_tags} />{current?.inputs?.facts && Object.values(current.inputs.facts).some(value => Array.isArray(value) ? value.length : value) && <>
+    {(vp || ip) && <RevealScope active={reveal} revealKey={current?.id ?? 0} className="space-y-5">
+    {vp && <article className="space-y-5 rounded-2xl border border-slate-200 bg-white/50 p-5"><header><h3 className="text-xl font-semibold"><TypedText text={vp.title} slot={plan[0]} /></h3><ProposalDetails proposal={vp} version={version} /></header><RevealIn as="section" at={plan[1]}><h4 className="font-semibold">About the Role</h4><p className="mt-2 whitespace-pre-wrap text-sm leading-7"><TypedText text={vp.about_role} slot={plan[1]} highlights={vacancyHighlights} /></p></RevealIn>{sections.map(([title, items], sectionIndex) => <RevealIn as="section" key={title} at={plan[sectionStart(sectionIndex)]}><h4 className="font-semibold">{title}</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-7">{items.map((x, i) => <RevealIn as="li" key={i} at={plan[sectionStart(sectionIndex) + i]}><TypedText text={x} slot={plan[sectionStart(sectionIndex) + i]} highlights={vacancyHighlights} /></RevealIn>)}</ul></RevealIn>)}<RevealIn at={revealEnd(plan)} className="space-y-5"><TechStack project={vp.project_tech_stack ?? []} common={vp.common_tech_stack ?? []} legacy={vp.skill_tags} />{current?.inputs?.facts && Object.values(current.inputs.facts).some(value => Array.isArray(value) ? value.length : value) && <>
       {Object.entries(current.inputs.facts).filter(([key, value]) => key !== "benefits" && !!value).map(([key, value]) => <section key={key}><h4 className="font-semibold capitalize">{key.replaceAll("_", " ")}</h4><p className="mt-2 whitespace-pre-wrap text-sm leading-7">{value as string}</p></section>)}
       <Notes title="What you'll gain (staff-confirmed)" items={current.inputs.facts.benefits} />
-    </>}{!!vp.citations.length && <details><summary className="cursor-pointer text-sm font-medium">Project source support</summary>{vp.citations.map(c => <blockquote key={c.chunk_id} className="mt-3 border-l-2 border-brand-200 pl-3 text-sm">Chunk {c.chunk_id}: {c.quote}</blockquote>)}</details>}</article>}
-    {ip && <div className="space-y-4">{ip.questions.map((q, i) => <article key={i} className="rounded-2xl border border-slate-200 bg-white/50 p-5"><p className="text-xs font-semibold uppercase tracking-wide text-brand-600">{i + 1} · {q.topic}</p><h3 className="mt-2 text-lg font-semibold">{q.question}</h3><p className="mt-2 text-sm leading-6 text-slate-500">{q.purpose}</p><p className="mt-2 text-xs text-slate-500">Criteria: {q.criterion_ids.join(", ") || "General role context"}</p><details className="mt-4"><summary className="cursor-pointer text-sm font-medium">Illustrative answer indicators and follow-ups</summary><ul className="mt-2 list-disc pl-5 text-sm leading-7">{q.expected_indicators.map((x, n) => <li key={n}>{x}</li>)}</ul>{q.follow_ups.map((x, n) => <p key={n} className="mt-2 text-sm">Follow-up: {x}</p>)}</details></article>)}</div>}
+    </>}{!!vp.citations.length && <details><summary className="cursor-pointer text-sm font-medium">Project source support</summary>{vp.citations.map(c => <blockquote key={c.chunk_id} className="mt-3 border-l-2 border-brand-200 pl-3 text-sm">Chunk {c.chunk_id}: {c.quote}</blockquote>)}</details>}</RevealIn></article>}
+    {ip && <div className="space-y-4">{ip.questions.map((q, i) => <RevealIn as="article" key={i} at={plan[i * 2]} className="rounded-2xl border border-slate-200 bg-white/50 p-5"><p className="text-xs font-semibold uppercase tracking-wide text-brand-600">{i + 1} · {q.topic}</p><h3 className="mt-2 text-lg font-semibold"><TypedText text={q.question} slot={plan[i * 2]} /></h3><p className="mt-2 text-sm leading-6 text-slate-500"><TypedText text={q.purpose} slot={plan[i * 2 + 1]} /></p><p className="mt-2 text-xs text-slate-500">Criteria: {q.criterion_ids.join(", ") || "General role context"}</p><details className="mt-4"><summary className="cursor-pointer text-sm font-medium">Illustrative answer indicators and follow-ups</summary><ul className="mt-2 list-disc pl-5 text-sm leading-7">{q.expected_indicators.map((x, n) => <li key={n}>{x}</li>)}</ul>{q.follow_ups.map((x, n) => <p key={n} className="mt-2 text-sm">Follow-up: {x}</p>)}</details></RevealIn>)}</div>}
+    </RevealScope>}
     {current?.result && <div className="space-y-4 border-t border-slate-200/70 pt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-base font-semibold">Refine and apply</h3>

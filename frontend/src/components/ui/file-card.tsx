@@ -64,12 +64,12 @@ export function FileCard({ eyebrow, filename, fileType, sizeBytes, detail, load,
       <span aria-hidden className="relative grid h-14 w-11 shrink-0 place-items-end overflow-hidden rounded-md rounded-tr-[14px] border border-slate-200 bg-[linear-gradient(180deg,#ffffff,#f3f3f5)] pb-1.5 shadow-[0_4px_10px_-6px_rgb(0_0_0/0.3)] dark:border-white/20 dark:bg-[linear-gradient(180deg,#55555e,#3c3c44)] dark:shadow-[0_6px_14px_-6px_rgb(0_0_0/0.7)]">
         <span className="absolute right-0 top-0 size-3.5 rounded-bl-[5px] border-b border-l border-slate-200 bg-[#e9e9ec] dark:border-white/20 dark:bg-[#6e6e78]" />
         <span className="absolute inset-x-2 top-3 space-y-1"><span className="block h-[2px] w-4/5 rounded bg-slate-200 dark:bg-white/35" /><span className="block h-[2px] w-3/5 rounded bg-slate-200 dark:bg-white/35" /><span className="block h-[2px] w-2/3 rounded bg-slate-200 dark:bg-white/35" /></span>
-        <span className="btn-ink relative mx-auto rounded-[4px] px-1 py-px text-[8.5px] font-bold tracking-wider text-white dark:bg-none dark:bg-[#7c3aed]">{ext}</span>
+        <span className="btn-ink relative mx-auto rounded-[4px] px-1 py-px text-[9.5px] font-bold tracking-wider text-white dark:bg-none dark:bg-[#7c3aed]">{ext}</span>
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{eyebrow}</p>
-        <p title={filename} className="mt-0.5 line-clamp-2 text-[13px] font-medium leading-5 text-slate-900 [overflow-wrap:anywhere]">{filename}</p>
-        <p className="mt-0.5 truncate text-[11px] text-slate-500"><span className="font-medium text-slate-600">{ext}</span>{sizeBytes > 0 && <> · {fileSize(sizeBytes)}</>}{detail && <> · {detail}</>}</p>
+        <p className="truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">{eyebrow}</p>
+        <p title={filename} className="mt-0.5 line-clamp-2 text-[14px] font-medium leading-5 text-slate-900 [overflow-wrap:anywhere]">{filename}</p>
+        <p className="mt-0.5 truncate text-[12px] text-slate-500"><span className="font-medium text-slate-600">{ext}</span>{sizeBytes > 0 && <> · {fileSize(sizeBytes)}</>}{detail && <> · {detail}</>}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         {pdf && <button type="button" disabled={!!busy} onClick={() => void open(false)}

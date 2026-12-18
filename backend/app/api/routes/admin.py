@@ -322,16 +322,23 @@ def applications(include_archived: bool = False, recommendation: Literal["all","
                  applied_order: Literal["asc", "desc"] | None = None, db: Session = Depends(get_db_session)) -> dict:
     if score_order != "default" and configuration_id is None:
         raise HTTPException(422, "Select a vacancy scorecard configuration before sorting scores")
-    statement = application_overview.scored_statement(
-        recommendation, decision, configuration_id, "default" if applied_order else score_order,
-        application_overview.contradicted_applications(db))
+    contradicted = application_overview.contradicted_applications(db)
+
+    def filtered(outcome, order):
+        statement = application_overview.scored_statement(recommendation, outcome, configuration_id, order, contradicted)
+        if not include_archived:
+            # An archived vacancy is closed: its applications leave the default list but are not changed.
+            statement = statement.where(Application.vacancy_id.not_in(application_overview.archived_vacancy_ids()))
+        return statement
+
+    statement = filtered(decision, "default" if applied_order else score_order)
     if applied_order:
         applied_at = Application.created_at
         statement = statement.order_by(applied_at.asc() if applied_order == "asc" else applied_at.desc())
-    if not include_archived:
-        # An archived vacancy is closed: its applications leave the default list but are not changed.
-        statement = statement.where(Application.vacancy_id.not_in(application_overview.archived_vacancy_ids()))
     records, total = page(db, statement, Application, include_archived, limit, offset)
+    # Decision tab counts: every other filter applies, the decision filter itself does not.
+    decision_counts = {outcome: _persistence.page_count(db, include_archived, _persistence.active_statement(
+        filtered(outcome, "default"), Application, include_archived)) for outcome in ("all", "not_reviewed", "shortlist", "hold", "reject")}
     items = []
     for record in records:
         user = get_record(db, User, record.candidate_user_id, archived=True) if record.candidate_user_id else None
@@ -342,7 +349,8 @@ def applications(include_archived: bool = False, recommendation: Literal["all","
         item["screening_score"] = ({"final_total": calculation.get("final_total"),
             "earned_points": calculation.get("earned_points"), "assessed_weight": calculation.get("assessed_weight"),
             "status": calculation.get("status")} if calculation else None)
-    return {**envelope(items, total), "score_scopes": application_overview.score_scopes(db, include_archived)}
+    return {**envelope(items, total), "decision_counts": decision_counts,
+            "score_scopes": application_overview.score_scopes(db, include_archived)}
 
 
 def csv_cell(value):

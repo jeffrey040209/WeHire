@@ -52,6 +52,8 @@ def test_admin_application_filters_are_global_and_admin_media_is_privileged(harn
     assert data.status_code==200,data.text
     assert data.json()['total']>=1 and len(data.json()['items'])==1
     assert h.client.get('/admin/applications?decision=shortlist').json()['total']==0
+    counts=h.client.get('/admin/applications?decision=shortlist').json()['decision_counts']
+    assert counts['shortlist']==0 and counts['all']>=1 and counts['all']==sum(counts[k] for k in ('not_reviewed','shortlist','hold','reject'))
     assert h.client.get('/admin/applications?recommendation=not_a_category').status_code==422
     response=h.client.get(f'/admin/applications/{app.id}/assessments');assert response.status_code==200
     item=response.json()['items'][0]

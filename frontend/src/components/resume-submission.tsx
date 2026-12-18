@@ -96,7 +96,7 @@ export function ResumeSubmission({user,applicationId:application}:{user:Identity
     return response.blob();
   }
   return <div data-theme="candidate" className="min-h-dvh text-slate-900">
-    <AppHeader caption="Resume submission" account={<UserMenu user={user}/>}/>
+    <AppHeader account={<UserMenu user={user}/>}/>
     <main id="main" className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
       <div className="flex flex-wrap items-center gap-2"><Link href="/candidate" className={buttonClass({variant:"ghost",size:"sm"})}><ArrowLeft aria-hidden/>Home</Link><Link href="/candidate/vacancies" className={buttonClass({variant:"secondary",size:"sm"})}>Explore vacancies</Link></div>
       <Reveal className="feature-panel relative mt-5 overflow-hidden rounded-[2rem] p-7 text-white shadow-lift sm:p-9"><div aria-hidden className="grid-fade absolute inset-0"/><div className="relative"><Badge tone="neutral" className="bg-white/15 text-white">Candidate · Resume</Badge><h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Your experience starts here.</h1><p className="mt-3 max-w-xl text-sm leading-7 text-white/80">Submit your resume securely for the vacancy you selected. You can replace it later while retaining your earlier submissions.</p></div></Reveal>

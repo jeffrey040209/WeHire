@@ -21,7 +21,7 @@ export function CandidateIqPage({user,initialApplicationId}:{user:Identity;initi
  const onComplete=useCallback(()=>setSubmittedApplication(Number(application)),[application]);
  useEffect(()=>{let active=true;request<{items:Context[]}>("/candidate/resume-contexts").then(result=>{if(active){setContexts(result.items);setApplication(initialApplicationId?(result.items.some(row=>String(row.application_id)===initialApplicationId)?initialApplicationId:""):String(result.items[0]?.application_id||""));}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[initialApplicationId]);
  const selected=contexts.find(row=>String(row.application_id)===application);
- return <div data-theme="candidate" className="min-h-dvh text-slate-900"><AppHeader caption="IQ test" account={<UserMenu user={user}/>}/>
+ return <div data-theme="candidate" className="min-h-dvh text-slate-900"><AppHeader account={<UserMenu user={user}/>}/>
   <main id="main" className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
    <Link href="/candidate" className={buttonClass({variant:"ghost",size:"sm"})}><ArrowLeft aria-hidden/>Your input pages</Link>
    <Reveal className="feature-panel relative mt-5 overflow-hidden rounded-[2rem] p-7 text-white shadow-lift sm:p-9"><div aria-hidden className="grid-fade absolute inset-0"/><div className="relative">

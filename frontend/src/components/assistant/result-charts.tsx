@@ -33,7 +33,7 @@ function useResults(ids: number[]) {
 function Frame({ chart, title, children }: { chart: ResultChart; title: string; children: React.ReactNode }) {
   return <li className="overflow-hidden rounded-2xl border border-brand-200/60 bg-white/85 shadow-[0_1px_2px_rgb(40_24_80/0.04),0_18px_36px_-30px_rgb(76_29_149/0.45)] dark:border-brand-400/20 dark:bg-white/[0.04]">
     <div className="flex items-center gap-3 border-b border-brand-100/80 px-4 py-2.5 dark:border-white/10">
-      <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-900 dark:text-white">{title}<span className="ml-2 font-normal text-slate-500">Application {chart.application_id}</span></p>
+      <p className="min-w-0 flex-1 truncate text-[14px] font-semibold text-slate-900 dark:text-white">{title}<span className="ml-2 font-normal text-slate-500">Application {chart.application_id}</span></p>
       <a href={`/staff/resumes?vacancy_id=${chart.vacancy_id}&application_id=${chart.application_id}`} aria-label={`Open application ${chart.application_id}`} className="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-white/10">Open</a>
     </div>
     <div className="@container p-4">{children}</div>

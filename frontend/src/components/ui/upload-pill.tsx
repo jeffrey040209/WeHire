@@ -44,7 +44,7 @@ const kb = (bytes: number) => bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB
 
 function FileChip({ name }: { name: string }) {
   const ext = name.split(".").pop()?.toUpperCase() ?? "FILE";
-  return <span aria-hidden className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[0.6rem] font-bold tracking-wide text-white", ext === "PDF" ? "bg-red-500" : "bg-sky-500")}>{ext}</span>;
+  return <span aria-hidden className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[0.65rem] font-bold tracking-wide text-white", ext === "PDF" ? "bg-red-500" : "bg-sky-500")}>{ext}</span>;
 }
 
 /** Tick that draws itself in. */

@@ -44,16 +44,16 @@ export function BellCurve({ value, compact = false }: { value: IqOutcome; compac
     <path d={outline} fill="none" strokeWidth={2} strokeLinejoin="round" className="stroke-brand-700 dark:stroke-brand-300" />
     <line x1={left} x2={right} y1={base} y2={base} strokeWidth={1} className="stroke-slate-300 dark:stroke-white/20" />
     <line x1={x(mean)} x2={x(mean)} y1={base} y2={top} strokeWidth={1.5} className="stroke-brand-600 dark:stroke-brand-300" />
-    {Math.abs(you - 70) > 12 && <text x={x(70)} y={y(70) - 14} textAnchor="middle" className="fill-rose-700 text-[11px] font-medium dark:fill-rose-300">Below 85</text>}
-    {Math.abs(you - 137.5) > 12 && <text x={x(137.5)} y={y(137.5) - 14} textAnchor="middle" className="fill-brand-700 text-[11px] font-medium dark:fill-brand-300">Top 2%</text>}
+    {Math.abs(you - 70) > 12 && <text x={x(70)} y={y(70) - 14} textAnchor="middle" className="fill-rose-700 text-[12px] font-medium dark:fill-rose-300">Below 85</text>}
+    {Math.abs(you - 137.5) > 12 && <text x={x(137.5)} y={y(137.5) - 14} textAnchor="middle" className="fill-brand-700 text-[12px] font-medium dark:fill-brand-300">Top 2%</text>}
     {ticks.map(tick => <g key={tick}>
       <line x1={x(tick)} x2={x(tick)} y1={base} y2={base + 5} strokeWidth={1} className="stroke-slate-300 dark:stroke-white/25" />
-      <text x={x(tick)} y={base + 20} textAnchor="middle" className="fill-slate-700 text-[12px] font-semibold tabular-nums dark:fill-white/80">{tick}</text>
-      <text x={x(tick)} y={base + 36} textAnchor="middle" className="fill-slate-400 text-[11px] tabular-nums">{tick === mean ? "mean" : `${tick > mean ? "+" : "−"}${Math.abs((tick - mean) / sd)}σ`}</text>
+      <text x={x(tick)} y={base + 20} textAnchor="middle" className="fill-slate-700 text-[13px] font-semibold tabular-nums dark:fill-white/80">{tick}</text>
+      <text x={x(tick)} y={base + 36} textAnchor="middle" className="fill-slate-400 text-[12px] tabular-nums">{tick === mean ? "mean" : `${tick > mean ? "+" : "−"}${Math.abs((tick - mean) / sd)}σ`}</text>
     </g>)}
     <line x1={x(you)} x2={x(you)} y1={base} y2={Math.min(y(you), base - 20) - 12} strokeWidth={2} className="stroke-red-600 dark:stroke-red-400" />
     <circle cx={x(you)} cy={Math.min(y(you), base - 20) - 12} r={5} strokeWidth={2.5} className="fill-red-600 stroke-white dark:fill-red-400 dark:stroke-slate-900" />
-    <text x={x(you)} y={Math.min(y(you), base - 20) - 24} textAnchor={anchor} className="fill-red-600 text-[13px] font-semibold dark:fill-red-400">You · {value.iq}</text>
+    <text x={x(you)} y={Math.min(y(you), base - 20) - 24} textAnchor={anchor} className="fill-red-600 text-[14px] font-semibold dark:fill-red-400">You · {value.iq}</text>
   </svg>;
 }
 

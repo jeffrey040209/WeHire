@@ -6,7 +6,7 @@ import { cardClass, cn } from "@/components/ui/styles";
 export function PanelHeader({ eyebrow, title, body, aside }: { eyebrow: string; title: string; body: ReactNode; aside?: ReactNode }) {
   return <header className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200/70 pb-5">
     <div className="min-w-0 max-w-2xl">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-600">{eyebrow}</p>
+      <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-brand-600">{eyebrow}</p>
       <h2 className="mt-2 text-2xl font-semibold tracking-tight">{title}</h2>
       <div className="mt-2 text-sm leading-6 text-slate-500">{body}</div>
     </div>

@@ -1,0 +1,148 @@
+"use client";
+
+import { Bell, Inbox } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import Link from "next/link";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Avatar } from "@/components/user-menu";
+import { cn } from "@/components/ui/styles";
+import { adminRequest as request } from "@/lib/admin-api";
+
+type Item = { application_id: number; vacancy_id: number; vacancy_title: string; candidate: string; created_at: string; new: boolean };
+type Feed = { unread: number; items: Item[] };
+
+const POLL_MS = 60_000;
+
+/** "Just now", "12 min ago", "3 h ago", "Yesterday", then a short date. */
+function ago(iso: string) {
+  const date = new Date(iso);
+  const minutes = Math.round((Date.now() - date.getTime()) / 60_000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+  if (minutes < 48 * 60) return "Yesterday";
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+/**
+ * Staff bell for new candidate applications on the vacancies they are assigned to. The red badge counts
+ * applications since the last look; opening the panel lists them (new ones marked) and clears the badge.
+ */
+export function NotificationBell() {
+  const [feed, setFeed] = useState<Feed | null>(null);
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState<Feed | null>(null);   // the list as it was when the panel opened
+  const [status, setStatus] = useState<"idle" | "loading" | "failed">("idle");
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const reduce = useReducedMotion();
+
+  // Background refreshes stay quiet on failure; the open panel says so and offers a retry.
+  const load = useCallback(async () => {
+    try { const data = await request<Feed>("/staff/notifications?limit=12"); setFeed(data); setStatus("idle"); return data; }
+    catch { setStatus("failed"); return null; }
+  }, []);
+
+  useEffect(() => {
+    const first = setTimeout(() => void load(), 0);
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void load(); }, POLL_MS);
+    const focus = () => void load();
+    window.addEventListener("focus", focus);
+    return () => { clearTimeout(first); clearInterval(timer); window.removeEventListener("focus", focus); };
+  }, [load]);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); button.current?.focus(); } };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
+  }, [open]);
+
+  async function toggle() {
+    if (open) { setOpen(false); return; }
+    setOpen(true);
+    await refresh();
+  }
+
+  async function refresh() {
+    setStatus("loading");
+    const data = await load();
+    setShown(previous => data ?? previous);   // keep the last list if a refresh fails
+    // Opening counts as seeing them: mark up to the newest listed application, keep the "new" marks on screen.
+    const newest = data?.items[0]?.application_id;
+    if (data && data.unread > 0 && newest) {
+      setFeed({ ...data, unread: 0 });
+      try { await request("/staff/notifications/seen", "POST", { last_id: newest }); } catch { /* retried on next open */ }
+    }
+  }
+
+  const unread = feed?.unread ?? 0;
+  const list = shown;
+  const fresh = list?.items.filter(item => item.new).length ?? 0;
+  const more = Math.max(0, (list?.unread ?? 0) - fresh);
+  const label = unread ? `Notifications, ${unread} new ${unread === 1 ? "application" : "applications"}` : "Notifications";
+
+  return <div ref={root} className="relative">
+    <button ref={button} type="button" aria-expanded={open} aria-controls={panelId} aria-label={label} title={label} onClick={() => void toggle()}
+      className="glass relative grid size-10 place-items-center rounded-full text-slate-600 transition hover:text-slate-900 hover:shadow-lift active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-white/70 dark:hover:text-white">
+      {/* One small swing when the count goes up; nothing moves otherwise. */}
+      <motion.span key={unread} initial={reduce || !unread ? false : { rotate: 0 }} animate={reduce || !unread ? undefined : { rotate: [0, -14, 11, -6, 0] }}
+        transition={{ duration: 0.6, ease: "easeOut" }} className="grid origin-top place-items-center">
+        <Bell aria-hidden className="size-[18px]" strokeWidth={1.9} />
+      </motion.span>
+      <AnimatePresence>{unread > 0 && <motion.span key="badge" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0 }}
+        transition={{ type: "spring", stiffness: 520, damping: 26 }} aria-hidden
+        className="absolute -right-1 -top-1 grid h-[1.15rem] min-w-[1.15rem] place-items-center rounded-full bg-red-500 px-1 text-[11px] font-semibold leading-none tabular-nums text-white shadow-[0_2px_6px_-1px_rgb(220_38_38/0.55)] ring-2 ring-white dark:bg-[#ef4444] dark:ring-[#212121]">
+        {unread > 9 ? "9+" : unread}
+      </motion.span>}</AnimatePresence>
+    </button>
+
+    <AnimatePresence>
+      {open && <motion.div id={panelId} role="region" aria-label="New applications"
+        initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.12 } }} transition={{ duration: 0.18, ease: "easeOut" }}
+        className="glass-solid absolute right-0 z-40 mt-2 w-[22rem] max-w-[calc(100vw-1.5rem)] origin-top-right overflow-hidden rounded-2xl">
+        <div className="flex items-baseline justify-between gap-3 border-b border-slate-200/70 px-4 pb-3 pt-3.5 dark:border-white/10">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">New applications</h2>
+          {list && <p className="text-xs text-slate-500 dark:text-white/55">{fresh ? `${list.unread} since your last look` : "You're up to date"}</p>}
+        </div>
+        {status === "loading" && !list ? <div aria-busy className="space-y-1 py-1">{[0, 1, 2].map(i => <div key={i} className="flex items-center gap-3 px-4 py-3">
+            <span className="size-8 shrink-0 animate-pulse rounded-full bg-slate-200/80 dark:bg-white/[0.07]" />
+            <span className="flex-1 space-y-2"><span className="block h-3 w-3/5 animate-pulse rounded bg-slate-200/80 dark:bg-white/[0.07]" /><span className="block h-2.5 w-2/5 animate-pulse rounded bg-slate-200/60 dark:bg-white/[0.05]" /></span>
+          </div>)}<span className="sr-only">Loading notifications</span></div>
+          : !list ? <div role="alert" className="flex flex-col items-center px-6 py-8 text-center">
+            <p className="text-sm font-medium text-slate-800 dark:text-white/85">Notifications couldn&apos;t load</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-white/50">The server didn&apos;t answer as expected. Try again in a moment.</p>
+            <button type="button" onClick={() => void refresh()} disabled={status === "loading"}
+              className="mt-3.5 rounded-full border border-slate-200 px-3.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-brand-300 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60 dark:border-white/15 dark:text-white/80 dark:hover:border-white/30 dark:hover:text-white">Try again</button>
+          </div>
+          : list.items.length === 0 ? <div className="flex flex-col items-center px-6 py-9 text-center">
+            <span aria-hidden className="grid size-10 place-items-center rounded-full bg-slate-100 text-slate-400 dark:bg-white/[0.06] dark:text-white/40"><Inbox className="size-[18px]" /></span>
+            <p className="mt-3 text-sm font-medium text-slate-800 dark:text-white/85">No applications yet</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-white/50">Candidates who apply to your vacancies appear here.</p>
+          </div>
+          : <ul className="max-h-[22rem] overflow-y-auto overscroll-contain py-1 [scrollbar-color:var(--color-brand-500)_transparent] [scrollbar-width:thin]">
+            {list.items.map(item => <li key={item.application_id}>
+              <Link href={`/staff/resumes?vacancy_id=${item.vacancy_id}&application_id=${item.application_id}`} onClick={() => setOpen(false)}
+                className={cn("flex items-start gap-3 px-4 py-3 transition-colors hover:bg-brand-500/[0.06] focus-visible:bg-brand-500/[0.06] focus-visible:outline-none dark:hover:bg-white/[0.05]",
+                  item.new && "bg-brand-500/[0.04] dark:bg-white/[0.03]")}>
+                <Avatar email={item.candidate} size="sm" className="mt-0.5" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-slate-900 dark:text-white">{item.candidate}</span>
+                  <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-white/55">Applied for {item.vacancy_title}</span>
+                </span>
+                <span className="flex shrink-0 flex-col items-end gap-1.5 pt-0.5">
+                  <span className="text-[12px] tabular-nums text-slate-400 dark:text-white/40">{ago(item.created_at)}</span>
+                  {item.new && <span className="size-2 rounded-full bg-brand-500" aria-label="New" />}
+                </span>
+              </Link>
+            </li>)}
+          </ul>}
+        {more > 0 && <p className="border-t border-slate-200/70 px-4 py-2.5 text-xs text-slate-500 dark:border-white/10 dark:text-white/50">{more} more new {more === 1 ? "application" : "applications"} on your vacancies</p>}
+      </motion.div>}
+    </AnimatePresence>
+  </div>;
+}

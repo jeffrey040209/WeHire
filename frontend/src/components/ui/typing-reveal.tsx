@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, Fragment, useContext, useState, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useState, type ComponentPropsWithoutRef, type ElementType, type ReactNode } from "react";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
+import { cn } from "@/components/ui/styles";
 
 /*
  * Word-by-word reveal for AI text that has just been generated while the person is watching.
@@ -32,6 +33,12 @@ export function revealPlan(texts: string[]): RevealSlot[] {
   });
 }
 
+/** A slot that starts when the whole plan has finished, for trailing content such as tag lists. */
+export function revealEnd(plan: RevealSlot[]): RevealSlot {
+  const last = plan.at(-1);
+  return { start: last ? Math.round(last.start + last.duration) : 0, duration: 0 };
+}
+
 /**
  * True once content arrives after this view watched it being generated: `waiting` was seen for this
  * `scope` (for example an application) and `key` then changed. Opening a page later, switching to
@@ -47,11 +54,12 @@ export function useRevealAfterWait(scope: unknown, waiting: boolean, key: string
 
 const RevealContext = createContext(false);
 
-/** Turns the reveal on for the text inside; a click anywhere inside shows the rest at once. */
-export function RevealScope({ active, revealKey, children }: { active: boolean; revealKey: string | number; children: ReactNode }) {
+/** Turns the reveal on for the text inside; a click anywhere inside shows the rest at once. Renders a plain
+ *  block: put it inside a card (not between a spaced parent and its children) or pass layout classes. */
+export function RevealScope({ active, revealKey, className, children }: { active: boolean; revealKey: string | number; className?: string; children: ReactNode }) {
   const [skipped, setSkipped] = useState<string | number | null>(null);
   const on = active && skipped !== revealKey;
-  return <div className="contents" onClickCapture={on ? () => setSkipped(revealKey) : undefined}>
+  return <div className={className} onClickCapture={on ? () => setSkipped(revealKey) : undefined}>
     <RevealContext.Provider value={on}>{children}</RevealContext.Provider>
   </div>;
 }
@@ -68,4 +76,14 @@ export function TypedText({ text, slot, highlights }: { text: string; slot?: Rev
   return <>{text.split(/(\*\*[^*\n]+\*\*)/g).map((part, n) => /^\*\*[^*\n]+\*\*$/.test(part)
     ? <strong key={n} className="font-bold text-slate-900">{words(part.slice(2, -2))}</strong>
     : <Fragment key={n}>{words(part)}</Fragment>)}</>;
+}
+
+/** Container (list item, row, card) that fades in when its slot starts, so bullets, icons, headings and
+ *  tags appear with their text instead of waiting on screen. Static outside an active RevealScope. */
+export function RevealIn<T extends ElementType = "div">({ as, at, className, style, ...rest }:
+  { as?: T; at?: RevealSlot } & ComponentPropsWithoutRef<T>) {
+  const on = useContext(RevealContext);
+  const Tag = (as ?? "div") as ElementType;
+  return <Tag {...rest} className={cn(className, on && at && "reveal-in")}
+    style={on && at ? { ...style, animationDelay: `${at.start}ms` } : style} />;
 }

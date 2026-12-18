@@ -132,7 +132,7 @@ export function PotentialCandidates({ vacancyId, configurationId, approved }: { 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Historical candidate</p>
+                <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Historical candidate</p>
                 <h3 className="mt-1.5 text-[17px] font-semibold leading-7">Candidate #{item.candidate_id}</h3>
                 <p className="mt-0.5 text-xs text-slate-500">Source application #{item.application_id} · Resume v{item.document_version ?? "—"} · Extraction #{item.extraction_id}</p>
               </div>
@@ -140,7 +140,7 @@ export function PotentialCandidates({ vacancyId, configurationId, approved }: { 
                 {item.category ? <Badge tone={tones[item.category]}>{item.category_label}</Badge>
                   : <Badge tone={item.status === "pending" ? "brand" : "warning"}>{item.status === "pending" ? "Awaiting evaluation" : item.status === "unavailable" ? "Unavailable" : "Evaluation failed"}</Badge>}
                 {item.data && <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight">{item.data.calculation.earned_points}<span className="ml-1 text-sm font-normal text-slate-400">/100</span></p>}
-                {item.data && <p className="text-[11px] uppercase tracking-[0.14em] text-slate-400">Provisional</p>}
+                {item.data && <p className="text-[12px] uppercase tracking-[0.14em] text-slate-400">Provisional</p>}
               </div>
             </div>
             {item.stale && <p className="mt-3 flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-300"><AlertCircle aria-hidden className="size-4 shrink-0" />Inputs changed. This is a historical result and is excluded from the fresh ranking.</p>}

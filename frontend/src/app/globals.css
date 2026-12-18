@@ -19,8 +19,23 @@
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
 
 @theme {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  /* Instrument Sans for all interface text; Geist Mono for IDs and code. */
+  --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+
+  /* Type scale one step roomier than Tailwind's default (Instrument Sans sets small); spacing is unchanged. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.1875rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.625rem;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.875rem;
+  --text-2xl: 1.5625rem;
+  --text-2xl--line-height: 2rem;
 
   /* Warm, slightly plum neutrals (replace Tailwind's cool slate). */
   --color-slate-50: #faf8f9;
@@ -500,6 +515,9 @@ select:not([multiple]):not([size]) {
 select:disabled {
   cursor: not-allowed;
 }
+#review-vacancy[data-external] {
+  padding-right: 10.5rem;
+}
 
 /*
  * Styled option menu where the browser supports customizable <select> (Chromium 135+): a borderless
@@ -565,7 +583,7 @@ select:disabled {
     line-height: 1.35;
     border-radius: 0;
     background: transparent;
-    font-size: 0.93rem;
+    font-size: 0.99rem;
     font-weight: 400;
     color: var(--color-slate-800);
     cursor: pointer;
@@ -587,7 +605,7 @@ select:disabled {
   }
   /* Placeholder row ("Choose level"): a quiet hint above the real choices. */
   select option[value=""] {
-    font-size: 0.85rem;
+    font-size: 0.9rem;
     color: var(--color-slate-400);
   }
   select option[value=""]:hover {
@@ -596,6 +614,18 @@ select:disabled {
   select option:disabled {
     cursor: not-allowed;
     opacity: 0.5;
+  }
+  #review-vacancy option[data-external]::after {
+    content: "External screening";
+    flex: none;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--color-slate-200);
+    border-radius: 999px;
+    background: var(--color-slate-100);
+    color: var(--color-slate-600);
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
   }
   /* The highlighted row marks the choice; no tick. */
   select option::checkmark {
@@ -618,6 +648,22 @@ select:disabled {
 [data-mode="dark"] :is(.bg-white\/50, .bg-white\/60):not([class*="dark:bg-"]) { background-color: rgb(255 255 255 / 0.045); }
 [data-mode="dark"] .bg-white\/70:not([class*="dark:bg-"]) { background-color: rgb(255 255 255 / 0.06); }
 [data-mode="dark"] :is(.hover\:bg-white\/60, .hover\:bg-white\/80):not([class*="dark:"]):hover { background-color: rgb(255 255 255 / 0.08); }
+
+/*
+ * Dark mode, inner containers: inside a card they sit recessed (darker than the card) rather than as
+ * lighter grey slabs, so nested panels read as recessed wells. A container inside another one lifts back
+ * slightly, so two levels never stack into black. Overrides the lifts above and per-component dark:bg-white/*.
+ */
+[data-mode="dark"] :is(.glass, .glass-solid) :is(.bg-white\/30, .bg-white\/40, .bg-white\/50, .bg-white\/60, .bg-white\/70, .bg-white\/80,
+  .dark\:bg-white\/5, .dark\:bg-white\/\[0\.02\], .dark\:bg-white\/\[0\.03\], .dark\:bg-white\/\[0\.04\], .dark\:bg-white\/\[0\.05\]) {
+  background-color: rgb(0 0 0 / 0.22);
+}
+[data-mode="dark"] :is(.glass, .glass-solid) :is(.bg-white\/30, .bg-white\/40, .bg-white\/50, .bg-white\/60, .bg-white\/70, .bg-white\/80,
+  .dark\:bg-white\/5, .dark\:bg-white\/\[0\.02\], .dark\:bg-white\/\[0\.03\], .dark\:bg-white\/\[0\.04\], .dark\:bg-white\/\[0\.05\])
+  :is(.bg-white\/30, .bg-white\/40, .bg-white\/50, .bg-white\/60, .bg-white\/70, .bg-white\/80,
+  .dark\:bg-white\/5, .dark\:bg-white\/\[0\.02\], .dark\:bg-white\/\[0\.03\], .dark\:bg-white\/\[0\.04\], .dark\:bg-white\/\[0\.05\]) {
+  background-color: rgb(255 255 255 / 0.03);
+}
 
 /* Files dialog: the section opened from a file chip glows briefly so the eye lands on it. */
 [data-artifact] { transition: box-shadow 0.5s ease, border-color 0.5s ease; }
@@ -803,3 +849,7 @@ select:disabled {
 .type-word { opacity: 0; animation: type-word 320ms ease-out forwards; }
 @keyframes type-word { from { opacity: 0; filter: blur(2px); } to { opacity: 1; filter: none; } }
 @media (prefers-reduced-motion: reduce) { .type-word { opacity: 1; animation: none; } }
+/* Containers (list items, rows, tag groups) fade in with their text. */
+.reveal-in { opacity: 0; animation: reveal-in 280ms ease-out forwards; }
+@keyframes reveal-in { from { opacity: 0; translate: 0 3px; } to { opacity: 1; translate: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .reveal-in { opacity: 1; animation: none; } }

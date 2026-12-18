@@ -221,12 +221,21 @@ def test_prompt_renders_and_every_action_tool_is_offered():
     assert "Greetings, thanks and small talk" in rendered and "Never label such a reply kind=factual" in rendered
 
 
-def test_greeting_reply_as_clarification_passes_without_references():
-    # "hello" once came back as kind=factual with no references and failed the turn (requests 538/539).
+def test_greeting_reply_never_fails_the_turn():
+    # "hello" came back as kind=factual with no references and failed the turn (requests 538, 539, 542).
     reply = '{"kind": "clarification", "answer": "Hi! How can I help with applications, screening or vacancies?", "reference_ids": []}'
+    factual = reply.replace("clarification", "factual")
     assert staff_assistant.validate_answer(reply, set()).kind == "clarification"
-    with pytest.raises(staff_assistant.AnswerValidationError):
-        staff_assistant.validate_answer(reply.replace("clarification", "factual"), set())
+    # Written before any tool ran, short and without figures: shown as a clarification, not failed.
+    assert staff_assistant.validate_answer(factual, set(), consulted=False).kind == "clarification"
+
+
+def test_unreferenced_findings_still_fail():
+    factual = '{"kind": "factual", "answer": "Application 19 scored 80 points.", "reference_ids": []}'
+    with pytest.raises(staff_assistant.AnswerValidationError):  # figures without a tool: possible invention
+        staff_assistant.validate_answer(factual, set(), consulted=False)
+    with pytest.raises(staff_assistant.AnswerValidationError):  # tools ran, so claims must cite them
+        staff_assistant.validate_answer(factual.replace("Application 19 scored 80 points.", "The candidate looks strong."), set())
 
 
 def test_agent_collects_proposals_without_exposing_parameters():

@@ -37,7 +37,7 @@ async function CandidateApplications() {
   const open = applications.filter(application => !application.progress.complete).length;
 
   return <div data-theme="candidate" className="min-h-dvh text-slate-900">
-    <AppHeader caption="My applications" account={<UserMenu user={user} />} />
+    <AppHeader account={<UserMenu user={user} />} />
     <main id="main" className="mx-auto max-w-5xl px-4 pb-16 pt-8 sm:px-6 sm:pt-10">
       <Link href="/candidate" className={buttonClass({ variant: "ghost", size: "sm" })}><ArrowLeft aria-hidden />Home</Link>
       <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
@@ -75,7 +75,7 @@ async function CandidateApplications() {
                   step.done ? "bg-emerald-500 text-white" : "border-[1.5px] border-dashed border-slate-300 dark:border-white/30")}>{step.done && <Check className="size-3" strokeWidth={3} />}</span>
                 <span className="min-w-0">
                   <span className="block text-xs font-semibold leading-snug text-slate-800 dark:text-white/90">{step.label}</span>
-                  <span className={cn("block text-[0.7rem]", step.done ? "text-emerald-700 dark:text-emerald-300" : "text-slate-500")}>{step.done ? "Submitted" : "To do"}</span>
+                  <span className={cn("block text-[0.76rem]", step.done ? "text-emerald-700 dark:text-emerald-300" : "text-slate-500")}>{step.done ? "Submitted" : "To do"}</span>
                 </span>
               </li>)}
             </ol>

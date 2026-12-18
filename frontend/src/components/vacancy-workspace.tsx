@@ -21,7 +21,7 @@ import { VacancyReadyAcknowledgement, useVacancyReadiness, type StepState } from
 import { Dialog, useConfirm } from "@/components/ui/dialog";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { Reveal, RollingNumber, popHidden, popShown, popSpring, popTransition } from "@/components/ui/motion";
-import { buttonClass, cardClass, cn, inputClass, interactiveCardClass } from "@/components/ui/styles";
+import { buttonClass, cardClass, cn, inputClass, interactiveCardClass, textareaClass as baseTextareaClass } from "@/components/ui/styles";
 import { adminRequest as request } from "@/lib/admin-api";
 import type { Identity } from "@/lib/api";
 import { SALARY_CURRENCIES, WORK_MODES, editableBrief, formatCgpa, formatExperience, formatSalary, workModeLabel, type Brief, type Configuration, type Vacancy, type VacancyDetails } from "@/lib/vacancies";
@@ -29,7 +29,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { RecordId } from "@/components/ui/record-id";
 
 const base = "/staff/vacancies";
-const textareaClass = cn(inputClass, "py-3 leading-6");
+const textareaClass = cn(baseTextareaClass, "py-3 leading-6");
 const statusTone = { draft: "warning", approved: "success", archived: "neutral" } as const;
 const selectClass = cn(inputClass, "h-11");
 const tints = ["from-violet-500/20", "from-amber-500/20", "from-sky-500/20", "from-emerald-500/20", "from-fuchsia-500/20"];
@@ -80,13 +80,13 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <div className="min-h-dvh text-slate-900">
-    <AppHeader caption="Recruitment studio" account={<UserMenu user={user} />} nav={[
+    <AppHeader account={<UserMenu user={user} />} nav={[
       { href: "/staff", label: "Workspace", icon: <LayoutDashboard /> },
       { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness />, current: true },
       { href: "/staff/resumes", label: "Applications", icon: <FileText /> },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
-    <main id="main" className="mx-auto max-w-[74rem] px-4 py-8 sm:px-6 sm:py-10">
+    <main id="main" className="mx-auto w-full max-w-[108rem] px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
       {active !== null ? <VacancyEditor key={`${active}:${focus.version}:${focus.tab}:${focus.section}`} id={active} focus={String(active) === urlId ? focus : undefined} onBack={() => open(null)} /> : <>
         <Reveal className="flex flex-wrap items-end justify-between gap-5">
           <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Vacancy setup</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review it and route the draft to HR for approval.</p></div>
@@ -98,7 +98,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
           <span className="text-xs tabular-nums text-slate-500"><span className="sr-only" aria-live="polite">{total} assigned</span><span aria-hidden><RollingNumber value={total} delay={0} /> assigned</span></span>
         </div>
         {error && <Alert className="mt-4" action={<button className="underline" onClick={() => void reload()}>Retry</button>}>{error}</Alert>}
-        {loading ? <div role="status" className="flex items-center justify-center gap-3 py-20 text-sm text-slate-500"><Spinner />Loading vacancies…</div> : rows.length ? <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{rows.map((v, index) => <motion.button key={v.id} initial={{ opacity: 0, y: 32, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: Math.min(index, 8) * 0.08, opacity: { duration: 0.6, delay: Math.min(index, 8) * 0.08 } }} onClick={() => open(v.id)} className={cn(interactiveCardClass, "group flex flex-col overflow-hidden p-5 text-left")}>
+        {loading ? <div role="status" className="flex items-center justify-center gap-3 py-20 text-sm text-slate-500"><Spinner />Loading vacancies…</div> : rows.length ? <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{rows.map((v, index) => <motion.button key={v.id} initial={{ opacity: 0, y: 32, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: Math.min(index, 8) * 0.08, opacity: { duration: 0.6, delay: Math.min(index, 8) * 0.08 } }} onClick={() => open(v.id)} className={cn(interactiveCardClass, "group flex flex-col overflow-hidden p-5 text-left")}>
           <span aria-hidden className={cn("pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br to-transparent to-60% opacity-80", tints[index % tints.length])} />
           {v.is_external && <span className="pointer-events-none absolute right-0 top-4 z-10 whitespace-nowrap rounded-l-lg bg-[#5b4cc4] py-1 pl-3.5 pr-4 text-xs font-semibold text-white shadow-[0_6px_16px_-8px_rgb(76_60_190/0.75)] ring-1 ring-inset ring-white/10">External vacancy</span>}
           <div className="flex items-center justify-between gap-2">
@@ -306,7 +306,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
               <ReadinessItem icon={FileText} title="Role brief" state={briefState} live detail={dirty ? "Unsaved changes" : version?.role_brief_errors.length ? "Fill in the required fields and save" : "Saved and complete"} />
               <ReadinessItem icon={ClipboardCheck} title="Scorecard" state={scoreState} detail={dirty ? "Save role changes before review" : version?.scorecard_state === "ready" ? "Ready for review" : version?.scorecard_state === "needs_review" ? "Saved scorecard needs validation" : "Awaiting AI generation"}>
                 {!dirty && version?.scorecard_state === "ready" && <div className="mt-2.5">
-                  <div className="flex items-center justify-between text-[11px] text-slate-500"><span>Weight allocated</span><span className="font-medium tabular-nums text-slate-700">{Number(version.weight_total)}%</span></div>
+                  <div className="flex items-center justify-between text-[12px] text-slate-500"><span>Weight allocated</span><span className="font-medium tabular-nums text-slate-700">{Number(version.weight_total)}%</span></div>
                   <div aria-hidden className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[linear-gradient(90deg,#8b5cf6,#6366f1)] transition-[width] duration-700" style={{ width: `${weight}%` }} /></div>
                 </div>}
               </ReadinessItem>
@@ -335,10 +335,10 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
             {vacancy.versions?.map(v => { const active = versionId === v.id; const approved = v.status === "approved"; return <li key={v.id}>
               <button disabled={busy} onClick={() => void switchVersion(v.id)} aria-current={active ? "true" : undefined}
                 className={cn("group flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition", active ? "border-brand-200 bg-brand-50/70 shadow-[0_8px_20px_-14px_var(--color-accent-glow)]" : "border-transparent hover:border-slate-200 hover:bg-slate-50")}>
-                <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums ring-1 ring-inset", active ? "bg-[linear-gradient(155deg,#2e2640,#17121f)] text-white ring-white/10" : "bg-white text-slate-500 ring-slate-200 dark:bg-white/5")}>v{v.version}</span>
+                <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold tabular-nums ring-1 ring-inset", active ? "bg-[linear-gradient(155deg,#2e2640,#17121f)] text-white ring-white/10" : "bg-white text-slate-500 ring-slate-200 dark:bg-white/5")}>v{v.version}</span>
                 <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-slate-900">Version {v.version}</span>
-                  <span className={cn("mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium", approved ? "text-emerald-700" : "text-slate-500")}>{approved ? <><Check aria-hidden className="size-3" />Approved</> : <><Pencil aria-hidden className="size-3" />Draft</>}</span></span>
-                {active ? <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-white/10"><Eye aria-hidden className="size-3" />Viewing</span>
+                  <span className={cn("mt-0.5 inline-flex items-center gap-1 text-[12px] font-medium", approved ? "text-emerald-700" : "text-slate-500")}>{approved ? <><Check aria-hidden className="size-3" />Approved</> : <><Pencil aria-hidden className="size-3" />Draft</>}</span></span>
+                {active ? <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-white/10"><Eye aria-hidden className="size-3" />Viewing</span>
                   : <ChevronRight aria-hidden className="size-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500" />}
               </button>
             </li>; })}
@@ -395,7 +395,8 @@ function CardDetails({ details: d }: { details: VacancyDetails }) {
 type EditorTab = (typeof EDITOR_TABS)[number][0];
 /** Bottom edge of the sticky app header; it wraps to two rows on narrower screens. */
 const headerOffset = () => Math.round(document.querySelector("header")?.getBoundingClientRect().bottom ?? 80);
-const WIDE_RAIL = "(min-width: 1320px)";
+// The side rail (about 3.4rem wide) needs the gutter left of the 108rem page (lg:px-10); narrower screens dock it to the bottom.
+const WIDE_RAIL = "(min-width: 1860px)";
 
 function useWideRail() {
   return useSyncExternalStore(change => {
@@ -423,7 +424,7 @@ function DockedTabs({ tab, onSelect, onTop, external = false }: { external?: boo
   const button = "group relative grid size-10 shrink-0 place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-400/60";
   return <motion.div initial="hidden" animate="shown" exit="hidden" variants={rail}
     className={cn("pointer-events-none fixed z-30 flex", wide ? "inset-y-0 items-center" : "inset-x-0 bottom-5 justify-center")}
-    style={wide ? { left: "max(0.75rem, calc((100vw - 74rem) / 2 - 3.75rem))" } : undefined}>
+    style={wide ? { left: "max(0.75rem, calc((100vw - 108rem) / 2 - 3.25rem))" } : undefined}>
     <nav aria-label="Vacancy sections" className={cn("pointer-events-auto relative flex gap-1 rounded-full border border-slate-200 bg-white p-1.5 shadow-md dark:border-white/10 dark:bg-[#2f2f2f] dark:shadow-[0_10px_30px_-12px_rgb(0_0_0/0.8)]", wide ? "flex-col" : "flex-row")}>
       {EDITOR_TABS.filter(([key]) => external ? key !== "questions" : key !== "external").map(([value, label, Icon]) => {
         const active = tab === value;
@@ -529,7 +530,7 @@ function ReadinessItem({ icon: Icon, title, detail, state, last = false, live = 
       {state === "done" ? <Check strokeWidth={3} /> : <Icon />}
     </span>
     <div className="min-w-0 flex-1 pt-0.5">
-      <div className="flex items-start justify-between gap-2"><p className="min-w-0 text-sm font-medium leading-5 text-slate-900">{title}</p><span className={cn("mt-0.5 shrink-0 whitespace-nowrap rounded-full px-2 py-px text-[10px] font-semibold uppercase tracking-wider ring-1 ring-inset", pill)}>{label}</span></div>
+      <div className="flex items-start justify-between gap-2"><p className="min-w-0 text-sm font-medium leading-5 text-slate-900">{title}</p><span className={cn("mt-0.5 shrink-0 whitespace-nowrap rounded-full px-2 py-px text-[11px] font-semibold uppercase tracking-wider ring-1 ring-inset", pill)}>{label}</span></div>
       <p aria-live={live ? "polite" : undefined} className="mt-0.5 text-xs leading-5 text-slate-500">{detail}</p>
       {children}
     </div>
@@ -540,7 +541,7 @@ function ReadinessItem({ icon: Icon, title, detail, state, last = false, live = 
 function SideAction({ icon: Icon, label, hint, href, onClick, disabled, tone }: { icon: LucideIcon; label: string; hint: string; href?: string; onClick?: () => void; disabled?: boolean; tone?: "danger" }) {
   const body = <>
     <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 transition-colors [&_svg]:size-4", tone === "danger" ? "group-hover:bg-red-50 group-hover:text-red-600" : "group-hover:bg-brand-50 group-hover:text-brand-600")}><Icon /></span>
-    <span className="min-w-0 flex-1"><span className={cn("block text-sm font-medium text-slate-800 transition-colors", tone === "danger" && "group-hover:text-red-700")}>{label}</span><span className="block text-[11px] text-slate-400">{hint}</span></span>
+    <span className="min-w-0 flex-1"><span className={cn("block text-sm font-medium text-slate-800 transition-colors", tone === "danger" && "group-hover:text-red-700")}>{label}</span><span className="block text-[12px] text-slate-400">{hint}</span></span>
     <ChevronRight aria-hidden className="size-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500" />
   </>;
   const className = "group flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-white/5";

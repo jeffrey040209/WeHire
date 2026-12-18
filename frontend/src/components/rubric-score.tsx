@@ -79,7 +79,7 @@ export function RubricScore({ calculation, gaps, children }: { calculation: Scor
     {partial && <p className="relative mt-3 flex items-start gap-2 rounded-xl bg-amber-50/80 px-3 py-2 text-xs leading-5 text-amber-900 ring-1 ring-inset ring-amber-200/70 dark:bg-amber-400/10 dark:ring-amber-300/20"><TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />{plain(calculation.unresolved_weight)}% of the weight is not rated in this older result, so there is no final score. Reassess matching to rate every criterion.</p>}
 
     {criteria.length > 0 && <div className="@container relative mt-5">
-      <div aria-hidden className="hidden grid-cols-[minmax(0,15rem)_minmax(0,1fr)_6.5rem] gap-x-6 px-3 pb-1 text-[11px] font-medium text-slate-400 @xl:grid dark:text-white/40">
+      <div aria-hidden className="hidden grid-cols-[minmax(0,15rem)_minmax(0,1fr)_6.5rem] gap-x-6 px-3 pb-1 text-[12px] font-medium text-slate-400 @xl:grid dark:text-white/40">
         <span>Criterion</span>
         <span className="relative h-4">{[0, 1, 2, 3, 4].map(step => <span key={step} className="absolute -translate-x-1/2 tabular-nums" style={{ left: `${step * 25}%` }}>{step}</span>)}</span>
         <span className="text-right">Points</span>

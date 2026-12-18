@@ -42,3 +42,12 @@ class ResumeUploadReceipt(SoftDeleteMixin,Base):
     uploaded_by:Mapped[int]=mapped_column(ForeignKey("users.id",ondelete="RESTRICT"))
     idempotency_key:Mapped[str]=mapped_column(String(128))
     submitted_filename:Mapped[str]=mapped_column(String(255))
+
+
+class DocumentPhoto(SoftDeleteMixin,Base):
+    """Candidate photo found in a resume version (rules only); image is NULL when none was found."""
+    __tablename__="document_photos"
+    id:Mapped[int]=mapped_column(Integer,Identity(start=1),primary_key=True)
+    document_id:Mapped[int]=mapped_column(ForeignKey("documents.id",ondelete="RESTRICT"),unique=True)
+    image:Mapped[bytes|None]=mapped_column(LargeBinary)
+    extraction_version:Mapped[str]=mapped_column(String(32))

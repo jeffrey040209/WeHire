@@ -35,8 +35,16 @@ function presets(today: string): { label: string; range: Range | null }[] {
  * One control for a date range: quick presets plus a month calendar (click a start day, then an end day).
  * An empty range means the server default (last 30 days). Ranges are capped at `maxDays` and never pass today.
  */
-export function DateRangePicker({ start, end, onChange, maxDays = 366, className }: {
+export function DateRangePicker({ start, end, onChange, maxDays = 366, className, align = "right", openSignal = 0, closeSignal = 0, showPreset = true }: {
   start: string; end: string; onChange: (start: string, end: string) => void; maxDays?: number; className?: string;
+  /** Edge of the field the calendar lines up with; "left" opens it rightwards (for fields in a left sidebar). */
+  align?: "left" | "right";
+  /** Each new non-zero value opens the calendar, so another control (e.g. a "Custom" chip) can open it directly. */
+  openSignal?: number;
+  /** Each new non-zero value closes the calendar without moving focus (e.g. the pointer moved away). */
+  closeSignal?: number;
+  /** Show the matching preset's name beside the dates; off where the field is narrow. */
+  showPreset?: boolean;
 }) {
   const today = localToday();
   const [open, setOpen] = useState(false);
@@ -58,6 +66,11 @@ export function DateRangePicker({ start, end, onChange, maxDays = 366, className
     setDraft(start && end ? { start, end } : null); setHover(null);
     setMonth(monthStart(end || today)); setOpen(true);
   };
+  // Open on request from outside (adjusting state during render, not in an effect).
+  const [seenSignal, setSeenSignal] = useState(0);
+  if (openSignal !== seenSignal) { setSeenSignal(openSignal); if (openSignal && !open) show(); }
+  const [seenClose, setSeenClose] = useState(closeSignal);
+  if (closeSignal !== seenClose) { setSeenClose(closeSignal); if (closeSignal && open) setOpen(false); }
   const close = () => { setOpen(false); trigger.current?.focus({ preventScroll: true }); };
   const commit = (range: Range | null) => { onChange(range?.start ?? "", range?.end ?? ""); close(); };
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => { if (event.key === "Escape" && open) { event.stopPropagation(); close(); } };
@@ -85,10 +98,10 @@ export function DateRangePicker({ start, end, onChange, maxDays = 366, className
 
   return <div ref={root} onKeyDown={onKey} className={cn("relative", className)}>
     <button ref={trigger} type="button" aria-label={`Date range: ${summary}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={dialogId} onClick={() => (open ? close() : show())}
-      className={cn("flex h-10 w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-field pl-3 pr-2 text-left text-sm text-slate-900 shadow-[inset_0_1px_2px_rgb(0_0_0/0.04)] transition hover:border-slate-300 focus-visible:border-brand-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-100", open && "border-brand-400 ring-4 ring-brand-100")}>
+      className={cn("flex h-10 w-full items-center gap-2.5 rounded-full border border-slate-200 bg-field pl-4 pr-2 text-left text-sm text-slate-900 shadow-[inset_0_1px_2px_rgb(0_0_0/0.04)] transition hover:border-slate-300 focus-visible:border-brand-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-100", open && "border-brand-400 ring-4 ring-brand-100")}>
       <CalendarDays aria-hidden className="size-4 shrink-0 text-slate-400" />
       <span className="min-w-0 flex-1 truncate tabular-nums">{summary}</span>
-      {activePreset && start && <span className="hidden shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[0.68rem] font-medium text-slate-500 sm:inline">{activePreset.label}</span>}
+      {showPreset && activePreset && start && <span className="hidden shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[0.74rem] font-medium text-slate-500 sm:inline">{activePreset.label}</span>}
       <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-slate-400 transition-transform duration-200", open && "rotate-180")} />
     </button>
     {start && end && <button type="button" aria-label="Reset to last 30 days" onClick={() => onChange("", "")}
@@ -98,11 +111,11 @@ export function DateRangePicker({ start, end, onChange, maxDays = 366, className
       {open && <motion.div id={dialogId} role="dialog" aria-label="Choose a date range"
         initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.12 } }}
         transition={{ type: "spring", stiffness: 420, damping: 32 }}
-        className="absolute right-0 top-full z-50 mt-2 flex w-[min(34rem,calc(100vw-2rem))] origin-top-right flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_28px_60px_-24px_rgb(28_23_29/0.45),0_2px_6px_rgb(28_23_29/0.06)] sm:flex-row dark:bg-[#1e1b28]">
+        className={cn("absolute top-full z-50 mt-2 flex w-[min(34rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_28px_60px_-24px_rgb(28_23_29/0.45),0_2px_6px_rgb(28_23_29/0.06)] sm:flex-row dark:bg-[#1e1b28]", align === "left" ? "left-0 origin-top-left" : "right-0 origin-top-right")}>
         <ul aria-label="Quick ranges" className="flex gap-1 overflow-x-auto border-b border-slate-200/70 p-2 sm:w-40 sm:flex-col sm:border-b-0 sm:border-r">
           {list.map(p => { const on = p === activePreset; return <li key={p.label} className="shrink-0">
             <button type="button" onClick={() => commit(p.range)} aria-pressed={on}
-              className={cn("w-full whitespace-nowrap rounded-lg px-3 py-2 text-left text-[0.8rem] transition-colors", on ? "bg-[color-mix(in_oklab,#6d5ce8_10%,transparent)] font-semibold text-[#5b47d6] dark:text-[#c9bfff]" : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:hover:bg-white/[0.06]")}>{p.label}</button>
+              className={cn("w-full whitespace-nowrap rounded-lg px-3 py-2 text-left text-[0.86rem] transition-colors", on ? "bg-[color-mix(in_oklab,#6d5ce8_10%,transparent)] font-semibold text-[#5b47d6] dark:text-[#c9bfff]" : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:hover:bg-white/[0.06]")}>{p.label}</button>
           </li>; })}
         </ul>
         <div className="flex-1 p-4">
@@ -112,7 +125,7 @@ export function DateRangePicker({ start, end, onChange, maxDays = 366, className
             <button type="button" aria-label="Next month" disabled={shiftMonth(first, 1) > today} onClick={() => setMonth(m => shiftMonth(m, 1))} className="grid size-8 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-white/[0.08]"><ChevronRight className="size-4" /></button>
           </div>
           <div role="grid" aria-label="Calendar" className="mt-3 grid grid-cols-7 gap-y-1 text-center" onPointerLeave={() => setHover(null)}>
-            {WEEKDAYS.map(d => <span key={d} role="columnheader" className="pb-1 text-[0.65rem] font-semibold uppercase tracking-wider text-slate-400">{d}</span>)}
+            {WEEKDAYS.map(d => <span key={d} role="columnheader" className="pb-1 text-[0.7rem] font-semibold uppercase tracking-wider text-slate-400">{d}</span>)}
             {cells.map((day, i) => {
               if (!day) return <span key={`blank-${i}`} />;
               const off = disabled(day);
@@ -121,7 +134,7 @@ export function DateRangePicker({ start, end, onChange, maxDays = 366, className
               const band = !!lo && !!hi && lo !== hi && (inside || edge);
               return <div key={day} role="gridcell" className={cn("relative h-9", band && "bg-[color-mix(in_oklab,#6d5ce8_10%,transparent)]", band && day === lo && "rounded-l-full", band && day === hi && "rounded-r-full")}>
                 <button type="button" disabled={off} onClick={() => pick(day)} onPointerEnter={() => setHover(day)} aria-pressed={edge} aria-label={label(day)}
-                  className={cn("relative mx-auto grid size-9 place-items-center rounded-full text-[0.8rem] tabular-nums transition-colors disabled:pointer-events-none disabled:text-slate-300 dark:disabled:text-white/20",
+                  className={cn("relative mx-auto grid size-9 place-items-center rounded-full text-[0.86rem] tabular-nums transition-colors disabled:pointer-events-none disabled:text-slate-300 dark:disabled:text-white/20",
                     edge ? "bg-[#5b47d6] font-semibold text-white shadow-[0_6px_14px_-6px_rgb(91_71_214/0.7)] dark:bg-[#cfc6ff] dark:text-[#1a1330]" : inside ? "text-[#4a3bb3] hover:bg-[color-mix(in_oklab,#6d5ce8_16%,transparent)] dark:text-[#d9d2ff]" : "text-slate-700 hover:bg-slate-100 dark:hover:bg-white/[0.08]")}>
                   {Number(day.slice(8))}
                   {day === today && !edge && <span aria-hidden className="absolute bottom-1 size-1 rounded-full bg-[#6d5ce8]" />}

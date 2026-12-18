@@ -4,6 +4,7 @@ import { ChevronDown, ShieldCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { NotificationBell } from "@/components/notification-bell";
 import { SignOut } from "@/components/sign-out";
 import { Badge } from "@/components/ui/feedback";
 import { cn } from "@/components/ui/styles";
@@ -39,8 +40,8 @@ function avatarGradient(email: string) {
   return `linear-gradient(135deg, ${from}, ${to})`;
 }
 
-export function Avatar({ email, size = "md", className }: { email: string; size?: "sm" | "md" | "lg"; className?: string }) {
-  return <span aria-hidden style={{ backgroundImage: avatarGradient(email) }} className={cn("relative grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold uppercase text-white ring-2 ring-white/70 [text-shadow:0_1px_2px_rgb(0_0_0/0.25)] dark:ring-white/15", { sm: "size-8 text-xs", md: "size-9 text-sm", lg: "size-12 text-base" }[size], className)}>
+export function Avatar({ email, size = "md", className }: { email: string; size?: "sm" | "md" | "lg" | "xl"; className?: string }) {
+  return <span aria-hidden style={{ backgroundImage: avatarGradient(email) }} className={cn("relative grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold uppercase text-white ring-2 ring-white/70 [text-shadow:0_1px_2px_rgb(0_0_0/0.25)] dark:ring-white/15", { sm: "size-8 text-xs", md: "size-9 text-sm", lg: "size-12 text-base", xl: "size-20 text-2xl" }[size], className)}>
     <span className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/20 to-transparent to-60%" />
     <span className="relative">{email.trim().slice(0, 1)}</span>
   </span>;
@@ -65,7 +66,9 @@ export function UserMenu({ user, links = [], align = "right" }: { user: Identity
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
   }, [open]);
 
-  return <div ref={root} className="relative">
+  // Staff (HR, hiring managers) get the new-application bell beside their account button.
+  const staff = user.roles.some(role => role === "hr" || role === "hiring_manager");
+  return <>{staff && <NotificationBell />}<div ref={root} className="relative">
     <button ref={button} type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)} className="glass flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 text-left transition hover:shadow-lift active:scale-[0.98]">
       <Avatar email={user.email} size="sm" />
       <span className="hidden max-w-44 truncate text-sm font-medium text-slate-700 sm:block">{user.email}</span>
@@ -98,5 +101,5 @@ export function UserMenu({ user, links = [], align = "right" }: { user: Identity
         <SignOut variant="menu" className="mt-1.5" />
       </motion.div>}
     </AnimatePresence>
-  </div>;
+  </div></>;
 }

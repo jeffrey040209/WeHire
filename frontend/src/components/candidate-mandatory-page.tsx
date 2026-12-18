@@ -38,7 +38,7 @@ export function CandidateMandatoryPage({ user, initialApplicationId }: {
   }, []);
 
   return <div data-theme="candidate" className="min-h-dvh text-slate-900">
-    <AppHeader caption="Mandatory questions" account={<UserMenu user={user} />} />
+    <AppHeader account={<UserMenu user={user} />} />
     <main id="main" className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
       <Link href="/candidate" className={buttonClass({ variant: "ghost", size: "sm" })}><ArrowLeft aria-hidden />Your input pages</Link>
       <h1 className="mt-5 text-3xl font-semibold tracking-tight">Mandatory questions</h1>

@@ -12,7 +12,7 @@ from app.models.identity import (
 )
 from app.models.vacancy import VacancyLifecycle, EligibilityRule, RatingAnchor, ScreeningCriterion, VacancyConfiguration
 from app.models.evidence import EvidenceExtraction, EvidenceSource, CandidateEvidence
-from app.models.document import Document,DocumentContent,ResumeUploadReceipt
+from app.models.document import Document,DocumentContent,DocumentPhoto,ResumeUploadReceipt
 from app.models.llm import LLMCall, LLMRunLog
 from app.models.scorecard import ScorecardApplication
 from app.models.workflow import AuditEvent, JobResult, ProcessingJob, WorkerPresence
@@ -93,3 +93,5 @@ __all__ = [
 
 
 from app.models.discovery import CandidateDiscoveryRun, CandidateDiscoveryResult
+
+from app.models.notifications import StaffNotificationState

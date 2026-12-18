@@ -29,7 +29,7 @@ export function ScorecardReview({ version, dirty = false }: { version?: Configur
   return <section className="space-y-8" aria-labelledby={headingId}>
     <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Scorecard</p>
+        <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-500">Scorecard</p>
         <h2 id={headingId} className="mt-1.5 text-2xl font-semibold text-slate-900">Saved scorecard</h2>
         <p className="mt-1.5 max-w-xl text-sm leading-6 text-slate-500">How applications to this version are screened. AI proposals that were not applied are kept separately.</p>
       </div>
@@ -63,7 +63,7 @@ export function ScorecardReview({ version, dirty = false }: { version?: Configur
         {rules.length ? <ol className="mt-3 border-t border-slate-200/80">
           {rules.map((r, i) => <li key={i} className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 border-b border-slate-200/80 px-1 py-3.5">
             <span className="pt-0.5 text-xs tabular-nums text-slate-400">{String(i + 1).padStart(2, "0")}</span>
-            <div className="min-w-0"><p className="break-words text-[15px] font-medium text-slate-900">{r.name}</p><p className="mt-0.5 break-words text-sm leading-6 text-slate-500">{r.requirement}</p></div>
+            <div className="min-w-0"><p className="break-words text-[16px] font-medium text-slate-900">{r.name}</p><p className="mt-0.5 break-words text-sm leading-6 text-slate-500">{r.requirement}</p></div>
           </li>)}
         </ol> : <p className="mt-2 text-sm text-slate-500">No mandatory rules saved.</p>}
       </section>
@@ -89,7 +89,7 @@ export function ScorecardReview({ version, dirty = false }: { version?: Configur
                 <span className="text-xs tabular-nums text-slate-400">{String(i + 1).padStart(2, "0")}</span>
                 <span className="flex min-w-0 items-center gap-2.5">
                   <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ background: shade(i, criteria.length) } as CSSProperties} />
-                  <span className="break-words text-[15px] font-medium text-slate-900">{c.name}</span>
+                  <span className="break-words text-[16px] font-medium text-slate-900">{c.name}</span>
                 </span>
                 <span className="text-right tabular-nums"><span className="text-base font-semibold text-slate-900">{Number(c.weight)}</span><span className="ml-0.5 text-xs text-slate-400">%</span></span>
                 <ChevronDown aria-hidden className="size-4 text-slate-400 transition-transform duration-200 group-open:rotate-180" />
@@ -120,7 +120,7 @@ export function ScorecardReview({ version, dirty = false }: { version?: Configur
               {unsupported.length} {unsupported.length === 1 ? "requirement" : "requirements"} not enforced, because the role brief doesn’t state them
               <ChevronDown aria-hidden className="size-3.5 transition-transform group-open:rotate-180" />
             </summary>
-            <ul className="mt-2.5 space-y-1.5 border-l-2 border-amber-200 pl-3.5 text-[13px] leading-5 text-slate-600 dark:border-amber-400/30">{unsupported.map((note, n) => <li key={n}>{note}</li>)}</ul>
+            <ul className="mt-2.5 space-y-1.5 border-l-2 border-amber-200 pl-3.5 text-[14px] leading-5 text-slate-600 dark:border-amber-400/30">{unsupported.map((note, n) => <li key={n}>{note}</li>)}</ul>
           </details>}
         </div>}
       </footer>

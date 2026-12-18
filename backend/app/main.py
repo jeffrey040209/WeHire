@@ -33,6 +33,8 @@ from app.api.routes.setup import router as setup_router
 from app.api.routes.salary import router as salary_router
 from app.api.routes.assessments import router as assessment_router
 from app.api.routes.assessment_invites import router as assessment_invite_router
+from app.api.routes.notifications import router as notification_router
+from app.api.routes.photos import router as photo_router
 from app.api.routes.disc import router as disc_router
 from app.api.routes.iq import router as iq_router
 from app.core.config import get_settings
@@ -86,6 +88,8 @@ app.include_router(assistant_router)
 app.include_router(candidate_discovery_router)
 app.include_router(discovery_router)
 app.include_router(external_screening_router)
+app.include_router(notification_router)
+app.include_router(photo_router)
 
 
 @app.exception_handler(RequestValidationError)

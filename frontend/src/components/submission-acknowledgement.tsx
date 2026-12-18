@@ -64,7 +64,7 @@ function Surface({ onClose, applicationId, roleTitle, mandatoryAnswersSubmitted 
         <div className="px-7 pb-7 pt-10 sm:px-10 sm:pb-9 sm:pt-12">
           <Seal reduce={!!reduce} />
 
-          <motion.p {...step(0.35)} className="mt-6 text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-700 dark:text-emerald-300">Application received</motion.p>
+          <motion.p {...step(0.35)} className="mt-6 text-[12px] font-semibold uppercase tracking-[0.22em] text-emerald-700 dark:text-emerald-300">Application received</motion.p>
           <motion.h2 {...step(0.42)} id={titleId} tabIndex={-1} data-initial-focus style={serif} className="mt-2 outline-none text-[1.9rem] leading-tight tracking-tight text-slate-900">Thank you for applying</motion.h2>
           <motion.p {...step(0.5)} id={bodyId} className="mx-auto mt-3 max-w-sm text-sm leading-6 text-slate-600">
             We received all required items{roleTitle ? <> for <span className="font-semibold text-slate-800">{roleTitle}</span></> : null}.
@@ -79,7 +79,7 @@ function Surface({ onClose, applicationId, roleTitle, mandatoryAnswersSubmitted 
                   <span className="flex-1 text-sm font-medium text-slate-700">{label}</span>
                   <motion.span initial={{ opacity: 0, scale: reduce ? 1 : 0.6 }} animate={{ opacity: 1, scale: 1 }}
                     transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 20, delay: 0.75 + i * 0.12 }}
-                    className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200/70 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/20">
+                    className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[12px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200/70 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/20">
                     <Check aria-hidden strokeWidth={3} className="size-3" />{status}
                   </motion.span>
                 </li>

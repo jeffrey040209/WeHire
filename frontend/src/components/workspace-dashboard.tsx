@@ -2,12 +2,12 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
-import { ArrowUpRight, BriefcaseBusiness, Flag, Hourglass, RefreshCw, TriangleAlert, UserRoundCheck, UsersRound } from "lucide-react";
+import { ArrowUpRight, BriefcaseBusiness, Flag, Hourglass, TriangleAlert, UserRoundCheck, UsersRound } from "lucide-react";
 import { adminRequest } from "@/lib/admin-api";
 import { Item, RollingNumber, Stagger } from "@/components/ui/motion";
-import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
+import { cardClass, cn } from "@/components/ui/styles";
 import { decisionTones, recommendationTones } from "@/components/ui/tones";
-import { DateRangePicker } from "@/components/ui/date-range-picker";
+import { WorkspaceScope, type ScopeNote } from "@/components/workspace-scope";
 
 type Metrics = {
   applications: number;
@@ -49,7 +49,11 @@ function linker(data: Metrics, vacancy: string): Linker {
   };
 }
 
-export function WorkspaceDashboard({ vacancies }: { vacancies: { id: number; title: string }[] }) {
+/**
+ * Staff workspace body: filters (and any `aside`, such as the vacancy list) in a left sidebar; the greeting,
+ * headline numbers and charts on the right, all following the selected vacancy and date range.
+ */
+export function WorkspaceDashboard({ vacancies, name, note }: { vacancies: { id: number; title: string; is_external?: boolean }[]; name: string; note: ScopeNote }) {
   const [data, setData] = useState<Metrics | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(true),
@@ -68,47 +72,62 @@ export function WorkspaceDashboard({ vacancies }: { vacancies: { id: number; tit
       .catch(e => { if (active) { setError(e.message); setData(null); setBusy(false); } });
     return () => { active = false; };
   }, [vacancy, start, end, refresh]);
-  const field = cn(inputClass, "mt-1.5 h-10 rounded-xl text-sm");
+  // Sidebar counts cover every vacancy for the period; while one vacancy is selected the main metrics only hold
+  // that vacancy, so the all-vacancy figures come from a second, unfiltered request.
+  const [allCounts, setAllCounts] = useState<{ key: string; data: Metrics } | null>(null);
+  const countsKey = `${start}|${end}|${refresh}`;
+  useEffect(() => {
+    if (!vacancy) return;
+    let active = true;
+    const params = new URLSearchParams();
+    if (start) params.set("start_date", start);
+    if (end) params.set("end_date", end);
+    void adminRequest<Metrics>(`/staff/dashboard/metrics?${params}`).then(d => { if (active) setAllCounts({ key: countsKey, data: d }); }).catch(() => {});
+    return () => { active = false; };
+  }, [vacancy, start, end, countsKey]);
+  const overall = !vacancy ? data : allCounts?.key === countsKey ? allCounts.data : null;
+  const counts = overall ? Object.fromEntries(overall.by_vacancy.map(v => [v.vacancy_id, v.count])) : null;
+  const link = data ? linker(data, vacancy) : null;
 
   return (
-    <section aria-label="Recruitment dashboard" className="mt-8 space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">Your workload</p>
-          <h2 className="mt-1 text-2xl font-semibold tracking-tight">Recruitment overview</h2>
-          <p className="mt-1 text-sm text-slate-500">Live records from your active vacancies · Asia/Kuala_Lumpur</p>
-        </div>
-        <button className={buttonClass({ variant: "soft", size: "sm" })} onClick={() => { setBusy(true); setRefresh(n => n + 1); }} aria-label="Refresh dashboard">
-          <RefreshCw className={busy ? "animate-spin" : ""} />Refresh
-        </button>
-      </div>
-      <div className={cn(cardClass, "relative z-20 flex flex-wrap items-end gap-3 p-4")}>
-        <label className="min-w-48 flex-1 text-xs font-medium text-slate-600">Vacancy
-          <select value={vacancy} onChange={e => { setBusy(true); setVacancy(e.target.value); }} className={field}>
-            <option value="">All active vacancies</option>
-            {vacancies.map(v => <option value={v.id} key={v.id}>{v.title}</option>)}
-          </select>
-        </label>
-        <div className="w-full text-xs font-medium text-slate-600 sm:w-80">
-          <span aria-hidden>Date range</span>
-          <DateRangePicker className="mt-1.5" start={start} end={end} onChange={(from, through) => { if (from === start && through === end) return; setBusy(true); setStart(from); setEnd(through); }} />
-        </div>
-      </div>
-      {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/30">{error}</p>}
-      {!data && !error && <p role="status" className="p-8 text-center text-slate-500">Loading workload…</p>}
-      {data && (
-        <div aria-busy={busy} className={cn("space-y-5 transition-opacity", busy && "opacity-60")}>
-          <Kpis data={data} link={linker(data, vacancy)} />
-          <Activity data={data} />
-          <div className="grid gap-5 lg:grid-cols-2">
-            <Recommendations data={data} link={linker(data, vacancy)} />
-            <Outcomes data={data} link={linker(data, vacancy)} />
+    // Phones read greeting, then filters, then charts; from lg the sidebar spans both rows on the left.
+    <div className="grid gap-5 lg:grid-cols-[18.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start">
+      <div className="min-w-0 lg:col-start-2 lg:row-start-1"><Greeting name={name} data={data} /></div>
+      {/* Own layer above the charts (below the z-30 top bar) so the date picker's calendar can open over them. */}
+      <aside aria-label="Period and vacancies" className="relative z-20 lg:sticky lg:top-24 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        <WorkspaceScope vacancies={vacancies} vacancy={vacancy} onVacancy={id => { if (id === vacancy) return; setBusy(true); setVacancy(id); }}
+          start={start} end={end} onRange={(from, through) => { if (from === start && through === end) return; setBusy(true); setStart(from); setEnd(through); }}
+          counts={counts} total={overall?.applications ?? null} timezone={data?.timezone} busy={busy} onRefresh={() => { setBusy(true); setRefresh(n => n + 1); }} note={note} />
+      </aside>
+
+      <section aria-label="Recruitment dashboard" className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-2">
+        {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/30">{error}</p>}
+        {!data && !error && <p role="status" className="p-8 text-center text-slate-500">Loading workload…</p>}
+        {data && link && (
+          <div aria-busy={busy} className={cn("space-y-5 transition-opacity", busy && "opacity-60")}>
+            <Kpis data={data} link={link} />
+            <Activity data={data} />
+            <div className="grid gap-5 xl:grid-cols-2">
+              <Recommendations data={data} link={link} />
+              <Outcomes data={data} link={link} />
+            </div>
+            <ByVacancy data={data} />
           </div>
-          <ByVacancy data={data} />
-        </div>
-      )}
-    </section>
+        )}
+      </section>
+    </div>
   );
+}
+
+/* ---------------------------------------------------------------- greeting */
+
+/** "Hi, name!" with the period in words, directly on the page background like a page heading. */
+function Greeting({ name, data }: { name: string; data: Metrics | null }) {
+  const period = data ? `${dayLabel(data.start_date)} – ${dayLabel(data.end_date, true)}` : null;
+  return <div className="px-1 pb-5 pt-6 lg:pb-7 lg:pt-9">
+    <h1 id="workspace-heading" className="text-[2.25rem] font-semibold leading-tight tracking-tight text-slate-900 sm:text-[2.85rem]">Hi, {name}!</h1>
+    <p className="mt-3 text-[1.05rem] text-slate-500 sm:text-[1.15rem]">{period ? <>Here&apos;s where hiring stands for {period}.</> : "Gathering your latest numbers…"}</p>
+  </div>;
 }
 
 /* ---------------------------------------------------------------- KPI tiles */
@@ -118,30 +137,30 @@ function Kpis({ data, link }: { data: Metrics; link: Linker }) {
   const tiles = [
     { label: "Applications", value: data.applications, icon: UsersRound, hex: "#6d5ce8", href: link(), note: "In the selected period" },
     { label: "Awaiting review", value: data.awaiting_review, icon: Hourglass, hex: "#d97706", href: link({ decision: "not_reviewed" }), note: share(data.awaiting_review) },
-    { label: "Priority review", value: data.priority_review, icon: Flag, hex: "#0284c7", href: link({ recommendation: "priority_review" }), note: share(data.priority_review) },
     { label: "Shortlisted", value: data.shortlisted, icon: UserRoundCheck, hex: "#059669", href: link({ decision: "shortlist" }), note: share(data.shortlisted) },
+    { label: "Priority review", value: data.priority_review, icon: Flag, hex: "#0284c7", href: link({ recommendation: "priority_review" }), note: share(data.priority_review) },
     { label: "Active vacancies", value: data.active_vacancies, icon: BriefcaseBusiness, hex: "#a21caf", href: "/staff/vacancies", note: `${data.pending_approvals} draft${data.pending_approvals === 1 ? "" : "s"} awaiting approval` },
     { label: "Failed jobs", value: data.failed_jobs, icon: TriangleAlert, hex: "#dc2626", href: link({ recommendation: "processing_issue" }), note: `${data.processing_jobs} queued or running` },
   ];
   return (
-    <Stagger className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" gap={0.05}>
+    <Stagger className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-6" gap={0.05}>
       {tiles.map(t => (
         <Item key={t.label} lift className={cn(cardClass, "relative overflow-hidden")}><div style={tint(t.hex)} className="group relative h-full p-4">
           <span aria-hidden className="pointer-events-none absolute -right-8 -top-10 size-28 rounded-full bg-[color-mix(in_oklab,var(--c)_14%,transparent)] blur-2xl transition-opacity duration-500 group-hover:opacity-100 sm:opacity-60" />
           <div className="relative flex items-center justify-between">
-            {/* Jewel medallion: saturated tone gradient, white glyph, glossy top light and a tinted glow. */}
-            <span aria-hidden className="rounded-[0.9rem] bg-[linear-gradient(150deg,color-mix(in_oklab,var(--c)_45%,white),color-mix(in_oklab,var(--c)_80%,black))] p-px shadow-[0_12px_22px_-10px_var(--c),0_2px_5px_-2px_color-mix(in_oklab,var(--c)_45%,transparent)] transition-transform duration-500 group-hover:-translate-y-0.5">
+            {/* Jewel medallion: saturated tone gradient, white glyph and a glossy top light; no shadow. */}
+            <span aria-hidden className="rounded-[0.9rem] bg-[linear-gradient(150deg,color-mix(in_oklab,var(--c)_45%,white),color-mix(in_oklab,var(--c)_80%,black))] p-px transition-transform duration-500 group-hover:-translate-y-0.5">
               <span className="relative grid size-10 place-items-center overflow-hidden rounded-[calc(0.9rem-1px)] bg-[linear-gradient(155deg,color-mix(in_oklab,var(--c)_72%,white)_0%,var(--c)_48%,color-mix(in_oklab,var(--c)_72%,black)_100%)] text-white">
                 <span className="absolute inset-x-1 top-0 h-1/2 rounded-b-[50%] bg-gradient-to-b from-white/25 to-transparent" />
                 <span className="absolute inset-0 rounded-[calc(0.9rem-1px)] ring-1 ring-inset ring-white/20" />
-                <t.icon className="relative size-[18px] drop-shadow-[0_1px_1px_rgb(0_0_0/0.25)]" strokeWidth={2} />
+                <t.icon className="relative size-[18px]" strokeWidth={2} />
               </span>
             </span>
             <ArrowUpRight aria-hidden className="size-4 text-slate-400 transition duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-slate-600" />
           </div>
           <p className="relative mt-4 text-xs font-medium text-slate-600">{t.label}</p>
           <p className="relative mt-1 text-3xl font-semibold tracking-tight tabular-nums"><RollingNumber value={t.value} /></p>
-          <p className="relative mt-1.5 truncate text-[11px] text-slate-500">{t.note}</p>
+          <p className="relative mt-1.5 truncate text-[12px] text-slate-500">{t.note}</p>
           <Link href={t.href} className="absolute inset-0 rounded-3xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500"><span className="sr-only">Open {t.label}</span></Link>
         </div></Item>
       ))}
@@ -214,7 +233,7 @@ function Activity({ data }: { data: Metrics }) {
   ];
   return (
     <Panel title="Application activity" subtitle={`${dayLabel(data.start_date, true)} – ${dayLabel(data.end_date, true)} · submissions per day`}
-      aside={<dl className="flex flex-wrap gap-x-7 gap-y-2">{stats.map(s => <div key={s.label}><dt className="text-[11px] font-medium uppercase tracking-[0.12em] text-slate-400">{s.label}</dt><dd className="mt-0.5 text-lg font-semibold tabular-nums tracking-tight">{s.value}</dd></div>)}</dl>}>
+      aside={<dl className="flex flex-wrap gap-x-7 gap-y-2">{stats.map(s => <div key={s.label}><dt className="text-[12px] font-medium uppercase tracking-[0.12em] text-slate-400">{s.label}</dt><dd className="mt-0.5 text-lg font-semibold tabular-nums tracking-tight">{s.value}</dd></div>)}</dl>}>
       {total ? <LineChart days={days} /> : <Empty />}
     </Panel>
   );
@@ -275,10 +294,10 @@ function LineChart({ days }: { days: { date: string; count: number }[] }) {
           </defs>
           {ticks.map(t => <g key={t}>
             <line x1={pad.left} x2={width - pad.right} y1={y(t)} y2={y(t)} className={t ? "stroke-slate-200/70" : "stroke-slate-300"} strokeWidth={1} />
-            <text x={pad.left - 10} y={y(t)} dy="0.32em" textAnchor="end" className="fill-slate-400 text-[11px] tabular-nums">{t}</text>
+            <text x={pad.left - 10} y={y(t)} dy="0.32em" textAnchor="end" className="fill-slate-400 text-[12px] tabular-nums">{t}</text>
           </g>)}
           {days.map((d, i) => (i % labelEvery === 0 || i === last) && (i === last || last - i >= labelEvery * 0.6) &&
-            <text key={d.date} x={x(i)} y={H - 6} textAnchor={i === 0 && days.length > 1 ? "start" : i === last && days.length > 1 ? "end" : "middle"} className="fill-slate-400 text-[11px]">{dayLabel(d.date)}</text>)}
+            <text key={d.date} x={x(i)} y={H - 6} textAnchor={i === 0 && days.length > 1 ? "start" : i === last && days.length > 1 ? "end" : "middle"} className="fill-slate-400 text-[12px]">{dayLabel(d.date)}</text>)}
           {area && <motion.path d={area} fill="url(#activity-area)" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.9, delay: reduce ? 0 : 0.5 }} />}
           {line && <motion.path d={line} fill="none" stroke="url(#activity-line)" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round"
             initial={{ pathLength: reduce ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.3, ease }} />}
@@ -289,7 +308,7 @@ function LineChart({ days }: { days: { date: string; count: number }[] }) {
               <g className="transition-opacity duration-300" opacity={active === null || active === i ? 1 : 0.35}>
               {days.length > 1 && active !== i && <circle cx={x(i)} cy={y(count)} r={3.5} fill={LINE} className="stroke-[var(--color-surface-solid)]" strokeWidth={1.5} />}
               <text x={x(i)} y={y(count) - (active === i ? 16 : 10)} textAnchor="middle" paintOrder="stroke" strokeWidth={4} strokeLinejoin="round"
-                className="fill-slate-700 stroke-[var(--color-surface-solid)] text-[11px] font-semibold tabular-nums">{count}</text>
+                className="fill-slate-700 stroke-[var(--color-surface-solid)] text-[12px] font-semibold tabular-nums">{count}</text>
               </g>
             </motion.g>
           ))}
@@ -359,7 +378,7 @@ function Donut({ slices, total, hover, setHover, center }: {
       <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
         <motion.p key={center.caption} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="text-4xl font-semibold tracking-tight tabular-nums">{center.value}</motion.p>
         <p className="mt-0.5 text-xs font-medium text-slate-600">{center.caption}</p>
-        <p className="text-[11px] text-slate-400">{center.sub}</p>
+        <p className="text-[12px] text-slate-400">{center.sub}</p>
       </div>
     </div>
   );
@@ -398,7 +417,7 @@ function Outcomes({ data, link }: { data: Metrics; link: Linker }) {
     <Panel title="Human outcomes" subtitle="Latest recorded decision per application.">
       <div className="mt-6 flex items-end justify-between gap-4">
         <div>
-          <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-slate-400">Reviewed by staff</p>
+          <p className="text-[12px] font-medium uppercase tracking-[0.12em] text-slate-400">Reviewed by staff</p>
           <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums">{rate}<span className="text-xl text-slate-400">%</span></p>
         </div>
         <p className="pb-1.5 text-sm tabular-nums text-slate-500">{reviewed} of {total}</p>
@@ -511,7 +530,7 @@ function ByVacancy({ data }: { data: Metrics }) {
           <div className="mt-4 flex gap-3">
             <div aria-hidden className="relative w-6 shrink-0" style={{ height: HEAD + PLOT }}>
               <div className="absolute inset-x-0 bottom-0" style={{ height: PLOT }}>
-                {ticks.map(t => <span key={t} className="absolute right-0 translate-y-1/2 text-[11px] tabular-nums text-slate-400" style={{ bottom: `${(t / top) * 100}%` }}>{t}</span>)}
+                {ticks.map(t => <span key={t} className="absolute right-0 translate-y-1/2 text-[12px] tabular-nums text-slate-400" style={{ bottom: `${(t / top) * 100}%` }}>{t}</span>)}
               </div>
             </div>
             <div ref={wrap} className="relative min-w-0 flex-1" onPointerMove={pick} onPointerLeave={() => setActive(null)}>
@@ -545,7 +564,7 @@ function ByVacancy({ data }: { data: Metrics }) {
                           </motion.span>
                         </Link>
                       </div>
-                      <div aria-hidden className={cn("relative mt-2.5 w-full min-w-0 px-1 text-center text-[11px] leading-4 transition-colors", on ? "font-medium text-slate-900" : "text-slate-500")}>
+                      <div aria-hidden className={cn("relative mt-2.5 w-full min-w-0 px-1 text-center text-[12px] leading-4 transition-colors", on ? "font-medium text-slate-900" : "text-slate-500")}>
                         {named ? <span className="line-clamp-2 break-words">{v.title}</span> : <span className="tabular-nums">{String(i + 1).padStart(2, "0")}</span>}
                       </div>
                     </motion.li>
@@ -567,14 +586,14 @@ function ByVacancy({ data }: { data: Metrics }) {
                       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
                         <motion.div className="h-full rounded-full bg-(--c) dark:bg-(--d)" initial={{ width: 0 }} animate={{ width: `${pct(cur.count, total)}%` }} transition={spring} />
                       </div>
-                      <p className="mt-1.5 flex justify-between text-[11px] tabular-nums text-slate-500"><span>{pct(cur.count, total)}% of total</span><span>Rank {rank.get(cur.vacancy_id)} of {rows.length}</span></p>
+                      <p className="mt-1.5 flex justify-between text-[12px] tabular-nums text-slate-500"><span>{pct(cur.count, total)}% of total</span><span>Rank {rank.get(cur.vacancy_id)} of {rows.length}</span></p>
                     </div>
                   </motion.div>
                 )}
               </AnimatePresence>
             </div>
           </div>
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-3 text-[11px] text-slate-500 dark:border-white/10">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-3 text-[12px] text-slate-500 dark:border-white/10">
             <span className="inline-flex items-center gap-2"><span aria-hidden className={cn("h-px w-6 text-slate-400 dark:text-white/35", DASH)} />Average <strong className="font-semibold tabular-nums text-slate-700">{Number.isInteger(avg) ? avg : avg.toFixed(1)}</strong> per vacancy</span>
             <span className="inline-flex items-center gap-2">Fewer<span aria-hidden className="h-1.5 w-20 rounded-full bg-[linear-gradient(90deg,#14b8a6,#0ea5e9,#6366f1,#7c3aed)] dark:bg-[linear-gradient(90deg,#5eead4,#7dd3fc,#a5b4fc,#c4b5fd)]" />More</span>
           </div>

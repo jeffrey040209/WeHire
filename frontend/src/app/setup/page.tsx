@@ -28,7 +28,7 @@ function Steps({ status, complete }: { status: Status; complete: boolean }) {
         <span className="block h-1.5 overflow-hidden rounded-full bg-slate-100">
           <motion.span className={cn("block h-full rounded-full", value === "blocked" ? "bg-amber-400" : "bg-brand-500")} initial={false} animate={{ width: value === "done" || value === "blocked" ? "100%" : value === "current" ? "45%" : "0%" }} transition={{ duration: 0.6, ease }} />
         </span>
-        <span className={cn("mt-2 flex items-center gap-1 text-[0.7rem] font-medium leading-4", value === "todo" ? "text-slate-400" : "text-slate-700")}>
+        <span className={cn("mt-2 flex items-center gap-1 text-[0.76rem] font-medium leading-4", value === "todo" ? "text-slate-400" : "text-slate-700")}>
           {value === "done" && <Check aria-hidden className="size-3 text-brand-600" />}{label}
           <span className="sr-only">{value === "done" ? " (complete)" : value === "current" ? " (current step)" : value === "blocked" ? " (unavailable)" : ""}</span>
         </span>

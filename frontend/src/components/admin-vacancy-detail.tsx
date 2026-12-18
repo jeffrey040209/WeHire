@@ -72,11 +72,11 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
   const tabs = allTabs.filter(([key]) => key === "external" ? data?.is_external : key === "questions" ? !data?.is_external : true);
 
   return <div className="min-h-dvh text-slate-900">
-    <AppHeader caption="Administration" account={<UserMenu user={user} />} nav={[
+    <AppHeader account={<UserMenu user={user} />} nav={[
       { href: back, label: "Administration", icon: <ShieldCheck />, current: true },
       { href: "/staff", label: "Staff workspace", icon: <LayoutDashboard /> },
     ]} />
-    <main id="main" className="mx-auto max-w-[74rem] px-4 py-8 sm:px-6 sm:py-10">
+    <main id="main" className="w-full px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       <Link href={back} className={buttonClass({ variant: "ghost", size: "sm", className: "-ml-3" })}><ArrowLeft aria-hidden />All vacancies</Link>
 
       {error && <Alert className="mt-5" action={<button onClick={() => void load()} className="shrink-0 underline">Retry</button>}>{error}</Alert>}
@@ -104,7 +104,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
             onClick={() => setTab(value)} className={cn("relative flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium transition-colors", tab === value ? "text-slate-900" : "text-slate-500 hover:text-slate-900")}>
             {tab === value && <motion.span aria-hidden layoutId="admin-vacancy-tab" transition={{ type: "spring", stiffness: 480, damping: 36 }} className="absolute inset-0 rounded-full bg-white shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:ring-white/10" />}
             <Icon aria-hidden className="relative size-4" /><span className="relative">{label}</span>
-            {count && <span className="relative rounded-full bg-slate-100 px-1.5 py-px text-[11px] tabular-nums text-slate-500 dark:bg-white/10">{count}</span>}
+            {count && <span className="relative rounded-full bg-slate-100 px-1.5 py-px text-[12px] tabular-nums text-slate-500 dark:bg-white/10">{count}</span>}
           </button>)}
         </div>
 
@@ -146,7 +146,7 @@ function MandatoryQuestions({ rules, questionnaire, approved }: { rules: Rule[];
               <p className="mt-1 break-words text-sm leading-6 text-slate-500">{rule.requirement}</p>
               {asked.length > 0 && <ol className="mt-4 space-y-2.5">{asked.map((item, n) => <li key={item.id} className="flex gap-3 rounded-xl bg-slate-50/80 px-4 py-3 dark:bg-white/[0.03]">
                 <span className="mt-0.5 shrink-0 text-xs font-semibold tabular-nums text-slate-400">Q{n + 1}</span>
-                <div className="min-w-0"><p className="break-words text-[15px] leading-6 text-slate-800">{item.question}</p>
+                <div className="min-w-0"><p className="break-words text-[16px] leading-6 text-slate-800">{item.question}</p>
                   <p className="mt-2 flex flex-wrap gap-1.5" aria-label="Answer options">{["Yes", "No", "Need to discuss"].map(answer => <span key={answer} className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs text-slate-500">{answer}</span>)}</p></div>
               </li>)}</ol>}
               {flags.map(flag => <p key={flag.id} className="mt-3 flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm leading-6 text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-200"><ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0" /><span><span className="font-semibold">Checked by staff, not asked: </span>{flag.review_reason}</span></p>)}
@@ -180,7 +180,7 @@ function InterviewQuestions({ sets, names, approved, savedCount }: { sets: Inter
         <div className="flex gap-4 p-5">
           <span aria-hidden className="w-7 shrink-0 text-xl font-semibold leading-7 tracking-tight text-brand-300 tabular-nums dark:text-brand-400/60">{String(i + 1).padStart(2, "0")}</span>
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">{q.topic}</p>
+            <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">{q.topic}</p>
             <h3 className="mt-1.5 break-words text-[17px] font-semibold leading-7">{q.question}</h3>
             <p className="mt-1.5 break-words text-sm leading-6 text-slate-500">{q.purpose}</p>
             {q.criterion_ids.length > 0 && <ul aria-label="Scorecard criteria" className="mt-3 flex flex-wrap gap-1.5">{q.criterion_ids.map(id => <li key={id} className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-brand-400/10 dark:text-brand-300 dark:ring-brand-400/20">{names[String(id)] ?? `Criterion ${id}`}</li>)}</ul>}

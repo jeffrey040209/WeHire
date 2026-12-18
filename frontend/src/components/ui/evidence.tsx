@@ -34,7 +34,7 @@ export function SourceContext({ text, label = "View source context" }: { text: s
 /** Small uppercase heading that separates the blocks of a review panel. */
 export function SectionLabel({ icon, children, count, className }: { icon?: ReactNode; children: ReactNode; count?: number; className?: string }) {
   return <h4 className={cn("flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 [&_svg]:size-4 [&_svg]:text-brand-500", className)}>
-    {icon}{children}{count != null && <span className="rounded-full bg-slate-100 px-1.5 py-px text-[0.7rem] tabular-nums text-slate-500">{count}</span>}
+    {icon}{children}{count != null && <span className="rounded-full bg-slate-100 px-1.5 py-px text-[0.76rem] tabular-nums text-slate-500">{count}</span>}
   </h4>;
 }
 
@@ -55,7 +55,7 @@ export function CitedEvidence({ count, preview, children, label = "Cited evidenc
         compact ? "py-1 text-xs font-medium text-slate-500 hover:text-brand-600" : "py-0.5 text-xs font-semibold uppercase tracking-wide text-slate-500 hover:text-slate-700")}>
       <Quote aria-hidden className={cn("shrink-0 text-brand-500", compact ? "size-3.5" : "size-4")} />
       <span className="shrink-0">{compact ? `${count} cited ${count === 1 ? "quote" : "quotes"}` : label}</span>
-      {!compact && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-px text-[0.7rem] tabular-nums text-slate-500">{count}</span>}
+      {!compact && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-px text-[0.76rem] tabular-nums text-slate-500">{count}</span>}
       <span className={cn("min-w-0 flex-1 truncate text-xs font-normal normal-case tracking-normal text-slate-400 transition-opacity", open && "opacity-0")}>{preview ? `“${preview}”` : ""}</span>
       <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-medium normal-case tracking-normal text-slate-400 group-hover:text-brand-600">
         {open ? "Hide" : "Show"}<ChevronDown aria-hidden className={cn("size-4 transition-transform duration-300", open && "rotate-180")} />

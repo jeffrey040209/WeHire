@@ -35,12 +35,12 @@ export function LevelGraph({title,caption,graph,difference=false,large=false}:{t
    <rect x={left} y={y(4)} width={pw} height={y(3)-y(4)} className="fill-brand-100/70"/>
    {[1,2,3,4,5,6].map(band=><line key={band} x1={left} x2={left+pw} y1={y(band)} y2={y(band)} strokeWidth="1" className="stroke-slate-200"/>)}
    <rect x={left} y={top} width={pw} height={ph} fill="none" strokeWidth="1" className="stroke-slate-200"/>
-   {[1,2,3,4,5,6,7].map(band=><text key={band} x={W-right+9} y={(y(band)+y(band-1))/2} dominantBaseline="middle" className="fill-slate-400 text-[10px] tabular-nums">{band}</text>)}
+   {[1,2,3,4,5,6,7].map(band=><text key={band} x={W-right+9} y={(y(band)+y(band-1))/2} dominantBaseline="middle" className="fill-slate-400 text-[11px] tabular-nums">{band}</text>)}
    <polyline points={points.map(point=>point.join(",")).join(" ")} fill="none" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" className="stroke-brand-500"/>
    {graph.map((item,index)=><g key={item.factor}>
     <circle cx={points[index][0]} cy={points[index][1]} r="6" fill={COLORS[item.factor]} stroke="white" strokeWidth="2" className="pointer-events-none"/>
     <circle cx={points[index][0]} cy={points[index][1]} r="14" fill="transparent"><title>{`${item.name}: level ${item.level} of 7, ${standing(item.level).toLowerCase()} (${difference?`most minus least ${signed(item.raw)}`:`${item.raw} choices`})`}</title></circle>
-    <text x={x(index)} y={H-9} textAnchor="middle" className="fill-slate-600 text-[12px] font-semibold">{item.factor}</text>
+    <text x={x(index)} y={H-9} textAnchor="middle" className="fill-slate-600 text-[13px] font-semibold">{item.factor}</text>
    </g>)}
   </svg>
   <figcaption className="mt-1 text-center"><span className="block text-sm font-medium text-slate-700">{title}</span><span className="block text-xs leading-5 text-slate-500">{caption}</span></figcaption>
@@ -80,7 +80,7 @@ function ProfileSummary({scores,label,title,text,note}:{scores:DiscScores;label:
   <h3 className="relative mt-2 text-2xl font-bold tracking-tight text-slate-950 dark:text-white">{title}</h3>
   <div className="relative mt-4 flex gap-4">
    <span aria-hidden className="w-1 shrink-0 rounded-full opacity-80" style={{background:bar}}/>
-   <p className="max-w-3xl whitespace-pre-wrap text-[15px] leading-7 text-slate-700 dark:text-white/80"><EmphasizedText text={text} highlights={scores.factors.map(item=>item.name)}/></p>
+   <p className="max-w-3xl whitespace-pre-wrap text-[16px] leading-7 text-slate-700 dark:text-white/80"><EmphasizedText text={text} highlights={scores.factors.map(item=>item.name)}/></p>
   </div>
   {note&&<p className="relative mt-4 text-xs text-slate-500 dark:text-white/50">{note}</p>}
  </section>;

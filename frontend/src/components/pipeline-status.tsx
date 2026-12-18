@@ -2,7 +2,7 @@
 import { useEffect,useState,useRef } from "react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
-import { inputClass } from "@/components/ui/styles";
+import { inputClass, textareaClass } from "@/components/ui/styles";
 import { buttonClass } from "@/components/ui/styles";
 type Run={id:number;kind:string;configuration_id:number;application_id:number|null;document_id:number|null;status:string;stage:string|null;job_id:number|null;failure_code:string|null;superseded:boolean};
 export function PipelineStatus({vacancyId,configurationId,applicationId,revision,canStart=false,dirty=false,onReview}:{vacancyId:number;configurationId?:number;applicationId?:number;revision?:number;canStart?:boolean;dirty?:boolean;onReview?:(tab:"brief"|"scorecard"|"questions"|"interview")=>void}) {
@@ -60,7 +60,7 @@ export function PipelineStatus({vacancyId,configurationId,applicationId,revision
    <p>Save staff-owned role details and select any project documents first. Generate vacancy details, optionally research salary, prepare the scorecard and mandatory questions, then draft interview questions. Reviews remain yours.</p>
    {dirty&&<p className="text-amber-700">Save your role changes before starting preparation.</p>}
    <label className="flex gap-2"><input type="checkbox" checked={draftVacancy} onChange={e=>setDraftVacancy(e.target.checked)}/>Draft vacancy details from a short brief</label>
-   {draftVacancy&&<label className="block">Short role brief<textarea maxLength={4000} className={`${inputClass} mt-2 min-h-24`} value={shortBrief} onChange={e=>setShortBrief(e.target.value)} placeholder="Hire a junior AI engineer to build our customer-support chatbot."/></label>}
+   {draftVacancy&&<label className="block">Short role brief<textarea maxLength={4000} className={`${textareaClass} mt-2 min-h-24`} value={shortBrief} onChange={e=>setShortBrief(e.target.value)} placeholder="Hire a junior AI engineer to build our customer-support chatbot."/></label>}
    <label className="flex gap-2"><input type="checkbox" checked={researchSalary} onChange={e=>setResearchSalary(e.target.checked)}/>Include optional market salary research</label>
    {researchSalary&&<div className="space-y-3 rounded-lg border border-brand-100 p-3">
     <div className="grid gap-3 sm:grid-cols-3"><label>Minimum years<input aria-label="Minimum years" type="number" min={0} max={60} className={inputClass} value={minExperience} onChange={e=>setMinExperience(Number(e.target.value))}/></label><label>Maximum years<input aria-label="Maximum years" type="number" min={minExperience} max={60} className={inputClass} value={maxExperience} onChange={e=>setMaxExperience(Number(e.target.value))}/></label><label>Currency<input aria-label="Currency" maxLength={3} className={inputClass} value={currency} onChange={e=>setCurrency(e.target.value.toUpperCase())}/></label></div>

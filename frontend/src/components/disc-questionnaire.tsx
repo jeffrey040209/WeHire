@@ -99,10 +99,10 @@ export function DiscQuestionnaire({applicationId,onComplete,onPendingChange,invi
      <legend className="sr-only">Group {group} of {groups.length}</legend>
      <div aria-hidden className="mb-3.5 flex items-center justify-between gap-3">
       <div className="flex items-center gap-2.5">
-       <span className={cn("grid size-8 place-items-center rounded-[0.65rem] text-[13px] font-semibold tabular-nums transition-colors",done?"bg-[linear-gradient(135deg,#a78bfa,#6d28d9)] text-white shadow-[0_6px_14px_-8px_rgb(109_40_217/0.9)]":"bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:text-[#ddd3ff] dark:ring-brand-400/20")}>{group}</span>
+       <span className={cn("grid size-8 place-items-center rounded-[0.65rem] text-[14px] font-semibold tabular-nums transition-colors",done?"bg-[linear-gradient(135deg,#a78bfa,#6d28d9)] text-white shadow-[0_6px_14px_-8px_rgb(109_40_217/0.9)]":"bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:text-[#ddd3ff] dark:ring-brand-400/20")}>{group}</span>
        <span className="text-sm font-semibold text-slate-800 dark:text-white/90">Group {group}<span className="font-normal text-slate-400"> of {groups.length}</span></span>
       </div>
-      <span className={cn("inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold ring-1 ring-inset",
+      <span className={cn("inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[12px] font-semibold ring-1 ring-inset",
        done?"bg-brand-50 text-brand-700 ring-brand-100 dark:bg-brand-500/10 dark:text-[#ddd3ff] dark:ring-brand-400/20":missing?"bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-400/20":"bg-slate-50 text-slate-500 ring-slate-200/80 dark:bg-white/5 dark:ring-white/10")}>
        {done?<><Check className="size-3"/>Done</>:`${picked} of 2 chosen`}</span>
      </div>

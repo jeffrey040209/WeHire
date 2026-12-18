@@ -9,7 +9,7 @@ import { parseMessage, type Block } from "./message-format";
 import { AttachmentCards } from "./attachment-cards";
 import { ResultCharts } from "./result-charts";
 import { LogoGlyph } from "@/components/ui/brand";
-import { RevealScope, TypedText, revealPlan } from "@/components/ui/typing-reveal";
+import { RevealIn, RevealScope, TypedText, revealPlan } from "@/components/ui/typing-reveal";
 import { cn } from "@/components/ui/styles";
 import type { Thinking } from "./thinking";
 
@@ -31,12 +31,12 @@ function MessageText({ text }: { text: string }) {
   const nextSlot = () => plan[slot++];
   const list = (block: Extract<Block, { kind: "list" }>, key: number) => {
     const Tag = block.ordered ? "ol" : "ul";
-    return <Tag key={key} className="space-y-1.5">{block.items.map((item, i) => <li key={i} className={cn("flex gap-2.5", item.depth === 1 && "pl-5")}>
+    return <Tag key={key} className="space-y-1.5">{block.items.map((item, i) => { const at = nextSlot(); return <RevealIn as="li" key={i} at={at} className={cn("flex gap-2.5", item.depth === 1 && "pl-5")}>
       {block.ordered && item.depth === 0
-        ? <span aria-hidden className="mt-[0.2rem] grid h-[1.15rem] min-w-[1.15rem] shrink-0 place-items-center rounded-full bg-brand-50 px-1 text-[0.65rem] font-semibold tabular-nums text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:text-[#ddd3ff] dark:ring-brand-400/20">{item.marker || i + 1}</span>
+        ? <span aria-hidden className="mt-[0.2rem] grid h-[1.15rem] min-w-[1.15rem] shrink-0 place-items-center rounded-full bg-brand-50 px-1 text-[0.7rem] font-semibold tabular-nums text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/10 dark:text-[#ddd3ff] dark:ring-brand-400/20">{item.marker || i + 1}</span>
         : <span aria-hidden className={cn("mt-[0.6rem] size-1.5 shrink-0 rounded-full", item.depth === 1 ? "ring-1 ring-inset ring-slate-400 dark:ring-white/40" : "bg-brand-400 dark:bg-[#b9a5ff]")} />}
-      <span className="min-w-0"><TypedText text={item.text} slot={nextSlot()}/></span>
-    </li>)}</Tag>;
+      <span className="min-w-0"><TypedText text={item.text} slot={at}/></span>
+    </RevealIn>; })}</Tag>;
   };
   const out: ReactNode[] = [];
   blocks.forEach((block, index) => {
@@ -48,7 +48,7 @@ function MessageText({ text }: { text: string }) {
     if (block.kind === "label") {
       const next = blocks[index + 1];
       out.push(<section key={index} className="space-y-1.5">
-        <p className="text-[0.82rem] font-semibold text-slate-900"><TypedText text={block.text} slot={nextSlot()}/></p>
+        <p className="text-[0.88rem] font-semibold text-slate-900"><TypedText text={block.text} slot={nextSlot()}/></p>
         {next?.kind === "list" && list(next, index + 1)}
       </section>);
       return;
@@ -75,7 +75,7 @@ function CopyButton({ text, onCopied }: { text: string; onCopied: (message: stri
     timer.current = window.setTimeout(() => setState("idle"), 1600);
   }
   return <motion.button type="button" onClick={() => void copy()} whileTap={{ scale: 0.9 }} aria-label={state === "copied" ? "Response copied" : "Copy response"} title="Copy response"
-    className={cn("inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[0.7rem] font-medium ring-1 ring-inset transition-colors",
+    className={cn("inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[0.76rem] font-medium ring-1 ring-inset transition-colors",
       state === "copied" ? "bg-emerald-50 text-emerald-700 ring-emerald-200/70" : state === "failed" ? "bg-red-50 text-red-700 ring-red-200/70" : "bg-white/70 text-slate-500 ring-slate-200/80 hover:text-slate-800 hover:ring-slate-300 dark:bg-white/[0.04]")}>
     <span className="relative grid size-3.5 place-items-center">
       <AnimatePresence initial={false} mode="popLayout">
@@ -100,7 +100,7 @@ function MessageTime({ value, className }: { value?: string; className?: string 
   const label = diff === 0 ? time : diff === 1 ? `Yesterday ${time}`
     : `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}) })}, ${time}`;
   return <time dateTime={value.replace(" ", "T")} title={date.toLocaleString("en-GB", { dateStyle: "full", timeStyle: "short" })}
-    className={cn("text-[0.7rem] tabular-nums text-slate-400 dark:text-white/40", className)}>{label}</time>;
+    className={cn("text-[0.76rem] tabular-nums text-slate-400 dark:text-white/40", className)}>{label}</time>;
 }
 
 export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }: { message: ChatMessage; delay?: number; onAnnounce: (text: string) => void; onActionChange: (action: AssistantAction) => void }) {
@@ -122,7 +122,7 @@ export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }
   return <motion.li initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={transition} className="group/message">
     <div className="flex items-center gap-2">
       <AssistantAvatar />
-      <span className="text-[0.8rem] font-semibold text-slate-800">Assistant</span>
+      <span className="text-[0.86rem] font-semibold text-slate-800">Assistant</span>
     </div>
     <div className="mt-2 break-words pl-9 pr-2 text-[0.9rem] leading-[1.65] text-slate-700">
       <RevealScope active={reveal} revealKey={message.id}><MessageText text={message.text} /></RevealScope>
@@ -136,7 +136,7 @@ export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }
       className="mt-2.5 flex items-center gap-2 pl-9">
       <CopyButton text={message.text} onCopied={onAnnounce} />
       <MessageTime value={message.at} />
-      {message.status === "stopped" && <span className="text-[0.7rem] text-slate-400">Response stopped</span>}
+      {message.status === "stopped" && <span className="text-[0.76rem] text-slate-400">Response stopped</span>}
     </motion.div>}
   </motion.li>;
 }
@@ -163,7 +163,7 @@ export function ThinkingIndicator({ thinking }: { thinking: Thinking | null }) {
       <p role="status" className="flex items-baseline gap-2 text-[0.84rem]">
         <span className={cn("font-medium", reduce ? "text-slate-600 dark:text-white/75"
           : "bg-[linear-gradient(90deg,#64748b_0%,#64748b_35%,#a78bfa_50%,#64748b_65%,#64748b_100%)] bg-[length:200%_100%] bg-clip-text text-transparent animate-shimmer dark:bg-[linear-gradient(90deg,#cbd5e1_0%,#cbd5e1_35%,#ddd3ff_50%,#cbd5e1_65%,#cbd5e1_100%)]")}>{current}…</span>
-        {seconds >= 2 && <span aria-hidden className="text-[0.7rem] tabular-nums text-slate-400">{seconds}s</span>}
+        {seconds >= 2 && <span aria-hidden className="text-[0.76rem] tabular-nums text-slate-400">{seconds}s</span>}
       </p>
       {done.length > 0 && <ol aria-label="Steps completed" className="mt-2 space-y-1 border-l border-slate-200/80 pl-3 dark:border-white/10">
         <AnimatePresence initial={false}>{done.map((step, index) => <motion.li key={`${index}-${step.label}`} layout={!reduce}

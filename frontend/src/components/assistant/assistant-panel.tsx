@@ -64,8 +64,8 @@ function ConversationBar({ history }: { history: ConversationHistory }) {
           {current ? <MessageSquareText className="size-4" /> : <SquarePen className="size-4" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[0.82rem] font-semibold leading-5 text-slate-800">{current ? `Conversation ${current.id}` : "New conversation"}</span>
-          <span className="block truncate text-[0.68rem] leading-4 text-slate-400">{current ? when(current.created_at) : history.items.length ? `${history.items.length} saved · open history` : "Ask anything to begin"}</span>
+          <span className="block truncate text-[0.88rem] font-semibold leading-5 text-slate-800">{current ? `Conversation ${current.id}` : "New conversation"}</span>
+          <span className="block truncate text-[0.74rem] leading-4 text-slate-400">{current ? when(current.created_at) : history.items.length ? `${history.items.length} saved · open history` : "Ask anything to begin"}</span>
         </span>
         {history.items.length > 0 && <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-slate-400 transition-transform duration-200", open && "rotate-180 text-slate-600")} />}
       </button>
@@ -78,13 +78,13 @@ function ConversationBar({ history }: { history: ConversationHistory }) {
       {open && <motion.div id={menuId} role="menu" aria-label="Conversation history"
         initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.12 } }} transition={spring}
         className="absolute inset-x-3 top-full mt-1 origin-top overflow-hidden rounded-2xl border border-slate-200/80 bg-[var(--color-surface-solid)] p-1.5 shadow-[0_24px_48px_-20px_rgb(28_23_29/0.45),0_2px_6px_rgb(28_23_29/0.06)] backdrop-blur-xl">
-        <p className="flex items-center gap-1.5 px-2.5 pb-1.5 pt-1 text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-400"><History aria-hidden className="size-3" />Recent conversations</p>
+        <p className="flex items-center gap-1.5 px-2.5 pb-1.5 pt-1 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-slate-400"><History aria-hidden className="size-3" />Recent conversations</p>
         <div className="max-h-64 space-y-0.5 overflow-y-auto overscroll-contain">
           {history.items.map(item => { const selected = item.id === history.current; return <button key={item.id} type="button" role="menuitemradio" aria-checked={selected} data-current={selected}
             onClick={() => { closeMenu(); if (!selected) history.onSelect(item.id); }}
             className={cn("flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left outline-none transition-colors hover:bg-slate-100/80 focus-visible:bg-slate-100/80 dark:hover:bg-white/[0.06] dark:focus-visible:bg-white/[0.06]", selected && "bg-slate-100 dark:bg-white/[0.06]")}>
             <MessageSquareText aria-hidden className={cn("size-4 shrink-0", selected ? "text-slate-900 dark:text-white" : "text-slate-400")} />
-            <span className="min-w-0 flex-1"><span className="block truncate text-[0.8rem] font-medium text-slate-800">Conversation {item.id}</span><span className="block truncate text-[0.68rem] text-slate-400">{when(item.created_at)}</span></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-[0.86rem] font-medium text-slate-800">Conversation {item.id}</span><span className="block truncate text-[0.74rem] text-slate-400">{when(item.created_at)}</span></span>
             {selected && <Check aria-hidden className="size-4 shrink-0 text-slate-900 dark:text-white" />}
           </button>; })}
         </div>
@@ -147,7 +147,7 @@ function EmptyState({ onPick, disabled }: { onPick: (prompt: string) => void; di
         <span className="btn-ink ink-rim relative grid size-14 place-items-center rounded-[1.1rem] text-white shadow-[0_18px_34px_-16px_rgb(0_0_0/0.65),inset_0_1px_0_rgb(255_255_255/0.18)]"><LogoGlyph className="size-14" /></span>
       </span>
       <h3 className="mt-4 text-lg font-semibold tracking-tight text-slate-900">How can I <span className="font-normal italic text-[#9a7540] dark:text-[#e4c891]" style={{ fontFamily: 'Georgia, "Times New Roman", ui-serif, serif' }}>help</span> today?</h3>
-      <p className="mt-1 max-w-[17rem] text-[0.82rem] leading-5 text-slate-500">Applications, screening results, pending reviews and recruitment workload.</p>
+      <p className="mt-1 max-w-[17rem] text-[0.88rem] leading-5 text-slate-500">Applications, screening results, pending reviews and recruitment workload.</p>
     </motion.div>
     <ul className="space-y-1.5" aria-label="Suggested questions">
       {SUGGESTIONS.map(item => { const look = SUGGESTION_STYLES[item.id]; return <motion.li key={item.id} variants={{ hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0, transition: spring } }}>
@@ -267,7 +267,7 @@ export function AssistantPanel(props: PanelProps) {
               <span className="absolute -bottom-0.5 -right-0.5 grid size-3.5 place-items-center rounded-full bg-[#111114]"><span className="size-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153/0.9)]" /></span>
             </span>
             <div className="min-w-0">
-              <h2 id={titleId} className="truncate text-[0.95rem] font-semibold tracking-tight text-white">WeHire Assistant</h2>
+              <h2 id={titleId} className="truncate text-[1rem] font-semibold tracking-tight text-white">WeHire Assistant</h2>
               <p className="truncate text-xs text-white/60">Recruitment assistant · you confirm every action</p>
             </div>
           </div>
@@ -298,7 +298,7 @@ export function AssistantPanel(props: PanelProps) {
         className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-4 [mask-image:linear-gradient(to_bottom,transparent,black_18px)]">
         {messages.length === 0 && phase === "idle" ? <EmptyState onPick={prompt => { onSend(prompt); /* the suggestion unmounts: keep focus inside the panel */ (sheet ? section.current : field.current)?.focus({ preventScroll: true }); }} disabled={phase !== "idle"} /> :
           <ol role="log" aria-live="polite" aria-busy={phase !== "idle"} aria-label="Conversation" className="flex flex-col gap-5">
-            <li aria-hidden className="flex items-center gap-3 text-[0.65rem] font-medium uppercase tracking-[0.14em] text-slate-400"><span className="h-px flex-1 bg-slate-200/80" />Today<span className="h-px flex-1 bg-slate-200/80" /></li>
+            <li aria-hidden className="flex items-center gap-3 text-[0.7rem] font-medium uppercase tracking-[0.14em] text-slate-400"><span className="h-px flex-1 bg-slate-200/80" />Today<span className="h-px flex-1 bg-slate-200/80" /></li>
             {messages.map((message, index) => <MessageBubble key={message.id} message={message} delay={index < initialCount ? Math.min(index, 8) * 0.05 : 0} onAnnounce={onAnnounce} onActionChange={onActionChange} />)}
             <AnimatePresence>{phase === "typing" && <ThinkingIndicator key="typing" thinking={props.thinking ?? null} />}</AnimatePresence>
           </ol>}

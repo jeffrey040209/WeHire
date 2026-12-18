@@ -82,7 +82,7 @@ function AttachmentCard({ file }: { file: Attachment }) {
   const kind = KIND[file.kind];
   const ext = EXTENSION[file.media_type] ?? file.filename.split(".").pop()?.toUpperCase() ?? "FILE";
   const size = file.size_bytes >= 1024 * 1024 ? `${(file.size_bytes / 1024 / 1024).toFixed(1)} MB` : `${(file.size_bytes / 1024).toFixed(1)} KB`;
-  const meta = (withApplication: boolean) => <p className="mt-0.5 truncate text-[11px] text-slate-500"><span className="font-medium text-slate-600">{ext}</span> · {size}{withApplication && ` · Application ${file.application_id}`}</p>;
+  const meta = (withApplication: boolean) => <p className="mt-0.5 truncate text-[12px] text-slate-500"><span className="font-medium text-slate-600">{ext}</span> · {size}{withApplication && ` · Application ${file.application_id}`}</p>;
   const actions = <div className="flex shrink-0 items-center gap-1.5">
     {(image || pdf) && <button type="button" disabled={busy} onClick={() => void open()}
       className="btn-ink inline-flex h-8 items-center gap-1.5 rounded-full pl-2.5 pr-3 text-xs font-medium text-white shadow-[0_6px_14px_-8px_rgb(0_0_0/0.6),inset_0_1px_0_rgb(255_255_255/0.14)] transition hover:-translate-y-px disabled:opacity-60 dark:bg-none dark:bg-[#ededf0] dark:text-[#17171a] dark:shadow-[0_6px_14px_-8px_rgb(0_0_0/0.8)] dark:hover:bg-white">
@@ -101,13 +101,13 @@ function AttachmentCard({ file }: { file: Attachment }) {
         className="relative block aspect-[16/10] w-full overflow-hidden bg-[radial-gradient(120%_100%_at_50%_0%,#f7f7f8,#ebebee)] dark:bg-[radial-gradient(120%_100%_at_50%_0%,#26262b,#18181c)]">
         {thumbnail ? <Image src={thumbnail} alt={file.filename} fill unoptimized sizes="420px" className="object-contain p-3 drop-shadow-[0_8px_16px_rgb(0_0_0/0.12)] transition duration-500 ease-out group-hover/file:scale-[1.03]" />
           : <span className="absolute inset-0 grid place-items-center">{error ? <ImageIcon aria-hidden className="size-7 text-slate-300" /> : <span className="h-full w-full animate-pulse bg-slate-200/50 dark:bg-white/5" />}</span>}
-        <span className="absolute left-2.5 top-2.5 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white ring-1 ring-inset ring-white/15 backdrop-blur-md">{kind} · v{file.version}</span>
+        <span className="absolute left-2.5 top-2.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-white ring-1 ring-inset ring-white/15 backdrop-blur-md">{kind} · v{file.version}</span>
         <span aria-hidden className="absolute inset-x-0 bottom-0 flex justify-end bg-gradient-to-t from-black/45 to-transparent p-2.5 opacity-0 transition duration-300 group-hover/file:opacity-100">
-          <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium text-[#111114] shadow-sm"><Maximize2 className="size-3" />View</span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-medium text-[#111114] shadow-sm"><Maximize2 className="size-3" />View</span>
         </span>
       </button>
       <div className="flex items-center gap-3 border-t border-slate-200/70 px-3.5 py-3 dark:border-white/10">
-        <div className="min-w-0 flex-1"><p title={file.filename} className="line-clamp-2 text-[13px] font-medium leading-5 text-slate-900 [overflow-wrap:anywhere]">{file.filename}</p>{meta(true)}</div>
+        <div className="min-w-0 flex-1"><p title={file.filename} className="line-clamp-2 text-[14px] font-medium leading-5 text-slate-900 [overflow-wrap:anywhere]">{file.filename}</p>{meta(true)}</div>
         {actions}
       </div>
     </> : <div className="flex items-center gap-3.5 p-3.5">
@@ -115,11 +115,11 @@ function AttachmentCard({ file }: { file: Attachment }) {
       <span aria-hidden className="relative grid h-14 w-11 shrink-0 place-items-end overflow-hidden rounded-md rounded-tr-[14px] border border-slate-200 bg-[linear-gradient(180deg,#ffffff,#f3f3f5)] pb-1.5 shadow-[0_4px_10px_-6px_rgb(0_0_0/0.3)] dark:border-white/20 dark:bg-[linear-gradient(180deg,#55555e,#3c3c44)] dark:shadow-[0_6px_14px_-6px_rgb(0_0_0/0.7)]">
         <span className="absolute right-0 top-0 size-3.5 rounded-bl-[5px] border-b border-l border-slate-200 bg-[#e9e9ec] dark:border-white/20 dark:bg-[#6e6e78]" />
         <span className="absolute inset-x-2 top-3 space-y-1"><span className="block h-[2px] w-4/5 rounded bg-slate-200 dark:bg-white/35" /><span className="block h-[2px] w-3/5 rounded bg-slate-200 dark:bg-white/35" /><span className="block h-[2px] w-2/3 rounded bg-slate-200 dark:bg-white/35" /></span>
-        <span className="btn-ink relative mx-auto rounded-[4px] px-1 py-px text-[8.5px] font-bold tracking-wider text-white dark:bg-none dark:bg-[#7c3aed]">{ext}</span>
+        <span className="btn-ink relative mx-auto rounded-[4px] px-1 py-px text-[9.5px] font-bold tracking-wider text-white dark:bg-none dark:bg-[#7c3aed]">{ext}</span>
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{kind} · v{file.version}</p>
-        <p title={file.filename} className="mt-0.5 line-clamp-2 text-[13px] font-medium leading-5 text-slate-900 [overflow-wrap:anywhere]">{file.filename}</p>
+        <p className="truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">{kind} · v{file.version}</p>
+        <p title={file.filename} className="mt-0.5 line-clamp-2 text-[14px] font-medium leading-5 text-slate-900 [overflow-wrap:anywhere]">{file.filename}</p>
         {meta(false)}
       </div>
       {actions}

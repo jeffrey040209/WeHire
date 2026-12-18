@@ -45,7 +45,7 @@ function nextStep(applications: CandidateApplication[]) {
 export function CandidateHome({ user, applications, listing }: { user: Identity; applications: CandidateApplication[] | null; listing: { items: CandidateOpening[]; total: number } | null }) {
   const next = applications && nextStep(applications);
   return <div data-theme="candidate" className="min-h-dvh text-slate-900">
-    <AppHeader caption="Candidate account" account={<UserMenu user={user} />} />
+    <AppHeader account={<UserMenu user={user} />} />
     <main id="main" className="mx-auto max-w-6xl px-4 pb-20 pt-8 sm:px-6 sm:pt-10">
       <Stagger as="section" aria-labelledby="candidate-heading" className="feature-panel relative overflow-hidden rounded-[2rem] text-white shadow-lift ring-1 ring-white/10">
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -61,7 +61,7 @@ export function CandidateHome({ user, applications, listing }: { user: Identity;
               <VerifiedBadge className="absolute -bottom-0.5 -right-0.5 size-6 drop-shadow-[0_2px_4px_rgb(46_16_101/0.45)]" />
             </Item>
             <Item><h1 id="candidate-heading" className="mt-6 text-4xl font-semibold tracking-[-0.02em] sm:text-5xl">Welcome back</h1></Item>
-            <Item><p className="mt-3 max-w-md text-[0.95rem] leading-7 text-white/70">Track your applications, finish what is still needed and find your next role.</p></Item>
+            <Item><p className="mt-3 max-w-md text-[1rem] leading-7 text-white/70">Track your applications, finish what is still needed and find your next role.</p></Item>
             <Item className="mt-7 flex flex-wrap gap-3">
               <Link href="/candidate/vacancies" className={heroButton("solid")}><Search aria-hidden className="size-4" />Explore vacancies</Link>
               <Link href="/candidate/applications" className={heroButton("outline")}><FileText aria-hidden className="size-4" />My applications</Link>

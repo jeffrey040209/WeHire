@@ -50,7 +50,7 @@ type Edits = Record<string, string | number | null>;
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return <label className="block">
-    <span className="flex items-baseline justify-between gap-2 text-[11px] font-semibold text-slate-600">{label}{hint && <span className="font-normal text-slate-400">{hint}</span>}</span>
+    <span className="flex items-baseline justify-between gap-2 text-[12px] font-semibold text-slate-600">{label}{hint && <span className="font-normal text-slate-400">{hint}</span>}</span>
     <span className="mt-1.5 block">{children}</span>
   </label>;
 }
@@ -63,7 +63,7 @@ function Controls({ action, edits, set, disabled }: { action: AssistantAction; e
       {OUTCOMES.map(option => {
         const selected = edits.outcome === option.value;
         return <button key={option.value} type="button" role="radio" aria-checked={selected} disabled={disabled} onClick={() => set("outcome", option.value)}
-          className={cn("relative h-9 rounded-xl text-[13px] font-semibold transition-colors disabled:opacity-60",
+          className={cn("relative h-9 rounded-xl text-[14px] font-semibold transition-colors disabled:opacity-60",
             selected ? "text-white" : "text-slate-600 hover:text-slate-900 dark:text-white/70")}>
           {selected && <motion.span layoutId={`outcome-${action.id}`} transition={{ type: "spring", stiffness: 500, damping: 38 }}
             className="absolute inset-0 rounded-xl bg-[linear-gradient(135deg,#8b5cf6,#5b21b6)] shadow-[0_8px_18px_-10px_rgb(91_33_182/0.9),inset_0_1px_0_rgb(255_255_255/0.18)]" />}
@@ -152,48 +152,48 @@ function outcomeSummary(action: AssistantAction) {
 const money = (value: number) => value.toLocaleString("en-MY", { maximumFractionDigits: 0 });
 
 const panel = "mx-4 mt-3 rounded-2xl bg-brand-50/70 px-3.5 py-3 ring-1 ring-inset ring-brand-100 dark:bg-[#7c3aed]/[0.18] dark:ring-[#a78bfa]/40";
-const eyebrow = "text-[10.5px] font-medium text-brand-700 dark:font-semibold dark:text-[#c4b5fd]";
+const eyebrow = "text-[11.5px] font-medium text-brand-700 dark:font-semibold dark:text-[#c4b5fd]";
 const REVIEW: Record<string, string> = { priority_review: "Priority review", standard_review: "Standard review", lower_match: "Lower match", requirement_check: "Requirement check", processing_issue: "Processing issue" };
 const FIT: Record<string, string> = { strong_potential: "Strong potential", potential_fit: "Potential fit", limited_fit: "Limited fit" };
 const score = (value: string | null | undefined) => value == null ? "—" : Number(value).toLocaleString("en-MY", { maximumFractionDigits: 1 });
 
 /** Generated questions, numbered; the first five show, the rest expand. */
 function QuestionsResult({ value }: { value: NonNullable<ActionProgress["questions"]> }) {
-  const item = (q: { question: string; topic: string }, i: number) => <li key={i} className="flex gap-2.5 text-[12.5px] leading-5 text-slate-700 dark:text-white/80">
-    <span aria-hidden className="mt-0.5 grid size-[1.1rem] shrink-0 place-items-center rounded-full bg-white text-[10px] font-semibold tabular-nums text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-[#a78bfa]/20 dark:text-[#ddd6fe] dark:ring-[#a78bfa]/30">{i + 1}</span>
-    <span className="min-w-0">{q.question}{q.topic && <span className="ml-1.5 whitespace-nowrap text-[10.5px] text-slate-400">· {q.topic}</span>}</span>
+  const item = (q: { question: string; topic: string }, i: number) => <li key={i} className="flex gap-2.5 text-[13.5px] leading-5 text-slate-700 dark:text-white/80">
+    <span aria-hidden className="mt-0.5 grid size-[1.1rem] shrink-0 place-items-center rounded-full bg-white text-[11px] font-semibold tabular-nums text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-[#a78bfa]/20 dark:text-[#ddd6fe] dark:ring-[#a78bfa]/30">{i + 1}</span>
+    <span className="min-w-0">{q.question}{q.topic && <span className="ml-1.5 whitespace-nowrap text-[11.5px] text-slate-400">· {q.topic}</span>}</span>
   </li>;
   return <div className={panel}>
     <p className={eyebrow}>{value.length} interview {value.length === 1 ? "question" : "questions"} · draft</p>
     <ol className="mt-2 space-y-2">{value.slice(0, 5).map(item)}</ol>
-    {value.length > 5 && <details className="mt-2"><summary className="cursor-pointer text-[11.5px] font-medium text-brand-700 dark:text-[#c4b5fd]">Show {value.length - 5} more</summary>
+    {value.length > 5 && <details className="mt-2"><summary className="cursor-pointer text-[12.5px] font-medium text-brand-700 dark:text-[#c4b5fd]">Show {value.length - 5} more</summary>
       <ol start={6} className="mt-2 space-y-2">{value.slice(5).map((q, i) => item(q, i + 5))}</ol></details>}
-    <p className="mt-2.5 text-[11.5px] text-slate-500">Review, edit and save them in the Interview tab.</p>
+    <p className="mt-2.5 text-[12.5px] text-slate-500">Review, edit and save them in the Interview tab.</p>
   </div>;
 }
 
 function VacancyResult({ value }: { value: NonNullable<ActionProgress["vacancy"]> }) {
   const list = (label: string, items: string[], total: number) => items.length > 0 && <div className="mt-2.5">
-    <p className="text-[10.5px] font-medium text-slate-500">{label}</p>
-    <ul className="mt-1 space-y-1">{items.map((text, i) => <li key={i} className="flex gap-2 text-[12px] leading-5 text-slate-700 dark:text-white/80"><span aria-hidden className="mt-[0.55rem] size-1 shrink-0 rounded-full bg-brand-400" />{text}</li>)}</ul>
-    {total > items.length && <p className="mt-1 text-[11px] text-slate-400">+{total - items.length} more</p>}
+    <p className="text-[11.5px] font-medium text-slate-500">{label}</p>
+    <ul className="mt-1 space-y-1">{items.map((text, i) => <li key={i} className="flex gap-2 text-[13px] leading-5 text-slate-700 dark:text-white/80"><span aria-hidden className="mt-[0.55rem] size-1 shrink-0 rounded-full bg-brand-400" />{text}</li>)}</ul>
+    {total > items.length && <p className="mt-1 text-[12px] text-slate-400">+{total - items.length} more</p>}
   </div>;
   return <div className={panel}>
     <p className={eyebrow}>Revised draft · not applied</p>
     <p className="mt-0.5 text-[14px] font-semibold text-slate-900 dark:text-white">{value.title}</p>
-    {value.about && <p className="mt-1 text-[12px] leading-5 text-slate-600 dark:text-white/70">{value.about}</p>}
+    {value.about && <p className="mt-1 text-[13px] leading-5 text-slate-600 dark:text-white/70">{value.about}</p>}
     {list("Responsibilities", value.responsibilities, value.responsibility_count)}
     {list("Essential requirements", value.requirements, value.requirement_count)}
-    <p className="mt-2.5 text-[11.5px] text-slate-500">Compare and apply it in the vacancy studio.</p>
+    <p className="mt-2.5 text-[12.5px] text-slate-500">Compare and apply it in the vacancy studio.</p>
   </div>;
 }
 
 function RecommendationResult({ value }: { value: NonNullable<ActionProgress["recommendation"]> }) {
   return <div className={panel}>
     <p className={eyebrow}>New AI recommendation · needs your review</p>
-    <p className="mt-0.5 text-[15px] font-semibold text-slate-900 dark:text-white">{REVIEW[value.category ?? ""] ?? "Recommendation ready"}</p>
-    {value.rationale && <p className="mt-1 text-[12px] leading-5 text-slate-600 dark:text-white/70"><EmphasizedText text={value.rationale} /></p>}
-    <p className="mt-2 text-[11.5px] text-slate-500">{value.strengths} {value.strengths === 1 ? "strength" : "strengths"} · {value.gaps} {value.gaps === 1 ? "gap" : "gaps"} cited</p>
+    <p className="mt-0.5 text-[16px] font-semibold text-slate-900 dark:text-white">{REVIEW[value.category ?? ""] ?? "Recommendation ready"}</p>
+    {value.rationale && <p className="mt-1 text-[13px] leading-5 text-slate-600 dark:text-white/70"><EmphasizedText text={value.rationale} /></p>}
+    <p className="mt-2 text-[12.5px] text-slate-500">{value.strengths} {value.strengths === 1 ? "strength" : "strengths"} · {value.gaps} {value.gaps === 1 ? "gap" : "gaps"} cited</p>
   </div>;
 }
 
@@ -202,22 +202,22 @@ function MatchingResult({ value }: { value: NonNullable<ActionProgress["matching
   return <div className={panel}>
     <p className={eyebrow}>New screening score</p>
     <p className="mt-0.5 text-xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">{score(complete ? value.final_total : value.earned_points)}<span className="ml-1 text-xs font-medium text-slate-500">/ 100</span></p>
-    <p className="mt-1 text-[11.5px] text-slate-500">{complete ? `All ${value.criteria} criteria assessed.` : `Partial: ${score(value.assessed_weight)}% of criteria weight assessed so far.`} Scores support review; they don&apos;t decide.</p>
+    <p className="mt-1 text-[12.5px] text-slate-500">{complete ? `All ${value.criteria} criteria assessed.` : `Partial: ${score(value.assessed_weight)}% of criteria weight assessed so far.`} Scores support review; they don&apos;t decide.</p>
   </div>;
 }
 
 function CandidatesResult({ value }: { value: NonNullable<ActionProgress["candidates"]> }) {
-  if (value.evaluated === 0) return <div className="mx-4 mt-3 rounded-2xl bg-slate-50/80 px-3.5 py-3 text-[12.5px] leading-5 text-slate-600 ring-1 ring-inset ring-slate-200/60 dark:bg-white/[0.03] dark:text-white/70 dark:ring-white/10">
+  if (value.evaluated === 0) return <div className="mx-4 mt-3 rounded-2xl bg-slate-50/80 px-3.5 py-3 text-[13.5px] leading-5 text-slate-600 ring-1 ring-inset ring-slate-200/60 dark:bg-white/[0.03] dark:text-white/70 dark:ring-white/10">
     No past applicants with comparable evidence were evaluated for this vacancy.</div>;
   return <div className={panel}>
     <p className={eyebrow}>{value.evaluated} of {value.total} past applicants evaluated</p>
     <div className="mt-1.5 flex flex-wrap gap-1.5">{Object.entries(value.counts).filter(([, n]) => n > 0).map(([key, n]) =>
-      <span key={key} className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-inset ring-slate-200/80 dark:bg-white/10 dark:text-white/80 dark:ring-white/10">{FIT[key] ?? key} <span className="tabular-nums text-slate-400">{n}</span></span>)}</div>
-    <ol className="mt-2.5 space-y-1.5">{value.top.map(row => <li key={row.application_id} className="flex items-center justify-between gap-3 text-[12.5px]">
-      <span className="min-w-0 truncate text-slate-700 dark:text-white/80">Application {row.application_id} <span className="text-[11px] text-slate-400">· {FIT[row.category ?? ""] ?? "Unrated"}</span></span>
-      <span className="shrink-0 font-semibold tabular-nums text-slate-900 dark:text-white">{score(row.score)}<span className="text-[10.5px] font-normal text-slate-400">/100</span></span>
+      <span key={key} className="rounded-full bg-white px-2 py-0.5 text-[12px] font-medium text-slate-700 ring-1 ring-inset ring-slate-200/80 dark:bg-white/10 dark:text-white/80 dark:ring-white/10">{FIT[key] ?? key} <span className="tabular-nums text-slate-400">{n}</span></span>)}</div>
+    <ol className="mt-2.5 space-y-1.5">{value.top.map(row => <li key={row.application_id} className="flex items-center justify-between gap-3 text-[13.5px]">
+      <span className="min-w-0 truncate text-slate-700 dark:text-white/80">Application {row.application_id} <span className="text-[12px] text-slate-400">· {FIT[row.category ?? ""] ?? "Unrated"}</span></span>
+      <span className="shrink-0 font-semibold tabular-nums text-slate-900 dark:text-white">{score(row.score)}<span className="text-[11.5px] font-normal text-slate-400">/100</span></span>
     </li>)}</ol>
-    <p className="mt-2.5 text-[11.5px] text-slate-500">Provisional evidence comparison. Interest and availability are unconfirmed.</p>
+    <p className="mt-2.5 text-[12.5px] text-slate-500">Provisional evidence comparison. Interest and availability are unconfirmed.</p>
   </div>;
 }
 
@@ -234,7 +234,7 @@ function Outcome({ progress }: { progress: ActionProgress }) {
 
 /** The researched range, shown in the card once the job finishes. */
 function SalaryResult({ value }: { value: SalaryOutcome }) {
-  if (value.status !== "proposal" || value.minimum == null || value.maximum == null) return <div className="mx-4 mt-3 rounded-2xl bg-amber-50/80 px-3.5 py-3 text-[12.5px] leading-5 text-amber-900 ring-1 ring-inset ring-amber-200/70 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20">
+  if (value.status !== "proposal" || value.minimum == null || value.maximum == null) return <div className="mx-4 mt-3 rounded-2xl bg-amber-50/80 px-3.5 py-3 text-[13.5px] leading-5 text-amber-900 ring-1 ring-inset ring-amber-200/70 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20">
     {value.issue
       ? `The AI's range was not accepted: it relied on a source that did not qualify, and only ${value.sources}${value.required ? ` of ${value.required}` : ""} required comparable sources did. ${value.market ? "Try a wider experience range or a broader title." : "The evidence is saved; review it in the vacancy studio or research again."}`
       : "Not enough comparable base-pay evidence was found to estimate a range. Try a wider experience range or check again later."}
@@ -242,8 +242,8 @@ function SalaryResult({ value }: { value: SalaryOutcome }) {
   return <div className={panel}>
     <p className={eyebrow}>Estimated market range · base pay</p>
     <p className="mt-0.5 text-xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">{value.currency} {money(value.minimum)}–{money(value.maximum)}<span className="ml-1 text-xs font-medium text-slate-500">/ {value.period}</span></p>
-    <p className="mt-1 text-[11.5px] text-slate-500 dark:text-white/60">AI estimate from {value.sources} comparable public {value.sources === 1 ? "source" : "sources"}{value.as_of ? ` · ${value.as_of}` : ""}. {value.market ? "For reference only; not linked to a vacancy." : "Review and apply it in the vacancy studio."}</p>
-    {value.summary && <p className="mt-2 text-[12px] leading-5 text-slate-600 dark:text-white/80"><EmphasizedText text={value.summary} /></p>}
+    <p className="mt-1 text-[12.5px] text-slate-500 dark:text-white/60">AI estimate from {value.sources} comparable public {value.sources === 1 ? "source" : "sources"}{value.as_of ? ` · ${value.as_of}` : ""}. {value.market ? "For reference only; not linked to a vacancy." : "Review and apply it in the vacancy studio."}</p>
+    {value.summary && <p className="mt-2 text-[13px] leading-5 text-slate-600 dark:text-white/80"><EmphasizedText text={value.summary} /></p>}
     <SalarySources value={value} />
   </div>;
 }
@@ -259,7 +259,7 @@ function SalarySources({ value }: { value: SalaryOutcome }) {
   return <div className="mt-3 border-t border-brand-100 pt-2.5 dark:border-[#a78bfa]/25">
     <p className={eyebrow}>Sources used</p>
     <ol className="mt-1.5 space-y-1.5">
-      {rows.map((row, index) => <li key={row.url + index} className="flex min-w-0 items-baseline gap-2 text-[12px] leading-5">
+      {rows.map((row, index) => <li key={row.url + index} className="flex min-w-0 items-baseline gap-2 text-[13px] leading-5">
         <span className="w-3.5 shrink-0 text-right tabular-nums text-slate-400 dark:text-[#c4b5fd]/80">{index + 1}</span>
         <span className="min-w-0 flex-1">
           <a href={row.url} target="_blank" rel="noopener noreferrer" title={row.title}
@@ -267,7 +267,7 @@ function SalarySources({ value }: { value: SalaryOutcome }) {
             <span className="truncate">{row.title}</span>
             <ArrowUpRight aria-hidden className="size-3 shrink-0 self-center text-slate-400 group-hover:text-brand-600 dark:text-[#c4b5fd]" />
           </a>
-          <span className="block truncate text-[11px] text-slate-500 dark:text-white/60">{row.site}{band(row) ? ` · ${band(row)} / ${value.period}` : ""}</span>
+          <span className="block truncate text-[12px] text-slate-500 dark:text-white/60">{row.site}{band(row) ? ` · ${band(row)} / ${value.period}` : ""}</span>
         </span>
       </li>)}
     </ol>
@@ -330,13 +330,13 @@ export function ActionCard({ action, onChange }: { action: AssistantAction; onCh
         <p className="text-[13.5px] font-semibold text-slate-900 dark:text-white">{action.title}</p>
         <p className="mt-0.5 truncate text-xs text-slate-500" title={action.subject}>{action.subject}</p>
       </div>
-      {status && <span className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[10.5px] font-semibold ring-1 ring-inset", status.tone)}>{status.icon}{status.label}</span>}
+      {status && <span className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-semibold ring-1 ring-inset", status.tone)}>{status.icon}{status.label}</span>}
     </div>
 
     {action.details.length > 0 && <dl className="mx-4 grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-2xl bg-slate-50/80 px-3.5 py-3 ring-1 ring-inset ring-slate-200/60 dark:bg-white/[0.03] dark:ring-white/10">
       {action.details.map(item => <div key={item.label} className="min-w-0">
-        <dt className="text-[10.5px] font-medium text-slate-500">{item.label}</dt>
-        <dd className="mt-0.5 truncate text-[12.5px] font-semibold text-slate-800 dark:text-white/90" title={item.value}>{item.value}</dd>
+        <dt className="text-[11.5px] font-medium text-slate-500">{item.label}</dt>
+        <dd className="mt-0.5 truncate text-[13.5px] font-semibold text-slate-800 dark:text-white/90" title={item.value}>{item.value}</dd>
       </div>)}
     </dl>}
 
@@ -353,7 +353,7 @@ export function ActionCard({ action, onChange }: { action: AssistantAction; onCh
       : <motion.div key="closed" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
         {action.progress && <Outcome progress={action.progress} />}
         <div className="flex items-center justify-between gap-3 px-4 pb-4 pt-3">
-        <p role="status" className={cn("flex min-w-0 items-center gap-2 text-[12.5px] leading-5", action.progress?.status === "failed" ? "text-red-700 dark:text-red-300" : "text-slate-600 dark:text-white/70")}>
+        <p role="status" className={cn("flex min-w-0 items-center gap-2 text-[13.5px] leading-5", action.progress?.status === "failed" ? "text-red-700 dark:text-red-300" : "text-slate-600 dark:text-white/70")}>
           {running && <Spinner />}
           {action.status === "confirmed" ? outcomeSummary(action) : action.status === "expired" ? "This card expired. Ask again for a fresh one." : "Nothing was changed."}
         </p>

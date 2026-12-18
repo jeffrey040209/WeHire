@@ -5,6 +5,7 @@ execute solely when the owning staff member confirms them through the API.
 """
 
 import json
+import re
 from pydantic import ValidationError
 from langsmith import tracing_context
 from langchain_core.messages import AIMessage, ToolMessage
@@ -80,7 +81,13 @@ def validation_feedback(error):
     return [{"type": "invalid_model_output"}]
 
 
-def validate_answer(content, allowed_refs, *, prepared_card=False):
+def conversational(answer, consulted):
+    """A short reply with no figures, written before any tool was consulted, can hold no database finding
+    (greetings, thanks, "how can I help?"). Models sometimes label these factual; they are clarifications."""
+    return not consulted and len(answer.answer) <= 300 and not re.search(r"\d", answer.answer)
+
+
+def validate_answer(content, allowed_refs, *, prepared_card=False, consulted=True):
     answer = AssistantAnswer.model_validate_json(content)
     seen = set()
     for index, identifier in enumerate(answer.reference_ids):
@@ -96,7 +103,9 @@ def validate_answer(content, allowed_refs, *, prepared_card=False):
     # A reply about a card prepared this turn is grounded by the card itself; a market salary card
     # has no vacancy or application to cite.
     if answer.kind == "factual" and not answer.reference_ids and not prepared_card:
-        raise AnswerValidationError("assistant_references_required", ["reference_ids"])
+        if not conversational(answer, consulted):
+            raise AnswerValidationError("assistant_references_required", ["reference_ids"])
+        answer = answer.model_copy(update={"kind": "clarification"})
     # A clarification may cite the verified records it asks staff to choose between (for example
     # "which of these vacancies?"). An unsupported-request reply makes no claims, so any citations
     # are dropped instead of failing the whole turn.
@@ -177,7 +186,7 @@ def run(context, snapshot, history, execute, *, provider=None):
                     raise AnswerValidationError("assistant_mixed_answer_tools", [])
                 answer = validate_answer(
                     json.dumps(calls[0]["args"], ensure_ascii=False), allowed_refs,
-                    prepared_card=bool(proposals),
+                    prepared_card=bool(proposals), consulted=executed > 0,
                 )
                 observed.finish("completed", "passed")
                 return AssistantResult(

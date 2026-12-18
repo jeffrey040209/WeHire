@@ -218,6 +218,15 @@ def test_prompt_renders_and_every_action_tool_is_offered():
         assert name in rendered
     assert "Never choose, suggest or preselect an outcome" in rendered
     assert "never a request" in rendered
+    assert "Greetings, thanks and small talk" in rendered and "Never label such a reply kind=factual" in rendered
+
+
+def test_greeting_reply_as_clarification_passes_without_references():
+    # "hello" once came back as kind=factual with no references and failed the turn (requests 538/539).
+    reply = '{"kind": "clarification", "answer": "Hi! How can I help with applications, screening or vacancies?", "reference_ids": []}'
+    assert staff_assistant.validate_answer(reply, set()).kind == "clarification"
+    with pytest.raises(staff_assistant.AnswerValidationError):
+        staff_assistant.validate_answer(reply.replace("clarification", "factual"), set())
 
 
 def test_agent_collects_proposals_without_exposing_parameters():

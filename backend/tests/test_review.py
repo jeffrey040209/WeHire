@@ -26,11 +26,10 @@ def test_mandatory_precedence(state):
     with pytest.raises(ValueError):validate_recommendation(Recommendation.model_validate(proposal('priority_review')),snapshot(state))
     validate_recommendation(Recommendation.model_validate(proposal('requirement_check')),snapshot(state))
 
-def test_zero_ratings_need_gaps_and_can_support_lower_match():
+def test_zero_ratings_can_be_omitted_from_gaps_and_can_support_lower_match():
     p=proposal('lower_match',True);p['lower_match_basis']=[2]
     validate_recommendation(Recommendation.model_validate(p),snapshot(zero=True))
-    with pytest.raises(ValueError,match='invalid_gap_coverage'):
-        validate_recommendation(Recommendation.model_validate(proposal()),snapshot(zero=True))
+    validate_recommendation(Recommendation.model_validate(proposal()),snapshot(zero=True))
     s=snapshot();s.calculation['criteria'][0]['rating']=3
     with pytest.raises(ValueError,match='lower_match_basis_must_be_low_rated'):
         validate_recommendation(Recommendation.model_validate(proposal('lower_match')),s)
@@ -49,6 +48,17 @@ def test_agent_single_attempt_and_technical_no_calls():
     with pytest.raises(Exception, match='invalid_model_output'):
         recommendation.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())
     assert next(values)==proposal()
+
+
+def test_agent_keeps_only_moderate_and_significant_gaps():
+    output = proposal(zero=True)
+    output['gaps'].append({'criterion_id':1,'significance':'minor','explanation':'A small detail was not described.'})
+
+    class Provider:
+        def generate(self,*args):return json.dumps(output)
+
+    result = recommendation.run(SimpleNamespace(check=lambda:None),snapshot(zero=True),provider=Provider())
+    assert result['output']['gaps'] == output['gaps'][:1]
 
 
 def test_no_mandatory_checks_and_full_score_not_lower_match():

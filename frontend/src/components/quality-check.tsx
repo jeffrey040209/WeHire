@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { ScanSearch } from "lucide-react";
-import { CitedEvidence, Citation, SectionLabel } from "@/components/ui/evidence";
+import { CitedEvidence, Citation } from "@/components/ui/evidence";
+import { SectionHeading } from "@/components/ui/section-heading";
 import { Alert, Badge } from "@/components/ui/feedback";
 import { buttonClass } from "@/components/ui/styles";
 import { adminRequest as request } from "@/lib/admin-api";
@@ -42,15 +43,12 @@ export function QualityCheck({ applicationId, recommendationId, canRun, quality,
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
 
-  const [tone, label] = current ? verdicts[current.verdict] : ["neutral", active ? "Checking" : "Not checked"] as const;
+  const [tone, label] = current ? verdicts[current.verdict] : ["neutral", active ? "Checking…" : "Not checked yet"] as const;
   return <div className="space-y-3">
-    <SectionLabel icon={<ScanSearch />} count={current?.issues.length || undefined}>Quality check</SectionLabel>
+    <SectionHeading title="Quality check" tone={tone} status={current?.issues.length ? `${label}, ${current.issues.length} ${current.issues.length === 1 ? "issue" : "issues"}` : label} />
     <div className="space-y-4 rounded-2xl border border-slate-200/70 bg-white/50 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={tone} dot={active}>{label}</Badge>
-          {current?.round === 1 && <span className="text-xs text-slate-500">After one automatic rerun</span>}
-        </div>
+        <p className="text-xs text-slate-500">{current?.round === 1 ? "After one automatic rerun" : current ? "Latest check of the current recommendation" : active ? "Checking the current recommendation…" : "Not checked yet"}</p>
         <button type="button" disabled={!canRun || busy || active} onClick={() => void run()} className={buttonClass({ variant: "secondary", size: "sm" })}>
           <ScanSearch aria-hidden />{current ? "Check again" : "Run quality check"}
         </button>

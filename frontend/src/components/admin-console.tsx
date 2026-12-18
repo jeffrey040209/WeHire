@@ -10,8 +10,9 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from "react";
 import { ApplicationArtifacts } from "@/components/assessment-results";
+import { JobTitleField } from "@/components/job-title-field";
 import { SignOut } from "@/components/sign-out";
 import { Brand } from "@/components/ui/brand";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
@@ -32,9 +33,23 @@ import { RecordId } from "@/components/ui/record-id";
 
 export type Section = "users" | "vacancies" | "assignments" | "applications";
 type ScreeningScore = { final_total: string | null; earned_points: string; assessed_weight: string; status: string };
-type ScoreScope = { configuration_id: number; vacancy_id: number; title: string; version: number };
-type Row = { vacancy_status?: "draft" | "approved" | "archived"; screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number | null; is_external?: boolean; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
+type ScoreScope = { configuration_id: number; vacancy_id: number; title: string; version: number; is_external?: boolean; vacancy_archived?: boolean };
+type Row = { vacancy_archived?: boolean; vacancy_status?: "draft" | "approved" | "archived"; screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number | null; is_external?: boolean; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
 type Page = { items: Row[]; total: number; score_scopes?: ScoreScope[] };
+/** Scorecard filter row. The styled picker (Chromium customizable select) shows badges; the closed field
+ *  and native menus show option text, where visually hidden commas keep "Title, External, Archived".
+ *  Same-title rows are told apart by scorecard version (one vacancy) or vacancy ID (separate vacancies). */
+function ScopeOption({ scope, all }: { scope: ScoreScope; all: ScoreScope[] }) {
+  const twins = all.filter(other => other.title === scope.title && other.configuration_id !== scope.configuration_id);
+  const notes = [twins.some(other => other.vacancy_id === scope.vacancy_id) && `scorecard v${scope.version}`,
+    twins.some(other => other.vacancy_id !== scope.vacancy_id) && `ID ${scope.vacancy_id}`].filter(Boolean);
+  const name = notes.length ? `${scope.title} (${notes.join(", ")})` : scope.title;
+  const tags = [scope.is_external && "External", scope.vacancy_archived && "Archived"].filter((tag): tag is string => Boolean(tag));
+  return <option value={scope.configuration_id}>
+    <span className="min-w-0 truncate">{name}</span>
+    {tags.length > 0 && <span className="ml-auto flex shrink-0 gap-1.5">{tags.map(tag => <Fragment key={tag}><span className="sr-only">, </span><Badge tone="neutral" className="text-[0.7rem]">{tag}</Badge></Fragment>)}</span>}
+  </option>;
+}
 const applicationActionClass = "inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 [&_svg]:size-3.5";
 
 function ApplicationScore({ row }: { row: Row }) {
@@ -105,6 +120,7 @@ function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolea
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [role, setRole] = useState("hr");
+  const [vacancyTitle, setVacancyTitle] = useState(state.row?.title ?? "");
   const [confirm, confirmDialog] = useConfirm();
   const titles: Record<Mode, string> = { user: "Create account", password: "Set password", roles: "Manage roles", vacancy: "Create vacancy", "edit-vacancy": "Edit vacancy", assignment: "Assign staff to vacancy" };
   const dialogIcons: Record<Mode, ReactNode> = { user: <UserPlus />, password: <KeyRound />, roles: <UserCog />, vacancy: <BriefcaseBusiness />, "edit-vacancy": <Pencil />, assignment: <Link2 /> };
@@ -170,7 +186,9 @@ function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolea
           </div>
         </>}
         {state.mode === "vacancy" && <ExternalVacancySwitch disabled={pending} />}
-        {["vacancy", "edit-vacancy"].includes(state.mode) && <TextField name="title" label="Vacancy title" icon={<BriefcaseBusiness />} required maxLength={200} defaultValue={state.row?.title ?? ""} hint={state.mode === "vacancy" ? studio ? "Next, you will set up the job description, scorecard and approval in the vacancy studio." : "Staff assigned to this vacancy set up the job description, scorecard and approval in the vacancy studio." : "Changes the vacancy title only."} />}
+        {state.mode === "vacancy" && <JobTitleField label="Vacancy title" value={vacancyTitle} onChange={setVacancyTitle} source="/admin/vacancies" disabled={pending}
+          hint={studio ? "Next, you will set up the job description, scorecard and approval in the vacancy studio." : "Staff assigned to this vacancy set up the job description, scorecard and approval in the vacancy studio."} />}
+        {state.mode === "edit-vacancy" && <TextField name="title" label="Vacancy title" icon={<BriefcaseBusiness />} required maxLength={200} defaultValue={state.row?.title ?? ""} hint="Changes the vacancy title only." />}
         {state.mode === "assignment" && <RecordPicker name="user_id" label="Staff member" resource="users" kind="staff" />}
         {state.mode === "assignment" && <RecordPicker name="vacancy_id" label="Vacancy" resource="vacancies" />}
         <FormMessage message={error} />
@@ -186,7 +204,8 @@ function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolea
 
 function StatusBadge({ row }: { row: Row }) {
   // Vacancies: staff archive (read-only) and never-approved drafts are not "Active".
-  return row.deleted_at || row.vacancy_status === "archived" ? <Badge tone="neutral" dot>Archived</Badge>
+  // Applications of an archived vacancy count as archived too (hidden unless "Include archived").
+  return row.deleted_at || row.vacancy_status === "archived" || row.vacancy_archived ? <Badge tone="neutral" dot>Archived</Badge>
     : row.vacancy_status === "draft" ? <Badge tone="warning" dot>Draft</Badge> : row.is_active === false ? <Badge tone="warning" dot>Disabled</Badge> : <Badge tone="success" dot>Active</Badge>;
 }
 
@@ -209,7 +228,10 @@ function RecordSummary({ row, section }: { row: Row; section: Section }) {
 
       </> : section === "applications" && recordHref(row, section) ? <Link href={recordHref(row, section)!} aria-label={`View screening results for ${row.email ?? `application ${row.id}`}`} className="rounded font-medium text-slate-900 underline-offset-4 [overflow-wrap:anywhere] hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{row.email ?? `Application ${row.id}`}</Link> : <p className="font-medium text-slate-900 [overflow-wrap:anywhere]">{row.email ?? row.title}</p>}
       {row.vacancy_title && <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-700"><BriefcaseBusiness aria-hidden className="size-3.5 shrink-0" /><span className="break-words">{row.vacancy_title}</span>{row.vacancy_id != null && <RecordId value={row.vacancy_id} className="text-[0.68rem]" />}</p>}
-      {row.is_external && <Badge tone="neutral" className="mt-1.5 text-[0.7rem]">External screening</Badge>}
+      {(row.is_external || row.vacancy_archived) && <div className="mt-1.5 flex flex-wrap gap-1">
+        {row.is_external && <Badge tone="neutral" className="text-[0.7rem]">External screening</Badge>}
+        {row.vacancy_archived && <Badge tone="neutral" className="text-[0.7rem]">Archived vacancy</Badge>}
+      </div>}
       {row.roles && <div className="mt-1.5 flex flex-wrap gap-1">{row.roles.map(role => <Badge key={role} tone="neutral" className="text-[0.7rem]">{roleLabel(role)}</Badge>)}{row.is_admin && <Badge tone="brand" className="text-[0.7rem]"><ShieldCheck aria-hidden className="size-3" />administrator</Badge>}</div>}
     </div>
   </div>;
@@ -419,7 +441,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
           </div>
 
           {section==="applications"&&<div className="flex flex-wrap gap-4 border-b border-slate-200 p-4">
-           <label className="text-xs font-medium">Vacancy / scorecard<select aria-label="Filter vacancy scorecard" className={cn(inputClass,"mt-1 h-10 min-w-48")} value={scoreScope} onChange={e=>{setScoreScope(e.target.value);if(!appliedOrder)setSortOrder(e.target.value ? "desc" : "default");setPage(0);}}><option value="">All vacancies</option>{scoreScopes.map(scope=><option key={scope.configuration_id} value={scope.configuration_id}>{scope.title}{scoreScopes.filter(other=>other.title===scope.title).length>1?` (scorecard v${scope.version})`:""}</option>)}</select></label>
+           <label className="text-xs font-medium">Vacancy / scorecard<select aria-label="Filter vacancy scorecard" className={cn(inputClass,"mt-1 h-10 min-w-48")} value={scoreScope} onChange={e=>{setScoreScope(e.target.value);if(!appliedOrder)setSortOrder(e.target.value ? "desc" : "default");setPage(0);}}><option value="">All vacancies</option>{scoreScopes.map(scope=><ScopeOption key={scope.configuration_id} scope={scope} all={scoreScopes}/>)}</select></label>
            <label className="text-xs font-medium">Sort by<select aria-label="Sort applications" className={cn(inputClass,"mt-1 h-10 min-w-40")} value={sortOrder} onChange={e=>{setSortOrder(e.target.value);setPage(0);}}><option value="default">Application order</option><option value="applied-desc">Applied date: newest first</option><option value="applied-asc">Applied date: oldest first</option><option value="desc" disabled={!scoreScope}>Score: highest first</option><option value="asc" disabled={!scoreScope}>Score: lowest first</option></select></label>
            <label className="text-xs font-medium">AI recommendation<select aria-label="Filter AI recommendation" className={cn(inputClass,"mt-1 h-10 min-w-48")} value={recommendation} onChange={e=>{setRecommendation(e.target.value);setPage(0);}}>{['all',...Object.keys(recommendationTones)].map(value=><option key={value} value={value}>{recommendationTones[value]?.label??"All recommendations"}</option>)}</select></label>
            <label className="text-xs font-medium">Decision<select aria-label="Filter decision" className={cn(inputClass,"mt-1 h-10 min-w-40")} value={decision} onChange={e=>{setDecision(e.target.value);setPage(0);}}>{['all',...Object.keys(decisionTones)].map(value=><option key={value} value={value}>{decisionTones[value]?.label??"All decisions"}</option>)}</select></label>

@@ -10,6 +10,7 @@ from app.core.datetime_display import display_datetime
 from app.core.security import now
 from app.crud import vacancies as store
 from app.crud import scorecards as scorecard_store, jobs as job_store
+from app.crud.application_overview import open_application_count
 from app.services import audit
 from app.schemas.vacancy import ConfigurationInput, UpdateRoleBriefInput
 
@@ -149,6 +150,7 @@ def vacancy_view(db, vacancy, *, full=True):
         "details": card_details(approved or draft)}
     if full:
         result["versions"] = [version_view(db, v) for v in versions]
+        result["open_applications"] = open_application_count(db, vacancy.id)
     return result
 
 

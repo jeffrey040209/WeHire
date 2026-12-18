@@ -28,7 +28,17 @@ CATEGORIES = (
 
 
 class Strength(Input):
+    # Short staff-facing label for the strength (not a criterion name); older results have none.
+    title: str | None = Field(default=None, min_length=1, max_length=80)
     explanation: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("title")
+    @classmethod
+    def plain_title(cls, value):
+        """Titles are plain labels: no Markdown emphasis or trailing full stop."""
+        if value is None:
+            return None
+        return value.replace("**", "").replace("__", "").strip().rstrip(".").strip() or None
     citations: list[Citation] = Field(min_length=1, max_length=20)
 
 
@@ -89,17 +99,9 @@ class DecisionRequest(Input):
 
 def validate_recommendation(output, snapshot):
     criteria = {c["criterion_id"]: c for c in snapshot.calculation["criteria"]}
-    # Every criterion rated 0 (or legacy unknown) must be explained as a gap.
-    required = {
-        i for i, c in criteria.items() if c["state"] == "unknown" or c["rating"] == 0
-    }
     gaps = [g.criterion_id for g in output.gaps]
 
-    if (
-        len(gaps) != len(set(gaps))
-        or not set(gaps) <= set(criteria)
-        or not required <= set(gaps)
-    ):
+    if len(gaps) != len(set(gaps)) or not set(gaps) <= set(criteria):
         raise ValueError("invalid_gap_coverage")
 
     ratings = [

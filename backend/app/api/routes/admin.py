@@ -328,12 +328,15 @@ def applications(include_archived: bool = False, recommendation: Literal["all","
     if applied_order:
         applied_at = Application.created_at
         statement = statement.order_by(applied_at.asc() if applied_order == "asc" else applied_at.desc())
+    if not include_archived:
+        # An archived vacancy is closed: its applications leave the default list but are not changed.
+        statement = statement.where(Application.vacancy_id.not_in(application_overview.archived_vacancy_ids()))
     records, total = page(db, statement, Application, include_archived, limit, offset)
     items = []
     for record in records:
         user = get_record(db, User, record.candidate_user_id, archived=True) if record.candidate_user_id else None
         vacancy = get_record(db, Vacancy, record.vacancy_id, archived=True)
-        items.append({"id": record.id, "candidate_user_id": user.id if user else None, "email": user.email if user else record.external_name, "is_external": record.candidate_user_id is None, "vacancy_id": vacancy.id, "vacancy_title": vacancy.title, **dates(record), **application_overview.for_application(db,record.id)})
+        items.append({"id": record.id, "candidate_user_id": user.id if user else None, "email": user.email if user else record.external_name, "is_external": record.candidate_user_id is None, "vacancy_id": vacancy.id, "vacancy_title": vacancy.title, "vacancy_archived": vacancy.status == "archived", **dates(record), **application_overview.for_application(db,record.id)})
     for item in items:
         calculation = application_overview.score_for_application(db, item["id"])
         item["screening_score"] = ({"final_total": calculation.get("final_total"),
@@ -431,7 +434,7 @@ def export_application(application_id: RecordId, format: Literal["csv", "xlsx"] 
                 criterion["name"],
                 "Not assessed" if rating is None else f"{rating} of 4",
                 weighted_score,
-                criterion.get("explanation"),
+                (criterion.get("explanation") or "").replace("**", "") or None,
             ))
         sections.append(("ASSESSMENT DETAILS", assessments))
     sections.append(("KEY RESUME EVIDENCE", [

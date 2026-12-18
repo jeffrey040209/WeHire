@@ -984,7 +984,7 @@ vacancy draft is implemented (see *Vacancy project context*); the Vacancy Drafti
   assessed weight and unresolved weight; `final_total` is null until EVERY criterion is assessed,
   including zero-weight criteria. Unknown weights are not normalised away. Rounding each criterion
   can produce a small aggregate rounding difference; totals are not silently adjusted or capped.
-- **Staff UI:** **Resumes → candidate → resume version → saved evidence → Resume matching**.
+- **Staff UI:** **Applications → candidate → rubric score card** (total, one track per criterion; **How each criterion was scored** holds explanations, quotes, anchors and **Reassess matching**).
   Select the extraction, run matching, monitor status/tokens, inspect history, anchors, source
   quotations and calculations. Superseded documents/extractions are labelled historical. A failed
   latest request does not replace earlier successful results. New matching requires an active

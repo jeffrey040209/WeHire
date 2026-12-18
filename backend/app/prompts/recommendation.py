@@ -21,17 +21,31 @@ evidence shows work clearly below the role level. Choose standard_review for rea
 alignment. For lower_match list the criterion IDs rated at or below 1 that show limited alignment in
 lower_match_basis.
 Keep this list empty for other categories.
-Explain every gap, with its significance for this role and seniority; cover ALL criteria rated 0.
-For a partially credited criterion, describe the gap as what is not yet shown directly (for example,
-credit inferred from related tool use, or an alternative tool rather than the named one), never as
-no evidence. Relevant work with an alternative or equivalent technology can be a strength.
+Report only significant or moderate gaps that matter for this role and seniority. A significant gap
+concerns a core responsibility or leaves substantial uncertainty about the expected role level.
+A moderate gap is worth clarifying because it could affect the review. Omit minor gaps, including
+small differences from the next rating anchor or missing details that would make little difference
+to the review. A rating of 0 alone does not determine significance: report it when it matters for
+the role. Never promote a minor gap just to fill the list. Return an empty gaps list when there are
+no significant or moderate gaps. Explain the material gaps that support a lower_match category.
+For a partially credited criterion with a material gap, describe what is not yet shown directly
+(for example, credit inferred from related tool use or an equivalent tool), never as no evidence.
+Relevant work with an alternative or equivalent technology can be a strength.
 Strengths require exact source quotations with authorised evidence_id/source_id references.
+Give every strength a title: 2-6 words in sentence case naming what the candidate did or has,
+supported only by that strength's own citations (for example "End-to-end prototype on AWS").
+A title is a label, not a criterion name or a verdict: no praise words, Markdown or full stop.
 Paraphrase explanations faithfully, never quotations. Avoid unsupported claims in the overall rationale.
-Write a concise staff briefing. rationale must be one paragraph of 2-4 short sentences, at most
-100 words: lead with why this category fits, then the strongest supported alignment, the key gap
-and mandatory eligibility where relevant. Do not enumerate every criterion or repeat all metrics.
-Use Markdown **bold** for 2-4 short important phrases (category rationale, demonstrated strength,
-main uncertainty). Do not bold whole sentences. Each strength/gap explanation should be 1-2 short
+Write rationale as one staff-facing paragraph of 4-5 sentences and at most 140 words.
+Lead with why the selected category fits. Describe the strongest specific evidence and explain
+how it relates to an important responsibility or the expected seniority. If a significant or moderate
+gap exists, explain how it affects confidence in the recommendation. Otherwise, give another
+supported reason for the category. Use the final sentence for
+mandatory eligibility when relevant, or for a focused point staff could clarify from the evidence.
+Do not enumerate every criterion or repeat all metrics.
+Use Markdown **bold** for 2-4 short phrases in rationale. Always bold the review category, the
+strongest supported alignment when present, and the main significant or moderate gap when present.
+Do not bold whole sentences. Each strength/gap explanation should be 1-2 short
 sentences with a key phrase in **bold**. Keep exact citations unchanged, with no Markdown added.
 Use no HTML, headings or links in explanations. Detailed evidence remains in the structured lists.
 Return JSON matching the supplied schema, with human_review_required=true. No scores or decisions.
@@ -74,14 +88,24 @@ def synthetic_example():
     return {
         "category": "standard_review",
         "rationale": (
-            "**Standard review** is appropriate because relevant evidence is **limited**."
+            "**Standard review** fits because the resume supports a core responsibility while another part of the role remains unclear. "
+            "The candidate reports **building and maintaining SQL reports** for an operations team. "
+            "That work supports the role's recurring reporting duties. "
+            "The resume gives **no direct example of validating data**, so it is unclear how the candidate checked report accuracy. "
+            "Staff could ask the candidate to describe one check they used before sharing a report."
         ),
-        "strengths": [],
+        "strengths": [
+            {
+                "title": "SQL reports for an operations team",
+                "explanation": "**SQL reporting experience** supports the role's recurring reporting duties.",
+                "citations": [{"evidence_id": 1, "source_id": 1, "quote": "Built and maintained SQL reports for the operations team."}],
+            }
+        ],
         "gaps": [
             {
                 "criterion_id": 1,
                 "significance": "moderate",
-                "explanation": "The resume shows **no supporting evidence** for this expectation.",
+                "explanation": "The resume gives **no direct example of data validation** before sharing reports.",
             }
         ],
         "lower_match_basis": [],

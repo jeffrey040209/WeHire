@@ -28,7 +28,8 @@ Report only concrete problems, each as one issue:
 - rating_inconsistency: a rating (criterion_id) does not fit its anchor, its cited evidence or the
   role level (for example internship work rated at a senior anchor, or strong cited evidence rated 0).
 - recommendation_inconsistency: the category, gaps or lower_match basis contradict the ratings,
-  role seniority or minimum experience.
+  role seniority or minimum experience. The recommendation lists only significant or moderate
+  gaps. Omission of a minor gap or a low-rated criterion by itself is not an inconsistency.
 Review ratings by the same evidence standard the screening uses, not a stricter one. These are
 legitimate, not unsupported claims or inconsistencies, when the explanation is honest about them:
 credit inferred from technologies the candidate actually used, credit for alternative or equivalent

@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, FileSearch, FileText, RefreshCw } from "lucide-react";
-import { MatchingPanel } from "@/components/matching-panel";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { FileCard } from "@/components/ui/file-card";
 import { Citation } from "@/components/ui/evidence";
@@ -16,7 +15,7 @@ const labels = { skills: "Skills", employment: "Employment", projects: "Projects
 type Extraction = { base: string; jobs: ExtractionJob[]; evidence: EvidenceResponse | null; readFailed: boolean; error: string };
 
 /**
- * Resume files and evidence extraction for one application. The proof (file, evidence, matching) and
+ * Resume files and evidence extraction for one application. The proof (file, evidence), the matching detail and
  * the tools (extract again, refresh) render in different places of the review, so they share this state.
  */
 export function useApplicationResume(applicationId: number, canExtract: boolean) {
@@ -104,9 +103,9 @@ export function useApplicationResume(applicationId: number, canExtract: boolean)
 }
 export type ApplicationResume = ReturnType<typeof useApplicationResume>;
 
-/** The proof: latest resume file, extraction outcome, saved evidence and the resume matching. */
+/** The proof: latest resume file, extraction outcome and saved evidence. Matching detail lives in the score card. */
 export function ResumeProof({ resume }: { resume: ApplicationResume }) {
-  const { document, files, filesLoading, job, run, loading, running, superseded, readError, canExtract, evidence } = resume;
+  const { document, files, filesLoading, job, run, loading, running, superseded, readError, canExtract } = resume;
   if (filesLoading && !files) return <p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Spinner />Loading resume files…</p>;
   return <div className="space-y-5">
     {files?.error && <Alert>{files.error}</Alert>}
@@ -121,7 +120,6 @@ export function ResumeProof({ resume }: { resume: ApplicationResume }) {
       {run ? <>
         {run.superseded_at_completion && <Alert tone="warning">A newer resume was uploaded before this result finished. Treat this as historical evidence.</Alert>}
         <EvidenceCards key={run.id} run={run} />
-        <MatchingPanel key={`${document.id}:${run.id}`} applicationId={document.application_id} documentId={document.id} extractionId={run.id} enabled={canExtract && !evidence?.superseded} />
       </> : !loading && !running && <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center"><FileSearch aria-hidden className="mx-auto size-9 text-brand-300" /><p className="mt-3 text-sm text-slate-500">No saved evidence for this resume yet. Run evidence extraction from Tools below.</p></div>}
     </>}
   </div>;

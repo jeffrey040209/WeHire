@@ -1,9 +1,9 @@
 import { RotateCw } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { Brand } from "@/components/ui/brand";
 import { Skeleton } from "@/components/ui/feedback";
 import { Reveal } from "@/components/ui/motion";
+import { ReloadLink } from "@/components/ui/reload-link";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
@@ -17,7 +17,7 @@ export function AppHeader({ caption, nav = [], account }: { caption: string; nav
         <div className="flex min-w-0 items-center gap-6">
           <Brand caption={caption} className="shrink-0" />
           {nav.length > 0 && <nav aria-label="Primary" className="hidden items-center gap-1 rounded-full bg-slate-100 p-1 xl:flex">
-            {nav.map(item => <Link key={item.href} href={item.href} aria-current={item.current ? "page" : undefined} className={cn("inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition [&_svg]:size-4", item.current ? "bg-white text-slate-900 shadow-sm ring-1 ring-black/5 dark:bg-white/12 dark:ring-white/10" : "text-slate-500 hover:text-slate-900")}>{item.icon}{item.label}</Link>)}
+            {nav.map(item => <ReloadLink key={item.href} href={item.href} aria-current={item.current ? "page" : undefined} className={cn("inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition [&_svg]:size-4", item.current ? "bg-white text-slate-900 shadow-sm ring-1 ring-black/5 dark:bg-white/12 dark:ring-white/10" : "text-slate-500 hover:text-slate-900")}>{item.icon}{item.label}</ReloadLink>)}
           </nav>}
         </div>
         <div className="flex items-center gap-2">
@@ -26,7 +26,7 @@ export function AppHeader({ caption, nav = [], account }: { caption: string; nav
         </div>
       </div>
       {nav.length > 1 && <nav aria-label="Primary" className="scrollbar-none flex gap-1 overflow-x-auto border-t border-slate-200/70 px-3 py-2 xl:hidden">
-        {nav.map(item => <Link key={item.href} href={item.href} aria-current={item.current ? "page" : undefined} className={cn("inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium [&_svg]:size-4", item.current ? "bg-brand-50 text-brand-700 ring-1 ring-brand-100" : "text-slate-600")}>{item.icon}{item.label}</Link>)}
+        {nav.map(item => <ReloadLink key={item.href} href={item.href} aria-current={item.current ? "page" : undefined} className={cn("inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium [&_svg]:size-4", item.current ? "bg-brand-50 text-brand-700 ring-1 ring-brand-100" : "text-slate-600")}>{item.icon}{item.label}</ReloadLink>)}
       </nav>}
     </div>
   </header>;

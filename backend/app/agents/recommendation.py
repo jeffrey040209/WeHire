@@ -119,6 +119,7 @@ def run(context, snapshot, *, provider=None):
         context.check()
         output = Recommendation.model_validate_json(raw)
         validate_recommendation(output, snapshot)
+        output.gaps = [gap for gap in output.gaps if gap.significance in {"moderate", "significant"}]
         observed.finish("completed", "passed")
         return RecommendationResult(output=output, model_calls=1).model_dump(
             mode="json"

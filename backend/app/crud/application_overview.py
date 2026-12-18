@@ -3,7 +3,7 @@ Assessment records are intentionally absent from these expressions.
 """
 from sqlalchemy import select,func,case,and_,cast,Numeric,exists
 from sqlalchemy.orm import aliased
-from app.models import ApplicationScreeningContext,VacancyConfiguration,Vacancy,EvidenceExtraction,Application,ScreeningRecommendation,ScreeningDecision,ScreeningResult,Document,EligibilitySubmission,ProcessingJob,ScreeningValidation
+from app.models import ApplicationScreeningContext,VacancyConfiguration,Vacancy,EvidenceExtraction,Application,ScreeningRecommendation,ScreeningDecision,ScreeningResult,Document,EligibilitySubmission,ProcessingJob,ScreeningValidation,VacancyLifecycle
 from app.schemas.quality import contradicted as answer_contradicted
 
 SCREENING_IN_PROGRESS = 'screening_in_progress'
@@ -110,14 +110,30 @@ def score_for_application(db, identifier):
     return db.scalar(select(score_expression()).select_from(Application).where(Application.id == identifier))
 
 
+def archived_vacancy_ids():
+    """Staff-archived vacancies: their applications count as archived in the global table."""
+    return select(VacancyLifecycle.vacancy_id).where(VacancyLifecycle.status == "archived")
+
+
+def open_application_count(db, vacancy_id):
+    """Active applications still in play (not reviewed, on hold or shortlisted), i.e. not rejected."""
+    _, decision = labels()
+    return db.scalar(select(func.count()).select_from(Application).where(
+        Application.vacancy_id == vacancy_id, decision != "reject"))
+
+
 def score_scopes(db, include_archived=False):
     query = select(VacancyConfiguration.id.label("configuration_id"), VacancyConfiguration.version,
-        Vacancy.id.label("vacancy_id"), Vacancy.title).join(Vacancy, Vacancy.id == VacancyConfiguration.vacancy_id).join(
+        Vacancy.id.label("vacancy_id"), Vacancy.title,
+        func.coalesce(VacancyLifecycle.is_external, False).label("is_external"),
+        (func.coalesce(VacancyLifecycle.status, "") == "archived").label("vacancy_archived")).join(
+        Vacancy, Vacancy.id == VacancyConfiguration.vacancy_id).outerjoin(
+        VacancyLifecycle, VacancyLifecycle.vacancy_id == Vacancy.id).join(
         ApplicationScreeningContext, ApplicationScreeningContext.configuration_id == VacancyConfiguration.id).join(
         Application, Application.id == ApplicationScreeningContext.application_id).where(
         ApplicationScreeningContext.deleted_at.is_(None), VacancyConfiguration.deleted_at.is_(None),
         Vacancy.deleted_at.is_(None))
     if not include_archived:
-        query = query.where(Application.deleted_at.is_(None))
+        query = query.where(Application.deleted_at.is_(None), Vacancy.id.not_in(archived_vacancy_ids()))
     return [dict(row) for row in db.execute(query.distinct().order_by(Vacancy.title, VacancyConfiguration.id)
         .execution_options(include_deleted=include_archived)).mappings()]

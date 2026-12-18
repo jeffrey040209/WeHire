@@ -16,6 +16,7 @@ import { ScorecardGenerator } from "@/components/scorecard-generator";
 import { UserMenu } from "@/components/user-menu";
 import { ExternalScreening } from "@/components/external-screening";
 import { ExternalVacancySwitch } from "@/components/external-vacancy-switch";
+import { JobTitleField } from "@/components/job-title-field";
 import { VacancyReadyAcknowledgement, useVacancyReadiness, type StepState } from "@/components/vacancy-ready";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
@@ -28,11 +29,16 @@ import { formatDateTime } from "@/lib/datetime";
 import { RecordId } from "@/components/ui/record-id";
 
 const base = "/staff/vacancies";
-const labelClass = "block text-sm font-medium text-slate-700";
 const textareaClass = cn(inputClass, "py-3 leading-6");
 const statusTone = { draft: "warning", approved: "success", archived: "neutral" } as const;
 const selectClass = cn(inputClass, "h-11");
 const tints = ["from-violet-500/20", "from-amber-500/20", "from-sky-500/20", "from-emerald-500/20", "from-fuchsia-500/20"];
+
+/** Archive confirmation: say what happens to applications, and flag ones still awaiting an outcome. */
+function archiveMessage(open: number) {
+  const base = "The vacancy becomes read-only and its applications leave the Applications list (turn on Include archived to see them). Nothing is deleted; versions, assignments and decisions remain available to authorised staff.";
+  return open > 0 ? `${open} ${open === 1 ? "application is" : "applications are"} still open (not reviewed, on hold or shortlisted). ${base}` : base;
+}
 
 export function VacancyWorkspace({ user, initialId }: { user: Identity; initialId: number | null }) {
   const [rows, setRows] = useState<Vacancy[]>([]);
@@ -108,7 +114,13 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
       </>}
     </main>
     <Dialog open={createOpen} onClose={() => { if (!busy) setCreateOpen(false); }} dismissible={!busy} title="Create a vacancy" description="Start with a role title. You can complete the brief and scorecard in your draft." icon={<BriefcaseBusiness />}>
-      <form onSubmit={e => { e.preventDefault(); void create(); }} className="space-y-5"><label className={labelClass}>Role title<input autoFocus required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Senior Backend Engineer" className={cn(inputClass, "mt-2 h-12")} /></label><ExternalVacancySwitch checked={isExternal} onChange={setIsExternal} disabled={busy} /><p className="text-xs leading-5 text-slate-500">Your account is assigned automatically. An administrator can assign HR or additional hiring managers.</p>{error && <Alert>{error}</Alert>}<button disabled={busy || !title.trim()} className={buttonClass({ className: "w-full" })}>{busy ? <Spinner /> : <Plus aria-hidden />}Create draft</button></form>
+      <form onSubmit={e => { e.preventDefault(); void create(); }} className="space-y-5">
+        <JobTitleField label="Role title" value={title} onChange={setTitle} source="/staff/vacancies" autoFocus disabled={busy} />
+        <ExternalVacancySwitch checked={isExternal} onChange={setIsExternal} disabled={busy} />
+        <p className="text-xs leading-5 text-slate-500">Your account is assigned automatically. An administrator can assign HR or additional hiring managers.</p>
+        {error && <Alert>{error}</Alert>}
+        <button disabled={busy || !title.trim()} className={buttonClass({ className: "w-full" })}>{busy ? <Spinner /> : <Plus aria-hidden />}Create draft</button>
+      </form>
     </Dialog>
   </div>;
 }
@@ -349,7 +361,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
               if (record.discarded) onBack(); else accept(record);
             } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
           }} />}
-          {vacancy.status !== "archived" && <SideAction icon={Archive} label="Archive vacancy" hint="Make this vacancy read-only" tone="danger" disabled={busy} onClick={async () => { if (await confirm({ title: "Archive this vacancy?", message: "The vacancy becomes read-only. All versions and assignments remain available to authorised staff.", confirmLabel: "Archive vacancy", tone: "danger" })) void run("/archive", "POST"); }} />}
+          {vacancy.status !== "archived" && <SideAction icon={Archive} label="Archive vacancy" hint="Make this vacancy read-only" tone="danger" disabled={busy} onClick={async () => { if (await confirm({ title: "Archive this vacancy?", message: archiveMessage(vacancy.open_applications ?? 0), confirmLabel: "Archive vacancy", tone: "danger" })) void run("/archive", "POST"); }} />}
           <SideAction icon={ArrowLeft} label="Recruitment workspace" hint="Back to your vacancies" href="/staff" />
         </nav>
       </aside>

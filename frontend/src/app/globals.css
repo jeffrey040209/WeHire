@@ -784,3 +784,17 @@ select:disabled {
   .trail-comet { animation: none; opacity: 0; }
   .progress-grow { animation: none; }
 }
+
+/* Rubric score card: each criterion's track fills once when the card appears. */
+.score-fill { animation: score-fill 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes score-fill { from { width: 0; } }
+.score-dot { animation: score-dot 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes score-dot { from { left: 0; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .score-fill, .score-dot { animation: none; }
+}
+
+/* Job title suggestions: the sheet drops in like the styled <select> menu. */
+.title-suggest { animation: title-suggest 150ms ease-out; transform-origin: top center; }
+@keyframes title-suggest { from { opacity: 0; translate: 0 -0.3rem; scale: 0.985; } }
+@media (prefers-reduced-motion: reduce) { .title-suggest { animation: none; } }

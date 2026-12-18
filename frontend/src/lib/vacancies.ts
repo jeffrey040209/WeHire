@@ -57,6 +57,8 @@ export type Vacancy = {
   id: number; title: string; status: "draft" | "approved" | "archived"; draft_id: number | null;
   approved_version_id: number | null; approved_version: number | null; versions?: Configuration[];
   details?: VacancyDetails | null;
+  /** Active applications not yet rejected (not reviewed, on hold or shortlisted); full view only. */
+  open_applications?: number;
 };
 export function editableBrief(version: Configuration): Brief {
   return {

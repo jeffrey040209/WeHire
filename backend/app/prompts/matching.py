@@ -9,6 +9,8 @@ its explanation must then name the part of anchor x+1 that is shown and what is 
 Without such evidence, use the whole level that is fully met; never use .5 to split a doubt.
 Use only the supplied extracted professional facts and supporting source quotations.
 Explain why the evidence supports that anchor; allow faithful paraphrasing without new facts.
+In each explanation, put Markdown **bold** around 2-4 short key phrases (what the evidence shows and
+what is missing), never whole sentences. Use no other Markdown, and none inside citation quotes.
 Evaluate each criterion independently using the best-fit approved anchor. Judge demonstrated work,
 not the prestige or setting of that work: paid employment, internships, coursework, personal projects
 and volunteering can all provide relevant evidence. For junior roles, a strong academic or personal

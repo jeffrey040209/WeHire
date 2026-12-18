@@ -65,6 +65,27 @@ function ClassicProfile({scores,graphs}:{scores:DiscScores;graphs:Graphs}){
  </>;
 }
 
+/** The written DISC profile: leading factors, a heading and the summary set beside a bar in those factors' colours. */
+function ProfileSummary({scores,label,title,text,note}:{scores:DiscScores;label:string;title:string;text:string;note?:string}){
+ const lead=scores.balanced?[]:(scores.high_factors?.length?scores.high_factors:scores.rank_groups[0]??[]);
+ const leading=lead.map(factor=>scores.factors.find(item=>item.factor===factor)).filter(item=>!!item);
+ const bar=leading.length>1?`linear-gradient(to bottom, ${leading.map(item=>COLORS[item.factor]).join(", ")})`:leading.length?COLORS[leading[0].factor]:"var(--color-brand-500)";
+ return <section aria-label={label} className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white/70 p-5 shadow-[0_1px_2px_rgb(15_23_42/0.04)] sm:p-6 dark:border-white/10 dark:bg-white/5">
+  <span aria-hidden className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-brand-400/10 blur-3xl dark:bg-brand-400/15"/>
+  <div className="relative flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+   {leading.map(item=><span key={item.factor} className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-200 dark:bg-white/10 dark:text-white/85 dark:ring-white/15"><span aria-hidden className="size-1.5 rounded-full" style={{backgroundColor:COLORS[item.factor]}}/>{item.name}</span>)}
+   {scores.balanced&&<span className="inline-flex items-center rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-200 dark:bg-white/10 dark:text-white/85 dark:ring-white/15">Balanced profile</span>}
+   <span className="text-sm font-medium text-slate-500 dark:text-white/60">{label}</span>
+  </div>
+  <h3 className="relative mt-2 text-2xl font-bold tracking-tight text-slate-950 dark:text-white">{title}</h3>
+  <div className="relative mt-4 flex gap-4">
+   <span aria-hidden className="w-1 shrink-0 rounded-full opacity-80" style={{background:bar}}/>
+   <p className="max-w-3xl whitespace-pre-wrap text-[15px] leading-7 text-slate-700 dark:text-white/80"><EmphasizedText text={text} highlights={scores.factors.map(item=>item.name)}/></p>
+  </div>
+  {note&&<p className="relative mt-4 text-xs text-slate-500 dark:text-white/50">{note}</p>}
+ </section>;
+}
+
 /** staff: shows the recruiter profile and role fit (staff only); canRequestFit lets assigned staff start it. */
 export function DiscReport({value,canRequest=false,staff=false,canRequestFit=false,onRefresh}:{value:DiscReportValue;canRequest?:boolean;staff?:boolean;canRequestFit?:boolean;onRefresh?:()=>Promise<void>}){
  const [busy,setBusy]=useState(false),[error,setError]=useState("");const key=useRef<string|null>(null);
@@ -83,9 +104,9 @@ export function DiscReport({value,canRequest=false,staff=false,canRequestFit=fal
   <details className="rounded-xl border border-slate-200/80 p-4"><summary className="cursor-pointer text-sm font-medium">How your scores are calculated</summary><div className="mt-3 space-y-3 text-sm leading-6 text-slate-600"><p>Each statement has a fixed, assumption-based D/I/S/C mapping. A most-like selection adds one; a least-like selection subtracts one. We adjust for the number of statements mapped to each factor.</p><p className="rounded-lg bg-slate-50 p-3 font-mono text-xs">Weight = (1 + (most − least) / mapped statements) / 2<br/>Share = weight / total of four weights × 100</p><p>Percentages use deterministic rounding to total exactly 100.00%. This is an unvalidated WeHire method, not the original 123test scoring key.</p><div className="overflow-x-auto"><table className="w-full text-left text-xs"><caption className="sr-only">Auditable DISC selection counts</caption><thead><tr>{["Factor","Most","Least","Mapped statements"].map(label=><th key={label} className="px-2 py-2 font-medium">{label}</th>)}</tr></thead><tbody>{scores.factors.map(item=><tr key={item.factor}><th scope="row" className="px-2 py-1.5 font-medium">{item.factor}</th><td className="px-2">{item.most}</td><td className="px-2">{item.least}</td><td className="px-2">{item.opportunities}</td></tr>)}</tbody></table></div></div></details>
   </>}
   {staff?<>
-   {(value.role_fit?.fit?.profile??commentary?.overview)&&<section className="rounded-2xl border border-brand-100 bg-brand-50/40 p-5"><h3 className="text-lg font-semibold">Personality profile</h3><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-700"><EmphasizedText text={value.role_fit?.fit?.profile??commentary!.overview} highlights={scores.factors.map(item=>item.name)}/></p>{!value.role_fit?.fit&&<p className="mt-2 text-xs text-slate-500">Written for the candidate. A recruiter summary appears with the role fit.</p>}</section>}
+   {(value.role_fit?.fit?.profile??commentary?.overview)&&<ProfileSummary scores={scores} label="Personality profile" title="How they like to work" text={value.role_fit?.fit?.profile??commentary!.overview} note={value.role_fit?.fit?undefined:"Written for the candidate. A recruiter summary appears with the role fit."}/>}
    {value.role_fit&&<DiscRoleFit applicationId={value.application_id} value={value.role_fit} canRequest={canRequestFit} onRefresh={onRefresh}/>}
-  </>:commentary?<section className="rounded-2xl border border-brand-100 bg-brand-50/40 p-5"><h3 className="text-lg font-semibold">Your DISC personality type</h3><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-700"><EmphasizedText text={commentary.overview} highlights={scores.factors.map(item=>item.name)}/></p></section>
+  </>:commentary?<ProfileSummary scores={scores} label="Your DISC personality type" title="How you like to work" text={commentary.overview}/>
   :<section className="rounded-xl border border-slate-200/70 p-4"><h4 className="font-medium">Your DISC personality type</h4>{pending?<p role="status" className="mt-3 flex items-center gap-2 text-sm text-slate-500"><Spinner/>Preparing your commentary. Your calculated scores are already available.</p>:<><p className="mt-2 text-sm leading-6 text-slate-500">{value.commentary_available?"Generate your DISC personality type interpretation using your saved scores.":"AI commentary is currently unavailable. Your scores and answers remain available."}</p>{canRequest&&value.commentary_available&&<button type="button" disabled={busy} onClick={()=>void generate()} className={buttonClass({variant:"secondary",className:"mt-3"})}>{busy?<Spinner/>:null}{job?.status==="failed"?"Retry AI commentary":"Generate AI commentary"}</button>}</>}{job?.failure_reason&&<Alert className="mt-3" tone="warning">{job.failure_reason} Your scores have not changed.</Alert>}</section>}
   {error&&<Alert>{error}</Alert>}
  </div>;

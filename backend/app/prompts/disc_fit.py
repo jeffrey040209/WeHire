@@ -26,13 +26,13 @@ How to write (for busy recruiters, in the third person, e.g. "The candidate like
   sentence. Do not bold the interview questions.
 
 What to write:
-- profile: three or four short sentences on how the candidate is likely to work and behave.
+- profile: four or five short sentences on how the candidate is likely to work and behave.
 - alignment: how closely that way of working matches what this role asks for day to day, judged
   from the role title, seniority, description and responsibilities.
   strong = the role's main demands suit how the candidate likes to work;
   partial = some demands suit them and others call for a different way of working;
   limited = the role mainly calls for a way of working the candidate shows little of.
-- summary: one or two short sentences explaining the alignment, naming specific tasks of this role.
+- summary: two or three short sentences explaining the alignment, naming specific tasks of this role.
 - strengths: one to four short points, each linking how the candidate works to a concrete task in
   the role.
 - considerations: up to three short points where a task may feel less natural or need support.

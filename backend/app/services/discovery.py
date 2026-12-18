@@ -235,7 +235,7 @@ def evaluation_data(snapshot, output, run):
         for c in calculation["criteria"] if c["rating"] <= 1]
     summary = f"**{CATEGORY_LABELS[category]}** · **{calculation['earned_points']}/100 provisional points**."
     if supported:
-        summary += " " + " ".join(f"**{c['name']}**: {c['explanation'][:350]}" for c in supported)
+        summary += " " + " ".join(f"**{c['name']}**: {c['explanation'].replace('**', '')[:350]}" for c in supported)
     return {"calculation": calculation, "summary": summary, "gaps": gaps,
         "citations": [cite for c in calculation["criteria"] for cite in c["citations"]]}
 

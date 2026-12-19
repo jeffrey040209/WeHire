@@ -54,7 +54,7 @@ export default function SignIn() {
     <p className="mt-1.5 text-sm leading-6 text-slate-500">Sign in with your WeHire account.</p>
 
     <form method="post" onSubmit={submit} className="mt-7 space-y-5" aria-busy={pending}>
-      <TextField id="email" name="email" type="email" label="Email" icon={<Mail />} autoComplete="username" required maxLength={254} placeholder="you@company.com" disabled={pending} />
+      <TextField id="email" name="email" type="email" label="Email" icon={<Mail />} autoComplete="username" required maxLength={254} placeholder="you@example.com" disabled={pending} />
       <PasswordField id="password" name="password" label="Password" icon={<KeyRound />} autoComplete="current-password" required maxLength={1024} disabled={pending} />
       <FormMessage message={error} />
       <SubmitButton pending={pending} pendingLabel="Signing in…">Sign in to WeHire<ArrowRight aria-hidden /></SubmitButton>

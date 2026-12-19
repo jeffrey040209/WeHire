@@ -8,7 +8,7 @@ from app.agents import model_client, scorecard_drafting, evidence_extraction, re
 from app.core.config import Settings
 from app.prompts import scorecard_drafting as scorecard_prompts, evidence_extraction as evidence_prompts, resume_ocr as ocr_prompts
 from app.schemas.scorecard import Proposal
-from app.schemas.evidence import Evidence, SourceSegment, validate_support
+from app.schemas.evidence import IDENTITY_FIELDS, Evidence, ExtractionOutput, SourceSegment, validate_support
 from app.services.llm_calls import response_metadata
 from test_scorecards import output as scorecard_output, snapshot as scorecard_snapshot
 from test_evidence import output as evidence_output, snapshot as evidence_snapshot
@@ -126,7 +126,8 @@ def test_transport_failures_do_not_trigger_hidden_retries(failure):
 def test_prompt_examples_match_authoritative_contracts_and_versions():
     Proposal.model_validate(scorecard_prompts.synthetic_example())
     example=evidence_prompts.synthetic_example()
-    validate_support(Evidence.model_validate(example["output"]),[
+    output=ExtractionOutput.model_validate(example["output"])
+    validate_support(Evidence.model_validate(output.model_dump(exclude=IDENTITY_FIELDS)),[
         SourceSegment(key="s000001",location="synthetic",text=example["segments"][0]["text"])])
     resume_ocr.Transcription.model_validate(ocr_prompts.synthetic_example())
     for prompt in (scorecard_prompts.system_prompt(),evidence_prompts.system_prompt(),ocr_prompts.system_prompt()):

@@ -1,5 +1,6 @@
 """Explicit staff opt-in to the complete vacancy preparation graph."""
 from pydantic import Field, model_validator
+from app.schemas.drafting import DEFAULT_INTERVIEW_QUESTION_COUNT
 from app.schemas.vacancy import RevisionInput
 from app.schemas.salary import ResearchRequest
 
@@ -8,7 +9,7 @@ class PreparationRequest(RevisionInput):
     draft_vacancy: bool = True
     salary: ResearchRequest | None = None
     draft_interviews: bool = True
-    question_count: int = Field(default=5, ge=1, le=15, strict=True)
+    question_count: int = Field(default=DEFAULT_INTERVIEW_QUESTION_COUNT, ge=1, le=15, strict=True)
 
     @model_validator(mode="after")
     def consistent(self):

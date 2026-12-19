@@ -1,5 +1,6 @@
 """Domain persistence helpers; callers own decisions and transactions."""
-from sqlalchemy import func, select, update
+import re
+from sqlalchemy import func, or_, select, update
 from app.models import Administrator, AdminSetup, AuthSession, Role, User, UserRole, Vacancy, VacancyAssignment
 from app.db.soft_delete import soft_delete
 
@@ -72,7 +73,16 @@ def archive_record(db, record):
 def user_statement(q, kind):
     statement = select(User)
     if q:
-        statement = statement.where(User.email.icontains(q, autoescape=True))
+        full = func.concat(func.coalesce(User.first_name, ""), " ", func.coalesce(User.last_name, ""))
+        matches = [column.icontains(q, autoescape=True) for column in (User.email, full, User.phone)]
+        # Phones are stored formatted (+60 11-0000 0000), so also match the digits however they are typed.
+        digits = re.sub(r"\D", "", q)
+        if len(digits) >= 4 and not re.search(r"[A-Za-z@]", q):
+            bare = User.phone
+            for character in (" ", "-", "(", ")", "+"):
+                bare = func.replace(bare, character, "")
+            matches.append(bare.contains(digits[1:] if digits.startswith("0") else digits, autoescape=True))
+        statement = statement.where(or_(*matches))
     if kind != "all":
         names = ["candidate"] if kind == "candidate" else ["hr", "hiring_manager"]
         statement = statement.where(User.id.in_(select(UserRole.user_id).join(Role).where(Role.name.in_(names))))

@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import BaseModel, Field, SecretStr
 
 from app.core.datetime_display import display_datetime
+from app.schemas.profile import full_name
 from app.core.permissions import require_admin, require_admin_mutation
 from app.core.security import AuthContext, normalize_email, now, password_hasher, role_names
 from app.db.session import get_db_session
@@ -76,7 +77,7 @@ def dates(record):
 
 def user_view(db, user):
     roles = role_names(db, user.id)
-    return {"id": user.id, "email": user.email, "is_active": user.is_active,
+    return {"id": user.id, "email": user.email, "name": full_name(user), "phone": user.phone, "is_active": user.is_active,
             "roles": sorted(roles), "is_admin": "hr" in roles, **dates(user)}
 
 
@@ -288,7 +289,8 @@ def applications(include_archived: bool = False, recommendation: Literal["all","
     for record in records:
         user = get_record(db, User, record.candidate_user_id, archived=True) if record.candidate_user_id else None
         vacancy = get_record(db, Vacancy, record.vacancy_id, archived=True)
-        items.append({"id": record.id, "candidate_user_id": user.id if user else None, "email": user.email if user else record.external_name, "is_external": record.candidate_user_id is None, "vacancy_id": vacancy.id, "vacancy_title": vacancy.title, "vacancy_archived": vacancy.status == "archived", **dates(record), **application_overview.for_application(db,record.id)})
+        items.append({"id": record.id, "candidate_user_id": user.id if user else None, "email": user.email if user else (record.external_email or record.external_name),
+            "name": full_name(user) if user else record.external_name, "phone": user.phone if user else record.external_phone, "is_external": record.candidate_user_id is None, "vacancy_id": vacancy.id, "vacancy_title": vacancy.title, "vacancy_archived": vacancy.status == "archived", **dates(record), **application_overview.for_application(db,record.id)})
     for item in items:
         calculation = application_overview.score_for_application(db, item["id"])
         item["screening_score"] = ({"final_total": calculation.get("final_total"),
@@ -364,7 +366,9 @@ def export_application(application_id: RecordId, format: Literal["csv", "xlsx"] 
 
     sections = [("WEHIRE APPLICATION REPORT", [
         ("Application ID", record.id),
-        ("Candidate", user.email if user else record.external_name),
+        ("Candidate", (full_name(user) or user.email) if user else record.external_name),
+        ("Email", user.email if user else (record.external_email or "Not found on the resume")),
+        ("Contact number", (user.phone or "Not provided") if user else (record.external_phone or "Not found on the resume")),
         ("Vacancy", vacancy.title),
         ("Source", "Candidate portal" if user else "External screening"),
         ("Applied at (Malaysia time)", display_datetime(record.created_at)),

@@ -10,6 +10,7 @@ import { FormMessage, PasswordField, SubmitButton, TextField } from "@/component
 import { ease } from "@/components/ui/motion";
 import { buttonClass, cn } from "@/components/ui/styles";
 import { API_URL } from "@/lib/api";
+import { ProfileFields, profileFrom, validationMessage } from "@/components/profile-fields";
 
 export default function CandidateSignUp() {
   const [pending, setPending] = useState(false);
@@ -31,10 +32,12 @@ export default function CandidateSignUp() {
     try {
       const response = await fetch(`${API_URL}/auth/register`, {
         method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: data.get("email"), password: data.get("password") }),
+        body: JSON.stringify({ email: data.get("email"), password: data.get("password"), ...profileFrom(data) }),
       });
       if (response.status !== 202) {
-        throw new Error(response.status === 429 ? "Too many registration attempts. Please wait before trying again." : response.status === 422 ? "Use a valid email and a password of 6–128 characters." : "Registration is unavailable. Please try again later.");
+        throw new Error(response.status === 429 ? "Too many registration attempts. Please wait before trying again."
+          : response.status === 422 ? await validationMessage(response, "Check your name, contact number, email and a password of 6–128 characters.")
+            : "Registration is unavailable. Please try again later.");
       }
       form.reset();
       setComplete(true);
@@ -73,6 +76,7 @@ export default function CandidateSignUp() {
         <h2 className="mt-5 text-[1.75rem] font-semibold leading-tight tracking-tight text-slate-900">Create your candidate account</h2>
         <p className="mt-1.5 text-sm leading-6 text-slate-500">Already registered? <Link href="/sign-in" className="rounded font-semibold text-brand-700 underline-offset-4 hover:underline">Sign in</Link></p>
         <form method="post" onSubmit={submit} className="mt-7 space-y-5" aria-busy={pending}>
+          <ProfileFields disabled={pending} />
           <TextField name="email" type="email" label="Email" icon={<Mail />} required maxLength={254} autoComplete="username" placeholder="you@example.com" disabled={pending} />
           <PasswordField name="password" label="Password" icon={<KeyRound />} required minLength={6} maxLength={128} autoComplete="new-password" showRequirement onValueChange={setPassword} disabled={pending} />
           <PasswordField

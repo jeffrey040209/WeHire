@@ -16,7 +16,15 @@ quotations. Quotations must be copied from the actual source; never paraphrase q
 Cite enough source passages to support all populated fields, even when descriptions paraphrase.
 Never invent segment identifiers or DOCX page numbers. The synthetic example illustrates format
 only: never copy its facts or references unless independently present in the actual source segments.
-Do not extract names/contact details, identity numbers, age, gender, health, religion or personality.
+Do not extract identity numbers, addresses, age, gender, health, religion or personality.
+Never put the candidate's name, email or phone number in skills, employment, projects or education.
+Separately, set candidate_name to the candidate's own full name exactly as written on the resume
+(usually its heading), with one citation whose quote contains that name; use null when no personal
+name is clearly stated. Never use a file name, email address, employer, school or referee as the name.
+Set candidate_email and candidate_phone to the candidate's own email address and own contact number,
+each copied exactly as written, with one citation whose quote contains it; use null when not stated.
+Never use a referee's, employer's, school's or company's email or number, and never an identity card
+number, date, postcode or salary as the contact number.
 Citation matching confirms a quotation exists, not the semantic accuracy of a summary or the truth
 of the candidate's statement. The result is not independently verified."""
 
@@ -76,6 +84,9 @@ def synthetic_example():
             "projects": [{"name": None, "description": "Developed a Python-based chatbot.",
                 "technologies": ["Python"], "citations": [
                     {"segment_key": "s000001", "quote": "Built a chatbot using Python."}]}],
-            "education": []}}
+            "education": [],
+            "candidate_name": None,
+            "candidate_email": None,
+            "candidate_phone": None}}
 
 SYSTEM_PROMPT = system_prompt()

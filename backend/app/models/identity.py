@@ -15,6 +15,10 @@ class User(SoftDeleteMixin, Base):
     email: Mapped[str] = mapped_column(String(254), unique=True)
     password_hash: Mapped[str] = mapped_column(String(512))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # Candidate contact profile; required at sign-up, empty for staff and older accounts.
+    first_name: Mapped[str | None] = mapped_column(String(80))
+    last_name: Mapped[str | None] = mapped_column(String(80))
+    phone: Mapped[str | None] = mapped_column(String(32))
 
 
 class Role(SoftDeleteMixin, Base):
@@ -82,6 +86,9 @@ class Application(SoftDeleteMixin, Base):
     candidate_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     vacancy_id: Mapped[int] = mapped_column(ForeignKey("vacancies.id", ondelete="RESTRICT"), index=True)
     external_name: Mapped[str | None] = mapped_column(String(255))
+    # Read from an external resume's text; portal applications use the candidate account instead.
+    external_email: Mapped[str | None] = mapped_column(String(254))
+    external_phone: Mapped[str | None] = mapped_column(String(32))
 
 
 class LoginRateLimit(SoftDeleteMixin, Base):

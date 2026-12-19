@@ -60,7 +60,7 @@ export function CandidateHome({ user, applications, listing }: { user: Identity;
               <Avatar email={user.email} size="lg" className="size-14 text-lg ring-white/25" />
               <VerifiedBadge className="absolute -bottom-0.5 -right-0.5 size-6 drop-shadow-[0_2px_4px_rgb(46_16_101/0.45)]" />
             </Item>
-            <Item><h1 id="candidate-heading" className="mt-6 text-4xl font-semibold tracking-[-0.02em] sm:text-5xl">Welcome back</h1></Item>
+            <Item><h1 id="candidate-heading" className="mt-6 text-4xl font-semibold tracking-[-0.02em] sm:text-5xl">{user.first_name?.trim() ? `Hi, ${user.first_name.trim()}!` : "Welcome back"}</h1></Item>
             <Item><p className="mt-3 max-w-md text-[1rem] leading-7 text-white/70">Track your applications, finish what is still needed and find your next role.</p></Item>
             <Item className="mt-7 flex flex-wrap gap-3">
               <Link href="/candidate/vacancies" className={heroButton("solid")}><Search aria-hidden className="size-4" />Explore vacancies</Link>

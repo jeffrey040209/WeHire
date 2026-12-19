@@ -27,12 +27,13 @@ def feed(db, user_id, limit):
     is_new = (Application.id > record.applications_seen_id) if record else (Application.created_at >= now() - FIRST_LOOK)
     unread = db.scalar(select(func.count()).select_from(Application).where(*scope(user_id), is_new))
     rows = db.execute(select(Application.id, Application.vacancy_id, Application.created_at, Vacancy.title, User.email,
+            User.first_name, User.last_name,
             is_new.label("new"))
         .join(Vacancy, Vacancy.id == Application.vacancy_id).join(User, User.id == Application.candidate_user_id)
         .where(*scope(user_id)).order_by(Application.id.desc()).limit(limit)).all()
     return {"unread": unread, "items": [{
         "application_id": row.id, "vacancy_id": row.vacancy_id, "vacancy_title": row.title,
-        "candidate": row.email, "created_at": row.created_at.isoformat(), "new": bool(row.new),
+        "candidate": " ".join(p for p in (row.first_name, row.last_name) if p) or row.email, "created_at": row.created_at.isoformat(), "new": bool(row.new),
     } for row in rows]}
 
 

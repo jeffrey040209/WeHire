@@ -68,5 +68,5 @@ def test_full_trace_adds_content_for_local_debugging():
 
 def test_summary_masks_digit_runs_but_shows_scores():
     from app.workers.trace import compact
-    assert compact("phone", "0123456789", False) == "text(10)"
+    assert compact("phone", "0120000000", False) == "text(10)"
     assert compact("final_total", "45.63", False) == "45.63"

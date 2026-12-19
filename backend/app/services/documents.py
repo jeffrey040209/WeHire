@@ -158,5 +158,7 @@ def staff_applications(db,vacancy_id,user_id,limit,offset):
     rows,total=store.staff_applications(db,vacancy_id,limit,offset)
     return {"vacancy":{"id":vacancy.id,"title":vacancy.title,"status":vacancy.status},
         "items":[{"application_id":row.id,"candidate_email":row.email,"is_external":row.candidate_user_id is None,
-            "created_at":display_datetime(row.created_at)} for row in rows],
+            # Name first for display: the account's name, or the name read from an external resume.
+            "candidate_name":(" ".join(p for p in (row.first_name,row.last_name) if p) or None) if row.candidate_user_id else row.external_name,
+            "candidate_phone":row.phone,"created_at":display_datetime(row.created_at)} for row in rows],
         "total":total,"limit":limit,"offset":offset}

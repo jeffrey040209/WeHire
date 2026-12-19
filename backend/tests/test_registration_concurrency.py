@@ -15,7 +15,7 @@ PASSWORD="synthetic-parallel-registration-password"
 
 def attempt(email):
     with TestClient(app) as client:
-        response=client.post("/auth/register",headers={"Origin":ORIGIN},json={"email":email,"password":PASSWORD})
+        response=client.post("/auth/register",headers={"Origin":ORIGIN},json={"email":email,"password":PASSWORD,"first_name":"Mira","last_name":"Demo","phone":"+60 12-000 0000"})
         return response.status_code,response.json()
 
 

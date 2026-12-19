@@ -56,7 +56,8 @@ def harness(request, monkeypatch):
     monkeypatch.setattr(security, "get_settings", lambda: settings)
     monkeypatch.setattr(auth_routes, "get_settings", lambda: settings)
     encoded = security.password_hasher.hash(PASSWORD)
-    users = {name: User(email=f"{name}@example.com", password_hash=encoded) for name in ["hr", "manager", "bob", "carol"]}
+    users = {name: User(email=f"{name}@example.com", password_hash=encoded, first_name=name.title(), last_name="Example",
+                        phone="+60 12-000 0000") for name in ["hr", "manager", "bob", "carol"]}
     db.add_all(users.values())
     vacancies = [Vacancy(title="Backend developer"), Vacancy(title="Product designer")]
     db.add_all(vacancies)

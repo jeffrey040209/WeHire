@@ -161,7 +161,7 @@ def test_professional_allowlist_omits_contact_and_assessments(queue, monkeypatch
     q = queue; setup(q, monkeypatch); case, _ = extract(q, monkeypatch)
     with q.sessions() as db:
         fact = CandidateEvidence(extraction_id=case.extraction, category="projects", ordinal=1,
-            fields={"name": "Search", "description": "Built SQL tools; email: hidden@example.test; phone: +60 12 345 6789.",
+            fields={"name": "Search", "description": "Built SQL tools; email: hidden@example.test; phone: +60 12 000 0000.",
                 "disc": "dominant", "address": "secret", "technologies": ["Python"]},
             citations=[{"source_id": db.scalar(select(EvidenceSource.id)), "quote": "Python", "segment_key": "s000001"}])
         db.add(fact); db.commit()

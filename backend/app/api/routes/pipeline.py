@@ -39,6 +39,8 @@ def resume(vacancy_id:int,run_id:int,auth:AuthContext=Depends(require_csrf),db:S
     stage=job_store.get(db,run.stage_job_id) if run.stage_job_id else None
     if stage and stage.status=='failed' and run.kind=='auxiliary':
         raise HTTPException(409,'Use the existing task revision/generation controls to retry this manual task')
+    if stage and stage.status=='failed' and pipeline.adopt_completed(db,run,stage):
+        stage=None  # A later manual job already redid this stage; continue from its result.
     if stage and stage.status=='failed':
         # Fresh explicit attempt identity, no rewriting old terminal jobs or outputs.
         stage_name={'vacancy':'vacancy_draft','salary':'salary','interview':'interview','questionnaire':'questions'}.get(stage.task_type.split('.')[0])

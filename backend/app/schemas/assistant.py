@@ -3,6 +3,7 @@
 from datetime import date
 from typing import Annotated, Literal
 from pydantic import Field, field_validator, model_validator
+from app.schemas.drafting import DEFAULT_INTERVIEW_QUESTION_COUNT
 from app.schemas.vacancy import Input
 
 
@@ -160,7 +161,7 @@ class ReassessInput(ApplicationInput):
 
 
 class InterviewQuestionsInput(ApplicationInput):
-    question_count: int = Field(default=5, ge=1, le=15, strict=True)
+    question_count: int = Field(default=DEFAULT_INTERVIEW_QUESTION_COUNT, ge=1, le=15, strict=True)
     instruction: str = Field(default="", max_length=1000)
 
 

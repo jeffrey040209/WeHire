@@ -1,10 +1,12 @@
 "use client";
 
+import { PhoneLink } from "@/components/ui/phone-link";
+import { EmailLink } from "@/components/ui/email-link";
 import { ExternalVacancySwitch } from "@/components/external-vacancy-switch";
 
 import {
   Archive, ArrowLeftRight, PanelLeftClose, PanelLeftOpen, BriefcaseBusiness, CheckCircle2, ChevronLeft, ChevronRight, Download, FileStack, KeyRound, LayoutDashboard,
-  Mail, Pencil, Plus, RefreshCw, Search, UserCog, UserPlus, UserRoundCheck,
+  CalendarDays, History, Mail, Pencil, Phone, Plus, ShieldCheck, UserRound, RefreshCw, Search, UserCog, UserPlus, UserRoundCheck,
   UserRoundX, UsersRound, X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -22,7 +24,7 @@ import { ActionMenu, type MenuAction } from "@/components/ui/menu";
 import { RollingGroup, RollingNumber, ease, popHidden, popShown, popSpring, popTransition } from "@/components/ui/motion";
 import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { TonePill, decisionTones, humanise, recommendationText, recommendationTones } from "@/components/ui/tones";
+import { TonePill, decisionTones, humanise, recommendationText, recommendationTones, scorePillClass, scoreText } from "@/components/ui/tones";
 import { Avatar, UserMenu } from "@/components/user-menu";
 import { CandidatePhoto } from "@/components/ui/candidate-photo";
 import { adminRequest } from "@/lib/admin-api";
@@ -35,7 +37,15 @@ import { RecordId } from "@/components/ui/record-id";
 export type Section = "users" | "vacancies" | "applications";
 type ScreeningScore = { final_total: string | null; earned_points: string; assessed_weight: string; status: string };
 type ScoreScope = { configuration_id: number; vacancy_id: number; title: string; version: number; is_external?: boolean; vacancy_archived?: boolean };
-type Row = { vacancy_archived?: boolean; vacancy_status?: "draft" | "approved" | "archived"; screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number | null; is_external?: boolean; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
+type Row = { vacancy_archived?: boolean; vacancy_status?: "draft" | "approved" | "archived"; screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number | null; is_external?: boolean; vacancy_id?: number; vacancy_title?: string; created_at?: string; updated_at?: string; deleted_at?: string | null; name?: string | null; phone?: string | null };
+/** Email shown under a person's name, when a name is shown above it and it is a real address. */
+const contactEmail = (row: Row) => row.name && row.email?.includes("@") && row.email !== row.name ? row.email : null;
+/** Contact line under a person's name: a clickable email, plus the contact number for accounts only. */
+function ContactLine({ row, withPhone = false, className }: { row: Row; withPhone?: boolean; className?: string }) {
+  const email = contactEmail(row), phone = withPhone ? row.phone : null;
+  if (!email && !phone) return null;
+  return <p className={className}>{email && <EmailLink email={email} />}{email && phone && " · "}{phone && <PhoneLink phone={phone} />}</p>;
+}
 type Page = { items: Row[]; total: number; score_scopes?: ScoreScope[]; decision_counts?: Record<string, number> };
 /** Scorecard filter row. The styled picker (Chromium customizable select) shows badges; the closed field
  *  and native menus show option text, where visually hidden commas keep "Title, External, Archived".
@@ -54,31 +64,28 @@ function ScopeOption({ scope, all }: { scope: ScoreScope; all: ScoreScope[] }) {
 const applicationActionClass = "inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 [&_svg]:size-3.5";
 
 /** 92, 68.5, 66.25: up to two decimals, no trailing zeros. */
-const scoreText = (value: number) => value.toLocaleString("en-GB", { maximumFractionDigits: 2 });
 
 function ApplicationScore({ row }: { row: Row }) {
   const score = row.screening_score;
   if (!score) return <span className="whitespace-nowrap text-xs font-medium text-slate-500">Awaiting assessment</span>;
   const value = Number(score.final_total ?? score.earned_points);
   const complete = score.final_total != null;
-  const strong = complete && value >= 80;   // complete scores of 80+ out of 100 stand out in green
-  const weak = complete && value < 40;      // complete scores under 40 show in red; partial scores are still counting up
   const detail = complete ? `${scoreText(value)} out of 100` : `${scoreText(value)} points so far, partial: ${score.assessed_weight}% assessed`;
   return <span title={complete ? "Complete" : `Partial · ${score.assessed_weight}% assessed`} aria-label={detail}
-    className={cn("inline-flex min-w-12 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-[0.95rem] font-semibold tabular-nums",
-      strong ? "bg-[#d4f1c5] text-[#2c6420] dark:bg-[#4ade80]/15 dark:text-[#9be58a]" : weak ? "bg-[#fde2e1] text-[#a3261f] dark:bg-[#f87171]/15 dark:text-[#fca5a5]" : "bg-slate-100 text-slate-800 dark:bg-white/[0.07] dark:text-white/85")}>
+    className={scorePillClass(value, complete)}>
     {scoreText(value)}{!complete && <span aria-hidden className="size-1.5 rounded-full bg-amber-400" />}</span>;
 }
 
 /** Applications table: who applied and to which vacancy, with archive and external tags. */
 function ApplicantSummary({ row }: { row: Row }) {
   const href = recordHref(row, "applications");
-  const name = row.email ?? `Application ${row.id}`;
+  const name = row.name || row.email || `Application ${row.id}`;
   return <div className="flex min-w-0 items-center gap-3.5">
-    {row.email && <CandidatePhoto applicationId={row.id} email={row.email} scope="admin" size="lg" />}
+    {row.email && <CandidatePhoto applicationId={row.id} email={row.name || row.email} scope="admin" size="lg" />}
     <div className="min-w-0 flex-1">
       {href ? <Link href={href} aria-label={`View screening results for ${name}`} className="block truncate rounded font-semibold text-slate-900 underline-offset-4 hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{name}</Link>
         : <p className="truncate font-semibold text-slate-900">{name}</p>}
+      <ContactLine row={row} className="mt-0.5 truncate text-[13px] text-slate-600 dark:text-white/70" />
       <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-slate-500">
         <span className="tabular-nums">Application {row.id}</span>
         {row.vacancy_title && <><span aria-hidden className="text-slate-300 dark:text-white/20">/</span><span className="break-words">{row.vacancy_title}</span></>}
@@ -222,6 +229,41 @@ function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolea
   </>;
 }
 
+/** Personal details of one account, opened from a Team & accounts row. */
+function PersonDetails({ row, onClose }: { row: Row | null; onClose: () => void }) {
+  const [shown, setShown] = useState(row);
+  if (row && row !== shown) setShown(row);
+  const person = row ?? shown;
+  const missing = <span className="text-slate-400 dark:text-white/40">Not provided</span>;
+  const fields: [ReactNode, string, ReactNode][] = person ? [
+    [<UserRound key="i" />, "Name", person.name || missing],
+    [<Mail key="i" />, "Email", person.email ? <EmailLink email={person.email} className="break-all" /> : missing],
+    [<Phone key="i" />, "Contact number", person.phone ? <PhoneLink phone={person.phone} icon /> : missing],
+    [<ShieldCheck key="i" />, "Roles", person.roles?.length ? <span className="flex flex-wrap gap-1">{person.roles.map(role => <Badge key={role} tone="neutral">{roleLabel(role)}</Badge>)}</span> : missing],
+    [<CalendarDays key="i" />, "Joined", person.created_at ? formatDateTime(person.created_at) : missing],
+  ] : [];
+  if (person?.updated_at && person.updated_at !== person.created_at) fields.push([<History key="i" />, "Last updated", formatDateTime(person.updated_at)]);
+  if (person?.deleted_at) fields.push([<Archive key="i" />, "Archived", formatDateTime(person.deleted_at)]);
+  return <Dialog open={!!row} onClose={onClose} title="Personal details" description={person ? `Account ${person.id}` : undefined} icon={<UserRound />}>
+    {person && <div className="space-y-5">
+      <div className="flex items-center gap-4">
+        <Avatar email={person.name || person.email || "?"} size="lg" className="ring-0" />
+        <div className="min-w-0">
+          <p className="break-words text-lg font-semibold text-slate-900">{person.name || person.email}</p>
+          <div className="mt-1.5"><StatusBadge row={person} /></div>
+        </div>
+      </div>
+      <dl className="divide-y divide-slate-200/70 overflow-hidden rounded-2xl ring-1 ring-slate-200/80 dark:divide-white/10 dark:ring-white/10">
+        {fields.map(([icon, label, value]) => <div key={label} className="grid grid-cols-[1.25rem_7.5rem_1fr] items-start gap-x-3 px-4 py-3 text-sm max-sm:grid-cols-[1.25rem_1fr]">
+          <span aria-hidden className="mt-0.5 text-slate-400 dark:text-white/40 [&_svg]:size-4">{icon}</span>
+          <dt className="text-slate-500 dark:text-white/55">{label}</dt>
+          <dd className="min-w-0 font-medium text-slate-900 max-sm:col-start-2">{value}</dd>
+        </div>)}
+      </dl>
+    </div>}
+  </Dialog>;
+}
+
 function StatusBadge({ row }: { row: Row }) {
   // Vacancies: staff archive (read-only) and never-approved drafts are not "Active".
   // Applications of an archived vacancy count as archived too (hidden unless "Include archived").
@@ -238,15 +280,17 @@ function recordHref(row: Row, section: Section) {
   return undefined;
 }
 
-function RecordSummary({ row, section }: { row: Row; section: Section }) {
+function RecordSummary({ row, section, onOpen }: { row: Row; section: Section; onOpen?: () => void }) {
   return <div className="flex min-w-0 flex-1 items-start gap-3">
-    {section === "users" && row.email ? <Avatar email={row.email} size="sm" className="mt-0.5 ring-0" /> : section === "applications" && row.email ? <CandidatePhoto applicationId={row.id} email={row.email} scope="admin" size="lg" className="self-center" /> : <span aria-hidden className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 [&_svg]:size-4">{section === "vacancies" ? <BriefcaseBusiness /> : <FileStack />}</span>}
+    {section === "users" && row.email ? <Avatar email={row.name || row.email} size="sm" className="mt-0.5 ring-0" /> : section === "applications" && row.email ? <CandidatePhoto applicationId={row.id} email={row.name || row.email} scope="admin" size="lg" className="self-center" /> : <span aria-hidden className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 [&_svg]:size-4">{section === "vacancies" ? <BriefcaseBusiness /> : <FileStack />}</span>}
     <div className="min-w-0">
       {section === "vacancies" && !row.deleted_at ? <>
         <Link href={`/admin/vacancies/${row.id}`} className="rounded font-medium text-slate-900 underline-offset-4 [overflow-wrap:anywhere] hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{row.title}</Link>
         <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">Preview, mandatory &amp; interview questions<ChevronRight aria-hidden className="size-3.5 transition-transform group-hover/row:translate-x-0.5" /></p>
 
-      </> : section === "applications" && recordHref(row, section) ? <Link href={recordHref(row, section)!} aria-label={`View screening results for ${row.email ?? `application ${row.id}`}`} className="rounded font-medium text-slate-900 underline-offset-4 [overflow-wrap:anywhere] hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{row.email ?? `Application ${row.id}`}</Link> : <p className="font-medium text-slate-900 [overflow-wrap:anywhere]">{row.email ?? row.title}</p>}
+      </> : section === "applications" && recordHref(row, section) ? <Link href={recordHref(row, section)!} aria-label={`View screening results for ${row.name || row.email || `application ${row.id}`}`} className="rounded font-medium text-slate-900 underline-offset-4 [overflow-wrap:anywhere] hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{row.name || row.email || `Application ${row.id}`}</Link> : section === "users" && onOpen ? <button type="button" onClick={onOpen} aria-label={`View personal details for ${row.name || row.email}`} className="rounded text-left font-medium text-slate-900 underline-offset-4 [overflow-wrap:anywhere] hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{row.name || row.email}</button>
+        : <p className="font-medium text-slate-900 [overflow-wrap:anywhere]">{row.name || row.email || row.title}</p>}
+      {section !== "vacancies" && <ContactLine row={row} withPhone={section === "users"} className="mt-0.5 text-xs text-slate-600 [overflow-wrap:anywhere] dark:text-white/70" />}
       {row.vacancy_title && <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-700"><BriefcaseBusiness aria-hidden className="size-3.5 shrink-0" /><span className="break-words">{row.vacancy_title}</span>{row.vacancy_id != null && <RecordId value={row.vacancy_id} className="text-[0.74rem]" />}</p>}
       {(row.is_external || row.vacancy_archived) && <div className="mt-1.5 flex flex-wrap gap-1">
         {row.is_external && <Badge tone="neutral" className="text-[0.76rem]">External screening</Badge>}
@@ -262,12 +306,14 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
   const router = useRouter();
   const [section, setSection] = useState<Section>(initialSection ?? "users");
   // Row navigation complements the keyboard-accessible name link; nested controls stay independent.
+  const [person, setPerson] = useState<Row | null>(null);
+  const opensRecord = (row: Row) => section === "users" || !!recordHref(row, section);
   const openRecord = (row: Row) => {
     const href = recordHref(row, section);
-    return href ? (event: { target: EventTarget; defaultPrevented: boolean }) => {
+    return opensRecord(row) ? (event: { target: EventTarget; defaultPrevented: boolean }) => {
       if (event.defaultPrevented || (event.target as HTMLElement).closest("a,button,input,select,textarea,dialog,[role=menu],[role=menuitem],[role=dialog]")) return;
       if (window.getSelection()?.toString()) return;
-      router.push(href);
+      if (href) router.push(href); else setPerson(row);
     } : undefined;
   };
   const [navExpanded, setNavExpanded] = useNavExpanded();
@@ -483,7 +529,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
           <div className={cn("flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5", section === "applications" ? "sm:px-6 sm:pt-5 sm:pb-1" : "border-b border-slate-200/70")}>
             {searchable ? <div className="relative w-full sm:max-w-xs">
               <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-              <input type="search" disabled={busy} aria-label="Search records" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={section === "users" ? "Search email…" : "Search vacancy title…"} className={cn(inputClass, "h-10 rounded-full pl-10 pr-9 text-sm [&::-webkit-search-cancel-button]:hidden")} />
+              <input type="search" disabled={busy} aria-label="Search records" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={section === "users" ? "Search name, email or phone…" : "Search vacancy title…"} className={cn(inputClass, "h-10 rounded-full pl-10 pr-9 text-sm [&::-webkit-search-cancel-button]:hidden")} />
               {query && <button type="button" onClick={() => { setQuery(""); setPage(0); }} aria-label="Clear search" className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X aria-hidden className="size-3.5" /></button>}
             </div> : section === "applications" ? <div className="flex items-baseline gap-3"><h2 className="text-lg font-semibold tracking-tight text-slate-900">Applications</h2><span className="text-sm tabular-nums text-slate-500">{total} {decision === "all" ? "total" : "shown"}</span></div> : <p className="text-sm font-medium text-slate-700">{labels[section]}</p>}
             <div className="flex items-center justify-between gap-4 sm:justify-end">
@@ -533,7 +579,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
                 <tbody className="divide-y divide-slate-200/70">
                   {rows.map((row, index) => {
                     const created = splitDate(row.created_at), ai = row.recommendation ?? "", tone = recommendationTones[ai];
-                    return <motion.tr key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} onClick={openRecord(row)} className={cn("group/row align-middle transition-colors hover:bg-brand-50/50 dark:hover:bg-white/[0.03]", row.deleted_at && "bg-slate-50", recordHref(row, section)&&"cursor-pointer")}>
+                    return <motion.tr key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} onClick={openRecord(row)} className={cn("group/row align-middle transition-colors hover:bg-brand-50/50 dark:hover:bg-white/[0.03]", row.deleted_at && "bg-slate-50", opensRecord(row)&&"cursor-pointer")}>
                       <td className="py-3.5 pl-6 pr-4"><ApplicantSummary row={row} /></td>
                       <td className="whitespace-nowrap px-4 py-3.5"><p className="text-slate-800">{created.date}</p><p className="mt-0.5 text-[13px] text-slate-500">{created.time}</p></td>
                       <td className="whitespace-nowrap px-4 py-3.5"><span title="AI recommendation" className={cn("inline-flex items-center gap-2", recommendationText[ai] ? cn("font-medium", recommendationText[ai]) : "text-slate-500")}><span aria-hidden className="size-2 rounded-full bg-current" />{tone?.label ?? (ai ? humanise(ai) : "No AI recommendation")}</span></td>
@@ -552,9 +598,9 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
                 <tbody className="divide-y divide-slate-200/60">
                   {rows.map((row, index) => {
                     const created = splitDate(row.created_at);
-                    return <motion.tr key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} onClick={openRecord(row)} className={cn("group/row align-middle transition-colors hover:bg-brand-50/50", row.deleted_at && "bg-slate-50", recordHref(row, section)&&"cursor-pointer")}>
+                    return <motion.tr key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} onClick={openRecord(row)} className={cn("group/row align-middle transition-colors hover:bg-brand-50/50", row.deleted_at && "bg-slate-50", opensRecord(row)&&"cursor-pointer")}>
                       <td className="px-5 py-4 text-sm font-semibold tabular-nums text-slate-600">{row.id}</td>
-                      <td className="px-5 py-4"><RecordSummary row={row} section={section} /></td>
+                      <td className="px-5 py-4"><RecordSummary row={row} section={section} onOpen={() => setPerson(row)} /></td>
                       <td className="px-5 py-4"><StatusBadge row={row} />{row.deleted_at && <p className="mt-1.5 whitespace-nowrap text-[0.76rem] text-slate-600">{formatDateTime(row.deleted_at)}</p>}</td>
                       <td className="whitespace-nowrap px-5 py-4"><p className="text-sm font-medium text-slate-800">{created.date}</p><p className="mt-0.5 text-xs text-slate-600">{created.time}</p></td>
                       <td className="px-5 py-4"><div className="flex justify-end">{renderActions(row)}</div></td>
@@ -565,8 +611,8 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
             </div>}
             {/* Mobile cards */}
             <ul className="divide-y divide-slate-200/60 md:hidden">
-              {rows.map((row, index) => <motion.li key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} onClick={openRecord(row)} className={cn("group/row px-4 py-4", recordHref(row, section)&&"cursor-pointer")}>
-                <div className="flex items-start justify-between gap-3"><RecordSummary row={row} section={section} />{renderActions(row)}</div>
+              {rows.map((row, index) => <motion.li key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} onClick={openRecord(row)} className={cn("group/row px-4 py-4", opensRecord(row)&&"cursor-pointer")}>
+                <div className="flex items-start justify-between gap-3"><RecordSummary row={row} section={section} onOpen={() => setPerson(row)} />{renderActions(row)}</div>
                 {section==="applications"&&<div className="mt-3 space-y-2"><ApplicationScore row={row}/><ApplicationTones row={row}/><ApplicationArtifacts applicationId={row.id}/></div>}
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-11 text-xs text-slate-600"><StatusBadge row={row} /><RecordId value={row.id} /><span>Created {formatDateTime(row.created_at)}</span>{row.deleted_at && <span>Archived {formatDateTime(row.deleted_at)}</span>}</div>
               </motion.li>)}
@@ -594,6 +640,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
     </div>
 
     {dialog.state && <ManagementForm key={dialog.id} open={dialog.open} state={dialog.state} onClose={() => setDialog(current => ({ ...current, open: false }))} onSave={() => { setNotice("Changes saved."); void load(); }} studio={user.roles.some(role => role === "hr" || role === "hiring_manager")} />}
+    <PersonDetails row={person} onClose={() => setPerson(null)} />
     {confirmDialog}
   </div>;
 }

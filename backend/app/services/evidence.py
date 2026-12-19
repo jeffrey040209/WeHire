@@ -125,11 +125,12 @@ def process(context,snapshot):
                 method="vision_ocr",text=text.text))
     if not segments:raise ProcessingError("no_source_text")
     if sum(len(s.text)+2 for s in segments)>snapshot.max_chars+2:raise ProcessingError("source_limit")
-    extracted,count=evidence_extraction.extract(context,snapshot,segments,first_call=calls+1)
+    extracted,count,identity=evidence_extraction.extract(context,snapshot,segments,first_call=calls+1)
     context.check()
     return ExtractionResult(**snapshot.model_dump(include={"document_id","document_version","application_id","configuration_id",
         "source_revision","parser_version","provider","model"}),
-        segments=segments,evidence=extracted,model_calls=calls+count).model_dump(mode="json")
+        segments=segments,evidence=extracted,candidate_name=identity.name,candidate_email=identity.email,
+        candidate_phone=identity.phone,model_calls=calls+count).model_dump(mode="json")
 
 
 def finish(db,job,data):
@@ -150,6 +151,7 @@ def finish(db,job,data):
             raise ValueError("Invalid DOCX source")
     result.superseded_at_completion=superseded(db,document)
     extraction = store.add(db,job,result)
+    label_external(db,job,result)
     if not result.superseded_at_completion and documents.owned(db, job.application_id, job.requested_by_id, staff=True).candidate_user_id is not None:
         from app.services import candidate_discovery
         candidate_discovery.enqueue(db, job.requested_by_id, extraction.id, f"candidate-index:extraction:{extraction.id}")
@@ -157,6 +159,23 @@ def finish(db,job,data):
         application_id=job.application_id,configuration_id=snapshot.configuration_id,job_id=job.id,
         worker_id=job.worker_id,attempt=job.attempts)
     return result.model_dump(mode="json")
+
+
+def label_external(db,job,result):
+    """External uploads start labelled with the file name and have no account. Use the name, email and
+    contact number the extraction model read from the resume (each checked against its quotation).
+    Portal applications keep their account identity, and a superseded resume never relabels."""
+    if result.superseded_at_completion:
+        return
+    application=documents_store.application(db,job.application_id,lock=True)
+    if application is None or application.candidate_user_id is not None or not application.external_name:
+        return
+    found={"external_name":result.candidate_name,"external_email":result.candidate_email,"external_phone":result.candidate_phone}
+    changes={k:v for k,v in found.items() if v and getattr(application,k)!=v}
+    if changes:
+        documents_store.label_external(application,**changes)
+        audit.record(db,"external.name_from_resume",actor_id=job.requested_by_id,vacancy_id=job.vacancy_id,
+            application_id=application.id,job_id=job.id)
 
 
 def latest_text(db,document_id):

@@ -8,7 +8,7 @@ from app.crud.application_overview import SCREENING_IN_PROGRESS, is_screening_in
 from app.schemas.review import RecommendationSnapshot,RecommendationResult,validate_recommendation,CATEGORIES
 from app.schemas.matching import MatchingSnapshot
 from app.schemas.vacancy import RoleBriefInput
-from app.services import documents,evidence,eligibility,matching,jobs,audit,vacancies,quality
+from app.services import documents,evidence,eligibility,matching,jobs,audit,vacancies,quality,recruitment_pipeline
 
 
 def eligibility_context(db,app_id,user_id):
@@ -60,12 +60,15 @@ def enqueue(db,auth,app_id,request,key,*,commit=True,quality_feedback=()):
     # An active identical snapshot is reused even when callers choose another key.
     for active in store.recent_jobs(db,app_id):
         if active.status in {'queued','running'} and active.payload==data.model_dump(mode='json'):return jobs.status(db,auth,active.id)
+    # A staff request joins the resume's screening run, as manual extraction, matching and quality checks do,
+    # so its completion advances the run (quality check, then finished) instead of leaving it on an old job.
+    if commit:recruitment_pipeline.guard_manual(db,data.configuration_id,data.document_id)
     record,created=job_store.insert_once(db,{'requested_by_id':auth.user.id,'vacancy_id':app.vacancy_id,'application_id':app_id,
         'task_type':'resume.recommend','payload':data.model_dump(mode='json'),'payload_hash':fingerprint,'idempotency_hash':jobs.digest(key),
         'max_attempts':get_settings().job_max_attempts,'status':'queued','attempts':0,'available_at':job_store.clock(db)})
     if not created:raise jobs.JobError(409,'Request changed concurrently')
     audit.job_event(db,record,'job.enqueued')
-    if commit:db.commit()
+    if commit:recruitment_pipeline.on_manual(db,record);db.commit()
     else:db.flush()
     return jobs.status(db,auth,record.id)
 

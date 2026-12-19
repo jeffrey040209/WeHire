@@ -14,7 +14,7 @@ from app.schemas.scorecard import GenerationRequest
 from app.schemas.questionnaire import GenerationRequest as QuestionRequest
 from app.schemas.review import RecommendationRequest
 from app.schemas.quality import QualityRequest
-from app.schemas.drafting import DraftRequest
+from app.schemas.drafting import DEFAULT_INTERVIEW_QUESTION_COUNT, DraftRequest
 from app.schemas.salary import ResearchRequest
 from app.schemas.pipeline import PreparationRequest
 from app.services import review
@@ -346,7 +346,7 @@ def dispatch(db,run,stage,state):
             result = drafting.enqueue(db, auth, run.vacancy_id, config.id,
                 'vacancy' if stage == 'vacancy_draft' else 'interview',
                 DraftRequest(revision=config.revision, short_brief=options['short_brief'] if stage == 'vacancy_draft' else '',
-                    question_count=options.get('question_count', 5)), key, commit=False)
+                    question_count=options.get('question_count', DEFAULT_INTERVIEW_QUESTION_COUNT)), key, commit=False)
         _persistence.assign_value(run, ('state',), {**run.state, f'{stage}_job_id': result['id']})
     elif stage=='scorecard':
         config=vacancy_store.configuration(db,run.vacancy_id,run.configuration_id)
@@ -425,6 +425,19 @@ def safe_advance(db,run):
         db.flush()
 
 
+def adopt_completed(db, run, failed):
+    """Point a screening run whose stage failed at a later successful job for the same stage and resume.
+    Manual recommendation requests made before they joined the run could redo a failed stage without
+    the run noticing; resuming should continue from that result rather than pay for the stage again."""
+    if run.kind != 'screening' or not run.application_id:
+        return False
+    newer = _persistence.newer_succeeded(db, run.application_id, failed.task_type, failed.id)
+    if newer is None or newer.payload.get('document_id') != run.document_id:
+        return False
+    _persistence.assign_value(run, ('stage_job_id',), newer.id)
+    return True
+
+
 def config_is_approved(db, run):
     config = vacancy_store.configuration(db, run.vacancy_id, run.configuration_id)
     return bool(config and config.status == 'approved')
@@ -473,4 +486,6 @@ def on_manual(db,job):
     _persistence.assign_value(run, ('actor_id',), job.requested_by_id);_persistence.assign_value(run, ('stage_job_id',), job.id);_persistence.assign_value(run, ('status',), 'processing')
     if job.task_type.startswith('questionnaire.'):
         _persistence.assign_value(run, ('state',), {**run.state, 'questions_job_id': job.id})
-    _persistence.assign_value(run, ('state',), {**run.state,'screening_result_id':None,'quality_round':0,'quality_rerun':None,'quality_feedback':[],'revision':job.payload['source_revision'],'expected_revision':job.payload['source_revision'],'generation':run.state.get('generation',0)+1})
+    # A manual recommendation keeps its screening result, so a failed attempt retries only that stage.
+    kept = job.payload.get('screening_result_id') if job.task_type == 'resume.recommend' else None
+    _persistence.assign_value(run, ('state',), {**run.state,'screening_result_id':kept,'quality_round':0,'quality_rerun':None,'quality_feedback':[],'revision':job.payload['source_revision'],'expected_revision':job.payload['source_revision'],'generation':run.state.get('generation',0)+1})

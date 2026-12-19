@@ -2,6 +2,8 @@ export type Rule = { name: string; requirement: string };
 export type Anchor = { rating: number; description: string; points?: string };
 export type Criterion = { name: string; description: string; weight: string; anchors: Anchor[] };
 
+export const DEFAULT_INTERVIEW_QUESTION_COUNT = 3;
+
 /** One step of the 0-4 rating scale; half steps are a fixed rule, not separately written anchors. */
 export type ScaleStep = Anchor & { half: boolean };
 

@@ -4,6 +4,7 @@ import { adminRequest as request } from "@/lib/admin-api";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { inputClass, textareaClass } from "@/components/ui/styles";
 import { buttonClass } from "@/components/ui/styles";
+import { DEFAULT_INTERVIEW_QUESTION_COUNT } from "@/lib/vacancies";
 type Run={id:number;kind:string;configuration_id:number;application_id:number|null;document_id:number|null;status:string;stage:string|null;job_id:number|null;failure_code:string|null;superseded:boolean};
 export function PipelineStatus({vacancyId,configurationId,applicationId,revision,canStart=false,dirty=false,onReview}:{vacancyId:number;configurationId?:number;applicationId?:number;revision?:number;canStart?:boolean;dirty?:boolean;onReview?:(tab:"brief"|"scorecard"|"questions"|"interview")=>void}) {
  const [data,setData]=useState<{enabled:boolean;items:Run[]}|null>(null);
@@ -11,7 +12,7 @@ export function PipelineStatus({vacancyId,configurationId,applicationId,revision
  const [shortBrief,setShortBrief]=useState("");const [draftVacancy,setDraftVacancy]=useState(true);
  const [researchSalary,setResearchSalary]=useState(false);const [consent,setConsent]=useState(false);
  const [minExperience,setMinExperience]=useState(0);const [maxExperience,setMaxExperience]=useState(2);
- const [currency,setCurrency]=useState("MYR");const [interviews,setInterviews]=useState(true);const [questionCount,setQuestionCount]=useState(5);
+ const [currency,setCurrency]=useState("MYR");const [interviews,setInterviews]=useState(true);const [questionCount,setQuestionCount]=useState(DEFAULT_INTERVIEW_QUESTION_COUNT);
  const [error,setError]=useState("");const [refresh,setRefresh]=useState(0);const [busy,setBusy]=useState(false);
  useEffect(()=>{let stopped=false;let timer:ReturnType<typeof setTimeout>;
  async function load(){try{const result=await request<{enabled:boolean;items:Run[]}>(`/staff/vacancies/${vacancyId}/pipeline-runs`);if(stopped)return;setData(result);setError("");const next=JSON.stringify(result.items.map(r=>[r.id,r.status,r.job_id]));if(next!==signature.current){signature.current=next;window.dispatchEvent(new Event("wehire:workflow-updated"));}timer=setTimeout(load,4000);}catch(e){if(!stopped)setError((e as Error).message);}}

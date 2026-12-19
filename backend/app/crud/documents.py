@@ -58,7 +58,8 @@ def add_receipt(db,app_id,document_id,user_id,key,filename):
 
 
 def staff_applications(db,vacancy_id,limit,offset):
-    statement=select(Application.id,func.coalesce(User.email, Application.external_name).label("email"),Application.created_at, Application.candidate_user_id).outerjoin(
+    statement=select(Application.id,func.coalesce(User.email, Application.external_email, Application.external_name).label("email"),Application.created_at, Application.candidate_user_id,
+        User.first_name,User.last_name,func.coalesce(User.phone, Application.external_phone).label("phone"),Application.external_name).outerjoin(
         User,User.id==Application.candidate_user_id).where(Application.vacancy_id==vacancy_id,
         Application.deleted_at.is_(None),User.deleted_at.is_(None))
     total=db.scalar(select(func.count()).select_from(statement.subquery()))
@@ -85,3 +86,8 @@ def assigned_vacancy(db, vacancy_id, user_id):
 
 def original_configuration(db, originals):
     return db.get(VacancyConfiguration,originals[-1].configuration_id)
+
+
+def label_external(application, **values):
+    for field, value in values.items():
+        setattr(application, field, value)

@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from app.agents.model_client import configured
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
+from app.schemas.profile import full_name
 from app.crud import (
     assistant as store,
     documents as document_store,
@@ -103,7 +104,7 @@ def application_scope(db, user_id, application_id):
     if vacancy.status == "archived":
         unavailable("This vacancy is archived and read-only.")
     candidate = job_store.user(db, app.candidate_user_id)
-    return app, vacancy, candidate.email if candidate else f"Application {app.id}"
+    return app, vacancy, (full_name(candidate) or candidate.email) if candidate else (app.external_name or f"Application {app.id}")
 
 
 def vacancy_scope(db, user_id, vacancy_id):

@@ -1,4 +1,5 @@
 "use client";
+import { EmailLink } from "@/components/ui/email-link";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, FileText, Inbox, RefreshCw, ScanSearch, Trash2, UploadCloud, X } from "lucide-react";
@@ -8,10 +9,11 @@ import { formatDate, formatTime } from "@/lib/datetime";
 import { Alert } from "@/components/ui/feedback";
 import { AssessmentInviteLink } from "@/components/assessment-invite-link";
 import { useConfirm } from "@/components/ui/dialog";
+import { scorePillClass, scoreText } from "@/components/ui/tones";
 import { SCREENING_STEPS, ScreeningStepper, timeline, type ScreeningStep } from "@/components/screening-stepper";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 
-type Intake = { application_id: number; name: string; document: { original_filename: string; created_at: string } | null; screening_score: string | null; progress: { id: number; status: string; stage: string | null; failure_code?: string | null; started_at?: string | null; steps?: ScreeningStep[] } | null };
+type Intake = { application_id: number; name: string; email?: string | null; document: { original_filename: string; created_at: string } | null; screening_score: string | null; progress: { id: number; status: string; stage: string | null; failure_code?: string | null; started_at?: string | null; steps?: ScreeningStep[] } | null };
 
 const LIMIT = 20;
 const ACCEPT = [".pdf", ".docx"];
@@ -28,6 +30,8 @@ const TONES = {
 };
 const DOTS = { idle: "bg-slate-400", active: "bg-brand-500", done: "bg-emerald-500", attention: "bg-amber-500" };
 
+/** True once the row's name came from the resume, so the file name is worth showing beneath it. */
+const fileOnly = (row: Intake) => !!row.document && row.name !== row.document.original_filename.replace(/\.[^.]+$/, "");
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const size = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
@@ -197,12 +201,15 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
               <input type="checkbox" aria-label={`Select ${row.document?.original_filename ?? row.name}`} checked={selected.includes(row.application_id)} disabled={busy || !selectable.includes(row.application_id)}
                 onChange={event => setSelected(values => event.target.checked ? [...values, row.application_id] : values.filter(id => id !== row.application_id))} className="size-4 accent-brand-600 disabled:opacity-30" />
               <div className="col-span-2 min-w-0 @2xl:col-span-1">
-                <p className="truncate text-sm font-medium" title={row.document?.original_filename ?? row.name}>{row.document?.original_filename ?? row.name}</p>
+                <p className="truncate text-sm font-medium" title={row.name}>{row.name}</p>
+                {row.email && <p className="mt-0.5 truncate text-xs text-slate-600 dark:text-white/70"><EmailLink email={row.email} /></p>}
+                {fileOnly(row) && <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-slate-400 dark:text-white/45" title={row.document!.original_filename}><FileText aria-hidden className="size-3 shrink-0" /><span className="truncate">{row.document!.original_filename}</span></p>}
                 <p className={cn("mt-0.5 text-xs", state.tone === "attention" ? "text-amber-700 dark:text-amber-300" : "text-slate-500")}>{state.detail}</p>
               </div>
               <span className="col-start-2 @2xl:col-start-auto"><span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", TONES[state.tone], state.tone === "active" && "strong-blink")}><span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOTS[state.tone])} />{state.label}</span></span>
-              <span className={cn("col-span-2 col-start-2 whitespace-nowrap text-sm font-semibold tabular-nums @2xl:col-span-1 @2xl:col-start-auto", score == null && "hidden font-normal text-slate-500 @2xl:block")}>
-                {score == null ? "—" : <><span className="mr-2 text-xs font-medium text-slate-500 @2xl:sr-only">Screening score</span>{score} / 100</>}
+              <span className={cn("col-span-2 col-start-2 flex items-center whitespace-nowrap text-sm tabular-nums @2xl:col-span-1 @2xl:col-start-auto", score == null && "hidden text-slate-500 @2xl:flex")}>
+                {score == null ? "—" : <><span className="mr-2 text-xs font-medium text-slate-500 @2xl:sr-only">Screening score</span>
+                  <span title="Out of 100" aria-label={`${scoreText(Number(score))} out of 100`} className={scorePillClass(Number(score))}>{scoreText(Number(score))}</span></>}
               </span>
               <span className="col-span-2 col-start-2 text-xs tabular-nums text-slate-500 @2xl:col-span-1 @2xl:col-start-auto">
                 <span className="mr-2 font-medium @2xl:sr-only">Uploaded at</span>

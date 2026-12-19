@@ -125,8 +125,8 @@ export function WorkspaceDashboard({ vacancies, name, note }: { vacancies: { id:
 function Greeting({ name, data }: { name: string; data: Metrics | null }) {
   const period = data ? `${dayLabel(data.start_date)} – ${dayLabel(data.end_date, true)}` : null;
   return <div className="px-1 pb-5 pt-6 lg:pb-7 lg:pt-9">
-    <h1 id="workspace-heading" className="text-[2.25rem] font-semibold leading-tight tracking-tight text-slate-900 sm:text-[2.85rem]">Hi, {name}!</h1>
-    <p className="mt-3 text-[1.05rem] text-slate-500 sm:text-[1.15rem]">{period ? <>Here&apos;s where hiring stands for {period}.</> : "Gathering your latest numbers…"}</p>
+    <h1 id="workspace-heading" className="text-[1.95rem] font-semibold leading-tight tracking-tight text-slate-900 sm:text-[2.4rem]">Hi, {name}!</h1>
+    <p className="mt-2.5 text-[1rem] text-slate-500 sm:text-[1.05rem]">{period ? <>Here&apos;s where hiring stands for {period}.</> : "Gathering your latest numbers…"}</p>
   </div>;
 }
 

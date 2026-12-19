@@ -862,3 +862,31 @@ select:disabled {
   50% { opacity: 0.25; box-shadow: 0 0 0 0 transparent; }
 }
 @media (prefers-reduced-motion: reduce) { .strong-blink { animation: none; } }
+
+/* Screening worker (components/screening-worker.tsx): a site worker pushing a cart of resumes to the next step. */
+.screening-worker {
+  --sw-skin: #f2c9a8; --sw-skin-far: #dcae8c; --sw-hair: #2b1f3a; --sw-vest: #c4b5fd; --sw-vest-far: #a78bfa; --sw-stripe: #ffffff;
+  --sw-pants: #2e2650; --sw-pants-far: #4a4170; --sw-shoe: #1d1729; --sw-sole: #ffffff; --sw-hat: #8b5cf6;
+  --sw-paper: #ffffff; --sw-line: #c4b5fd; --sw-cart: #6d28d9; --sw-shadow: rgb(46 38 80 / 0.18); --sw-step: 0.95s;
+}
+[data-mode="dark"] .screening-worker {
+  --sw-hair: #120c1c; --sw-vest: #7c3aed; --sw-vest-far: #5b21b6; --sw-pants: #e4dcff; --sw-pants-far: #a99bd6; --sw-shoe: #f5f3ff;
+  --sw-sole: #a78bfa; --sw-hat: #c4b5fd; --sw-paper: #f5f3ff; --sw-line: #a78bfa; --sw-cart: #c4b5fd; --sw-shadow: rgb(0 0 0 / 0.45);
+}
+.screening-worker .sw-trip { animation: sw-trip 4.6s linear infinite; }
+.screening-worker .sw-body { animation: sw-bob calc(var(--sw-step) / 2) ease-in-out infinite alternate; }
+.screening-worker .sw-shadow { transform-origin: 12px 33.4px; animation: sw-shadow calc(var(--sw-step) / 2) ease-in-out infinite alternate; }
+.screening-worker .sw-thigh { transform-origin: 11px 19px; animation: sw-thigh var(--sw-step) linear infinite; }
+.screening-worker .sw-shin { transform-origin: 11px 26px; animation: sw-shin var(--sw-step) linear infinite; }
+.screening-worker .sw-far, .screening-worker .sw-far .sw-shin { animation-delay: calc(var(--sw-step) * -0.5); }
+.screening-worker .sw-wheel { animation: sw-wheel 0.8s linear infinite; }
+@keyframes sw-trip { 0% { left: -2px; opacity: 0; } 7% { opacity: 1; } 88% { opacity: 1; } 100% { left: calc(100% - 44px); opacity: 0; } }
+@keyframes sw-thigh { 0%, 100% { transform: rotate(-22deg); } 50% { transform: rotate(22deg); } }
+@keyframes sw-shin { 0%, 45%, 100% { transform: rotate(4deg); } 70% { transform: rotate(48deg); } 88% { transform: rotate(12deg); } }
+@keyframes sw-bob { from { transform: translateY(-0.7px); } to { transform: translateY(0.9px); } }
+@keyframes sw-shadow { from { transform: scaleX(0.85); opacity: 0.7; } to { transform: scaleX(1.05); opacity: 1; } }
+@keyframes sw-wheel { to { transform: rotate(360deg); } }
+/* The next step glows each time the cart arrives. */
+@utility sw-arrival { animation: sw-arrival 4.6s ease-out infinite; }
+@keyframes sw-arrival { 0%, 72% { box-shadow: 0 0 0 0 rgb(139 92 246 / 0); } 90% { box-shadow: 0 0 0 6px rgb(139 92 246 / 0.2); } 100% { box-shadow: 0 0 0 0 rgb(139 92 246 / 0); } }
+@media (prefers-reduced-motion: reduce) { .screening-worker { display: none !important; } }

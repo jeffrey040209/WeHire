@@ -12,7 +12,7 @@ from test_auth import harness,ORIGIN  # noqa: F401
 from app.agents.evidence_extraction import extract
 from app.agents.model_client import ProviderError
 from app.agents.resume_ocr import transcribe
-from app.schemas.evidence import Evidence,ExtractionSnapshot,SourceSegment,validate_support
+from app.schemas.evidence import Evidence,ExtractionOutput,ExtractionSnapshot,SourceSegment,validate_support
 from app.services.document_parser import parse
 from app.services.document_processing import parse_original,render_page
 from app.services import evidence as service
@@ -173,14 +173,14 @@ def test_paraphrased_descriptions_pass_both_validation_layers():
     example=synthetic_example()
     segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text=example["segments"][0]["text"])]
     provider=Provider(json.dumps(example["output"]))
-    evidence,calls=extract(SimpleNamespace(check=lambda:None),snapshot(),segments,provider=provider)
-    assert calls==1 and evidence.projects[0].description=="Developed a Python-based chatbot."
+    evidence,calls,identity=extract(SimpleNamespace(check=lambda:None),snapshot(),segments,provider=provider)
+    assert calls==1 and identity.name is identity.email is identity.phone is None and evidence.projects[0].description=="Developed a Python-based chatbot."
     result=ExtractionResult(**snapshot().model_dump(include={"document_id","document_version","application_id",
         "configuration_id","source_revision","parser_version","provider","model"}),
         segments=segments,evidence=evidence,model_calls=calls)
     assert "prompt_version" not in result.model_dump() and "schema_version" not in result.model_dump()
     data=prompt_data(provider.messages[0][1]["content"])
-    assert data["schema"]==Evidence.model_json_schema()
+    assert data["schema"]==ExtractionOutput.model_json_schema()
     assert data["synthetic_example"]==example
 
 
@@ -215,3 +215,87 @@ def test_citations_do_not_prove_semantic_accuracy():
     result=output();result["skills"][0]["name"]="Unsupported technology"
     segments=[SourceSegment(key="s000001",location="pdf/page/1",text="Python developer")]
     validate_support(Evidence.model_validate(result),segments)
+
+
+def resume_name_case(claim, text="ALEX EXAMPLE WEI LING\nSoftware engineer, Python and SQL."):
+    example=synthetic_example()
+    segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text=example["segments"][0]["text"]),
+        SourceSegment(key="s000002",location="pdf/page/1",page=1,text=text)]
+    provider=Provider(json.dumps({**example["output"],"candidate_name":claim}))
+    evidence,calls,identity=extract(SimpleNamespace(check=lambda:None),snapshot(),segments,provider=provider)
+    return evidence,identity.name,segments
+
+
+def contact_case(email=None,phone=None,text="ALEX EXAMPLE\nalex.example@Example.com | 011-7220 5882 | Referee: ref@example.org, 03-2161 0000"):
+    example=synthetic_example()
+    segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text=example["segments"][0]["text"]),
+        SourceSegment(key="s000002",location="pdf/page/1",page=1,text=text)]
+    provider=Provider(json.dumps({**example["output"],"candidate_email":email,"candidate_phone":phone}))
+    evidence,calls,identity=extract(SimpleNamespace(check=lambda:None),snapshot(),segments,provider=provider)
+    return evidence,identity,segments
+
+
+def test_resume_email_and_phone_come_from_the_model_and_must_be_quoted():
+    cite=lambda quote,key="s000002":{"segment_key":key,"quote":quote}
+    evidence,identity,segments=contact_case({"value":"alex.example@Example.com","citation":cite("alex.example@Example.com")},
+        {"value":"011-7220 5882","citation":cite("011-7220 5882")})
+    assert (identity.email,identity.phone)==("alex.example@example.com","+60 11-7220 5882")
+    assert "alex.example" not in json.dumps(evidence.model_dump()) and "7220" not in json.dumps(evidence.model_dump())
+    result=ExtractionResult(**snapshot().model_dump(include={"document_id","document_version","application_id",
+        "configuration_id","source_revision","parser_version","provider","model"}),
+        segments=segments,evidence=evidence,candidate_email=identity.email,candidate_phone=identity.phone,model_calls=1)
+    assert result.candidate_phone=="+60 11-7220 5882"
+    for field,value in (("candidate_email","taylor@example.com"),("candidate_phone","+60 12-999 8888")):
+        with pytest.raises(ValueError):
+            ExtractionResult(**{**result.model_dump(),field:value})
+    # A model value reformatted from the resume spelling still counts as quoted.
+    assert contact_case(phone={"value":"+60 11-7220 5882","citation":cite("011-7220 5882")})[1].phone=="+60 11-7220 5882"
+    # Values missing from their quote, invented, or cited to the wrong segment are dropped without failing.
+    for email,phone in (({"value":"taylor@example.com","citation":cite("alex.example@Example.com")},{"value":"012-999 8888","citation":cite("011-7220 5882")}),
+            ({"value":"not an email","citation":cite("ALEX EXAMPLE")},{"value":"12","citation":cite("ALEX EXAMPLE")}),
+            ({"value":"alex.example@Example.com","citation":cite("alex.example@Example.com","s000009")},{"value":"011-7220 5882","citation":cite("invented quote 011-7220 5882")})):
+        _,identity,_=contact_case(email,phone)
+        assert identity.email is None and identity.phone is None
+
+
+def test_resume_name_is_kept_apart_from_evidence_and_must_be_on_the_resume():
+    evidence,name,segments=resume_name_case({"name":"ALEX EXAMPLE WEI LING","citation":{"segment_key":"s000002","quote":"ALEX EXAMPLE WEI LING"}})
+    assert name=="Alex Example Wei Ling" and "candidate_name" not in evidence.model_dump()
+    assert "Alex" not in json.dumps(evidence.model_dump())
+    result=ExtractionResult(**snapshot().model_dump(include={"document_id","document_version","application_id",
+        "configuration_id","source_revision","parser_version","provider","model"}),
+        segments=segments,evidence=evidence,candidate_name=name,model_calls=1)
+    assert result.candidate_name=="Alex Example Wei Ling"
+    with pytest.raises(ValueError):
+        ExtractionResult(**{**result.model_dump(),"candidate_name":"Taylor Example"})
+    # Unsupported, missing or non-name claims are dropped without failing the extraction.
+    for claim in ({"name":"Taylor Example","citation":{"segment_key":"s000002","quote":"ALEX EXAMPLE WEI LING"}},
+            {"name":"ALEX EXAMPLE WEI LING","citation":{"segment_key":"s000009","quote":"ALEX EXAMPLE WEI LING"}},
+            {"name":"alex@example.com","citation":{"segment_key":"s000002","quote":"ALEX EXAMPLE WEI LING"}},
+            None):
+        assert resume_name_case(claim)[1] is None
+    mixed=resume_name_case({"name":"Mira Demo Chen","citation":{"segment_key":"s000002","quote":"Mira Demo Chen"}},
+        text="Mira Demo Chen | Kuala Lumpur")[1]
+    assert mixed=="Mira Demo Chen"
+
+
+def test_only_external_applications_take_the_resume_name(monkeypatch):
+    from app.services import evidence as service
+    events=[]
+    monkeypatch.setattr(service.audit,"record",lambda db,action,**kw:events.append(action))
+    job=SimpleNamespace(application_id=7,requested_by_id=2,vacancy_id=3,id=11)
+    def run(app,**result):
+        monkeypatch.setattr(service.documents_store,"application",lambda db,i,lock=False:app)
+        service.label_external(None,job,SimpleNamespace(**{"candidate_name":"Alex Example","candidate_email":"alex@example.com",
+            "candidate_phone":"+60 12-000 0000","superseded_at_completion":False,**result}))
+        return app
+    external=lambda:SimpleNamespace(id=7,candidate_user_id=None,external_name="Alex CV v3",external_email=None,external_phone=None)
+    app=run(external())
+    assert (app.external_name,app.external_email,app.external_phone)==("Alex Example","alex@example.com","+60 12-000 0000")
+    assert events==["external.name_from_resume"]
+    assert run(SimpleNamespace(id=7,candidate_user_id=5,external_name=None,external_email=None,external_phone=None)).external_email is None
+    assert run(external(),superseded_at_completion=True).external_name=="Alex CV v3"
+    # Without a model-read name, the file label stays but email and phone are still filled in.
+    app=run(external(),candidate_name=None)
+    assert app.external_name=="Alex CV v3" and app.external_email=="alex@example.com"
+    assert len(events)==2

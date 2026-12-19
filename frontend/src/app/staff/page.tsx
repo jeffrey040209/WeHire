@@ -51,7 +51,7 @@ export default function StaffPage() {
   return <Suspense fallback={<PageSkeleton label="Loading your workspace…" />}><StaffWorkspace /></Suspense>;
 }
 
-/** Greeting name from the account email: "jeffrey.tan@…" becomes "Jeffrey". */
+/** Greeting name from the account email: "alex.example@example.com" becomes "Alex". */
 function firstName(email: string) {
   const part = email.split("@")[0].split(/[._+-]/)[0] || email.split("@")[0];
   return part.charAt(0).toUpperCase() + part.slice(1);

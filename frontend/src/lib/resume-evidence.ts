@@ -1,6 +1,6 @@
 export { adminRequest as evidenceRequest } from "@/lib/admin-api";
 
-export type StaffApplication = { application_id: number; candidate_email: string; is_external?: boolean; created_at: string };
+export type StaffApplication = { application_id: number; candidate_email: string; candidate_name?: string | null; candidate_phone?: string | null; is_external?: boolean; created_at: string };
 export type ApplicationList = {
   vacancy: { id: number; title: string; status: string };
   items: StaffApplication[]; total: number; limit: number; offset: number;

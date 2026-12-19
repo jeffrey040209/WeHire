@@ -46,6 +46,8 @@ class UploadResult(BaseModel):
 class StaffApplicationView(BaseModel):
     application_id:int
     candidate_email:str
+    candidate_name:str|None=None
+    candidate_phone:str|None=None
     is_external:bool=False
     created_at:str
 

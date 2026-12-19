@@ -92,7 +92,8 @@ def test_export_application_downloads_one_record_for_administrators(administrato
     assessment_start = rows.index(["ASSESSMENT DETAILS", ""]) + 1
     fields = dict(row for row in rows[:assessment_start - 1] if len(row) == 2)
     assert fields["Application ID"] == str(application_id)
-    assert fields["Candidate"] == h.users["bob"].email
+    assert fields["Candidate"] == "Bob Example" and fields["Email"] == h.users["bob"].email
+    assert fields["Contact number"] == "'+60 12-000 0000"  # formula-injection guard on a leading +
     assert fields["Source"] == "Candidate portal"
     assert fields["Screening score"] == "75.00 / 100"
     assert fields["HR decision"] == "Not reviewed"

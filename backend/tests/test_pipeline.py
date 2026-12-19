@@ -145,7 +145,7 @@ def test_vacancy_human_gates_then_question_publication(queue,monkeypatch,with_ru
         pipeline.advance(db,run);db.commit()
         assert run.stage_job_id==jid
     questions=[{'question':f'How would you approach API scenario {i}?','topic':'APIs','purpose':'Explore approach.',
-        'criterion_ids':[],'expected_indicators':['Explain a concrete approach.'],'follow_ups':[]} for i in range(5)]
+        'criterion_ids':[],'expected_indicators':['Explain a concrete approach.'],'follow_ups':[]} for i in range(3)]
     mock(monkeypatch,[{'questions':questions,'assumptions':[]}]);assert worker.tick()
     with q.sessions() as db:
         run=db.get(RecruitmentRun,rid);assert run.status=='awaiting_interview_review'
@@ -342,7 +342,7 @@ def test_manual_vacancy_interview_dispatch_uses_default_count(monkeypatch):
     monkeypatch.setattr(pipeline.vacancy_store, "configuration", lambda *args: SimpleNamespace(id=3, revision=4))
     def enqueue(db, auth, vacancy_id, configuration_id, kind, request, key, *, commit):
         assert (auth, vacancy_id, configuration_id, kind) == ("staff", 2, 3, "interview")
-        assert request.question_count == 5 and request.revision == 4
+        assert request.question_count == 3 and request.revision == 4
         assert commit is False
         return {"id": 10}
     monkeypatch.setattr(drafting, "enqueue", enqueue)
@@ -380,7 +380,7 @@ def test_approved_questions_run_on_two_workers_before_either_review(queue, monke
         interview_id, question_id = run.state['interview_job_id'], run.state['questions_job_id']
         assert interview_id != question_id
         assert job_store.get(db, interview_id).status == job_store.get(db, question_id).status == 'queued'
-        assert job_store.get(db, interview_id).payload['question_count'] == 5
+        assert job_store.get(db, interview_id).payload['question_count'] == 3
         count = db.scalar(select(func.count()).select_from(ProcessingJob))
         pipeline.on_approval(db, vacancies.scoped(db, vid, q.user_id), config, q.user_id)
         pipeline.advance(db, run)
@@ -394,7 +394,7 @@ def test_approved_questions_run_on_two_workers_before_either_review(queue, monke
         if getattr(snapshot, 'kind', None) == 'interview':
             return json.dumps({'questions': [{'question': f'How would you approach API scenario {i}?',
                 'topic': 'APIs', 'purpose': 'Explore approach.', 'criterion_ids': [],
-                'expected_indicators': ['Explain a concrete approach.'], 'follow_ups': []} for i in range(5)],
+                'expected_indicators': ['Explain a concrete approach.'], 'follow_ups': []} for i in range(3)],
                 'assumptions': []})
         return json.dumps({'questions': [{'rule_id': rule_id, 'question': 'Can you accept full-time work?',
             'combination': 'all'}], 'review_flags': []})

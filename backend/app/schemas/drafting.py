@@ -6,6 +6,7 @@ from app.schemas.vacancy import Input, RoleBriefInput, AnchorInput, RevisionInpu
 from app.schemas.vacancy_context import ContextSnapshot
 
 Text = Annotated[str, Field(min_length=1, max_length=2000)]
+DEFAULT_INTERVIEW_QUESTION_COUNT = 3
 
 
 class EmployerFacts(Input):
@@ -115,7 +116,7 @@ class DraftRequest(RevisionInput):
     instruction: str = Field(default="", max_length=4000)
     parent_job_id: int | None = Field(default=None, gt=0, strict=True)
     application_id: int | None = Field(default=None, gt=0, strict=True)
-    question_count: int = Field(default=5, ge=1, le=15, strict=True)
+    question_count: int = Field(default=DEFAULT_INTERVIEW_QUESTION_COUNT, ge=1, le=15, strict=True)
     facts: EmployerFacts = Field(default_factory=EmployerFacts)
 
     @model_validator(mode="after")
@@ -133,7 +134,7 @@ class DraftSnapshot(Input, RetiredRepairCompatibility):
     short_brief: str = Field(max_length=4000)
     facts: EmployerFacts
     criteria: list[InterviewCriterion] = Field(default_factory=list, max_length=50)
-    question_count: int = Field(default=5, ge=1, le=15)
+    question_count: int = Field(default=DEFAULT_INTERVIEW_QUESTION_COUNT, ge=1, le=15)
     context: ContextSnapshot | None = None
     provider: Literal["alibaba"] = "alibaba"
     model: str

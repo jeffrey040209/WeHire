@@ -7,7 +7,7 @@ from app.api.routes.setup import SetupInput
 
 
 @pytest.mark.parametrize("schema,extra", [
-    (CandidateRegistrationInput, {"email": "boundary@example.com"}),
+    (CandidateRegistrationInput, {"email": "boundary@example.com", "first_name": "Mira", "last_name": "Demo", "phone": "+60120000000"}),
     (SetupInput, {"email": "boundary@example.com", "token": "synthetic-setup-key-at-least-32-characters"}),
     (UserInput, {"email": "boundary@example.com", "role": "hr"}),
     (PasswordInput, {}),

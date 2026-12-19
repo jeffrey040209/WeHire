@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
 from app.prompts.evidence_extraction import PROMPT, system_prompt, synthetic_example
 from app.prompts.rendering import render_prompt
-from app.schemas.evidence import Evidence, SourceSupportError, validate_support
+from app.schemas.evidence import IDENTITY_FIELDS, Evidence, ExtractionOutput, SourceSupportError, supported_identity, validate_support
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +91,7 @@ def extract(context, snapshot, segments, *, provider=None, first_call=1):
         document_id=snapshot.document_id,
         document_version=snapshot.document_version,
         segments=[s.model_dump() for s in segments],
-        output_schema=Evidence.model_json_schema(),
+        output_schema=ExtractionOutput.model_json_schema(),
         synthetic_example=synthetic_example(),
     )
     messages = [
@@ -120,10 +120,16 @@ def extract(context, snapshot, segments, *, provider=None, first_call=1):
         raw = provider.generate(snapshot, messages, observed)
         observed.record_response({})
         context.check()
-        evidence = Evidence.model_validate_json(raw)
+        output = ExtractionOutput.model_validate_json(raw)
+        evidence = Evidence.model_validate(output.model_dump(exclude=IDENTITY_FIELDS))
         validate_support(evidence, segments)
+        identity = supported_identity(output, segments)
+        # A wrong or unsupported identity value is dropped, never fails the extraction; values are not logged.
+        for field, kept in (("name", identity.name), ("email", identity.email), ("phone", identity.phone)):
+            if getattr(output, f"candidate_{field}") is not None and kept is None:
+                logger.info("Candidate %s dropped: document_id=%s (not supported by its citation)", field, snapshot.document_id)
         observed.finish("completed", "passed")
-        return (evidence, 1)
+        return (evidence, 1, identity)
     except (ValidationError, ValueError, ProviderError) as error:
         invalid = (
             not isinstance(error, ProviderError) or error.code == "invalid_model_output"

@@ -15,6 +15,8 @@ from app.core.security import (
     is_administrator, role_names, verify_password, limit_registration_email, limit_registration_ip,
 )
 from app.db.session import get_db_session
+from app.schemas.profile import ProfileFields, ProfileInput, full_name, profile_complete
+from app.services import audit
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -25,7 +27,11 @@ class LoginInput(BaseModel):
 
 
 def identity(auth: AuthContext) -> dict:
-    return {"id": auth.user.id, "email": auth.user.email, "roles": sorted(auth.roles), "is_admin": auth.is_admin}
+    user = auth.user
+    return {"id": user.id, "email": user.email, "roles": sorted(auth.roles), "is_admin": auth.is_admin,
+            "first_name": user.first_name, "last_name": user.last_name, "phone": user.phone, "name": full_name(user),
+            # Only candidates must complete it; staff accounts are never blocked by a missing profile.
+            "profile_complete": profile_complete(user) or "candidate" not in auth.roles}
 
 
 @router.post("/login", dependencies=[Depends(require_trusted_origin)])
@@ -66,6 +72,17 @@ def me(auth: AuthContext = Depends(get_current_auth)) -> dict:
     return identity(auth)
 
 
+@router.put("/profile")
+def update_profile(payload: ProfileInput, auth: AuthContext = Depends(require_csrf),
+                   db: Session = Depends(get_db_session)) -> dict:
+    """Signed-in users edit only their own name and contact number."""
+    _persistence.assign_values(auth.user, ("first_name", "last_name", "phone"),
+                               (payload.first_name, payload.last_name, payload.phone))
+    audit.record(db, "account.profile_updated", actor_id=auth.user.id)
+    db.commit()
+    return identity(auth)
+
+
 @router.get("/csrf")
 def csrf(auth: AuthContext = Depends(get_current_auth)) -> dict:
     return {"csrf_token": csrf_token(auth.token)}
@@ -80,7 +97,7 @@ def logout(response: Response, auth: AuthContext = Depends(require_csrf),
                            httponly=True, samesite="lax")
 
 
-class CandidateRegistrationInput(BaseModel):
+class CandidateRegistrationInput(ProfileFields):
     model_config = ConfigDict(extra="forbid")
 
     email: str = Field(min_length=3, max_length=254)
@@ -104,7 +121,8 @@ def register_candidate(payload: CandidateRegistrationInput, db: Session = Depend
     encoded = password_hasher.hash(payload.password.get_secret_value())
     existing = _persistence.reserved_email_id(db, email)
     if existing is None:
-        user = _persistence.make_user(email=email, password_hash=encoded)
+        user = _persistence.make_user(email=email, password_hash=encoded, first_name=payload.first_name,
+                                      last_name=payload.last_name, phone=payload.phone)
         _persistence.add_record(db, user)
         try:
             db.flush()

@@ -180,3 +180,39 @@ def test_answer_contradiction_reads_as_requirement_check_on_every_list(harness,m
     assert listed('requirement_check') and not listed('standard_review')
     counts=h.client.get(f'/staff/vacancies/{app.vacancy_id}/review-queue').json()['counts']
     assert counts['requirement_check']==1 and counts['standard_review']==0
+
+
+def test_manual_recommendation_joins_the_screening_run_and_advances_it(harness,monkeypatch):
+    from pydantic import SecretStr
+    from app.models import RecruitmentRun,ProcessingJob
+    from app.services import recruitment_pipeline as pipeline
+    h=harness;app,base,head,wid,row=setup(h,monkeypatch);url=f'/staff/applications/{app.id}'
+    h.settings.recruitment_automation_enabled=True;h.settings.llm_api_key=SecretStr('synthetic-key')
+    for module in (pipeline,quality):monkeypatch.setattr(module,'get_settings',lambda:h.settings)
+    response=h.client.post(url+'/recommendation-jobs',headers={**head,'Idempotency-Key':'review-linked-001'},json={'screening_result_id':row.id})
+    assert response.status_code==202,response.text
+    jid=response.json()['id']
+    run=h.db.scalar(select(RecruitmentRun).where(RecruitmentRun.application_id==app.id))
+    assert run.kind=='screening' and run.stage_job_id==jid and run.state['screening_result_id']==row.id
+    # While it is queued, a second manual request for the same run is refused rather than duplicated.
+    again=h.client.post(url+'/recommendation-jobs',headers={**head,'Idempotency-Key':'review-linked-002'},json={'screening_result_id':row.id})
+    assert again.status_code in {202,409} and (again.status_code==409 or again.json()['id']==jid)
+    lease=jobs.claim(h.db,wid);h.db.commit();assert lease.job_id==jid
+    result={'output':{'category':'requirement_check','rationale':'Mandatory answers have not been supplied.','strengths':[],'gaps':[],'human_review_required':True},'model_calls':1}
+    assert jobs.complete(h.db,lease,result);h.db.commit()
+    h.db.refresh(run)
+    assert h.db.get(ProcessingJob,run.stage_job_id).task_type=='resume.validate' and run.status=='processing'
+
+
+def test_retry_continues_from_a_later_successful_stage(monkeypatch):
+    from types import SimpleNamespace
+    from app.services import recruitment_pipeline as pipeline
+    run=SimpleNamespace(kind='screening',application_id=67,document_id=60,stage_job_id=604)
+    failed=SimpleNamespace(id=604,task_type='resume.recommend')
+    monkeypatch.setattr(pipeline._persistence,'newer_succeeded',lambda db,a,t,i:SimpleNamespace(id=608,payload={'document_id':60}))
+    monkeypatch.setattr(pipeline._persistence,'assign_value',lambda obj,path,value:setattr(obj,path[0],value))
+    assert pipeline.adopt_completed(None,run,failed) and run.stage_job_id==608
+    run.stage_job_id=604
+    monkeypatch.setattr(pipeline._persistence,'newer_succeeded',lambda db,a,t,i:SimpleNamespace(id=609,payload={'document_id':61}))
+    assert not pipeline.adopt_completed(None,run,failed) and run.stage_job_id==604
+    assert not pipeline.adopt_completed(None,SimpleNamespace(kind='vacancy',application_id=None),failed)

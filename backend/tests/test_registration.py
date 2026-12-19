@@ -8,8 +8,11 @@ from app.models import Administrator, Application, AuthSession, User, UserRole
 from datetime import timedelta
 
 
+PROFILE={"first_name":"Mira","last_name":"Demo","phone":"+60 12-000 0000"}
+
+
 def register(h, email="new-candidate@example.com", password=PASSWORD, **extra):
-    return h.client.post("/auth/register", headers={"Origin":ORIGIN}, json={"email":email,"password":password,**extra})
+    return h.client.post("/auth/register", headers={"Origin":ORIGIN}, json={"email":email,"password":password,**PROFILE,**extra})
 
 
 def test_register_assigns_only_candidate_without_session_or_application(harness):
@@ -103,7 +106,7 @@ def test_registration_counts_invalid_field_requests_and_ignores_forwarded_ip(har
     h=harness
     h.settings.auth_register_ip_limit=1
     assert register(h,role="hr").status_code==422
-    response=h.client.post("/auth/register",headers={"Origin":ORIGIN,"X-Forwarded-For":"192.0.2.5"},json={"email":"another@example.com","password":PASSWORD})
+    response=h.client.post("/auth/register",headers={"Origin":ORIGIN,"X-Forwarded-For":"192.0.2.5"},json={"email":"another@example.com","password":PASSWORD,**PROFILE})
     assert response.status_code==429
 
 

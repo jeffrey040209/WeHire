@@ -16,7 +16,7 @@ def test_feed_is_staff_only_and_scoped_to_assigned_vacancies(harness):
     # hr is assigned to vacancy 0 only: bob's and carol's applications there, not carol's on vacancy 1.
     assert {item["application_id"] for item in data["items"]} == {h.applications["bob"].id, h.applications["carol_same_vacancy"].id}
     assert data["unread"] == 2 and all(item["new"] for item in data["items"])
-    assert data["items"][0]["vacancy_title"] == "Backend developer" and data["items"][0]["candidate"].endswith("@example.com")
+    assert data["items"][0]["vacancy_title"] == "Backend developer" and data["items"][0]["candidate"] == "Carol Example"
 
 
 def test_mark_seen_clears_badge_until_a_new_application_arrives(harness):

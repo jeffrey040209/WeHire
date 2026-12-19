@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { BadgeCheck, Check, Gauge, Hourglass, PenLine, ScanSearch } from "lucide-react";
+import { ScreeningWorker } from "@/components/screening-worker";
 import { cn } from "@/components/ui/styles";
 
 export type ScreeningStep = { stage: string; status: string; queued_at: string | null; started_at: string | null; completed_at: string | null };
@@ -61,7 +62,9 @@ export function ScreeningStepper({ startedAt, steps, offset }: { startedAt?: str
   const states = timeline(startedAt, steps);
   const now = useNow(offset, states.some(step => step.state === "active"));
   const still = useReducedMotion();
-  return <ol aria-label="Screening progress" className="grid max-w-3xl grid-cols-5 pt-1">
+  const running = states.findIndex(step => step.state === "active");
+  const hasNext = running >= 0 && running < SCREENING_STEPS.length - 1;
+  return <ol aria-label="Screening progress" className={cn("grid max-w-3xl grid-cols-5 pt-1", hasNext && "motion-safe:@xl:pt-5")}>
     {SCREENING_STEPS.map((step, i) => {
       const { state, from, to } = states[i];
       const shown = state === "done" && from != null && to != null ? duration(to - from)
@@ -70,9 +73,10 @@ export function ScreeningStepper({ startedAt, steps, offset }: { startedAt?: str
         {i < SCREENING_STEPS.length - 1 && <span aria-hidden className="absolute left-1/2 top-[17px] h-0.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
           <motion.span className="block h-full bg-brand-500" initial={false} animate={{ width: state === "done" ? "100%" : "0%" }} transition={{ duration: still ? 0 : 0.6, ease: "easeInOut" }} />
         </span>}
+        {i === running && hasNext && <ScreeningWorker />}
         <span className="relative grid size-9 place-items-center">
           {state === "active" && !still && <motion.span aria-hidden className="absolute inset-0 rounded-full bg-brand-400/35" animate={{ scale: [1, 1.55], opacity: [0.6, 0] }} transition={{ duration: 1.5, repeat: Infinity, ease: "easeOut" }} />}
-          <span className={cn("relative grid size-9 place-items-center rounded-full ring-1 transition-colors duration-300 [&_svg]:size-4",
+          <span className={cn("relative grid size-9 place-items-center rounded-full ring-1 transition-colors duration-300 [&_svg]:size-4", hasNext && i === running + 1 && "motion-safe:@xl:sw-arrival",
             state === "done" ? "bg-brand-600 text-white ring-brand-600 dark:bg-brand-500 dark:ring-brand-500"
               : state === "active" ? "bg-white text-brand-600 ring-brand-300 dark:bg-[#2b2533] dark:text-[#c4b5fd] dark:ring-brand-400/50"
                 : "bg-white text-slate-400 ring-slate-200 dark:bg-[#252229] dark:text-white/30 dark:ring-white/10")}>

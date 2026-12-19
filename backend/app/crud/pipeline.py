@@ -51,3 +51,9 @@ def active_configuration_jobs(db, vacancy_id, configuration_id):
         ProcessingJob.payload["configuration_id"].as_integer() == configuration_id,
         ProcessingJob.status.in_(["queued", "running"]),
         ProcessingJob.deleted_at.is_(None))))
+
+
+def newer_succeeded(db, application_id, task_type, after_id):
+    return db.scalar(select(ProcessingJob).where(ProcessingJob.application_id==application_id,
+        ProcessingJob.task_type==task_type, ProcessingJob.status=='succeeded', ProcessingJob.id>after_id)
+        .order_by(ProcessingJob.id.desc()).limit(1))

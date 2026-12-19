@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ClipboardList, Copy, FilePenLine, PencilLine, RefreshCw, Save, Send, Wallet } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
-import { formatSalary, type Brief, type Configuration, type Vacancy } from "@/lib/vacancies";
+import { DEFAULT_INTERVIEW_QUESTION_COUNT, formatSalary, type Brief, type Configuration, type Vacancy } from "@/lib/vacancies";
 import { RevealIn, RevealScope, TypedText, revealEnd, revealPlan, useRevealAfterWait } from "@/components/ui/typing-reveal";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { autoTextareaClass, buttonClass, cardClass, cn, inputClass, textareaClass } from "@/components/ui/styles";
@@ -104,7 +104,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
   const base = `/staff/vacancies/${vacancyId}/versions/${version.id}/drafting`;
   const [jobs, setJobs] = useState<Job[]>([]);
   const [brief, setBrief] = useState(""), [instruction, setInstruction] = useState("");
-  const [count, setCount] = useState(5), [application, setApplication] = useState("");
+  const [count, setCount] = useState(DEFAULT_INTERVIEW_QUESTION_COUNT), [application, setApplication] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [copied, setCopied] = useState(false);
   const [reviewedFor, setReviewedFor] = useState<number | null>(null);
   const pending = useRef<{ body: string; key: string } | null>(null);

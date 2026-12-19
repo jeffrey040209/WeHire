@@ -1,6 +1,7 @@
 """Action proposal contracts. Each tool only prepares a card; staff confirmation executes it."""
 
 from langchain_core.tools import StructuredTool
+from app.schemas.drafting import DEFAULT_INTERVIEW_QUESTION_COUNT
 from app.schemas.assistant import (
     DecisionProposalInput,
     ReassessInput,
@@ -30,7 +31,7 @@ ACTION_CONTRACTS = {
     "draft_interview_questions": (
         InterviewQuestionsInput,
         "Prepare a card to generate interview questions for ONE application's approved role." + _CARD +
-        " question_count defaults to 5. instruction (e.g. 'focus on API debugging') only revises an existing"
+        f" question_count defaults to {DEFAULT_INTERVIEW_QUESTION_COUNT}. instruction (e.g. 'focus on API debugging') only revises an existing"
         " question set; leave it empty for a first set.",
     ),
     "revise_vacancy_draft": (

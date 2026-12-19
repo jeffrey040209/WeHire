@@ -34,6 +34,16 @@ export const decisionTones: Record<string, Tone> = {
   reject: { label: "Rejected", color: "#ef4444", badge: "danger" },
 };
 
+/** Score pill used in the admin Applications table and External screening: 80+ green, under 40 red.
+ *  Pass complete=false for partial scores, which stay neutral while they are still counting up. */
+export function scorePillClass(value: number, complete = true) {
+  const tone = complete && value >= 80 ? "bg-[#d4f1c5] text-[#2c6420] dark:bg-[#4ade80]/15 dark:text-[#9be58a]"
+    : complete && value < 40 ? "bg-[#fde2e1] text-[#a3261f] dark:bg-[#f87171]/15 dark:text-[#fca5a5]"
+      : "bg-slate-100 text-slate-800 dark:bg-white/[0.07] dark:text-white/85";
+  return `inline-flex min-w-12 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-[0.95rem] font-semibold tabular-nums ${tone}`;
+}
+export const scoreText = (value: number) => value.toLocaleString("en-GB", { maximumFractionDigits: 2 });
+
 export function humanise(value: string) {
   const text = value.replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);

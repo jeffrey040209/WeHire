@@ -63,3 +63,8 @@ def make_administrator(**values):
 def administrator_history_id(db):
     return db.scalar(select(Administrator.id).execution_options(include_deleted=True).limit(1))
 
+
+
+def assign_values(record, fields, values):
+    for field, value in zip(fields, values, strict=True):
+        setattr(record, field, value)

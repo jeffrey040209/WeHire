@@ -77,7 +77,7 @@ def listing(db, vacancy_id, auth, limit=20, offset=0):
             calculation = score_for_application(db, app.id)
         if progress and progress["status"] not in {"ready", "finished"}:
             progress = {**progress, "started_at": _iso(run.created_at), "steps": timeline(db, app.id, run)}
-        items.append({"application_id": app.id, "name": app.external_name,
+        items.append({"application_id": app.id, "name": app.external_name, "email": app.external_email, "phone": app.external_phone,
             "document": documents.view(doc) if doc else None,
             "progress": progress, "screening_score": calculation.get("final_total") if calculation else None})
     return {"items": items, "limit": limit, "offset": offset, "server_time": _iso(datetime.now(timezone.utc))}

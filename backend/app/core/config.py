@@ -133,6 +133,20 @@ class Settings(BaseSettings):
         return self
 
     app_env: Literal["development", "test", "production"] = "development"
+    # Worker terminal trace of each job: off, summary (ids, counts, scores; no candidate content) or
+    # full (adds truncated inputs, outputs and raw model replies; never allowed in production).
+    # Unset means summary in development and off elsewhere.
+    pipeline_trace: Literal["off", "summary", "full"] | None = None
+
+    @field_validator("pipeline_trace", mode="before")
+    @classmethod
+    def blank_trace(cls, value):
+        return value.strip().lower() or None if isinstance(value, str) else value
+
+    @property
+    def trace_level(self):
+        level = self.pipeline_trace or ("summary" if self.app_env == "development" else "off")
+        return "summary" if level == "full" and self.app_env == "production" else level
     recruitment_automation_enabled: bool = False
     demo_jobs_enabled: bool = False
     job_max_attempts: int = Field(default=2, ge=1, le=10)

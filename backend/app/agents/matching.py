@@ -94,14 +94,15 @@ def run(context, snapshot, *, provider=None, system_prompt=SYSTEM_PROMPT, agent_
         invalid = (
             not isinstance(error, ProviderError) or error.code == "invalid_model_output"
         )
+        feedback = safe_feedback(error) if invalid else None
         observed.finish(
             "completed" if invalid else "failed",
             "failed" if invalid else "not_run",
             "invalid_model_output" if invalid else error.code,
+            validation_errors=feedback,
         )
         if not invalid:
             raise
-        feedback = safe_feedback(error)
         logger.warning(
             "Matching validation rejected: configuration_id=%s issues=%s",
             snapshot.configuration_id,

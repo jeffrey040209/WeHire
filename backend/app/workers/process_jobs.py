@@ -24,6 +24,7 @@ from app.services.document_processing import ProcessingError
 from app.services.llm_calls import Recorder, CallLoggingError
 from app.tools.tavily_search import SearchError
 from app.workers.diagnostics import attempt_diagnostic, execution_diagnostic
+from app.workers.trace import Trace, TracedRecorder
 from app.workers.handlers import TASKS, LeaseLost, PermanentTaskError, TaskTimedOut, TransientTaskError, WorkerStopping
 
 log = logging.getLogger("wehire.worker")
@@ -84,6 +85,7 @@ class Worker:
         self.shutdown = shutdown or Shutdown()
         self.settings = get_settings()
         self.identifier = None
+        self.trace = None
 
     def register(self):
         with self.sessions() as db:
@@ -116,7 +118,8 @@ class Worker:
         thread.start()
         remaining = max(0, (aware(lease.deadline) - datetime.now(UTC)).total_seconds())
         context = Context(lease.attempt, time.monotonic() + remaining, lost, self.shutdown, self.settings.worker_shutdown_grace_seconds)
-        context.llm_recorder = Recorder(self.sessions, lease)
+        self.trace = Trace.begin(self.settings, self.sessions, lease)
+        context.llm_recorder = TracedRecorder(self.sessions, lease, self.trace) if self.trace else Recorder(self.sessions, lease)
         context.data_sessions = self.sessions
         try:
             definition = TASKS.get(lease.task_type)
@@ -129,8 +132,10 @@ class Worker:
             with self.sessions() as db:
                 jobs.complete(db, lease, data)
                 db.commit()
+            if self.trace: self.trace.done(data)
         except LeaseLost:
             log.info("Lease lost for job %s; stale execution discarded", lease.job_id)
+            if self.trace: self.trace.note("lease lost; result discarded")
         except CallLoggingError as error:
             self.fail(lease, error.code, retry=False, error=error)
         except SearchError as error:
@@ -157,11 +162,13 @@ class Worker:
         finally:
             done.set()
             thread.join(timeout=6)
+            self.trace = None
 
     def fail(self, lease, code, *, retry=True, error=None):
         # Value-free diagnostic for EVERY failed attempt: logged, and persisted on the job's
         # failure/retry audit event (audit_events.diagnostic) so it survives worker restarts.
         diagnostic = attempt_diagnostic(code, retry, error)
+        if self.trace: self.trace.failed(code, retry, diagnostic)
         if code != "execution_failed":  # Unexpected exceptions are already logged at ERROR above.
             log.warning("Job attempt failed diagnostics=%s", json.dumps({"event": "job.attempt_failed",
                 "job_id": lease.job_id, "task_type": lease.task_type, "attempt": lease.attempt, **diagnostic}))

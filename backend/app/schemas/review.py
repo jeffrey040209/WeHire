@@ -1,7 +1,7 @@
 """Recommendations are private proposals; decisions are separately confirmed by staff."""
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import ConfigDict, Field, field_validator
 
 from app.schemas.vacancy import Input, RoleBriefInput
 from app.schemas.matching import (
@@ -27,7 +27,13 @@ CATEGORIES = (
 )
 
 
+# Models sometimes add an unrequested key to a strength or gap. It is dropped rather than failing
+# the whole recommendation; the prompt schema still forbids extra keys and every known field is checked.
+LENIENT = ConfigDict(extra="ignore", str_strip_whitespace=True, json_schema_extra={"additionalProperties": False})
+
+
 class Strength(Input):
+    model_config = LENIENT
     # Short staff-facing label for the strength (not a criterion name); older results have none.
     title: str | None = Field(default=None, min_length=1, max_length=80)
     explanation: str = Field(min_length=1, max_length=2000)
@@ -43,6 +49,7 @@ class Strength(Input):
 
 
 class Gap(Input):
+    model_config = LENIENT
     criterion_id: int = Field(gt=0, strict=True)
     significance: Literal["minor", "moderate", "significant", "uncertain"]
     explanation: str = Field(min_length=1, max_length=2000)
@@ -95,6 +102,16 @@ class DecisionRequest(Input):
         return value or None
 
     confirmed: Literal[True]
+
+
+def supported_basis(output, snapshot):
+    """Keep only lower_match_basis IDs the saved ratings support (assessed, rated at or below 1).
+    Models occasionally add a mid-rated criterion; validation still fails if none remain."""
+    if output.category != "lower_match":
+        return []
+    criteria = {c["criterion_id"]: c for c in snapshot.calculation["criteria"]}
+    return list(dict.fromkeys(i for i in output.lower_match_basis
+        if i in criteria and criteria[i]["state"] == "assessed" and criteria[i]["rating"] <= 1))
 
 
 def validate_recommendation(output, snapshot):

@@ -171,6 +171,11 @@ def test_external_worker_pipeline_and_accounting(queue, monkeypatch):
         assert stage.task_type=='resume.match'
         assert review.view(db,auth,aid)['category']=='screening_in_progress'
         snap=MatchingSnapshot.model_validate(stage.payload)
+        listed=external_screening.listing(db,vid,auth)
+        steps=listed["items"][0]["progress"]["steps"]
+        assert listed["server_time"] and listed["items"][0]["progress"]["started_at"]
+        assert [(s["stage"],s["status"]) for s in steps]==[("resume.extract","succeeded"),("resume.match","queued")]
+        assert steps[0]["started_at"] and steps[0]["completed_at"] and steps[1]["completed_at"] is None
     mock(monkeypatch,[response(snap)]);assert worker.tick()
     with q.sessions() as db:
         row = external_screening.listing(db, vid, auth)["items"][0]
@@ -184,7 +189,7 @@ def test_external_worker_pipeline_and_accounting(queue, monkeypatch):
         assert run.status=='ready',run.state
         assert review.view(db,auth,aid)['category']=='standard_review'
         row = external_screening.listing(db, vid, auth)["items"][0]
-        assert row["progress"]["status"] == "ready"
+        assert row["progress"]["status"] == "ready" and "steps" not in row["progress"]
         assert row["screening_score"] == "75.00"
         calls=list(db.scalars(select(LLMCall)))
         assert len(calls)==4 and sum(row.total_tokens for row in calls)==500
@@ -257,3 +262,12 @@ def test_staff_can_remove_only_unscreened_uploaded_resumes(harness, monkeypatch)
     assert h.client.post(f"{url}/{h.applications['carol'].id}/archive", headers=head).status_code == 404
     manager = headers(h, 'manager')
     assert h.client.post(f"{url}/{again.json()['application_id']}/archive", headers=manager).status_code == 404
+
+
+def test_timeline_keeps_only_the_current_round(monkeypatch):
+    job = lambda i, stage, status: SimpleNamespace(id=i, task_type=stage, status=status, created_at=None, started_at=None, completed_at=None)
+    jobs = [job(1, "resume.extract", "succeeded"), job(2, "resume.match", "failed"), job(3, "resume.match", "succeeded"),
+        job(4, "resume.recommend", "succeeded"), job(5, "resume.validate", "succeeded"), job(6, "resume.match", "running")]
+    monkeypatch.setattr(external_screening.store, "stage_jobs", lambda *args: jobs)
+    steps = external_screening.timeline(None, 1, SimpleNamespace(created_at=None))
+    assert [(s["stage"], s["status"]) for s in steps] == [("resume.extract", "succeeded"), ("resume.match", "running")]

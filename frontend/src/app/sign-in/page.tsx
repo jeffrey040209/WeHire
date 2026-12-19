@@ -41,10 +41,10 @@ export default function SignIn() {
     caption="WeHire access"
     eyebrow="People. Evidence. Clarity."
     headline="A clearer view of your next great hire."
-    lead="A focused workspace for your recruitment team, with access to the vacancies assigned to you."
+    lead="A focused workspace for your recruitment team, with access to the vacancies that are yours to manage."
     footnote="Private by design. Access follows your responsibilities."
     highlights={[
-      { icon: <BriefcaseBusiness />, title: "Assigned vacancies", text: "Staff see only the vacancies their administrator assigns to them." },
+      { icon: <BriefcaseBusiness />, title: "Role-based access", text: "HR sees every vacancy; hiring managers see the vacancies they create." },
       { icon: <ScanSearch />, title: "Evidence-led screening", text: "Candidate evidence is reviewed by your recruitment team." },
       { icon: <LockKeyhole />, title: "Protected sessions", text: "HTTP-only session cookies and verified requests." },
     ]}

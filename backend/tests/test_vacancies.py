@@ -8,9 +8,10 @@ from sqlalchemy.exc import IntegrityError
 
 from test_auth import harness, ORIGIN  # noqa: F401
 from app.db.soft_delete import soft_delete
-from app.models import Administrator, EligibilityRule, Vacancy, RatingAnchor, ScreeningCriterion, VacancyAssignment, VacancyConfiguration
+from app.models import Administrator, EligibilityRule, User, Vacancy, RatingAnchor, ScreeningCriterion, VacancyAssignment, VacancyConfiguration
 from app.schemas.vacancy import ConfigurationInput, UpdateConfigurationInput
 from app.services import vacancies as service
+from app.services.identity import add_role
 
 BASE = "/staff/vacancies"
 
@@ -193,14 +194,15 @@ def test_permissions_csrf_origin_and_cross_version_scope(harness):
     assert h.client.get(BASE).status_code == 401
 
 
-def test_only_assigned_staff_approve_retained_valid_scorecard(harness):
+def test_hr_approves_any_vacancy_but_other_hiring_managers_cannot(harness):
     h = harness
     vacancy, version, manager = created(h, who="manager", with_scorecard=True)
-    hr = headers(h)
-    # Unassigned staff cannot see or approve the vacancy, whatever their role.
-    assert approve(h, vacancy, version, hr).status_code == 404
-    h.db.add(VacancyAssignment(user_id=h.users["hr"].id, vacancy_id=vacancy["id"])); h.db.commit()
-    assert approve(h, vacancy, version, hr).status_code == 200
+    other = User(email="other.manager@example.com", password_hash=h.users["manager"].password_hash)
+    h.db.add(other); h.db.flush(); add_role(h.db, other, "hiring_manager"); h.db.commit()
+    # A hiring manager sees only the vacancies they created.
+    assert approve(h, vacancy, version, headers(h, "other.manager")).status_code == 404
+    # HR is the highest access level and is given every new vacancy.
+    assert approve(h, vacancy, version, headers(h)).status_code == 200
 
 
 def test_assigned_hiring_manager_can_approve(harness):
@@ -227,11 +229,11 @@ def test_admin_rename_invalidates_draft_not_approved_history(harness):
 def test_admin_manages_vacancy_without_assignment(harness):
     # Administration lists every vacancy, so rename and archive must not require an assignment.
     h = harness
-    vacancy, _, _ = created(h)
-    manager = h.users["manager"].id
-    h.db.add(Administrator(user_id=manager)); h.db.commit()
-    assert h.db.scalar(select(VacancyAssignment).where(VacancyAssignment.vacancy_id == vacancy["id"], VacancyAssignment.user_id == manager)) is None
-    head = headers(h, "manager")
+    vacancy, _, _ = created(h, who="manager")
+    hr = h.users["hr"].id
+    soft_delete(h.db, h.db.scalar(select(VacancyAssignment).where(VacancyAssignment.vacancy_id == vacancy["id"], VacancyAssignment.user_id == hr)))
+    h.db.commit()
+    head = headers(h, "hr")
     assert h.client.patch(f"/admin/vacancies/{vacancy['id']}", headers=head, json={"title": "Renamed by admin"}).json()["title"] == "Renamed by admin"
     assert h.client.delete(f"/admin/vacancies/{vacancy['id']}", headers=head).status_code == 204
     assert h.client.delete(f"/admin/vacancies/{vacancy['id']}", headers=head).status_code == 404

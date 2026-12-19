@@ -14,6 +14,7 @@ from app.prompts.rendering import render_prompt
 from app.schemas.review import (
     Recommendation,
     RecommendationResult,
+    supported_basis,
     validate_recommendation,
 )
 
@@ -118,6 +119,14 @@ def run(context, snapshot, *, provider=None):
         observed.record_response({})
         context.check()
         output = Recommendation.model_validate_json(raw)
+        # Drop basis IDs the saved ratings do not support instead of rejecting a sound category.
+        basis = supported_basis(output, snapshot)
+        if dropped := [i for i in output.lower_match_basis if i not in basis]:
+            logger.info(
+                "Recommendation basis trimmed: configuration_id=%s category=%s dropped=%s",
+                snapshot.configuration_id, output.category, dropped,
+            )
+        output.lower_match_basis = basis
         validate_recommendation(output, snapshot)
         output.gaps = [gap for gap in output.gaps if gap.significance in {"moderate", "significant"}]
         observed.finish("completed", "passed")

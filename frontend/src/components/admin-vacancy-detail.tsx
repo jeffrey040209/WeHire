@@ -76,7 +76,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
       { href: back, label: "Administration", icon: <ShieldCheck />, current: true },
       { href: "/staff", label: "Staff workspace", icon: <LayoutDashboard /> },
     ]} />
-    <main id="main" className="w-full px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+    <main id="main" className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
       <Link href={back} className={buttonClass({ variant: "ghost", size: "sm", className: "-ml-3" })}><ArrowLeft aria-hidden />All vacancies</Link>
 
       {error && <Alert className="mt-5" action={<button onClick={() => void load()} className="shrink-0 underline">Retry</button>}>{error}</Alert>}
@@ -110,7 +110,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
 
         <section id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
           <motion.div key={`${tab}-${config?.id}`} initial={popHidden} animate={popShown} transition={popTransition()}>
-            {!config ? <Empty icon={BriefcaseBusiness} title="No configuration yet" body="This vacancy has no role brief. Staff assigned to it can start one in the vacancy studio." />
+            {!config ? <Empty icon={BriefcaseBusiness} title="No configuration yet" body="This vacancy has no role brief. HR or its creator can start one in the vacancy studio." />
               : tab === "preview" ? <VacancyPreview brief={editableBrief(config)} version={config} scorecard={false} />
               : tab === "scorecard" ? <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardReview version={config} /></div>
               : tab === "external" ? <ExternalScreening vacancyId={vacancyId} approved={data.status === "approved" && config.status === "approved"} />
@@ -126,7 +126,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
 
 function MandatoryQuestions({ rules, questionnaire, approved }: { rules: Rule[]; questionnaire: Questionnaire | null; approved: boolean }) {
   if (!rules.length) return <Empty icon={ShieldCheck} title="No mandatory rules" body="This version has no mandatory requirements, so candidates are not asked any mandatory questions." />;
-  if (!questionnaire) return <Empty icon={ClipboardList} title="Mandatory questions not generated yet" body={approved ? "Assigned staff can generate and publish them from the Mandatory questions tab in the vacancy studio." : "Questions are generated after this version is approved."} />;
+  if (!questionnaire) return <Empty icon={ClipboardList} title="Mandatory questions not generated yet" body={approved ? "HR or the vacancy's creator can generate and publish them from the Mandatory questions tab in the vacancy studio." : "Questions are generated after this version is approved."} />;
   const published = questionnaire.status === "published";
   return <div className={cn(cardClass, "p-5 sm:p-7")}>
     <PanelHeader eyebrow="Asked during resume submission" title="Mandatory questions"
@@ -163,7 +163,7 @@ function InterviewQuestions({ sets, names, approved, savedCount }: { sets: Inter
   // Prefer a set staff have reviewed and saved; otherwise show the newest proposal, clearly marked.
   const [selected, setSelected] = useState<number | null>(null);
   const current = sets.find(set => set.id === selected) ?? sets.find(set => set.saved) ?? sets[0];
-  if (!current) return <Empty icon={MessagesSquare} title="No interview questions yet" body={approved ? "Assigned staff can generate them from the Interview questions tab in the vacancy studio." : "Interview questions are drafted after this version is approved."} />;
+  if (!current) return <Empty icon={MessagesSquare} title="No interview questions yet" body={approved ? "HR or the vacancy's creator can generate them from the Interview questions tab in the vacancy studio." : "Interview questions are drafted after this version is approved."} />;
   return <div className={cn(cardClass, "p-5 sm:p-7")}>
     <PanelHeader eyebrow="For interviewers" title="Interview questions"
       body="Questions follow the approved role, seniority and scorecard. Answer indicators are examples to guide the interviewer, not a score."

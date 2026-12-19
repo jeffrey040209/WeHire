@@ -2,7 +2,7 @@ import json
 from types import SimpleNamespace
 import pytest
 from test_matching import snapshot as matching_snapshot,output
-from app.schemas.review import RecommendationSnapshot,Recommendation,validate_recommendation
+from app.schemas.review import RecommendationSnapshot,Recommendation,supported_basis,validate_recommendation
 from app.services.scoring import calculate
 from app.schemas.matching import MatchingOutput
 from app.agents import recommendation
@@ -70,3 +70,45 @@ def test_no_mandatory_checks_and_full_score_not_lower_match():
 def test_shared_source_for_multiple_strengths():
     p=proposal();p['strengths'].append(dict(p['strengths'][0]))
     validate_recommendation(Recommendation.model_validate(p),snapshot())
+
+
+def test_agent_drops_unsupported_lower_match_basis():
+    s = snapshot(zero=True);s.calculation['criteria'][0]['rating'] = 3
+    output = proposal('lower_match', True)
+    output['lower_match_basis'] = [1, 2]
+
+    class Provider:
+        def generate(self,*args):return json.dumps(output)
+
+    result = recommendation.run(SimpleNamespace(check=lambda:None),s,provider=Provider())
+    assert result['output']['lower_match_basis'] == [2]
+    output['lower_match_basis'] = [1]
+    with pytest.raises(Exception, match='invalid_model_output'):
+        recommendation.run(SimpleNamespace(check=lambda:None),s,provider=Provider())
+
+
+def test_supported_basis_edge_cases():
+    s = snapshot(zero=True)
+    p = proposal('lower_match', True)
+    p['lower_match_basis'] = [2, 2, 1, 999]  # duplicate, rated 1, unknown ID
+    assert supported_basis(Recommendation.model_validate(p), s) == [2, 1]
+    s.calculation['criteria'][1]['state'] = 'unresolved'
+    p['lower_match_basis'] = [2]
+    assert supported_basis(Recommendation.model_validate(p), s) == []
+    p = proposal('standard_review')
+    p['lower_match_basis'] = [1]
+    assert supported_basis(Recommendation.model_validate(p), snapshot()) == []
+
+
+def test_unrequested_keys_on_strengths_and_gaps_are_dropped():
+    from pydantic import ValidationError
+    from app.schemas.review import Gap, Recommendation, Strength
+    gap = Gap.model_validate({"criterion_id": 1, "significance": "moderate", "explanation": "Limited SQL.", "note": "extra"})
+    assert not hasattr(gap, "note") and "note" not in gap.model_dump()
+    strength = Strength.model_validate({"explanation": "Built APIs.", "citations": [{"evidence_id": 1, "source_id": 1, "quote": "Built APIs"}], "score": 3})
+    assert "score" not in strength.model_dump()
+    schema = Recommendation.model_json_schema()["$defs"]
+    assert schema["Gap"]["additionalProperties"] is False and schema["Strength"]["additionalProperties"] is False
+    with pytest.raises(ValidationError):
+        Recommendation.model_validate({"category": "standard_review", "rationale": "x", "strengths": [], "gaps": [],
+            "human_review_required": True, "confidence": 0.9})

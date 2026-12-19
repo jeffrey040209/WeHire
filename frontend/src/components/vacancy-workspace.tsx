@@ -86,7 +86,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
       { href: "/staff/resumes", label: "Applications", icon: <FileText /> },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
-    <main id="main" className="mx-auto w-full max-w-[108rem] px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
+    <main id="main" className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
       {active !== null ? <VacancyEditor key={`${active}:${focus.version}:${focus.tab}:${focus.section}`} id={active} focus={String(active) === urlId ? focus : undefined} onBack={() => open(null)} /> : <>
         <Reveal className="flex flex-wrap items-end justify-between gap-5">
           <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Vacancy setup</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review it and route the draft to HR for approval.</p></div>
@@ -117,7 +117,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
       <form onSubmit={e => { e.preventDefault(); void create(); }} className="space-y-5">
         <JobTitleField label="Role title" value={title} onChange={setTitle} source="/staff/vacancies" autoFocus disabled={busy} />
         <ExternalVacancySwitch checked={isExternal} onChange={setIsExternal} disabled={busy} />
-        <p className="text-xs leading-5 text-slate-500">Your account is assigned automatically. An administrator can assign HR or additional hiring managers.</p>
+        <p className="text-xs leading-5 text-slate-500">You and every HR account can open it. Other hiring managers cannot.</p>
         {error && <Alert>{error}</Alert>}
         <button disabled={busy || !title.trim()} className={buttonClass({ className: "w-full" })}>{busy ? <Spinner /> : <Plus aria-hidden />}Create draft</button>
       </form>
@@ -318,7 +318,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
               {!dirty && version && version.scorecard_state === "awaiting_generation" && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">{version.role_brief_errors.length ? "Complete the role brief and save it. The scorecard is prepared automatically once the brief is complete." : "Role brief saved. The scorecard is prepared automatically; review the proposal in the Scorecard tab. No manual weight or anchor entry is required."}</p>}
               {!dirty && version && version.scorecard_state !== "awaiting_generation" && version.approval_errors.length > 0 && <ul className="mt-4 space-y-2">{version.approval_errors.map(e => <li key={e} className="flex gap-2 text-xs leading-5 text-slate-500"><ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 text-amber-500" />{e}</li>)}</ul>}
               {!locked && version?.scorecard_state === "awaiting_generation" && <p className="mt-3 text-xs leading-5 text-slate-500">Approval unlocks after a complete scorecard is available and validated.</p>}
-              {!locked && <p className="mt-4 text-xs leading-5 text-slate-500">Any assigned HR or hiring manager can approve the completed configuration. Candidates can apply once its mandatory questions are published, or straight after approval if it has none.</p>}
+              {!locked && <p className="mt-4 text-xs leading-5 text-slate-500">HR or the hiring manager who created it can approve the completed configuration. Candidates can apply once its mandatory questions are published, or straight after approval if it has none.</p>}
               {!locked && version ? <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: `This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.${version.mandatory_rules.length && !vacancy.is_external
                 ? vacancy.approved_version_id
                   ? " Candidates will stop seeing this vacancy until the mandatory questions for this version are published."

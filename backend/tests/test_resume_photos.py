@@ -138,9 +138,10 @@ def test_photo_routes_are_scoped_to_assigned_staff(harness, monkeypatch):
     assert response.status_code == 200 and response.content == b"\xff\xd8\xff-photo"
     assert response.headers["content-type"] == "image/jpeg" and response.headers["cache-control"] == "no-store"
     assert h.client.get(path(other)).status_code == 404                              # vacancy not assigned
-    assert h.client.get(f"/admin/applications/{assigned}/photo").status_code == 403  # admin view needs admin
+    assert h.client.get(f"/admin/applications/{assigned}/photo").status_code == 200  # HR runs Administration
     monkeypatch.setattr(resume_photos, "for_application", lambda db, application_id: None)
     assert h.client.get(path(assigned)).status_code == 404                           # no photo found
+    h.login("manager"); assert h.client.get(f"/admin/applications/{assigned}/photo").status_code == 403  # hiring managers do not
 
 
 def test_no_resume_means_no_photo_and_nothing_cached(harness):

@@ -19,7 +19,8 @@ only internships or study projects for a role needing 3+ years) is limited align
 Choose lower_match when important (high-weight) criteria are mostly rated at or below 1, or the
 evidence shows work clearly below the role level. Choose standard_review for reasonable or mixed
 alignment. For lower_match list the criterion IDs rated at or below 1 that show limited alignment in
-lower_match_basis.
+lower_match_basis. Never list a criterion rated above 1, even a high-weight one: lower_match can still
+fit when some criteria are rated 2 or higher, but those are not its basis.
 Keep this list empty for other categories.
 Report only significant or moderate gaps that matter for this role and seniority. A significant gap
 concerns a core responsibility or leaves substantial uncertainty about the expected role level.

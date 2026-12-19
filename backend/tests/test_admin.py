@@ -46,10 +46,13 @@ def administrator(harness, monkeypatch):
     return h
 
 
-def test_staff_and_candidates_do_not_gain_admin_access(harness):
+def test_only_hr_gains_admin_access(harness):
     h = harness
     assert h.client.get("/admin/users").status_code == 401
-    for name in ["hr", "manager", "bob"]:
+    h.login(who="hr")
+    assert h.client.get("/auth/me").json()["is_admin"] is True
+    assert h.client.get("/admin/users").status_code == 200
+    for name in ["manager", "bob"]:
         h.login(who=name)
         assert h.client.get("/auth/me").json()["is_admin"] is False
         assert h.client.get("/admin/users").status_code == 403
@@ -161,25 +164,26 @@ def test_mutations_require_csrf_and_trusted_origin(administrator):
     assert h.client.post("/admin/vacancies", headers=h.headers, json=body).status_code == 201
 
 
-def test_last_administrator_cannot_be_removed_or_locked_out(administrator):
+def test_last_hr_cannot_be_removed_or_locked_out(administrator):
     h = administrator
     identifier = h.users["hr"].id
     assert h.client.patch(f"/admin/users/{identifier}/status", headers=h.headers, json={"enabled":False}).status_code == 409
-    assert h.client.put(f"/admin/users/{identifier}/administrator", headers=h.headers, json={"enabled":False}).status_code == 409
+    # The separate administrator switch is gone: HR is the highest access level.
+    assert h.client.put(f"/admin/users/{identifier}/administrator", headers=h.headers, json={"enabled":False}).status_code in {404, 405}
     assert h.client.delete(f"/admin/users/{identifier}", headers=h.headers).status_code == 409
     assert h.client.delete(f"/admin/users/{identifier}/roles/hr", headers=h.headers).status_code == 409
     assert h.client.get("/auth/me").json()["is_admin"] is True
 
 
-def test_admin_delegation_is_explicit_and_candidate_boundary_is_preserved(administrator):
+def test_hr_role_grants_administration_and_candidate_boundary_is_preserved(administrator):
     h = administrator
     candidate_id = h.users["bob"].id
     manager_id = h.users["manager"].id
-    assert h.client.put(f"/admin/users/{candidate_id}/administrator", headers=h.headers, json={"enabled":True}).status_code == 409
     assert h.client.post(f"/admin/users/{candidate_id}/roles", headers=h.headers, json={"role":"hr"}).status_code == 409
-    assert h.client.put(f"/admin/users/{manager_id}/administrator", headers=h.headers, json={"enabled":True}).json()["is_admin"] is True
+    assert h.client.post(f"/admin/users/{manager_id}/roles", headers=h.headers, json={"role":"hr"}).json()["is_admin"] is True
+    # Another active HR remains, so either can be disabled; the last one cannot lose HR.
     assert h.client.patch(f"/admin/users/{manager_id}/status", headers=h.headers, json={"enabled":False}).status_code == 200
-    assert h.client.put(f"/admin/users/{h.users['hr'].id}/administrator", headers=h.headers, json={"enabled":False}).status_code == 409
+    assert h.client.delete(f"/admin/users/{h.users['hr'].id}/roles/hr", headers=h.headers).status_code == 409
 
 
 def test_password_change_and_disable_revoke_existing_sessions(administrator):
@@ -203,10 +207,8 @@ def test_metadata_crud_and_soft_deletion(administrator):
     vacancy = h.client.post("/admin/vacancies", headers=h.headers, json={"title":"Admin-created vacancy"}).json()
     identifier = vacancy["id"]
     assert h.client.patch(f"/admin/vacancies/{identifier}", headers=h.headers, json={"title":"Updated vacancy"}).status_code == 200
-    assignment = h.client.post("/admin/assignments", headers=h.headers, json={"user_id":h.users["manager"].id,"vacancy_id":identifier}).json()
-    assert h.client.delete(f"/admin/assignments/{assignment['id']}", headers=h.headers).status_code == 204
-    restored = h.client.post("/admin/assignments", headers=h.headers, json={"user_id":h.users["manager"].id,"vacancy_id":identifier}).json()
-    assert restored["id"] == assignment["id"]
+    # Access follows roles now, so vacancies cannot be assigned by hand.
+    assert h.client.post("/admin/assignments", headers=h.headers, json={"user_id":h.users["manager"].id,"vacancy_id":identifier}).status_code == 405
     # Retain pre-existing ownership records; administrators no longer create applications.
     assert h.client.post("/admin/applications", headers=h.headers, json={"candidate_user_id":h.users["bob"].id,"vacancy_id":identifier}).status_code == 405
     retained = Application(candidate_user_id=h.users["bob"].id,vacancy_id=identifier)
@@ -283,10 +285,9 @@ def test_display_datetime_uses_requested_seconds_format_and_malaysia_timezone():
 def test_assignment_listing_never_looks_up_candidate_application(administrator, monkeypatch):
     h=administrator
     vacancy=h.client.post('/admin/vacancies',headers=h.headers,json={'title':'Assignment regression role'}).json()
-    response=h.client.post('/admin/assignments',headers=h.headers,json={
-        'user_id':h.users['manager'].id,'vacancy_id':vacancy['id']})
-    assert response.status_code==201,response.text
-    identifier=response.json()['id']
+    # The creator's assignment is made with the vacancy.
+    identifier=h.db.scalar(select(VacancyAssignment.id).where(VacancyAssignment.vacancy_id==vacancy['id'],VacancyAssignment.user_id==h.users['hr'].id))
+    assert identifier is not None
     def forbidden(*args):
         raise AssertionError('Staff assignments must not query application recommendations')
     monkeypatch.setattr(application_overview,'for_application',forbidden)
@@ -294,7 +295,7 @@ def test_assignment_listing_never_looks_up_candidate_application(administrator, 
         listing=h.client.get('/admin/assignments'+suffix)
         assert listing.status_code==200,listing.text
         row=next(item for item in listing.json()['items'] if item['id']==identifier)
-        assert row['user_id']==h.users['manager'].id and row['vacancy_id']==vacancy['id']
+        assert row['user_id']==h.users['hr'].id and row['vacancy_id']==vacancy['id']
         assert 'recommendation' not in row and 'decision' not in row
 
 

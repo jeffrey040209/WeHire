@@ -35,8 +35,9 @@ def owned_application(application_id: Annotated[int, Path(gt=0)], auth: AuthCont
 
 
 def require_admin(auth: AuthContext = Depends(get_current_auth)) -> AuthContext:
-    if not auth.is_admin or not auth.roles.intersection(STAFF_ROLES):
-        raise HTTPException(403, "Administrator access required")
+    """Administration is for HR, the highest access level."""
+    if "hr" not in auth.roles:
+        raise HTTPException(403, "HR access required")
     return auth
 
 

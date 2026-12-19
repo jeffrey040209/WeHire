@@ -96,8 +96,8 @@ export function WorkspaceScope({ vacancies, vacancy, onVacancy, start, end, onRa
       })}
     </ul> : <div className="px-3 pb-2 pt-4 text-center">
       <span aria-hidden className="mx-auto grid size-11 place-items-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-white/[0.06]"><Inbox className="size-5" /></span>
-      <p className="mt-3 text-sm font-medium text-slate-800">{note.assigned ? "No approved vacancies yet" : "No vacancies assigned yet"}</p>
-      <p className="mt-1 text-xs leading-5 text-slate-500">{note.assigned ? "Approved vacancies appear here." : note.admin ? "Assign vacancies in Administration." : "Your administrator can assign vacancies to you."}</p>
+      <p className="mt-3 text-sm font-medium text-slate-800">{note.assigned ? "No approved vacancies yet" : "No vacancies yet"}</p>
+      <p className="mt-1 text-xs leading-5 text-slate-500">{note.assigned ? "Approved vacancies appear here." : note.admin ? "Vacancies created by anyone appear here." : "Vacancies you create appear here."}</p>
     </div>}
 
     <p className="mt-4 px-1 text-[12px] leading-5 text-slate-500">

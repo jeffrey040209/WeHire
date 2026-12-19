@@ -17,6 +17,16 @@ export const recommendationTones: Record<string, Tone> = {
   processing_issue: { label: "Processing issue", color: "#ef4444", badge: "danger" },
 };
 
+/** Text colour per AI recommendation, matching each category's badge tone; work still running blinks softly. */
+export const recommendationText: Record<string, string> = {
+  priority_review: "text-brand-600 dark:text-[#c4b5fd]",
+  standard_review: "text-sky-700 dark:text-sky-300",
+  lower_match: "text-slate-500",
+  requirement_check: "text-orange-600 dark:text-orange-300",
+  screening_in_progress: "soft-blink text-yellow-600 dark:text-yellow-300",
+  processing_issue: "text-red-600 dark:text-red-300",
+};
+
 export const decisionTones: Record<string, Tone> = {
   not_reviewed: { label: "Not reviewed", color: "#94a3b8", badge: "neutral" },
   shortlist: { label: "Shortlisted", color: "#10b981", badge: "success" },

@@ -38,6 +38,10 @@ def page_rows(db, include_archived, offset, limit, statement, model):
 def active_administrator_count(db):
     return db.scalar(select(func.count()).select_from(Administrator).join(User).where(User.is_active.is_(True)))
 
+def active_hr_count(db):
+    return db.scalar(select(func.count(func.distinct(User.id))).select_from(User).join(UserRole, UserRole.user_id == User.id)
+        .join(Role, Role.id == UserRole.role_id).where(Role.name == "hr", User.is_active.is_(True)))
+
 def record_count(db, model):
     return db.scalar(select(func.count()).select_from(model))
 

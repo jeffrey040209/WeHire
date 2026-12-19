@@ -1,4 +1,5 @@
 """Scoped external resume intake; file receipt and explicit screening are separate actions."""
+from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 from app.crud.application_overview import score_for_application
@@ -45,6 +46,25 @@ def upload(db, vacancy_id, auth, key, name, data, kind, text):
     return {"application_id": app.id, "document": documents.view(doc), "replayed": False}
 
 
+STAGES = ("resume.extract", "resume.match", "resume.recommend", "resume.validate")
+
+
+def _iso(value):
+    return value.isoformat() if value else None
+
+
+def timeline(db, application_id, run):
+    """Current round of each screening stage, in pipeline order. A retry replaces its failed job, and a
+    quality rerun of an earlier stage clears the later stages so they show as pending again."""
+    current = {}
+    for job in store.stage_jobs(db, application_id, STAGES, run.created_at):
+        index = STAGES.index(job.task_type)
+        current = {key: value for key, value in current.items() if STAGES.index(key) < index}
+        current[job.task_type] = job
+    return [{"stage": job.task_type, "status": job.status, "queued_at": _iso(job.created_at),
+        "started_at": _iso(job.started_at), "completed_at": _iso(job.completed_at)} for job in current.values()]
+
+
 def listing(db, vacancy_id, auth, limit=20, offset=0):
     scoped(db, vacancy_id, auth.user.id)
     items = []
@@ -55,10 +75,12 @@ def listing(db, vacancy_id, auth, limit=20, offset=0):
         calculation = None
         if progress and progress["status"] in {"ready", "finished"} and not progress["superseded"]:
             calculation = score_for_application(db, app.id)
+        if progress and progress["status"] not in {"ready", "finished"}:
+            progress = {**progress, "started_at": _iso(run.created_at), "steps": timeline(db, app.id, run)}
         items.append({"application_id": app.id, "name": app.external_name,
             "document": documents.view(doc) if doc else None,
             "progress": progress, "screening_score": calculation.get("final_total") if calculation else None})
-    return {"items": items, "limit": limit, "offset": offset}
+    return {"items": items, "limit": limit, "offset": offset, "server_time": _iso(datetime.now(timezone.utc))}
 
 
 def start(db, vacancy_id, auth, payload):

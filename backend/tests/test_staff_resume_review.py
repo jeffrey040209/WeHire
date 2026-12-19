@@ -17,7 +17,7 @@ def test_application_listing_requires_staff_and_assignment(harness):
     data=response.json()
     assert data["total"]==2 and len(data["items"])==1
     assert data["vacancy"]["id"]==h.vacancies[0].id
-    assert set(data["items"][0])=={"application_id","candidate_email","created_at"}
+    assert set(data["items"][0])=={"application_id","candidate_email","created_at","is_external"}
     second=h.client.get(path+"?limit=1&offset=1").json()
     assert second["items"][0]["application_id"]!=data["items"][0]["application_id"]
     assert h.client.get(f"/staff/vacancies/{h.vacancies[1].id}/applications").status_code==404

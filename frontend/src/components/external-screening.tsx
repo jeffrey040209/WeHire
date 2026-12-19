@@ -1,16 +1,17 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, FileText, Inbox, RefreshCw, Trash2, UploadCloud, X } from "lucide-react";
+import { ArrowRight, FileText, Inbox, RefreshCw, ScanSearch, Trash2, UploadCloud, X } from "lucide-react";
 import { API_URL } from "@/lib/api";
 import { adminRequest } from "@/lib/admin-api";
 import { formatDate, formatTime } from "@/lib/datetime";
 import { Alert } from "@/components/ui/feedback";
 import { AssessmentInviteLink } from "@/components/assessment-invite-link";
 import { useConfirm } from "@/components/ui/dialog";
+import { SCREENING_STEPS, ScreeningStepper, timeline, type ScreeningStep } from "@/components/screening-stepper";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 
-type Intake = { application_id: number; name: string; document: { original_filename: string; created_at: string } | null; screening_score: string | null; progress: { id: number; status: string; stage: string | null; failure_code?: string | null } | null };
+type Intake = { application_id: number; name: string; document: { original_filename: string; created_at: string } | null; screening_score: string | null; progress: { id: number; status: string; stage: string | null; failure_code?: string | null; started_at?: string | null; steps?: ScreeningStep[] } | null };
 
 const LIMIT = 20;
 const ACCEPT = [".pdf", ".docx"];
@@ -25,7 +26,7 @@ const TONES = {
   done: "bg-emerald-50 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-1 dark:ring-inset dark:ring-emerald-400/25",
   attention: "bg-amber-50 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-1 dark:ring-inset dark:ring-amber-400/25",
 };
-const DOTS = { idle: "bg-slate-400", active: "bg-brand-500 motion-safe:animate-pulse", done: "bg-emerald-500", attention: "bg-amber-500" };
+const DOTS = { idle: "bg-slate-400", active: "bg-brand-500", done: "bg-emerald-500", attention: "bg-amber-500" };
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const size = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -36,7 +37,8 @@ function describe(progress: Intake["progress"]): { tone: keyof typeof TONES; lab
   if (progress.status === "failed" || progress.status === "blocked")
     return { tone: "attention", label: "Needs attention", detail: progress.failure_code ? `Screening stopped: ${progress.failure_code.replaceAll("_", " ")}` : "Screening stopped" };
   if (progress.status === "ready" || progress.status === "finished") return { tone: "done", label: "Screened", detail: "Results are ready in Applications" };
-  return { tone: "active", label: "Screening", detail: (progress.stage && STAGES[progress.stage]) || "Queued for screening" };
+  const active = progress.steps ? timeline(progress.started_at, progress.steps).findIndex(step => step.state === "active") : -1;
+  return { tone: "active", label: "Screening", detail: active >= 0 ? SCREENING_STEPS[active].detail : (progress.stage && STAGES[progress.stage]) || "Queued for screening" };
 }
 
 export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; approved: boolean }) {
@@ -44,11 +46,17 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
   const [rows, setRows] = useState<Intake[]>([]), [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<number[]>([]), [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [drag, setDrag] = useState(false);
+  const [clockOffset, setClockOffset] = useState(0);
   const input = useRef<HTMLInputElement>(null), depth = useRef(0);
   const [confirm, confirmation] = useConfirm();
   const load = useCallback(async () => {
     if (!approved) return;
-    try { const data = await adminRequest<{ items: Intake[] }>(`${base}?limit=${LIMIT}&offset=${offset}`); setRows(data.items); }
+    try {
+      const data = await adminRequest<{ items: Intake[]; server_time?: string }>(`${base}?limit=${LIMIT}&offset=${offset}`);
+      const server = data.server_time ? Date.parse(data.server_time) : NaN;
+      if (Number.isFinite(server)) setClockOffset(server - Date.now());
+      setRows(data.items);
+    }
     catch (e) { setError((e as Error).message); }
   }, [approved, base, offset]);
   useEffect(() => { const timer = setTimeout(() => void load(), 0), poll = setInterval(() => void load(), 5000); return () => { clearTimeout(timer); clearInterval(poll); }; }, [load]);
@@ -112,6 +120,14 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
       await adminRequest(`${base}/${row.application_id}/archive`, "POST");
       setSelected(values => values.filter(id => id !== row.application_id));
       await load();
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  async function screen(id: number) {
+    setBusy(true); setError("");
+    try {
+      await adminRequest(`${base}/start`, "POST", { application_ids: [id] });
+      setSelected(values => values.filter(value => value !== id)); await load();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -184,8 +200,8 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
                 <p className="truncate text-sm font-medium" title={row.document?.original_filename ?? row.name}>{row.document?.original_filename ?? row.name}</p>
                 <p className={cn("mt-0.5 text-xs", state.tone === "attention" ? "text-amber-700 dark:text-amber-300" : "text-slate-500")}>{state.detail}</p>
               </div>
-              <span className="col-start-2 @2xl:col-start-auto"><span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", TONES[state.tone])}><span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOTS[state.tone])} />{state.label}</span></span>
-              <span className={cn("whitespace-nowrap text-sm font-semibold tabular-nums", score == null && "hidden font-normal text-slate-500 @2xl:block")}>
+              <span className="col-start-2 @2xl:col-start-auto"><span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", TONES[state.tone], state.tone === "active" && "strong-blink")}><span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOTS[state.tone])} />{state.label}</span></span>
+              <span className={cn("col-span-2 col-start-2 whitespace-nowrap text-sm font-semibold tabular-nums @2xl:col-span-1 @2xl:col-start-auto", score == null && "hidden font-normal text-slate-500 @2xl:block")}>
                 {score == null ? "—" : <><span className="mr-2 text-xs font-medium text-slate-500 @2xl:sr-only">Screening score</span>{score} / 100</>}
               </span>
               <span className="col-span-2 col-start-2 text-xs tabular-nums text-slate-500 @2xl:col-span-1 @2xl:col-start-auto">
@@ -199,12 +215,21 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
                 <AssessmentInviteLink applicationId={row.application_id} />
                 {state.tone === "attention" && row.progress && <button type="button" disabled={busy} onClick={() => void retry(row.progress!.id)} className={buttonClass({ variant: "secondary", size: "sm" })}>Retry</button>}
                 {row.progress && <Link href={`/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}`} className="group inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full bg-white/80 pl-3 pr-2.5 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgb(28_23_29/0.06)] ring-1 ring-inset ring-slate-200 transition hover:-translate-y-px hover:text-slate-900 hover:ring-slate-300 hover:shadow-[0_6px_14px_-8px_rgb(28_23_29/0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 active:translate-y-0 dark:bg-white/[0.06] dark:text-white/85 dark:ring-white/15 dark:hover:bg-white/[0.1] dark:hover:text-white">View results<ArrowRight data-button-icon aria-hidden className="size-3.5 transition-transform group-hover:translate-x-0.5" /></Link>}
-                {!row.progress && <button type="button" disabled={busy} onClick={() => void remove(row)}
+                {!row.progress && <span className="flex items-center gap-1">
+                <button type="button" disabled={busy} onClick={() => void screen(row.application_id)} aria-label={`Screen ${row.document?.original_filename ?? row.name}`}
+                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#1c171d] pl-2.5 pr-3.5 text-xs font-semibold text-white shadow-[0_6px_14px_-8px_rgb(28_23_29/0.5)] transition hover:-translate-y-px hover:bg-[#2c2530] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 dark:bg-white dark:text-[#1c171d] dark:hover:bg-white/90 dark:focus-visible:ring-offset-[#26222a]">
+                  <ScanSearch aria-hidden className="size-3.5" />Screen
+                </button>
+                <button type="button" disabled={busy} onClick={() => void remove(row)}
                   aria-label={`Remove ${row.document?.original_filename ?? row.name}`} title="Remove resume"
                   className="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-600 focus-visible:bg-red-50 focus-visible:text-red-600 disabled:opacity-50 dark:text-white/50 dark:hover:bg-red-500/15 dark:hover:text-red-300">
                   <Trash2 aria-hidden className="size-4" />
-                </button>}
+                </button>
+                </span>}
               </div>
+              {state.tone === "active" && row.progress?.steps && <div className="col-[2/-1] pb-1 pt-2">
+                <ScreeningStepper startedAt={row.progress.started_at} steps={row.progress.steps} offset={clockOffset} />
+              </div>}
             </li>;
           })}</ul>
         </> : <div className="flex flex-col items-center px-6 py-12 text-center">

@@ -2,6 +2,7 @@
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from app.db.soft_delete import soft_delete
+from app.crud import vacancy_access
 from app.models import EligibilityRule, RatingAnchor, ScreeningCriterion, Vacancy, VacancyAssignment, VacancyConfiguration, VacancyLifecycle
 
 
@@ -36,8 +37,7 @@ def create(db: Session, title: str, creator_id: int, *, is_external=False):
     vacancy.lifecycle.is_external = is_external
     db.add(vacancy)
     db.flush()
-    db.add(VacancyAssignment(user_id=creator_id, vacancy_id=vacancy.id))
-    db.flush()
+    vacancy_access.vacancy_created(db, vacancy, creator_id)
     return vacancy
 
 

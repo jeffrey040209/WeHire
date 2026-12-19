@@ -77,7 +77,7 @@ def test_prompts_credit_used_and_alternative_technologies_consistently():
     assert 'same evidence standard the screening uses' in quality_prompt and 'alternative or equivalent' in quality_prompt
     from app.prompts.recommendation import SYSTEM_PROMPT as recommendation_prompt, DEFINITIONS
     # The recommendation treats inferred or alternative-tool credit as partial alignment, not a gap.
-    assert 'partial alignment, not missing evidence' in recommendation_prompt and 'never as\nno evidence' in recommendation_prompt
+    assert 'partial alignment, not missing evidence' in recommendation_prompt and 'never as no evidence' in recommendation_prompt
     assert 'rated at or below 1' in recommendation_prompt and 'at or below 1' in DEFINITIONS['lower_match']
 
 

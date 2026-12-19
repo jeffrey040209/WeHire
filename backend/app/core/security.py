@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.passwords import SHA256PasswordHasher
 from app.db.session import get_db_session
-from app.models import Administrator, AuthSession, LoginRateLimit, Role, User, UserRole
+from app.models import AuthSession, LoginRateLimit, Role, User, UserRole
 
 COOKIE_NAME = "wehire_session"
 password_hasher = SHA256PasswordHasher()
@@ -55,7 +55,8 @@ def role_names(db: Session, user_id: int) -> frozenset[str]:
 
 
 def is_administrator(db: Session, user_id: int) -> bool:
-    return db.scalar(select(Administrator.id).where(Administrator.user_id == user_id)) is not None
+    """HR is the highest access level and runs Administration; there is no separate administrator flag."""
+    return "hr" in role_names(db, user_id)
 
 
 @dataclass

@@ -58,3 +58,10 @@ def has_any_job(db, application_id):
 
 def receipts(db, application_id):
     return list(db.scalars(select(ExternalResumeReceipt).where(ExternalResumeReceipt.application_id == application_id)))
+
+
+def stage_jobs(db, application_id, task_types, since):
+    """Screening jobs for one application created since its run began, oldest first."""
+    return list(db.scalars(select(ProcessingJob).where(ProcessingJob.application_id == application_id,
+        ProcessingJob.task_type.in_(task_types), ProcessingJob.created_at >= since)
+        .order_by(ProcessingJob.id)))

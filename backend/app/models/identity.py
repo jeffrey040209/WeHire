@@ -46,6 +46,8 @@ class Vacancy(SoftDeleteMixin, Base):
     __tablename__ = "vacancies"
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
     title: Mapped[str] = mapped_column(String(200))
+    # Who created the vacancy: a hiring manager's access is limited to vacancies they created.
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     lifecycle: Mapped["VacancyLifecycle | None"] = relationship("VacancyLifecycle", uselist=False, lazy="selectin")
 
     @property

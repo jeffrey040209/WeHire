@@ -4,13 +4,13 @@ import { ExternalVacancySwitch } from "@/components/external-vacancy-switch";
 
 import {
   Archive, ArrowLeftRight, PanelLeftClose, PanelLeftOpen, BriefcaseBusiness, CheckCircle2, ChevronLeft, ChevronRight, Download, FileStack, KeyRound, LayoutDashboard,
-  Link2, Mail, Pencil, Plus, RefreshCw, Search, ShieldCheck, ShieldOff, UserCog, UserMinus, UserPlus, UserRoundCheck,
+  Mail, Pencil, Plus, RefreshCw, Search, UserCog, UserPlus, UserRoundCheck,
   UserRoundX, UsersRound, X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode, type SubmitEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SubmitEvent } from "react";
 import { ApplicationArtifacts } from "@/components/assessment-results";
 import { JobTitleField } from "@/components/job-title-field";
 import { SignOut } from "@/components/sign-out";
@@ -22,7 +22,7 @@ import { ActionMenu, type MenuAction } from "@/components/ui/menu";
 import { RollingGroup, RollingNumber, ease, popHidden, popShown, popSpring, popTransition } from "@/components/ui/motion";
 import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { TonePill, decisionTones, humanise, recommendationTones } from "@/components/ui/tones";
+import { TonePill, decisionTones, humanise, recommendationText, recommendationTones } from "@/components/ui/tones";
 import { Avatar, UserMenu } from "@/components/user-menu";
 import { CandidatePhoto } from "@/components/ui/candidate-photo";
 import { adminRequest } from "@/lib/admin-api";
@@ -32,7 +32,7 @@ import { roleLabel } from "@/lib/roles";
 import { formatDate, formatDateTime, formatTime } from "@/lib/datetime";
 import { RecordId } from "@/components/ui/record-id";
 
-export type Section = "users" | "vacancies" | "assignments" | "applications";
+export type Section = "users" | "vacancies" | "applications";
 type ScreeningScore = { final_total: string | null; earned_points: string; assessed_weight: string; status: string };
 type ScoreScope = { configuration_id: number; vacancy_id: number; title: string; version: number; is_external?: boolean; vacancy_archived?: boolean };
 type Row = { vacancy_archived?: boolean; vacancy_status?: "draft" | "approved" | "archived"; screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number | null; is_external?: boolean; vacancy_id?: number; vacancy_title?: string; created_at?: string; deleted_at?: string | null };
@@ -62,10 +62,11 @@ function ApplicationScore({ row }: { row: Row }) {
   const value = Number(score.final_total ?? score.earned_points);
   const complete = score.final_total != null;
   const strong = complete && value >= 80;   // complete scores of 80+ out of 100 stand out in green
+  const weak = complete && value < 40;      // complete scores under 40 show in red; partial scores are still counting up
   const detail = complete ? `${scoreText(value)} out of 100` : `${scoreText(value)} points so far, partial: ${score.assessed_weight}% assessed`;
   return <span title={complete ? "Complete" : `Partial · ${score.assessed_weight}% assessed`} aria-label={detail}
     className={cn("inline-flex min-w-12 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-[0.95rem] font-semibold tabular-nums",
-      strong ? "bg-[#d4f1c5] text-[#2c6420] dark:bg-[#4ade80]/15 dark:text-[#9be58a]" : "bg-slate-100 text-slate-800 dark:bg-white/[0.07] dark:text-white/85")}>
+      strong ? "bg-[#d4f1c5] text-[#2c6420] dark:bg-[#4ade80]/15 dark:text-[#9be58a]" : weak ? "bg-[#fde2e1] text-[#a3261f] dark:bg-[#f87171]/15 dark:text-[#fca5a5]" : "bg-slate-100 text-slate-800 dark:bg-white/[0.07] dark:text-white/85")}>
     {scoreText(value)}{!complete && <span aria-hidden className="size-1.5 rounded-full bg-amber-400" />}</span>;
 }
 
@@ -113,14 +114,13 @@ function ApplicationTones({ row, className }: { row: Row; className?: string }) 
     <TonePill tone={decisionTones[decided]} fallback={humanise(decided)} title="Latest human decision" dot />
   </div>;
 }
-type Mode = "user" | "password" | "roles" | "vacancy" | "edit-vacancy" | "assignment";
+type Mode = "user" | "password" | "roles" | "vacancy" | "edit-vacancy";
 type FormState = { mode: Mode; row?: Row };
-const sections: Section[] = ["users", "vacancies", "assignments", "applications"];
-const labels: Record<Section, string> = { users: "Team & accounts", vacancies: "Vacancies", assignments: "Staff assignments", applications: "Applications" };
+const sections: Section[] = ["users", "vacancies", "applications"];
+const labels: Record<Section, string> = { users: "Team & accounts", vacancies: "Vacancies", applications: "Applications" };
 const descriptions: Record<Section, string> = {
-  users: "Create accounts and control roles, administrator access and account status.",
-  vacancies: "Create access records here. Use the vacancy studio for full job descriptions, scorecards and approval by assigned staff.",
-  assignments: "Choose which vacancies each staff member can access.",
+  users: "Create accounts and control roles and account status. HR can open everything; a hiring manager only the vacancies they create.",
+  vacancies: "Every vacancy in the organisation. Use the vacancy studio for full job descriptions, scorecards and approval.",
   applications: "Review candidate-submitted applications and retain or archive their records.",
 };
 const NAV_KEY = "wehire-admin-nav";
@@ -131,13 +131,13 @@ function useNavExpanded(): [boolean, (next: boolean) => void] {
     () => localStorage.getItem(NAV_KEY) === "expanded", () => false);
   return [expanded, next => { localStorage.setItem(NAV_KEY, next ? "expanded" : "collapsed"); navListeners.forEach(change => change()); }];
 }
-const railLabels: Record<Section, string> = { users: "Team", vacancies: "Vacancies", assignments: "Assign", applications: "Apps" };
+const railLabels: Record<Section, string> = { users: "Team", vacancies: "Vacancies", applications: "Apps" };
 /** Tooltip beside an admin rail item; shown on hover or keyboard focus of the parent `group`. */
 function RailTip({ children }: { children: ReactNode }) {
   return <span aria-hidden className="pointer-events-none absolute left-full top-3 z-50 ml-3 whitespace-nowrap rounded-lg bg-[#1c171d] px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100 dark:bg-white dark:text-[#1c171d]">{children}</span>;
 }
-const icons: Record<Section, ReactNode> = { users: <UsersRound />, vacancies: <BriefcaseBusiness />, assignments: <Link2 />, applications: <FileStack /> };
-const tones: Record<Section, string> = { users: "from-violet-400 to-purple-700", vacancies: "from-amber-400 to-orange-600", assignments: "from-sky-400 to-indigo-600", applications: "from-emerald-400 to-teal-600" };
+const icons: Record<Section, ReactNode> = { users: <UsersRound />, vacancies: <BriefcaseBusiness />, applications: <FileStack /> };
+const tones: Record<Section, string> = { users: "from-violet-400 to-purple-700", vacancies: "from-amber-400 to-orange-600", applications: "from-emerald-400 to-teal-600" };
 const selectClass = cn(inputClass, "h-11");
 const fieldLabel = "mb-1.5 block text-sm font-medium text-slate-700";
 
@@ -145,35 +145,6 @@ function splitDate(value?: string | null) {
   return { date: formatDate(value), time: formatTime(value) };
 }
 
-function RecordPicker({ name, label, resource, kind }: { name: string; label: string; resource: "users" | "vacancies"; kind?: string }) {
-  const [query, setQuery] = useState("");
-  const [options, setOptions] = useState<Row[]>([]);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const statusId = useId();
-  useEffect(() => {
-    let current = true;
-    const timer = setTimeout(() => {
-      setLoading(true);
-      const params = new URLSearchParams({ q: query, limit: "20", ...(kind ? { kind } : {}) });
-      adminRequest<Page>(`/admin/${resource}?${params}`).then(data => {
-        if (current) { setOptions(data.items.filter(row => row.is_active !== false)); setError(""); }
-      }).catch(error => { if (current) setError(error instanceof Error ? error.message : "Unable to load options."); })
-        .finally(() => { if (current) setLoading(false); });
-    }, 200);
-    return () => { current = false; clearTimeout(timer); };
-  }, [query, resource, kind]);
-  return <fieldset className="rounded-2xl border border-slate-200/70 bg-slate-50 p-4">
-    <legend className="sr-only">{label}</legend>
-    <label className={fieldLabel} htmlFor={`${name}-search`}>{label}</label>
-    <div className="relative">
-      <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-      <input id={`${name}-search`} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={resource === "users" ? "Search by email…" : "Search vacancy title…"} aria-describedby={statusId} className={cn(inputClass, "h-11 pl-10")} />
-    </div>
-    <select aria-label={`Select ${label.toLowerCase()}`} name={name} required defaultValue="" className={cn(selectClass, "mt-2")}><option value="">Choose {label.toLowerCase()}</option>{options.map(row => <option key={row.id} value={row.id}>{row.email ?? `${row.title} · ID ${row.id}`}</option>)}</select>
-    <p id={statusId} aria-live="polite" className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">{loading ? <><Spinner className="size-3" />Searching…</> : error ? <span className="text-red-700">{error}</span> : `${options.length} ${options.length === 1 ? "match" : "matches"}${options.length === 20 ? " (showing first 20)" : ""}`}</p>
-  </fieldset>;
-}
 
 function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolean; state: FormState; onClose: () => void; onSave: () => void; studio: boolean }) {
   const router = useRouter();
@@ -181,21 +152,19 @@ function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolea
   const [error, setError] = useState("");
   const [role, setRole] = useState("hr");
   const [vacancyTitle, setVacancyTitle] = useState(state.row?.title ?? "");
-  const [confirm, confirmDialog] = useConfirm();
-  const titles: Record<Mode, string> = { user: "Create account", password: "Set password", roles: "Manage roles", vacancy: "Create vacancy", "edit-vacancy": "Edit vacancy", assignment: "Assign staff to vacancy" };
-  const dialogIcons: Record<Mode, ReactNode> = { user: <UserPlus />, password: <KeyRound />, roles: <UserCog />, vacancy: <BriefcaseBusiness />, "edit-vacancy": <Pencil />, assignment: <Link2 /> };
+  const titles: Record<Mode, string> = { user: "Create account", password: "Set password", roles: "Manage roles", vacancy: "Create vacancy", "edit-vacancy": "Edit vacancy" };
+  const dialogIcons: Record<Mode, ReactNode> = { user: <UserPlus />, password: <KeyRound />, roles: <UserCog />, vacancy: <BriefcaseBusiness />, "edit-vacancy": <Pencil /> };
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
     const value = (name: string) => String(values.get(name) ?? "");
     setError("");
     if (["user", "password"].includes(state.mode) && value("password") !== value("confirm")) { setError("The passwords do not match."); return; }
-    if (values.get("is_admin") && !(await confirm({ title: "Grant administrator access?", message: "Grant administrator access to this new account?", confirmLabel: "Grant access", icon: <ShieldCheck /> }))) return;
     setPending(true);
     let leaving = false;
     try {
       switch (state.mode) {
-        case "user": await adminRequest("/admin/users", "POST", { email: value("email"), password: value("password"), role: value("role"), is_admin: values.get("is_admin") === "on" }); break;
+        case "user": await adminRequest("/admin/users", "POST", { email: value("email"), password: value("password"), role: value("role") }); break;
         case "password": await adminRequest(`/admin/users/${state.row!.id}/password`, "PUT", { password: value("password") }); break;
         case "roles":
           if (value("operation") === "grant") await adminRequest(`/admin/users/${state.row!.id}/roles`, "POST", { role: value("role") });
@@ -208,7 +177,6 @@ function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolea
           break;
         }
         case "edit-vacancy": await adminRequest(`/admin/vacancies/${state.row!.id}`, "PATCH", { title: value("title") }); break;
-        case "assignment": await adminRequest("/admin/assignments", "POST", { user_id: Number(value("user_id")), vacancy_id: Number(value("vacancy_id")) }); break;
       }
       onSave();
       onClose();
@@ -222,12 +190,7 @@ function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolea
         {state.mode === "user" && <>
           <TextField name="email" type="email" label="Email" icon={<Mail />} required maxLength={254} autoComplete="off" />
           <label className="block"><span className={fieldLabel}>Role</span><select name="role" value={role} onChange={event => setRole(event.target.value)} className={selectClass}><option value="hr">HR</option><option value="hiring_manager">Hiring manager</option><option value="candidate">Candidate</option></select></label>
-          <AnimatePresence initial={false}>{role !== "candidate" && <motion.label key="admin" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.2, ease }} className="block overflow-hidden">
-            <span className="flex items-start gap-3 rounded-2xl border border-brand-100 bg-brand-50/70 p-3.5 text-sm">
-              <input name="is_admin" type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" />
-              <span><span className="font-medium text-slate-800">Grant administrator access</span><span className="mt-0.5 block text-xs leading-5 text-slate-500">Administrators can manage every account, vacancy and assignment.</span></span>
-            </span>
-          </motion.label>}</AnimatePresence>
+          {role !== "candidate" && <p className="-mt-1 text-xs leading-5 text-slate-500">{role === "hr" ? "HR can open every vacancy and application, and manage this Administration area." : "A hiring manager can open only the vacancies they create, and their applications."}</p>}
         </>}
         {["user", "password"].includes(state.mode) && <>
           <PasswordField name="password" label="Password" icon={<KeyRound />} required minLength={6} maxLength={128} autoComplete="new-password" showRequirement />
@@ -247,10 +210,8 @@ function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolea
         </>}
         {state.mode === "vacancy" && <ExternalVacancySwitch disabled={pending} />}
         {state.mode === "vacancy" && <JobTitleField label="Vacancy title" value={vacancyTitle} onChange={setVacancyTitle} source="/admin/vacancies" disabled={pending}
-          hint={studio ? "Next, you will set up the job description, scorecard and approval in the vacancy studio." : "Staff assigned to this vacancy set up the job description, scorecard and approval in the vacancy studio."} />}
+          hint={studio ? "Next, you will set up the job description, scorecard and approval in the vacancy studio." : "HR and the vacancy's creator set up the job description, scorecard and approval in the vacancy studio."} />}
         {state.mode === "edit-vacancy" && <TextField name="title" label="Vacancy title" icon={<BriefcaseBusiness />} required maxLength={200} defaultValue={state.row?.title ?? ""} hint="Changes the vacancy title only." />}
-        {state.mode === "assignment" && <RecordPicker name="user_id" label="Staff member" resource="users" kind="staff" />}
-        {state.mode === "assignment" && <RecordPicker name="vacancy_id" label="Vacancy" resource="vacancies" />}
         <FormMessage message={error} />
         <div className="flex flex-col-reverse gap-3 border-t border-slate-200/70 pt-5 sm:flex-row sm:justify-end">
           <button disabled={pending} type="button" onClick={onClose} className={buttonClass({ variant: "secondary" })}>Cancel</button>
@@ -258,7 +219,6 @@ function ManagementForm({ open, state, onClose, onSave, studio }: { open: boolea
         </div>
       </form>
     </Dialog>
-    {confirmDialog}
   </>;
 }
 
@@ -280,7 +240,7 @@ function recordHref(row: Row, section: Section) {
 
 function RecordSummary({ row, section }: { row: Row; section: Section }) {
   return <div className="flex min-w-0 flex-1 items-start gap-3">
-    {section === "users" && row.email ? <Avatar email={row.email} size="sm" className="mt-0.5 ring-0" /> : section === "applications" && row.email ? <CandidatePhoto applicationId={row.id} email={row.email} scope="admin" size="lg" className="self-center" /> : <span aria-hidden className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 [&_svg]:size-4">{section === "vacancies" ? <BriefcaseBusiness /> : section === "assignments" ? <UserRoundCheck /> : <FileStack />}</span>}
+    {section === "users" && row.email ? <Avatar email={row.email} size="sm" className="mt-0.5 ring-0" /> : section === "applications" && row.email ? <CandidatePhoto applicationId={row.id} email={row.email} scope="admin" size="lg" className="self-center" /> : <span aria-hidden className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 [&_svg]:size-4">{section === "vacancies" ? <BriefcaseBusiness /> : <FileStack />}</span>}
     <div className="min-w-0">
       {section === "vacancies" && !row.deleted_at ? <>
         <Link href={`/admin/vacancies/${row.id}`} className="rounded font-medium text-slate-900 underline-offset-4 [overflow-wrap:anywhere] hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{row.title}</Link>
@@ -292,7 +252,7 @@ function RecordSummary({ row, section }: { row: Row; section: Section }) {
         {row.is_external && <Badge tone="neutral" className="text-[0.76rem]">External screening</Badge>}
         {row.vacancy_archived && <Badge tone="neutral" className="text-[0.76rem]">Archived vacancy</Badge>}
       </div>}
-      {row.roles && <div className="mt-1.5 flex flex-wrap gap-1">{row.roles.map(role => <Badge key={role} tone="neutral" className="text-[0.76rem]">{roleLabel(role)}</Badge>)}{row.is_admin && <Badge tone="brand" className="text-[0.76rem]"><ShieldCheck aria-hidden className="size-3" />administrator</Badge>}</div>}
+      {row.roles && <div className="mt-1.5 flex flex-wrap gap-1">{row.roles.map(role => <Badge key={role} tone="neutral" className="text-[0.76rem]">{roleLabel(role)}</Badge>)}</div>}
     </div>
   </div>;
 }
@@ -378,18 +338,17 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
     catch (error) { setError(error instanceof Error ? error.message : "Unable to save changes."); }
     finally { setBusy(false); }
   }
-  const createMode: Partial<Record<Section, Mode>> = { users: "user", vacancies: "vacancy", assignments: "assignment" };
-  const createLabel: Partial<Record<Section, string>> = { users: "Create account", vacancies: "Create vacancy", assignments: "Assign staff" };
+  const createMode: Partial<Record<Section, Mode>> = { users: "user", vacancies: "vacancy" };
+  const createLabel: Partial<Record<Section, string>> = { users: "Create account", vacancies: "Create vacancy" };
 
-  const archiveMessage = (row: Row) => section === "users" ? `Archive ${row.email}? Its sessions and related access will be revoked; stored rows are retained.` : section === "vacancies" ? `Archive ${row.title}? Linked assignments and applications will also be archived.` : section === "assignments" ? "Remove this staff member's vacancy access? The assignment record will be retained." : "Archive this application? Its stored record will be retained.";
-  const archive = (row: Row) => void change(archiveMessage(row), `/admin/${section}/${row.id}`, "DELETE", undefined, { title: section === "assignments" ? "Remove access?" : "Archive record?", confirmLabel: section === "assignments" ? "Remove access" : "Archive", tone: "danger", icon: section === "assignments" ? <UserMinus /> : <Archive /> });
+  const archiveMessage = (row: Row) => section === "users" ? `Archive ${row.email}? Its sessions and related access will be revoked; stored rows are retained.` : section === "vacancies" ? `Archive ${row.title}? Its applications will also be archived.` : "Archive this application? Its stored record will be retained.";
+  const archive = (row: Row) => void change(archiveMessage(row), `/admin/${section}/${row.id}`, "DELETE", undefined, { title: "Archive record?", confirmLabel: "Archive", tone: "danger", icon: <Archive /> });
 
   function rowActions(row: Row): MenuAction[] {
     if (section === "users") return [
       { label: "Roles", icon: <UserCog />, onSelect: () => setForm({ mode: "roles", row }) },
       { label: "Password", icon: <KeyRound />, onSelect: () => setForm({ mode: "password", row }) },
       { label: row.is_active ? "Disable" : "Enable", icon: row.is_active ? <UserRoundX /> : <UserRoundCheck />, onSelect: () => void change(`${row.is_active ? "Disable" : "Enable"} ${row.email}? Disabling revokes existing sessions.`, `/admin/users/${row.id}/status`, "PATCH", { enabled: !row.is_active }, { title: row.is_active ? "Disable account?" : "Enable account?", confirmLabel: row.is_active ? "Disable" : "Enable", tone: row.is_active ? "danger" : undefined, icon: row.is_active ? <UserRoundX /> : <UserRoundCheck /> }) },
-      ...(!row.roles?.includes("candidate") ? [{ label: row.is_admin ? "Remove admin" : "Make admin", icon: row.is_admin ? <ShieldOff /> : <ShieldCheck />, onSelect: () => void change(`${row.is_admin ? "Remove" : "Grant"} administrator access for ${row.email}?`, `/admin/users/${row.id}/administrator`, "PUT", { enabled: !row.is_admin }, { title: row.is_admin ? "Remove administrator access?" : "Grant administrator access?", confirmLabel: row.is_admin ? "Remove admin" : "Make admin", tone: row.is_admin ? "danger" : undefined, icon: row.is_admin ? <ShieldOff /> : <ShieldCheck /> }) }] : []),
       { label: "Archive", icon: <Archive />, tone: "danger", separatorBefore: true, onSelect: () => archive(row) },
     ];
     if (section === "vacancies") return [
@@ -408,7 +367,6 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
       <button type="button" disabled={disabled} onClick={() => archive(row)}
         className={cn(applicationActionClass, "border-red-200 bg-red-50 text-red-800 enabled:hover:bg-red-100 focus-visible:outline-red-500 dark:border-red-400/35 dark:bg-red-500/15 dark:text-red-300 dark:enabled:hover:bg-red-500/25")}><Archive aria-hidden />Archive</button>
     </div>;
-    if (section === "assignments") return <button type="button" className={buttonClass({ variant: "secondary", size: "sm", className: "text-red-700 hover:border-red-200 hover:bg-red-50 hover:text-red-700" })} disabled={disabled} onClick={() => archive(row)}><UserMinus aria-hidden />Remove access</button>;
     return <ActionMenu label={`Actions for ${row.email ?? row.title}`} actions={rowActions(row)} disabled={disabled} />;
   }
 
@@ -578,7 +536,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
                     return <motion.tr key={row.id} initial={{ opacity: 0, y: 22, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: 0.12 + Math.min(index, 12) * 0.06, opacity: { duration: 0.6, ease, delay: 0.12 + Math.min(index, 12) * 0.06 } }} onClick={openRecord(row)} className={cn("group/row align-middle transition-colors hover:bg-brand-50/50 dark:hover:bg-white/[0.03]", row.deleted_at && "bg-slate-50", recordHref(row, section)&&"cursor-pointer")}>
                       <td className="py-3.5 pl-6 pr-4"><ApplicantSummary row={row} /></td>
                       <td className="whitespace-nowrap px-4 py-3.5"><p className="text-slate-800">{created.date}</p><p className="mt-0.5 text-[13px] text-slate-500">{created.time}</p></td>
-                      <td className="whitespace-nowrap px-4 py-3.5"><span title="AI recommendation" className="inline-flex items-center gap-2 text-slate-700"><span aria-hidden className="size-2 rounded-full" style={{ background: tone?.color ?? "#94a3b8" }} />{tone?.label ?? (ai ? humanise(ai) : "No AI recommendation")}</span></td>
+                      <td className="whitespace-nowrap px-4 py-3.5"><span title="AI recommendation" className={cn("inline-flex items-center gap-2", recommendationText[ai] ? cn("font-medium", recommendationText[ai]) : "text-slate-500")}><span aria-hidden className="size-2 rounded-full bg-current" />{tone?.label ?? (ai ? humanise(ai) : "No AI recommendation")}</span></td>
                       <td className="px-4 py-3.5"><ApplicationScore row={row} /></td>
                       <td className="px-4 py-3.5"><ApplicationArtifacts applicationId={row.id} /></td>
                       <td className="px-4 py-3.5"><TonePill tone={decisionTones[row.decision ?? "not_reviewed"]} fallback={humanise(row.decision ?? "not_reviewed")} title="Latest human decision" dot /></td>

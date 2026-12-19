@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ShieldCheck } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -90,7 +90,6 @@ export function UserMenu({ user, links = [], align = "right" }: { user: Identity
             <p className="truncate text-sm font-semibold text-slate-900" title={user.email}>{user.email}</p>
             <div className="mt-1.5 flex flex-wrap gap-1">
               {user.roles.map(role => <Badge key={role} tone="brand">{roleLabel(role)}</Badge>)}
-              {user.is_admin && <Badge tone="success"><ShieldCheck aria-hidden className="size-3" />Administrator</Badge>}
             </div>
           </div>
         </div>

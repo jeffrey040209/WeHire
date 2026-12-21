@@ -11,7 +11,7 @@ from app.api.routes import documents as route
 from test_vacancies import headers
 
 SAFE={'id','title','jd','responsibilities','seniority','location','employment_type','work_mode','min_cgpa','min_experience_years',
-      'salary_min','salary_max','salary_currency','salary_period'}
+      'salary_min','salary_max','salary_currency','salary_period','levels'}
 
 def approved(h):
     vacancy,version,head=created(h,with_scorecard=True)

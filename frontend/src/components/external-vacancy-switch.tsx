@@ -2,7 +2,7 @@
 import { useState } from "react";
 
 export function ExternalVacancySwitch({ checked, onChange, disabled = false }: { checked?: boolean; onChange?: (value: boolean) => void; disabled?: boolean }) {
-  const [local, setLocal] = useState(false);
+  const [local, setLocal] = useState(true);
   const value = checked ?? local;
   return <label className="flex cursor-pointer items-center justify-between gap-5 rounded-2xl border border-brand-200 bg-brand-50/50 p-4 dark:bg-white/5">
     <span><span className="block text-sm font-semibold">External vacancy</span><span className="mt-1 block text-xs leading-5 text-slate-500">Staff upload resumes for screening. Hidden from the candidate portal; no mandatory questions. Vacancy type is fixed after creation.</span></span>

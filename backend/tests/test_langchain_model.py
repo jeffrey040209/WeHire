@@ -228,7 +228,7 @@ def test_old_job_labels_execute_current_instructions_and_record_current_labels(t
         result=scorecard_drafting.draft(context,source,provider=provider)
         assert "prompt_version" not in result and "schema_version" not in result
     elif task=="evidence":
-        evidence_extraction.extract(context,source,[SourceSegment(key="s000001",location="pdf/page/1",text="Built a chatbot using Python.")],provider=provider)
+        evidence_extraction.extract(context,source,[SourceSegment(key="s000001",location="pdf/page/1",text=synthetic_example()["segments"][0]["text"])],provider=provider)
     else:
         resume_ocr.transcribe(context,source,"data:image/png;base64,c3ludGhldGlj",1,1,provider=provider)
     assert "prompt_version" not in source.model_dump() and "schema_version" not in source.model_dump()

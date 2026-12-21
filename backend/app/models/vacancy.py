@@ -2,7 +2,8 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, Numeric, String, Text, UniqueConstraint, text
+from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, Numeric, String, Text, UniqueConstraint, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, SoftDeleteMixin
@@ -58,8 +59,17 @@ class VacancyConfiguration(SoftDeleteMixin, Base):
     salary_max: Mapped[int | None] = mapped_column(Integer)
     salary_currency: Mapped[str] = mapped_column(String(3), default="MYR", server_default="MYR")
     salary_period: Mapped[str] = mapped_column(String(8), default="month", server_default="month")
+    # Several levels under one title, e.g. Junior and Senior: [{level, min_years, max_years, salary_min,
+    # salary_max}] in level order, each starting where the previous one ends. Empty for one level.
+    levels: Mapped[list] = mapped_column(JSON().with_variant(JSONB, "postgresql"), default=list, server_default=text("'[]'"))
+    # The title as advertised (e.g. on JobStreet) and an optional link to the ad.
+    posted_title: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    ad_url: Mapped[str] = mapped_column(String(500), default="", server_default="")
     missing_evidence_policy: Mapped[str] = mapped_column(String(40), default="clarify_then_manual_review", server_default="clarify_then_manual_review")
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    # Set when a switch to external opens this version: the approved version whose saved interview
+    # questions are copied on approval, if the role form and criteria are still the same.
+    interview_source_id: Mapped[int | None] = mapped_column(ForeignKey("vacancy_configurations.id", ondelete="RESTRICT"))
     approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=900)
 
@@ -78,13 +88,16 @@ class EligibilityRule(SoftDeleteMixin, Base):
 class ScreeningCriterion(SoftDeleteMixin, Base):
     __tablename__ = "screening_criteria"
     __table_args__ = (CheckConstraint("weight >= 0 AND weight <= 100", name="criterion_weight"),
-        CheckConstraint("position >= 0", name="criterion_position"),)
+        CheckConstraint("position >= 0", name="criterion_position"),
+        CheckConstraint("level IN ('', 'intern', 'junior', 'senior', 'lead', 'manager')", name="criterion_level"),)
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
     configuration_id: Mapped[int] = mapped_column(ForeignKey("vacancy_configurations.id", ondelete="RESTRICT"), index=True)
     position: Mapped[int] = mapped_column(Integer)
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text)
     weight: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    # The level whose scorecard this criterion belongs to; '' when the vacancy has one level.
+    level: Mapped[str] = mapped_column(String(16), default="", server_default="")
 
 
 class RatingAnchor(SoftDeleteMixin, Base):

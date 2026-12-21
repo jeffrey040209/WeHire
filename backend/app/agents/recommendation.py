@@ -11,9 +11,11 @@ from app.prompts.recommendation import (
     DEFINITIONS,
 )
 from app.prompts.rendering import render_prompt
+from app.agents.matching import level_context
 from app.schemas.review import (
     Recommendation,
     RecommendationResult,
+    ground_strength_quotes,
     supported_basis,
     validate_recommendation,
 )
@@ -72,6 +74,17 @@ def safe_feedback(error):
     ]
 
 
+def without_notes(eligibility):
+    """Mandatory answers without candidates' free-text notes. Notes are for HR to read; the recommendation
+    uses the Yes / No / Need to discuss outcomes only, and keeps candidate free text out of the prompt."""
+    def clean(rule):
+        return {**rule, "questions": [{k: v for k, v in q.items() if k != "note"} for q in rule.get("questions", [])]}
+    if not isinstance(eligibility, dict) or not isinstance(eligibility.get("current"), dict):
+        return eligibility
+    current = eligibility["current"]
+    return {**eligibility, "current": {**current, "rules": [clean(r) for r in current.get("rules", [])]}}
+
+
 def run(context, snapshot, *, provider=None):
     if snapshot.technical_issue:
         return RecommendationResult(
@@ -88,11 +101,12 @@ def run(context, snapshot, *, provider=None):
     content = render_prompt(
         PROMPT,
         role_context=snapshot.role_context.model_dump(),
+        level_context=level_context(snapshot),
         criteria=[c.model_dump(mode="json") for c in snapshot.criteria],
         calculation=snapshot.calculation,
         evidence=[e.model_dump() for e in snapshot.evidence],
         sources=[s.model_dump() for s in snapshot.sources],
-        eligibility=snapshot.eligibility,
+        eligibility=without_notes(snapshot.eligibility),
         categories=DEFINITIONS,
         output_schema=Recommendation.model_json_schema(),
         synthetic_example=synthetic_example(),
@@ -127,6 +141,13 @@ def run(context, snapshot, *, provider=None):
                 snapshot.configuration_id, output.category, dropped,
             )
         output.lower_match_basis = basis
+        # A strength quote not in the resume gets the cited fact's real quote; the strength is kept.
+        replaced, removed, strengths = ground_strength_quotes(output, snapshot)
+        if replaced or removed:
+            logger.info(
+                "Strength quotes grounded: configuration_id=%s replaced=%s citations_removed=%s strengths_removed=%s",
+                snapshot.configuration_id, replaced, removed, strengths,
+            )
         validate_recommendation(output, snapshot)
         output.gaps = [gap for gap in output.gaps if gap.significance in {"moderate", "significant"}]
         observed.finish("completed", "passed")

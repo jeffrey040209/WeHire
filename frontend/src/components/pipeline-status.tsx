@@ -4,7 +4,7 @@ import { adminRequest as request } from "@/lib/admin-api";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { inputClass, textareaClass } from "@/components/ui/styles";
 import { buttonClass } from "@/components/ui/styles";
-import { DEFAULT_INTERVIEW_QUESTION_COUNT } from "@/lib/vacancies";
+import { DEFAULT_INTERVIEW_QUESTION_COUNT, MAX_INTERVIEW_QUESTIONS } from "@/lib/vacancies";
 type Run={id:number;kind:string;configuration_id:number;application_id:number|null;document_id:number|null;status:string;stage:string|null;job_id:number|null;failure_code:string|null;superseded:boolean};
 export function PipelineStatus({vacancyId,configurationId,applicationId,revision,canStart=false,dirty=false,onReview}:{vacancyId:number;configurationId?:number;applicationId?:number;revision?:number;canStart?:boolean;dirty?:boolean;onReview?:(tab:"brief"|"scorecard"|"questions"|"interview")=>void}) {
  const [data,setData]=useState<{enabled:boolean;items:Run[]}|null>(null);
@@ -69,8 +69,8 @@ export function PipelineStatus({vacancyId,configurationId,applicationId,revision
     <p>Salary evidence must be reviewed and applied or dismissed before scorecard preparation continues. Internal-band checks remain available through the manual research panel.</p>
    </div>}
    <label className="flex gap-2"><input type="checkbox" checked={interviews} onChange={e=>setInterviews(e.target.checked)}/>Draft role-level interview questions after approval, alongside mandatory questions</label>
-   {interviews&&<label className="block">Interview question count<input aria-label="Interview question count" type="number" min={1} max={15} className={`${inputClass} mt-1 max-w-28`} value={questionCount} onChange={e=>setQuestionCount(Number(e.target.value))}/></label>}
-   <button disabled={busy||dirty||(draftVacancy&&!shortBrief.trim())||(researchSalary&&(!consent||maxExperience<minExperience||!(/^[A-Z]{3}$/).test(currency)))||questionCount<1||questionCount>15||runs?.some(r=>r.kind==="vacancy"&&r.status==="processing")} onClick={()=>void start()} className={buttonClass({size:"sm"})}>{busy?"Starting…":"Start preparation"}</button>
+   {interviews&&<label className="block">Interview questions per level<input aria-label="Interview question count" type="number" min={1} max={MAX_INTERVIEW_QUESTIONS} className={`${inputClass} mt-1 max-w-28`} value={questionCount} onChange={e=>setQuestionCount(Number(e.target.value))}/></label>}
+   <button disabled={busy||dirty||(draftVacancy&&!shortBrief.trim())||(researchSalary&&(!consent||maxExperience<minExperience||!(/^[A-Z]{3}$/).test(currency)))||questionCount<1||questionCount>MAX_INTERVIEW_QUESTIONS||runs?.some(r=>r.kind==="vacancy"&&r.status==="processing")} onClick={()=>void start()} className={buttonClass({size:"sm"})}>{busy?"Starting…":"Start preparation"}</button>
    <p className="text-xs text-slate-500">Existing manual generation, revisions, approvals and retries remain available. Starting a changed plan requires an explicit action; it does not process historical applications.</p>
   </div>
  </details>}

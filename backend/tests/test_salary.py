@@ -9,13 +9,12 @@ from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import ValidationError
 from app.core.config import Settings
 from app.tools.tavily_search import TavilySearch, SearchError, sources, public_url
-from app.schemas.salary import ResearchSnapshot, PublicSource, Interpretation, ResearchRequest, ResearchReview
-from app.services.salary_scoring import calculate, validate_evidence
-from app.agents.salary_research import run
+from app.schemas.salary import ResearchSnapshot, PublicSource, Interpretation, ResearchRequest, ResearchReview, SalaryProposal
+from app.services.salary_scoring import calculate, validate_evidence, ProposalSourceError, rejected_citations
+from app.agents.salary_research import run, interpret, feedback
 from app.agents.model_client import ProviderError
-from app.schemas.salary import SalaryProposal
-from app.agents.salary_research import interpret
 from app.services.salary import salary_reference
+from app.services.llm_calls import safe_validation_errors
 
 
 def tool_plan(snapshot):
@@ -202,9 +201,6 @@ def test_ai_proposal_must_reference_accepted_samples_in_requested_units(change,c
 
 
 def test_rejected_citations_are_named_with_value_free_reasons():
-    from app.agents.salary_research import feedback
-    from app.services.llm_calls import safe_validation_errors
-    from app.services.salary_scoring import ProposalSourceError, rejected_citations
     value=interpretation()
     value.evidence[1]=value.evidence[1].model_copy(update={'comparable':False})
     value.proposal=SalaryProposal.model_validate({**value.proposal.model_dump(),'source_ids':['source-1','source-2','invented']})

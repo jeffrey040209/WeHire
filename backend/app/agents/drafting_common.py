@@ -9,6 +9,7 @@ from app.schemas.drafting import (
     VacancyModelProposal,
     InterviewProposal,
     DraftResult,
+    interview_levels,
 )
 
 
@@ -41,6 +42,7 @@ SAFE_FIELDS = {
     "topic",
     "purpose",
     "criterion_ids",
+    "level",
     "expected_indicators",
     "follow_ups",
 }
@@ -142,9 +144,8 @@ def validate(proposal, snapshot, passages):
         if not thresholds_match(proposal, snapshot.brief):
             raise ValueError("threshold_mismatch")
     else:
-        if len(proposal.questions) != snapshot.question_count:
-            raise ValueError("question_count_mismatch")
-        valid_ids = {c.criterion_id for c in snapshot.criteria}
+        levels = interview_levels(c.level for c in snapshot.criteria)
+        criterion_level = {c.criterion_id: c.level for c in snapshot.criteria}
         if len({q.question.casefold() for q in proposal.questions}) != len(
             proposal.questions
         ):
@@ -152,9 +153,23 @@ def validate(proposal, snapshot, passages):
         for q in proposal.questions:
             if (
                 len(set(q.criterion_ids)) != len(q.criterion_ids)
-                or not set(q.criterion_ids) <= valid_ids
+                or not set(q.criterion_ids) <= criterion_level.keys()
             ):
                 raise ValueError("invalid_criterion_id")
+        if levels:
+            # Each level gets its own questions, and they assess only that level's scorecard.
+            if any(q.level not in levels for q in proposal.questions):
+                raise ValueError("invalid_level")
+            if any(sum(q.level == level for q in proposal.questions) != snapshot.question_count for level in levels):
+                raise ValueError("question_count_mismatch")
+            if any(criterion_level[i] != q.level for q in proposal.questions for i in q.criterion_ids):
+                raise ValueError("invalid_criterion_id")
+            proposal.questions.sort(key=lambda q: levels.index(q.level))
+        else:
+            if len(proposal.questions) != snapshot.question_count:
+                raise ValueError("question_count_mismatch")
+            for q in proposal.questions:
+                q.level = ""
     return proposal
 
 
@@ -184,6 +199,7 @@ def feedback(error):
                     "invalid_citation",
                     "duplicate_item",
                     "question_count_mismatch",
+                    "invalid_level",
                     "duplicate_question",
                     "invalid_criterion_id",
                     "unsupported_role_details",
@@ -197,10 +213,24 @@ def feedback(error):
     ]
 
 
+def question_plan(snapshot):
+    levels = interview_levels(c.level for c in snapshot.criteria)
+    if not levels:
+        return f"{snapshot.question_count} questions for this single-level role; leave level empty."
+    return (f"{snapshot.question_count} questions for each level: {', '.join(levels)} "
+        f"({snapshot.question_count * len(levels)} in total). Set level on every question and cite only "
+        "that level's criterion IDs.")
+
+
 def generate(context, snapshot, prompts, *, passages=(), provider=None):
     schema = VacancyModelProposal if snapshot.kind == "vacancy" else InterviewProposal
+    brief = snapshot.brief.model_dump()
+    if snapshot.kind == "vacancy" and snapshot.short_brief.strip() and not snapshot.instruction:
+        # A fresh draft writes the description from the basics and short brief. The saved description is an
+        # earlier attempt; showing it to the model makes it copy that attempt instead of the new brief.
+        brief.update(jd="", responsibilities="")
     values = {
-        "brief": snapshot.brief.model_dump(),
+        "brief": brief,
         "instruction": snapshot.instruction,
         "previous_proposal": snapshot.previous_proposal,
         "output_schema": schema.model_json_schema(),
@@ -232,11 +262,13 @@ def generate(context, snapshot, prompts, *, passages=(), provider=None):
         values.update(
             criteria=[c.model_dump() for c in snapshot.criteria],
             question_count=snapshot.question_count,
+            question_plan=question_plan(snapshot),
             example={
                 "question": "How would you investigate a failing API request?",
                 "topic": "Debugging",
                 "purpose": "Explore a structured investigation approach.",
                 "criterion_ids": [],
+                "level": "",
                 "expected_indicators": [
                     "Reproduce the issue and inspect relevant logs."
                 ],

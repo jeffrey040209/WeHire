@@ -9,6 +9,46 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+# Company grades in order. There is no mid level; "mid" stays accepted only for older single-level briefs.
+LEVELS = ("intern", "junior", "senior", "lead", "manager")
+Level = Literal["intern", "junior", "senior", "lead", "manager"]
+
+
+class LevelBand(Input):
+    """One level of a multi-level vacancy: years from min_years up to (not including) max_years."""
+    level: Level
+    min_years: int = Field(ge=0, le=50)
+    max_years: int | None = Field(default=None, ge=1, le=60)
+    salary_min: int | None = Field(default=None, ge=0, le=1_000_000_000)
+    salary_max: int | None = Field(default=None, ge=0, le=1_000_000_000)
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if self.max_years is not None and self.max_years <= self.min_years:
+            raise ValueError(f"{self.level.title()} must end above {self.min_years} years")
+        if self.salary_min is not None and self.salary_max is not None and self.salary_min > self.salary_max:
+            raise ValueError(f"{self.level.title()} minimum salary cannot exceed its maximum")
+        return self
+
+
+def level_errors(levels):
+    """Levels must be distinct, in grade order and join up with no gaps, so every candidate fits one."""
+    if not levels:
+        return []
+    if len(levels) == 1:
+        return ["Pick at least two levels, or use Seniority for one level"]
+    names = [band.level for band in levels]
+    if len(set(names)) != len(names) or names != sorted(names, key=LEVELS.index):
+        return ["List each level once, from the most junior"]
+    errors = []
+    for band, following in zip(levels, levels[1:]):
+        if band.max_years is None:
+            errors.append(f"Fill in where {band.level.title()} ends")
+        elif following.min_years != band.max_years:
+            errors.append(f"{following.level.title()} must start where {band.level.title()} ends ({band.max_years} years)")
+    return errors
+
+
 class RuleInput(Input):
     name: str = Field(min_length=1, max_length=200)
     requirement: str = Field(min_length=1, max_length=4000)
@@ -24,6 +64,8 @@ class CriterionInput(Input):
     description: str = Field(default="", max_length=4000)
     weight: Decimal = Field(ge=0, le=100, max_digits=5, decimal_places=2, allow_inf_nan=False)
     anchors: list[AnchorInput] = Field(default_factory=list, max_length=5)
+    # Multi-level vacancies: the level whose scorecard this criterion belongs to. Empty for one level.
+    level: Literal["", "intern", "junior", "senior", "lead", "manager"] = ""
 
     @model_validator(mode="after")
     def distinct_ratings(self):
@@ -46,6 +88,9 @@ class RoleBriefInput(Input):
     salary_max: int | None = Field(default=None, ge=0, le=1_000_000_000)
     salary_currency: str = Field(default="MYR", pattern=r"^[A-Z]{3}$")
     salary_period: Literal["month", "year"] = "month"
+    levels: list[LevelBand] = Field(default_factory=list, max_length=len(LEVELS))
+    posted_title: str = Field(default="", max_length=200)
+    ad_url: str = Field(default="", max_length=500, pattern=r"^(https?://\S+)?$")
 
     @field_validator("min_cgpa")
     @classmethod
@@ -57,6 +102,8 @@ class RoleBriefInput(Input):
     def salary_order(self):
         if self.salary_min is not None and self.salary_max is not None and self.salary_min > self.salary_max:
             raise ValueError("Minimum salary cannot exceed maximum salary")
+        if errors := level_errors(self.levels):
+            raise ValueError("; ".join(errors))
         return self
 
 
@@ -78,7 +125,8 @@ class ConfigurationInput(RoleBriefInput):
     @field_validator("mandatory_rules", "criteria")
     @classmethod
     def distinct_names(cls, items):
-        if len({item.name.casefold() for item in items}) != len(items):
+        # Each level has its own scorecard, so a criterion name may repeat across levels.
+        if len({(getattr(item, "level", ""), item.name.casefold()) for item in items}) != len(items):
             raise ValueError("Names must be unique within each group")
         return items
 
@@ -93,3 +141,7 @@ class RevisionInput(Input):
 
 class CloneInput(Input):
     source_version_id: int | None = Field(default=None, gt=0)
+
+
+class ChangeTypeInput(Input):
+    is_external: bool = Field(strict=True)

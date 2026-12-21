@@ -1,21 +1,18 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
 
 const boldClass = "font-bold text-slate-900"; // slate is inverted in dark mode, so this stays high-contrast there too
+const MARKUP = /(\*\*[^*\n]+\*\*)/g;
 
-/** Safe emphasis only: source text is never interpreted as HTML. */
-export function EmphasizedText({ text, highlights = [] }: { text: string; highlights?: string[] }) {
-  // Honour explicit model emphasis; use context-backed matches only for older plain text.
-  if (/\*\*[^*\n]+\*\*/.test(text)) {
-    return <>{text.split(/(\*\*[^*\n]+\*\*)/g).map((part, index) =>
-      part.startsWith("**") && part.endsWith("**")
-        ? <strong key={index} className={boldClass}>{part.slice(2, -2)}</strong>
-        : <Fragment key={index}>{part}</Fragment>)}</>;
-  }
+/** Text with **bold** marks around highlight phrases (and percentages). Text that already carries marks is
+ *  returned unchanged: explicit emphasis wins. At most eight phrases per text, matched as whole words. */
+export function markEmphasis(text: string, highlights: string[] = []) {
+  if (/\*\*[^*\n]+\*\*/.test(text)) return text;
   const phrases = [...new Set([...highlights, ...(text.match(/\b\d+(?:\.\d+)?\s*%/g) ?? [])])]
-    .map(value => value.trim()).filter(value => value.length >= 2 && value.length <= 160)
+    .map(value => value.trim()).filter(value => value.length >= 2 && value.length <= 160 && !/[*\n]/.test(value))
     .sort((a, b) => b.length - a.length);
+  if (!phrases.length) return text;
   const folded = text.toLocaleLowerCase();
-  const pieces: ReactNode[] = [];
+  let marked = "";
   let offset = 0;
   let count = 0;
   while (offset < text.length && count < 8) {
@@ -34,11 +31,16 @@ export function EmphasizedText({ text, highlights = [] }: { text: string; highli
       }
     }
     if (start === -1) break;
-    pieces.push(text.slice(offset, start));
-    pieces.push(<strong key={start} className={boldClass}>{text.slice(start, start + length)}</strong>);
+    marked += `${text.slice(offset, start)}**${text.slice(start, start + length)}**`;
     offset = start + length;
     count += 1;
   }
-  pieces.push(text.slice(offset));
-  return <>{pieces}</>;
+  return marked + text.slice(offset);
+}
+
+/** Safe emphasis only: source text is never interpreted as HTML. */
+export function EmphasizedText({ text, highlights = [] }: { text: string; highlights?: string[] }) {
+  return <>{markEmphasis(text, highlights).split(MARKUP).map((part, index) => /^\*\*[^*\n]+\*\*$/.test(part)
+    ? <strong key={index} className={boldClass}>{part.slice(2, -2)}</strong>
+    : <Fragment key={index}>{part}</Fragment>)}</>;
 }

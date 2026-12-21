@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, ArrowRight, ArrowUp, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, ClipboardCheck, ClipboardList, Copy, Eye, FileText, History, LayoutDashboard, LockKeyhole, MapPin, MessagesSquare, Pencil, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, Laptop, type LucideIcon } from "lucide-react";
+import { Archive, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, CircleAlert, ClipboardCheck, ClipboardList, ClipboardPaste, Copy, ExternalLink, Eye, FileText, History, Info, LayoutDashboard, Layers, LockKeyhole, MapPin, MessagesSquare, Pencil, Type, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, Laptop, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -9,6 +9,8 @@ import { AppHeader } from "@/components/app-frame";
 import { WorkflowWatcher } from "@/components/pipeline-status";
 import { SalaryResearchPanel } from "@/components/salary-research-panel";
 import { DraftingPanel } from "@/components/drafting-panel";
+import { DescriptionDrafting } from "@/components/description-drafting";
+import { JdText, plainText } from "@/components/jd-text";
 import { ProjectContext } from "@/components/project-context";
 import { QuestionnairePanel } from "@/components/questionnaire-panel";
 import { ScorecardReview } from "@/components/scorecard-review";
@@ -17,6 +19,7 @@ import { UserMenu } from "@/components/user-menu";
 import { ExternalScreening } from "@/components/external-screening";
 import { ExternalVacancySwitch } from "@/components/external-vacancy-switch";
 import { JobTitleField } from "@/components/job-title-field";
+import { JobAdImport } from "@/components/job-ad-import";
 import { VacancyReadyAcknowledgement, useVacancyReadiness, type StepState } from "@/components/vacancy-ready";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
@@ -24,7 +27,7 @@ import { Reveal, RollingNumber, popHidden, popShown, popSpring, popTransition } 
 import { buttonClass, cardClass, cn, inputClass, interactiveCardClass, textareaClass as baseTextareaClass } from "@/components/ui/styles";
 import { adminRequest as request } from "@/lib/admin-api";
 import type { Identity } from "@/lib/api";
-import { SALARY_CURRENCIES, WORK_MODES, editableBrief, formatCgpa, formatExperience, formatSalary, workModeLabel, type Brief, type Configuration, type Vacancy, type VacancyDetails } from "@/lib/vacancies";
+import { LEVELS, SALARY_CURRENCIES, WORK_MODES, editableBrief, formatCgpa, formatExperience, formatSalary, levelErrors, levelLabel, levelRange, levelsTitle, workModeLabel, type Brief, type Configuration, type Level, type LevelBand, type Vacancy, type VacancyDetails } from "@/lib/vacancies";
 import { formatDateTime } from "@/lib/datetime";
 import { RecordId } from "@/components/ui/record-id";
 
@@ -57,7 +60,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
   if (urlId !== seenUrlId) { setSeenUrlId(urlId); setActive(urlId && /^\d+$/.test(urlId) ? Number(urlId) : null); }
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState("");
-  const [isExternal, setIsExternal] = useState(false);
+  const [isExternal, setIsExternal] = useState(true);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -76,7 +79,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
     setBusy(true); setError("");
     try {
       const record = await request<Vacancy>(base, "POST", { title: title.trim(), is_external: isExternal });
-      setCreateOpen(false); setTitle(""); setIsExternal(false); open(record.id);
+      setCreateOpen(false); setTitle(""); open(record.id);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <div className="min-h-dvh text-slate-900">
@@ -86,11 +89,11 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
       { href: "/staff/resumes", label: "Applications", icon: <FileText /> },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
-    <main id="main" className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
+    <main id="main" className="mx-auto w-full max-w-[96rem] px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
       {active !== null ? <VacancyEditor key={`${active}:${focus.version}:${focus.tab}:${focus.section}`} id={active} focus={String(active) === urlId ? focus : undefined} onBack={() => open(null)} /> : <>
         <Reveal className="flex flex-wrap items-end justify-between gap-5">
           <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Vacancy setup</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review it and route the draft to HR for approval.</p></div>
-          <button onClick={() => setCreateOpen(true)} className={buttonClass()}><Plus aria-hidden />New vacancy</button>
+          <button onClick={() => { setIsExternal(true); setCreateOpen(true); }} className={buttonClass()}><Plus aria-hidden />New vacancy</button>
         </Reveal>
         <div className="mt-7 flex flex-wrap items-center gap-3">
           <div className="relative min-w-48 flex-1"><Search aria-hidden className="absolute left-3 top-3.5 size-4 text-slate-400" /><input aria-label="Search vacancies" placeholder="Search assigned vacancies…" value={query} onChange={e => { setQuery(e.target.value); setOffset(0); }} className={cn(inputClass, "h-11 rounded-full pl-10")} /></div>
@@ -105,7 +108,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
             <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white/70 text-slate-700 shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:text-white dark:ring-white/10"><BriefcaseBusiness aria-hidden className="size-5" /></span>
             <Badge tone={statusTone[v.status]} dot className={cn(v.is_external && "translate-y-2 self-end")}>{v.status}</Badge>
           </div>
-          <h2 className="mt-5 break-words text-lg font-semibold">{v.title}</h2><p className="mt-2 flex items-center gap-2 text-xs text-slate-500"><RecordId value={v.id} />{v.details?.seniority && <span className="capitalize">{v.details.seniority}</span>}</p>
+          <h2 className="mt-5 break-words text-lg font-semibold">{v.title}</h2><p className="mt-2 flex items-center gap-2 text-xs text-slate-500"><RecordId value={v.id} />{v.details && levelsTitle(v.details) && <span>{levelsTitle(v.details)}</span>}</p>
           {v.details && <CardDetails details={v.details} />}
           <div className="mt-auto pt-6" />
           <div className="flex items-center justify-between border-t border-slate-200/70 pt-4"><span className="text-xs text-slate-500">{v.approved_version ? `Approved v${v.approved_version}` : "Awaiting approval"}{v.draft_id ? " · Draft available" : ""}</span><ArrowRight aria-hidden className="size-4 text-brand-600 transition group-hover:translate-x-1" /></div>
@@ -113,9 +116,9 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
         {total > 12 && <div className="mt-5 flex justify-end gap-2"><button disabled={!offset || loading} onClick={() => setOffset(o => Math.max(0, o - 12))} className={buttonClass({ variant: "secondary" })}>Previous</button><button disabled={offset + 12 >= total || loading} onClick={() => setOffset(o => o + 12)} className={buttonClass({ variant: "secondary" })}>Next</button></div>}
       </>}
     </main>
-    <Dialog open={createOpen} onClose={() => { if (!busy) setCreateOpen(false); }} dismissible={!busy} title="Create a vacancy" description="Start with a role title. You can complete the brief and scorecard in your draft." icon={<BriefcaseBusiness />}>
+    <Dialog open={createOpen} onClose={() => { if (!busy) setCreateOpen(false); }} dismissible={!busy} title="Create a vacancy" description="Start with a title. You can complete the brief and scorecard in your draft." icon={<BriefcaseBusiness />}>
       <form onSubmit={e => { e.preventDefault(); void create(); }} className="space-y-5">
-        <JobTitleField label="Role title" value={title} onChange={setTitle} source="/staff/vacancies" autoFocus disabled={busy} />
+        <JobTitleField label={isExternal ? "Posted title" : "Role title"} value={title} onChange={setTitle} source="/staff/vacancies" autoFocus disabled={busy} />
         <ExternalVacancySwitch checked={isExternal} onChange={setIsExternal} disabled={busy} />
         <p className="text-xs leading-5 text-slate-500">You and every HR account can open it. Other hiring managers cannot.</p>
         {error && <Alert>{error}</Alert>}
@@ -141,6 +144,9 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
   const [contextReady, setContextReady] = useState(false);
   // The AI proposal placed in the form; saving the role brief applies it (one save, one scorecard run).
   const [proposalJobId, setProposalJobId] = useState<number | null>(null);
+  const [importedJobId, setImportedJobId] = useState<number | null>(null);
+  const briefRef = useRef<Brief | null>(null);
+  useEffect(() => { briefRef.current = brief; }, [brief]);
   const [confirm, confirmation] = useConfirm();
   const version = vacancy?.versions?.find(v => v.id === versionId);
   const locked = version?.status !== "draft" || vacancy?.status === "archived";
@@ -149,7 +155,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
   const editorTabs = EDITOR_TABS.filter(([key]) => vacancy?.is_external ? key !== "questions" : key !== "external");
   function accept(record: Vacancy, preferred?: number | null) {
     setVacancy(record);
-    setTab(current => record.is_external && current === "questions" ? "brief" : current);
+    setTab(current => record.is_external && current === "questions" || !record.is_external && current === "external" ? "brief" : current);
     const chosen = record.versions?.find(v => v.id === preferred) ?? record.versions?.find(v => v.id === record.draft_id) ?? record.versions?.[0];
     setVersionId(chosen?.id ?? null); setBrief(chosen ? editableBrief(chosen) : null); setDirty(false); setProposalJobId(null);
   }
@@ -205,21 +211,57 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
     try { const record = await request<Vacancy>(`${base}/${id}${path}`, method, body); accept(record); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
+  async function changeType() {
+    if (!vacancy?.type_change) return;
+    const external = !vacancy.is_external, plan = vacancy.type_change;
+    const message = !external
+      ? `${vacancy.approved_version ? "It appears in the candidate job list straight away" : "Once approved, it appears in the candidate job list"} and candidates can apply. The role form, scorecard and interview questions stay the same. ${vacancy.draft_id
+        ? "There are no mandatory questions yet. To add some, draft the scorecard again in the draft before approving it."
+        : "This version has no mandatory questions. To add some, create a new version and draft its scorecard again."}`
+      : plan.new_version
+        ? "A new version opens with the same role form and criteria, without mandatory rules. Approve it to start uploading resumes. Saved interview questions are copied when you approve it, as long as the role form and criteria stay the same."
+        : `HR uploads resumes for screening instead of candidates applying.${plan.removes_rules ? " Mandatory rules are removed from the draft." : ""} The role form and criteria stay the same.${vacancy.draft_id && vacancy.approved_version ? " Approve the draft to start uploading resumes." : ""}`;
+    if (!await confirm({ title: external ? "Make this an external vacancy?" : "Make this an internal vacancy?", message, icon: <ArrowLeftRight />,
+      confirmLabel: external ? plan.new_version ? "Create external version" : "Make external" : "Make internal" })) return;
+    await run("/type", "POST", { is_external: external });
+  }
+  // Values read from a pasted job ad go into the form as unsaved changes; HR reviews and saves them.
+  const fillFromAd = useCallback(async (values: Partial<Brief>, jobId: number) => {
+    const current = briefRef.current;
+    if (current && (current.jd.trim() || current.responsibilities.trim()) && !await confirm({ title: "Replace the form with the job ad?",
+      message: "The fields the ad covers are replaced, including the job description and responsibilities. Nothing is saved until you save the role brief.",
+      confirmLabel: "Replace with the job ad", icon: <ClipboardPaste /> })) return false;
+    // One level from the ad replaces any level bands; several levels replace the single-level fields.
+    change(values.levels?.length ? { ...values, seniority: values.levels[0].level } : values.seniority ? { ...values, levels: [] } : values);
+    setImportedJobId(jobId);
+    return true;
+  }, [confirm]);
   function change(values: Partial<Brief>) { setBrief(current => current ? { ...current, ...values } : current); setDirty(true); }
   if (!vacancy) return <div className="space-y-5"><button onClick={onBack} className={buttonClass({ variant: "ghost" })}><ArrowLeft aria-hidden />All vacancies</button>{error ? <Alert action={<button onClick={() => void load()} className="underline">Retry</button>}>{error}</Alert> : <div role="status" className="flex items-center gap-3 py-20"><Spinner />Loading configuration…</div>}</div>;
   const salaryError = brief && brief.salary_min != null && brief.salary_max != null && brief.salary_min > brief.salary_max ? "Minimum salary cannot exceed the maximum." : "";
   const cgpaError = brief?.min_cgpa != null && brief.min_cgpa > 4 ? "CGPA must be between 0.00 and 4.00." : "";
   const experienceError = brief?.min_experience_years != null && brief.min_experience_years > 50 ? "Enter 50 years or fewer." : "";
-  const missingBriefFields = ([['title', 'Role title'], ['seniority', 'Seniority'], ['employment_type', 'Employment type'], ['location', 'Location'], ['jd', 'Job description'], ['responsibilities', 'Responsibilities']] as const).filter(([key]) => !brief?.[key]?.trim()).map(([, label]) => label);
-  const validInputs = missingBriefFields.length === 0 && !salaryError && !cgpaError && !experienceError;
+  const missingBriefFields = ([['title', vacancy.is_external ? 'Posted title' : 'Role title'], ['seniority', 'Level'], ['employment_type', 'Employment type'], ['location', 'Location'], ['jd', 'Job description'], ['responsibilities', 'Responsibilities']] as const).filter(([key]) => !brief?.[key]?.trim()).map(([, label]) => label);
+  const bandErrors = brief ? levelErrors(brief.levels) : [];
+  const adError = brief?.ad_url && !/^https?:\/\/\S+$/.test(brief.ad_url) ? "Enter a full link starting with https://" : "";
+  const validInputs = missingBriefFields.length === 0 && !salaryError && !cgpaError && !experienceError && !bandErrors.length && !adError;
   // Salary is advertised pay, not scorecard evidence: only role-context edits retire the scorecard.
-  const contextDirty = Boolean(dirty && brief && version && (["title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode", "min_cgpa", "min_experience_years"] as const).some(key => brief[key] !== editableBrief(version)[key]));
+  const contextDirty = Boolean(dirty && brief && version && ((["title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode", "min_cgpa", "min_experience_years"] as const).some(key => brief[key] !== editableBrief(version)[key])
+    || bandShape(brief.levels) !== bandShape(version.levels ?? [])));
   const approveReady = !dirty && version && !version.approval_errors.length && !locked;
+  // AI drafting needs the basics first, so the description it writes matches the levels and years.
+  const missingBasics = brief ? [...(([["title", vacancy.is_external ? "Posted title" : "Role title"], ["seniority", "Levels"], ["employment_type", "Employment type"], ["location", "Location"]] as const)
+    .filter(([key]) => !brief[key]?.trim()).map(([, label]) => label)), ...(bandErrors.length ? ["the level years"] : [])] : [];
+  const descriptionFields = brief && <>
+    {/* Remount after a kept draft or a save, so the new text opens in the formatted view. */}
+    <FormattedField key={`jd-${version?.revision}-${proposalJobId}-${importedJobId}`} label="Job description" value={brief.jd} rows={14} locked={locked} onChange={jd => change({ jd })} placeholder="The AI draft lands here, or describe the purpose of this role yourself…" />
+    <FormattedField key={`duties-${version?.revision}-${proposalJobId}-${importedJobId}`} label="Responsibilities" value={brief.responsibilities} rows={10} locked={locked} onChange={responsibilities => change({ responsibilities })} placeholder="What will this person own and deliver?" />
+  </>;
 
   return <>
     <button onClick={() => void leave()} className={buttonClass({ variant: "ghost", size: "sm", className: "-ml-3" })}><ArrowLeft aria-hidden />All vacancies</button>
     <Reveal className="mt-5 flex flex-wrap items-start justify-between gap-5">
-      <div><div className="flex flex-wrap items-center gap-2"><RecordId value={id} /><Badge tone={statusTone[vacancy.status]} dot>{vacancy.status}</Badge>{dirty && <Badge tone="warning">Unsaved changes</Badge>}</div><h1 className="mt-3 break-words text-3xl font-semibold tracking-tight">{brief?.title || vacancy.title}</h1><p className="mt-2 text-sm text-slate-500">Internal role configuration · {vacancy.approved_version ? `Approved v${vacancy.approved_version} preserved` : "Not yet approved"}</p></div>
+      <div><div className="flex flex-wrap items-center gap-2"><RecordId value={id} /><Badge tone={statusTone[vacancy.status]} dot>{vacancy.status}</Badge>{dirty && <Badge tone="warning">Unsaved changes</Badge>}</div><h1 className="mt-3 break-words text-3xl font-semibold tracking-tight">{brief?.title || vacancy.title}</h1><div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-slate-500"><VacancyType vacancy={vacancy} busy={busy} dirty={dirty} onChange={changeType} /><span>{vacancy.approved_version ? `Approved v${vacancy.approved_version} preserved` : "Not yet approved"}</span></div></div>
       <div className="flex flex-wrap gap-2">
         {vacancy.status !== "archived" && !vacancy.draft_id && <button disabled={busy} onClick={() => void run("/drafts", "POST", { source_version_id: version?.id })} className={buttonClass({ variant: "secondary" })}><Copy aria-hidden />{version ? "Create new draft" : "Start configuration"}</button>}
         {locked && vacancy.draft_id && vacancy.status !== "archived" && <button onClick={() => void switchVersion(vacancy.draft_id!)} className={buttonClass({ variant: "secondary" })}>Open current draft</button>}
@@ -243,27 +285,39 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
           {tab === "brief" && <div className="space-y-6">
           {version && <>
             <ProjectContext key={version.id} vacancyId={id} versionId={version.id} onReady={setContextReady} />
-            <DraftingPanel vacancyId={id} version={version} kind="vacancy" dirty={dirty} formBrief={brief} contextReady={contextReady} filledJobId={proposalJobId}
-              onFill={(jobId, fields) => { change(fields); setProposalJobId(jobId); }} />
           </>}
           <fieldset disabled={locked || busy} className={cn(cardClass, "min-w-0 space-y-6 p-5 sm:p-7")}>
-            <div><h2 className="text-lg font-semibold">Define the role</h2><p className="mt-1 text-sm text-slate-500">Be specific about the work and the level of ownership.</p></div>
-            <Field label="Role title"><input aria-label="Role title" required value={brief.title} maxLength={200} onChange={e => change({ title: e.target.value })} className={cn(inputClass, "h-11")} /></Field>
+            <div><h2 className="text-lg font-semibold">Define the role</h2><p className="mt-1 text-sm text-slate-500">Fill in the basics, then write the description yourself or let AI draft it from them.</p></div>
+            {!locked && version && <JobAdImport key={version.id} vacancyId={id} versionId={version.id} onFill={fillFromAd} />}
+            <StepHead n={1} title="Role basics" note="The AI drafts from these exactly as written, including each level's years." />
+            {vacancy.is_external ? <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
+              <Field label="Posted title" hint="As written on JobStreet"><input aria-label="Posted title" required value={brief.title} maxLength={200} onChange={e => change({ title: e.target.value })} placeholder="e.g. Data Analyst ( Junior / Senior )" className={cn(inputClass, "h-11")} /></Field>
+              <Field label="Job ad link" hint="Optional" error={adError}><span className="relative block"><input aria-label="Job ad link" type="url" inputMode="url" value={brief.ad_url} maxLength={500} onChange={e => change({ ad_url: e.target.value.trim() })} placeholder="https://my.jobstreet.com/job/…" aria-invalid={Boolean(adError)} className={cn(inputClass, "h-11 pr-11")} />
+              {/^https?:\/\/\S+$/.test(brief.ad_url) ? <a href={brief.ad_url} target="_blank" rel="noopener noreferrer" aria-label="Open the job ad in a new tab" className="absolute right-3 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-brand-50 hover:text-brand-700"><ExternalLink aria-hidden className="size-4" /></a> : <ExternalLink aria-hidden className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-slate-300" />}</span></Field>
+            </div> : <Field label="Role title"><input aria-label="Role title" required value={brief.title} maxLength={200} onChange={e => change({ title: e.target.value })} className={cn(inputClass, "h-11")} /></Field>}
+            <LevelsField brief={brief} onChange={change} />
             <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
-              <Field label="Seniority"><select aria-label="Seniority" required value={brief.seniority} onChange={e => change({ seniority: e.target.value })} className={selectClass}><option value="">Choose level</option>{["intern", "junior", "mid", "senior", "lead", "manager"].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</select></Field>
               <Field label="Employment type"><select aria-label="Employment type" required value={brief.employment_type} onChange={e => change({ employment_type: e.target.value })} className={selectClass}><option value="">Choose type</option>{["full_time", "part_time", "contract", "internship", "temporary"].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1).replaceAll("_", " ")}</option>)}</select></Field>
               <Field label="Location"><input aria-label="Location" required value={brief.location} maxLength={200} onChange={e => change({ location: e.target.value })} placeholder="e.g. Kuala Lumpur" className={cn(inputClass, "h-11")} /></Field>
               <Field label="Work mode" hint="Optional"><select aria-label="Work mode" value={brief.work_mode} onChange={e => change({ work_mode: e.target.value })} className={selectClass}><option value="">Choose work mode</option>{WORK_MODES.map(([v, text]) => <option key={v} value={v}>{text}</option>)}</select></Field>
             </div>
-            <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
-              <Field label="Minimum CGPA" hint="Optional · out of 4.00" error={cgpaError}><CgpaInput value={brief.min_cgpa} invalid={Boolean(cgpaError)} onChange={min_cgpa => change({ min_cgpa })} /></Field>
-              <Field label="Minimum years of experience" hint="Optional" error={experienceError}><input aria-label="Minimum years of experience" inputMode="numeric" placeholder="e.g. 2" value={brief.min_experience_years ?? ""} aria-invalid={Boolean(experienceError)} onChange={e => { const digits = e.target.value.replace(/\D/g, "").slice(0, 3); change({ min_experience_years: digits ? Number(digits) : null }); }} className={cn(inputClass, "h-11 tabular-nums")} /></Field>
-            </div>
-            <SalaryField brief={brief} error={salaryError} onChange={change} />
-            <Field label="Job description"><textarea aria-label="Job description" required value={brief.jd} maxLength={20000} rows={6} onChange={e => change({ jd: e.target.value })} placeholder="Describe the purpose of this role and its contribution to the team…" className={textareaClass} /></Field>
-            <Field label="Responsibilities"><textarea aria-label="Responsibilities" required value={brief.responsibilities} maxLength={20000} rows={5} onChange={e => change({ responsibilities: e.target.value })} placeholder="What will this person own and deliver?" className={textareaClass} /></Field>
+            {brief.levels.length > 1 ? <>
+              <LevelBands brief={brief} onChange={change} />
+              <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
+                <Field label="Minimum CGPA" hint="Optional · out of 4.00" error={cgpaError}><CgpaInput value={brief.min_cgpa} invalid={Boolean(cgpaError)} onChange={min_cgpa => change({ min_cgpa })} /></Field>
+              </div>
+            </> : <>
+              <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
+                <Field label="Minimum CGPA" hint="Optional · out of 4.00" error={cgpaError}><CgpaInput value={brief.min_cgpa} invalid={Boolean(cgpaError)} onChange={min_cgpa => change({ min_cgpa })} /></Field>
+                <Field label="Minimum years of experience" hint="Optional" error={experienceError}><input aria-label="Minimum years of experience" inputMode="numeric" placeholder="e.g. 2" value={brief.min_experience_years ?? ""} aria-invalid={Boolean(experienceError)} onChange={e => { const digits = e.target.value.replace(/\D/g, "").slice(0, 3); change({ min_experience_years: digits ? Number(digits) : null }); }} className={cn(inputClass, "h-11 tabular-nums")} /></Field>
+              </div>
+              <SalaryField brief={brief} error={salaryError} onChange={change} />
+            </>}
+            <div className="border-t border-slate-200/70 pt-6 dark:border-white/10"><StepHead n={2} title="Description" note="Describe the role in a sentence or two and let AI write the job description and responsibilities, or type them yourself." /></div>
+            {version ? <DescriptionDrafting vacancyId={id} version={version} brief={brief} locked={locked} contextReady={contextReady} missingBasics={missingBasics}
+              filledJobId={proposalJobId} onKeep={(jobId, fields) => { change(fields); setProposalJobId(jobId); }}>{descriptionFields}</DescriptionDrafting> : descriptionFields}
             <div className="flex flex-col gap-4 border-t border-slate-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs leading-5 text-slate-500">Junior and senior roles should use different responsibilities, criteria and evidence anchors.{!locked && missingBriefFields.length > 0 && <span className="mt-2 block" role="status">Complete before saving: {missingBriefFields.join(", ")}.</span>}{!locked && !dirty && missingBriefFields.length === 0 && <span className="mt-2 block" role="status">All changes are saved. Edit any field to save again.</span>}</p>
+              <p className="text-xs leading-5 text-slate-500">{brief.levels.length > 1 ? "Every level shares this description. Each level gets its own scorecard, and each resume is scored against the level its years of experience fall in." : "Pick two or more levels when one ad covers several, such as Junior and Senior."}{!locked && bandErrors.length > 0 && <span className="mt-2 block" role="status">Fix the level ranges: {bandErrors.join(" ")}</span>}{!locked && missingBriefFields.length > 0 && <span className="mt-2 block" role="status">Complete before saving: {missingBriefFields.join(", ")}.</span>}{!locked && !dirty && missingBriefFields.length === 0 && <span className="mt-2 block" role="status">All changes are saved. Edit any field to save again.</span>}</p>
               {!locked && version && <button type="button" disabled={busy || !validInputs || !dirty} onClick={() => void (proposalJobId
                 ? run(`/versions/${version.id}/drafting/vacancy/jobs/${proposalJobId}/apply`, "POST", { revision: version.revision, review_confirmed: true, brief }).then(() => window.dispatchEvent(new Event("wehire:workflow-updated")))
                 : run(`/versions/${version.id}`, "PUT", { ...brief!, revision: version.revision }))} className={buttonClass({ className: "shrink-0 self-end sm:self-auto" })}>{busy ? <Spinner /> : dirty || missingBriefFields.length ? <Save aria-hidden /> : <Check aria-hidden />}{dirty || missingBriefFields.length ? "Save role brief" : "Role brief saved"}</button>}
@@ -383,12 +437,13 @@ function CardDetails({ details: d }: { details: VacancyDetails }) {
     [Laptop, workModeLabel(d.work_mode)],
     [Wallet, salary],
     [GraduationCap, d.min_cgpa != null ? `Min. CGPA ${formatCgpa(d.min_cgpa)}` : ""],
-    [Hourglass, d.min_experience_years != null ? (d.min_experience_years === 0 ? "No minimum experience" : `${formatExperience(d.min_experience_years)} experience`) : ""],
+    [Hourglass, d.levels?.length ? d.levels.map(band => `${levelLabel(band.level)} ${levelRange(band).toLowerCase()}`).join(" · ")
+      : d.min_experience_years != null ? (d.min_experience_years === 0 ? "No minimum experience" : `${formatExperience(d.min_experience_years)} experience`) : ""],
   ];
   const shown = items.filter(([, text]) => text);
   return <>
     {shown.length > 0 && <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-600">{shown.map(([Icon, text]) => <span key={text} className="inline-flex items-center gap-1.5"><Icon aria-hidden className="size-3.5 shrink-0 text-slate-500" /><span className="first-letter:uppercase">{text}</span></span>)}</div>}
-    {d.jd.trim() && <p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-500">{d.jd}</p>}
+    {d.jd.trim() && <p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-500">{plainText(d.jd)}</p>}
   </>;
 }
 
@@ -448,13 +503,51 @@ function DockedTabs({ tab, onSelect, onTop, external = false }: { external?: boo
 /** The candidate-facing role summary plus the saved scorecard; the admin overview shows the scorecard in its own tab. */
 export function VacancyPreview({ brief, version, dirty = false, scorecard = true }: { brief: Brief; version?: Configuration; dirty?: boolean; scorecard?: boolean }) {
   return <div className={cn(cardClass, "space-y-6 p-5 sm:p-7")}>
-    <div><Badge tone="brand">{dirty ? "Unsaved preview" : `Version ${version?.version}`}</Badge><h2 className="mt-4 text-2xl font-semibold">{brief.title}</h2><div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"><span className="inline-flex items-center gap-1.5 text-slate-500"><MapPin aria-hidden className="size-4" />{brief.location || "Location needed"}</span><span aria-hidden className="hidden h-4 w-px bg-slate-200 sm:block" /><ul aria-label="Role details" className="flex flex-wrap gap-2"><MetaChip icon={TrendingUp} label="Level" value={brief.seniority} missing="Level needed" /><MetaChip icon={BriefcaseBusiness} label="Type" value={brief.employment_type.replaceAll("_", " ")} missing="Type needed" />{brief.min_cgpa != null && <MetaChip icon={GraduationCap} label="Min. CGPA" value={formatCgpa(brief.min_cgpa)} missing="" plain />}{brief.min_experience_years != null && <MetaChip icon={Hourglass} label="Experience" value={formatExperience(brief.min_experience_years)} missing="" plain />}{brief.work_mode && <MetaChip icon={Building2} label="Work mode" value={workModeLabel(brief.work_mode)} missing="" />}{formatSalary(brief) && <MetaChip icon={Wallet} label="Salary" value={formatSalary(brief)} missing="" plain />}</ul></div></div>
-    {([ ["Job description", brief.jd], ["Responsibilities", brief.responsibilities] ] as const).map(([title, value]) => <section key={title}><h3 className="text-sm font-semibold">{title}</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-600">{value || "Not yet provided"}</p></section>)}
+    <div><Badge tone="brand">{dirty ? "Unsaved preview" : `Version ${version?.version}`}</Badge><h2 className="mt-4 text-2xl font-semibold">{brief.title}</h2><div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"><span className="inline-flex items-center gap-1.5 text-slate-500"><MapPin aria-hidden className="size-4" />{brief.location || "Location needed"}</span><span aria-hidden className="hidden h-4 w-px bg-slate-200 sm:block" /><ul aria-label="Role details" className="flex flex-wrap gap-2"><MetaChip icon={TrendingUp} label={brief.levels.length > 1 ? "Levels" : "Level"} value={levelsTitle(brief)} missing="Level needed" /><MetaChip icon={BriefcaseBusiness} label="Type" value={brief.employment_type.replaceAll("_", " ")} missing="Type needed" />{brief.min_cgpa != null && <MetaChip icon={GraduationCap} label="Min. CGPA" value={formatCgpa(brief.min_cgpa)} missing="" plain />}{brief.levels.length < 2 && brief.min_experience_years != null && <MetaChip icon={Hourglass} label="Experience" value={formatExperience(brief.min_experience_years)} missing="" plain />}{brief.work_mode && <MetaChip icon={Building2} label="Work mode" value={workModeLabel(brief.work_mode)} missing="" />}{formatSalary(brief) && <MetaChip icon={Wallet} label="Salary" value={formatSalary(brief)} missing="" plain />}</ul></div></div>
+    {brief.levels.length > 1 && <section aria-label="Levels"><h3 className="text-sm font-semibold">Levels</h3>
+      <ul className="mt-2 grid gap-2 sm:grid-cols-2">{brief.levels.map(band => { const pay = formatSalary({ ...brief, salary_min: band.salary_min, salary_max: band.salary_max });
+        return <li key={band.level} className="rounded-2xl bg-white/60 px-4 py-3 ring-1 ring-inset ring-slate-200/70 dark:bg-white/[0.04] dark:ring-white/10">
+          <p className="text-sm font-medium text-slate-900">{levelLabel(band.level)}</p>
+          <p className="mt-0.5 text-xs text-slate-500">Experience: {levelRange(band).toLowerCase()}{pay && <><br />{pay}</>}</p>
+        </li>; })}</ul></section>}
+    {([ ["Job description", brief.jd], ["Responsibilities", brief.responsibilities] ] as const).map(([title, value]) => <section key={title}><h3 className="text-sm font-semibold">{title}</h3><JdText text={value} className="mt-2" empty={<p className="mt-2 text-sm text-slate-500">Not yet provided</p>} /></section>)}
     {scorecard && <div className="border-t border-slate-200/70 pt-6"><ScorecardReview version={version} dirty={dirty} /></div>}
   </div>;
 }
 
 /** Form field: one fixed-height label row so every title sits the same distance from its control. */
+/** Job description and responsibilities: formatted (headings, bold, tech stack chips) whenever there is text,
+ *  and a plain text box while editing. The saved text stays plain, with **bold** marks. */
+function FormattedField({ label, value, rows, locked, placeholder, onChange }: { label: string; value: string; rows: number; locked: boolean; placeholder: string; onChange: (value: string) => void }) {
+  const [editing, setEditing] = useState(!value.trim());
+  const id = useId();
+  const editor = editing && !locked;
+  return <div className="min-w-0">
+    <div className="flex h-5 items-center justify-between gap-3 text-sm font-medium text-slate-700">
+      <label htmlFor={id}>{label}</label>
+      {!locked && value.trim() && <div role="group" aria-label={`${label} view`} className="inline-flex rounded-full bg-slate-100/80 p-0.5 ring-1 ring-inset ring-slate-200/70 dark:bg-white/5 dark:ring-white/10">
+        {([[false, "Formatted", Eye], [true, "Plain text", Type]] as const).map(([plain, name, Icon]) =>
+          <button key={name} type="button" aria-pressed={editor === plain} onClick={() => setEditing(plain)}
+            className={cn("inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
+              editor === plain ? "bg-white text-slate-900 shadow-sm dark:bg-white/15 dark:text-white" : "text-slate-500 hover:text-slate-800")}>
+            <Icon aria-hidden className="size-3" />{name}</button>)}
+      </div>}
+    </div>
+    <div className="mt-2">{editor
+      ? <textarea id={id} required value={value} maxLength={20000} rows={rows} autoFocus={Boolean(value.trim())} onChange={e => onChange(e.target.value)} placeholder={placeholder} className={textareaClass} />
+      : <div id={id} role="region" aria-label={label} className={cn(textareaClass, "max-h-[40rem] overflow-y-auto py-3.5")}><JdText text={value} empty={<p className="text-sm text-slate-400">Not yet provided</p>} /></div>}
+    </div>
+  </div>;
+}
+
+/** Numbered step inside the role card: basics come first, then the description drafted from them. */
+function StepHead({ n, title, note }: { n: number; title: string; note: string }) {
+  return <div className="flex items-start gap-3">
+    <span aria-hidden className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-[#1c171d] text-xs font-semibold text-white dark:bg-white dark:text-[#1c171d]">{n}</span>
+    <div><h3 className="text-base font-semibold"><span className="sr-only">Step {n}: </span>{title}</h3><p className="mt-0.5 text-sm leading-6 text-slate-500">{note}</p></div>
+  </div>;
+}
+
 function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
   return <label className="block min-w-0">
     <span className="flex h-5 items-center justify-between gap-3 text-sm font-medium text-slate-700">{label}{hint && <span className="text-xs font-normal text-slate-400">{hint}</span>}</span>
@@ -486,6 +579,95 @@ function SalaryField({ brief, error, onChange }: { brief: Brief; error: string; 
       <select aria-label="Salary period" value={brief.salary_period} onChange={e => onChange({ salary_period: e.target.value })} className={selectClass}><option value="month">per month</option><option value="year">per year</option></select>
     </div>
     {error && <p id={`${id}-error`} role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
+  </div>;
+}
+
+/** Level ranges without pay: pay is advertised information and never retires a scorecard. */
+function bandShape(levels: LevelBand[]) {
+  return JSON.stringify(levels.map(({ level, min_years, max_years }) => [level, min_years, max_years]));
+}
+
+/** Each level after the first starts where the previous one ends, so the ranges can never leave a gap. */
+function chain(levels: LevelBand[]) {
+  return levels.map((band, index) => index === 0 ? band : { ...band, min_years: levels[index - 1].max_years ?? 0 });
+}
+
+const levelPill = (on: boolean) => cn("inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
+  on ? "bg-[#1c171d] text-white ring-[#1c171d] dark:bg-white dark:text-[#1c171d] dark:ring-white" : "bg-white/70 text-slate-600 ring-slate-200 hover:ring-brand-300 dark:bg-white/5 dark:text-white/70 dark:ring-white/10");
+
+/** The levels one ad hires for. One level keeps the classic fields; two or more get their own ranges and scorecards. */
+function LevelsField({ brief, onChange }: { brief: Brief; onChange: (values: Partial<Brief>) => void }) {
+  const chosen: string[] = brief.levels.length ? brief.levels.map(band => band.level) : brief.seniority ? [brief.seniority] : [];
+  function toggle(level: Level) {
+    const next = LEVELS.filter(item => item === level ? !chosen.includes(item) : chosen.includes(item));
+    if (next.length < 2) {
+      const kept = brief.levels.find(band => band.level === next[0]);
+      onChange({ seniority: next[0] ?? "", levels: [], ...(kept ? { min_experience_years: kept.min_years || null, salary_min: kept.salary_min, salary_max: kept.salary_max } : {}) });
+      return;
+    }
+    const known = new Map(brief.levels.map(band => [band.level, band]));
+    // Moving from one level to several: that level keeps the single-level minimum years and pay.
+    if (!brief.levels.length && brief.seniority) known.set(brief.seniority as Level, { level: brief.seniority as Level, min_years: brief.min_experience_years ?? 0, max_years: null, salary_min: brief.salary_min, salary_max: brief.salary_max });
+    const bands = next.map(item => ({ level: item, min_years: 0, max_years: null, salary_min: null, salary_max: null, ...known.get(item) }));
+    onChange({ seniority: next[0], levels: chain(bands) });
+  }
+  const legacy = brief.seniority && !brief.levels.length && !LEVELS.includes(brief.seniority as Level);
+  return <div role="group" aria-labelledby="levels-label">
+    <span className="flex min-h-5 flex-wrap items-baseline justify-between gap-x-3 text-sm font-medium text-slate-700"><span id="levels-label">Levels hiring for</span><span className="text-xs font-normal text-slate-400">Pick more than one when the ad covers several levels</span></span>
+    <div className="mt-2.5 flex flex-wrap gap-2">{LEVELS.map(level => { const on = chosen.includes(level);
+      return <button key={level} type="button" aria-pressed={on} onClick={() => toggle(level)} className={levelPill(on)}>{on && <Check aria-hidden className="size-3.5" />}{levelLabel(level)}</button>; })}</div>
+    {legacy && <p className="mt-2 text-xs text-amber-700 dark:text-[#fcd34d]">This draft uses the retired level &ldquo;{levelLabel(brief.seniority)}&rdquo;. Pick one of the levels above.</p>}
+  </div>;
+}
+
+/** Years and pay per level. HR types where each level ends; the next level starts there. */
+function LevelBands({ brief, onChange }: { brief: Brief; onChange: (values: Partial<Brief>) => void }) {
+  const levels = brief.levels;
+  const set = (index: number, values: Partial<LevelBand>) => onChange({ levels: chain(levels.map((band, i) => i === index ? { ...band, ...values } : band)) });
+  const years = (value: string) => { const digits = value.replace(/\D/g, "").slice(0, 2); return digits ? Number(digits) : null; };
+  const amount = (value: string) => { const digits = value.replace(/\D/g, ""); return digits ? Math.min(Number(digits), 1_000_000_000) : null; };
+  const shown = (value: number | null) => value == null ? "" : value.toLocaleString("en-US");
+  const field = cn(inputClass, "h-10 px-2 text-center tabular-nums");
+  return <div role="group" aria-labelledby="bands-label">
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <span className="text-sm font-medium text-slate-700"><span id="bands-label">Experience and pay by level</span><span className="ml-2 text-xs font-normal text-slate-400">Pay is optional</span></span>
+      <span className="flex gap-2">
+        <select aria-label="Salary currency" value={brief.salary_currency} onChange={e => onChange({ salary_currency: e.target.value })} style={{ width: "6.75rem", fontSize: "0.875rem", paddingRight: "2.5rem", minHeight: 0, backgroundPosition: "right 0.9rem center", backgroundSize: "1rem" }} className={cn(inputClass, "h-10")}>{SALARY_CURRENCIES.map(code => <option key={code} value={code}>{code}</option>)}</select>
+        <select aria-label="Salary period" value={brief.salary_period} onChange={e => onChange({ salary_period: e.target.value })} style={{ width: "8.75rem", fontSize: "0.875rem", paddingRight: "2.5rem", minHeight: 0, backgroundPosition: "right 0.9rem center", backgroundSize: "1rem" }} className={cn(inputClass, "h-10")}><option value="month">per month</option><option value="year">per year</option></select>
+      </span>
+    </div>
+    <div className={cn("mt-2.5 grid gap-3", levels.length === 2 ? "md:grid-cols-2" : "md:grid-cols-2 xl:grid-cols-3")}>{levels.map((band, index) => {
+      const name = levelLabel(band.level), last = index === levels.length - 1, linked = index > 0;
+      const startKnown = !linked || levels[index - 1].max_years != null;
+      const problem = !last && band.max_years == null ? `Fill in where ${name} ends.` : band.max_years != null && band.max_years <= band.min_years ? `${name} must end above ${band.min_years} years.` : "";
+      const payProblem = band.salary_min != null && band.salary_max != null && band.salary_min > band.salary_max ? "Minimum pay cannot exceed the maximum." : "";
+      return <div key={band.level} className="rounded-2xl bg-white/70 p-4 ring-1 ring-slate-200/80 dark:bg-white/[0.04] dark:ring-white/10">
+        <span className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900"><span aria-hidden className="grid size-7 place-items-center rounded-full bg-brand-50 text-brand-700 ring-1 ring-brand-100 dark:bg-brand-500/15 dark:text-[#ddd3ff] dark:ring-brand-400/20"><Layers className="size-3.5" /></span>{name}</span>
+        <div className="mt-3 grid gap-3">
+          <div>
+            <span className="flex items-baseline justify-between gap-2 text-xs font-medium text-slate-600">Years of experience{linked && <span className="font-normal text-slate-400">Starts where {levelLabel(levels[index - 1].level)} ends</span>}</span>
+            <div className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
+              <input aria-label={`${name} from (years)`} inputMode="numeric" readOnly={linked} value={startKnown ? band.min_years : ""} placeholder={linked ? "–" : "0"}
+                onChange={e => set(index, { min_years: years(e.target.value) ?? 0 })} className={cn(field, linked && "cursor-default bg-slate-100/80 text-slate-500 dark:bg-white/[0.03] dark:text-white/50")} />
+              <span className="text-xs text-slate-400">to</span>
+              <input aria-label={`${name} to (years)`} inputMode="numeric" required={!last} aria-invalid={Boolean(problem)} value={band.max_years ?? ""} placeholder={last ? "And above" : "Required"}
+                onChange={e => set(index, { max_years: years(e.target.value) })} className={cn(field, problem && "ring-2 ring-rose-300 dark:ring-rose-400/50")} />
+            </div>
+            {problem ? <p role="alert" className="mt-1.5 flex items-center gap-1.5 text-xs text-rose-700 dark:text-rose-300"><CircleAlert aria-hidden className="size-3.5 shrink-0" />{problem}</p>
+              : <p className="mt-1.5 text-xs text-slate-500">{startKnown ? levelRange(band) : `Fill in ${levelLabel(levels[index - 1].level)} first`}</p>}
+          </div>
+          <div>
+            <span className="text-xs font-medium text-slate-600">{brief.salary_currency} {brief.salary_period === "year" ? "per year" : "per month"}</span>
+            <div className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
+              <input aria-label={`${name} minimum pay`} inputMode="numeric" placeholder="Minimum" value={shown(band.salary_min)} aria-invalid={Boolean(payProblem)} onChange={e => set(index, { salary_min: amount(e.target.value) })} className={field} />
+              <span className="text-xs text-slate-400">–</span>
+              <input aria-label={`${name} maximum pay`} inputMode="numeric" placeholder="Maximum" value={shown(band.salary_max)} aria-invalid={Boolean(payProblem)} onChange={e => set(index, { salary_max: amount(e.target.value) })} className={field} />
+            </div>
+            {payProblem && <p role="alert" className="mt-1.5 text-xs text-rose-700 dark:text-rose-300">{payProblem}</p>}
+          </div>
+        </div>
+      </div>; })}</div>
+    <p className="mt-3 flex gap-2 text-xs leading-5 text-slate-500"><Info aria-hidden className="mt-0.5 size-3.5 shrink-0 text-brand-600" />Years count full-time, part-time and contract jobs, with overlapping jobs counted once. Internships and project work are not counted. Staff can still change a candidate&rsquo;s level on their review.</p>
   </div>;
 }
 
@@ -546,4 +728,22 @@ function SideAction({ icon: Icon, label, hint, href, onClick, disabled, tone }: 
   </>;
   const className = "group flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-white/5";
   return href ? <Link href={href} className={className}>{body}</Link> : <button type="button" disabled={disabled} onClick={onClick} className={className}>{body}</button>;
+}
+
+/** Internal / External pill with a Change link while nothing has come in yet; otherwise the reason it is fixed. */
+function VacancyType({ vacancy, busy, dirty, onChange }: { vacancy: Vacancy; busy: boolean; dirty: boolean; onChange: () => void }) {
+  const plan = vacancy.type_change;
+  const reason = dirty ? "Save your changes first" : plan && !plan.allowed ? plan.reason : null;
+  const archived = vacancy.status === "archived";
+  return <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-brand-200/80">
+      {vacancy.is_external ? <ExternalLink aria-hidden className="size-3.5" /> : <Building2 aria-hidden className="size-3.5" />}
+      {vacancy.is_external ? "External" : "Internal"}
+    </span>
+    {plan && !archived && <button type="button" disabled={busy || Boolean(reason)} onClick={onChange}
+      aria-describedby={reason ? `type-reason-${vacancy.id}` : undefined}
+      className="rounded-full px-1 text-xs font-medium text-brand-700 underline decoration-brand-300 underline-offset-4 transition hover:text-brand-900 hover:decoration-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline">Change</button>}
+    {plan && !archived && reason && <span id={`type-reason-${vacancy.id}`} className="text-xs text-slate-400">{reason}</span>}
+    <span aria-hidden className="text-slate-300">·</span>
+  </span>;
 }

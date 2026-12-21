@@ -5,12 +5,13 @@ import pytest
 from PIL import Image
 from pydantic import ValidationError
 from app.services.assessment_images import validate,preview,ImageError,MAX_BYTES
-from app.schemas.assessment import AssessmentSnapshot,Explanation
-from app.agents.assessment_common import interpret
-from app.agents.assessment_common import validate_report, feedback
-from app.schemas.assessment import ReportExtraction
+from app.schemas.assessment import AssessmentSnapshot, Explanation, ReportExtraction
+from app.agents.assessment_common import interpret, validate_report, feedback
 from app.agents.model_client import ProviderError
 import json
+from app.crud import documents as document_store
+from app.core.security import role_names
+from app.services import application_context, assessments, documents
 
 
 def picture(fmt='PNG'):
@@ -106,10 +107,6 @@ def test_repair_prompt_names_failing_path_and_call_records_it():
 
 def legacy(db,app_id,user_id,kind='iq',provider='mensa',count=1,key=None,interpret=True):
     """Seed a pre-retirement screenshot submission the way the old upload stored it; returns the submission."""
-    from app.crud import documents as document_store
-    from app.core.security import role_names
-    from app.services import application_context, assessments, documents
-    from app.services.assessment_images import validate
     application=document_store.application(db,app_id)
     config=documents.context(db,application)[1]
     application_context.pin(db,application,config,user_id,'candidate_confirmation')

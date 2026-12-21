@@ -2,6 +2,10 @@ from pathlib import Path
 
 from app.core.config import Settings
 from app.db import session as database
+import pytest
+from pydantic import ValidationError
+from app.agents.model_client import AlibabaChatModel
+from app.schemas.matching import MatchingSnapshot
 
 
 def test_default_env_file_is_repository_root() -> None:
@@ -56,10 +60,6 @@ def test_host_database_url_works_without_container_overrides(monkeypatch) -> Non
 
 
 def test_ai_request_timeout_allows_slow_self_hosted_models_within_job_runtime() -> None:
-    import pytest
-    from pydantic import ValidationError
-    from app.agents.model_client import AlibabaChatModel
-    from app.schemas.matching import MatchingSnapshot
     base = dict(_env_file=None, database_url="postgresql+psycopg://wehire:unused@127.0.0.1:54312/wehire_dev")
     assert Settings(**base, scorecard_timeout_seconds=300, job_max_runtime_seconds=900).scorecard_timeout_seconds == 300
     with pytest.raises(ValidationError, match="less than or equal to 300"):

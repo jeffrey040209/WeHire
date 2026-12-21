@@ -13,10 +13,11 @@ from app.services import salary, jobs
 from app.crud import salary as store, jobs as job_store, vacancies as vacancy_store
 from app.schemas.salary import ResearchRequest, ResearchReview
 from app.models.salary import ResearchToolBudget, ResearchToolCall, SalaryResearch, SalaryReview
-from app.models import JobResult, LLMCall
+from app.models import JobResult, LLMCall, AuditEvent
 from app.tools.tavily_search import TavilySearch
 from app.agents.model_client import AlibabaProvider, ProviderError
 from app.workers.process_jobs import Worker
+from app.tools import tavily_search
 
 
 def prepare(q,monkeypatch):
@@ -116,7 +117,6 @@ def test_search_titles_with_surrounding_whitespace_complete(queue,monkeypatch):
 def test_finish_accepts_legacy_unstripped_search_rows(queue,monkeypatch):
     # Rows stored before search fields were stripped must still match the agent's normalised sources.
     q=queue;vid,cid,rev,calls=prepare(q,monkeypatch)
-    from app.tools import tavily_search
     original=tavily_search.sources
     monkeypatch.setattr(salary,'sources',lambda data,timestamp:[{**row,'title':f' {row["title"]}  '} for row in original(data,timestamp)])
     identifier=enqueue(q,vid,cid,rev);work(q)
@@ -126,7 +126,6 @@ def test_finish_accepts_legacy_unstripped_search_rows(queue,monkeypatch):
 
 def test_failures_persist_value_free_diagnostics_for_calls_and_attempts(queue,monkeypatch):
     # Every failed attempt keeps a diagnostic on its audit event; failed model calls say which check failed.
-    from app.models import AuditEvent
     q=queue;vid,cid,rev,calls=prepare(q,monkeypatch)
     def respond(*args):raise ProviderError('invalid_model_output',detail='unexpected_tool_call')
     monkeypatch.setattr(AlibabaProvider,'generate',respond)
@@ -143,7 +142,6 @@ def test_failures_persist_value_free_diagnostics_for_calls_and_attempts(queue,mo
 
 
 def test_unexpected_completion_errors_are_kept_per_attempt(queue,monkeypatch):
-    from app.models import AuditEvent
     q=queue;vid,cid,rev,calls=prepare(q,monkeypatch)
     def finish(db,job,raw):raise ValueError('Salary source changed')
     monkeypatch.setattr(salary,'finish',finish)

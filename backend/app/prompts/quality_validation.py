@@ -15,20 +15,22 @@ Report only concrete problems, each as one issue:
   1. Add up the months of all relevant work: full-time, part-time, contract, freelance and
      internships all count, and overlapping periods count once. Work is relevant when it is in the
      same field or uses the role's main skills; do not discount it for being an internship.
-  2. Compare the total with HALF of the required time: 6 months for a 1 year minimum, 1 year for
-     2 years, 1.5 years for 3 years.
-  3. If the total reaches that half, the "yes" answer is acceptable: report nothing, even when the
-     total is below the full requirement. For example, a 6-month internship plus 6 months in a job
-     (about 1 year) fully supports a 1 year minimum.
-  4. Report answer_contradiction only when the total is clearly below half, for example 3 months
-     against a 1 year minimum, or only a short internship against 3+ years.
-  Never report an experience issue whose own summary shows the total reaches half the requirement.
+  2. Compare the total with the required time minus 6 months: 6 months for a 1 year minimum,
+     1.5 years for 2 years, 2.5 years for 3 years.
+  3. If the total reaches that, the "yes" answer is acceptable: report nothing, even when the total
+     is below the full requirement. For example, a 6-month internship plus 6 months in a job (about
+     1 year) fully supports a 1 year minimum, and 2.5 years supports a 3 year minimum.
+  4. Report answer_contradiction only when the total is more than 6 months short, for example
+     3 months against a 1 year minimum, or 2 years against a 3 year minimum.
+  Never report an experience issue whose own summary shows the total is at most 6 months short.
 - unsupported_claim: a rating explanation (criterion_id), strength, gap or rationale states a fact
   the evidence does not show, or misquotes it.
 - rating_inconsistency: a rating (criterion_id) does not fit its anchor, its cited evidence or the
   role level (for example internship work rated at a senior anchor, or strong cited evidence rated 0).
 - recommendation_inconsistency: the category, gaps or lower_match basis contradict the ratings,
-  role seniority or minimum experience. The recommendation lists only significant or moderate
+  role seniority or minimum experience. For a vacancy with several levels, the role seniority is the
+  level named in the level context and the rubric is that level's scorecard. A rationale sentence noting
+  that the evidence reaches a higher listed level is not an inconsistency. The recommendation lists only significant or moderate
   gaps. Omission of a minor gap or a low-rated criterion by itself is not an inconsistency.
 Review ratings by the same evidence standard the screening uses, not a stricter one. These are
 legitimate, not unsupported claims or inconsistencies, when the explanation is honest about them:
@@ -50,6 +52,7 @@ Return only JSON matching the supplied schema.
 
 PROMPT = """Today: {today}
 Approved role context: {role_context}
+Level context: {level_context}
 Approved rubric and anchors: {criteria}
 Professional evidence: {evidence}
 Authorised source segments: {sources}

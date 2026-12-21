@@ -1,6 +1,6 @@
 """External intake persistence; services own permissions, locks and transactions."""
 from sqlalchemy import select
-from app.models import Application, Document, ExternalResumeReceipt, ProcessingJob
+from app.models import Application, Document, ExternalResumeReceipt, ProcessingJob, ScreeningDecision
 from app.crud import pipeline
 
 
@@ -54,6 +54,19 @@ def run(db, document_id):
 
 def has_any_job(db, application_id):
     return db.scalar(select(ProcessingJob.id).where(ProcessingJob.application_id == application_id).limit(1)) is not None
+
+
+def job(db, job_id):
+    return db.get(ProcessingJob, job_id) if job_id else None
+
+
+def has_active_job(db, application_id):
+    return db.scalar(select(ProcessingJob.id).where(ProcessingJob.application_id == application_id,
+        ProcessingJob.status.in_(("queued", "running"))).limit(1)) is not None
+
+
+def has_decision(db, application_id):
+    return db.scalar(select(ScreeningDecision.id).where(ScreeningDecision.application_id == application_id).limit(1)) is not None
 
 
 def receipts(db, application_id):

@@ -9,6 +9,12 @@ from PIL import Image, ImageDraw
 
 from app.core.config import Settings
 from app.services import resume_photo, resume_photos
+from sqlalchemy import select
+from app.models import DocumentPhoto
+import json
+import subprocess
+import sys
+from pathlib import Path
 
 
 def noise(width=240, height=320, seed=1):
@@ -151,8 +157,6 @@ def test_no_resume_means_no_photo_and_nothing_cached(harness):
 
 def test_broken_detector_is_not_cached_as_no_photo(harness, monkeypatch):
     """A missing OpenCV or changed model must not leave every resume permanently marked "no photo"."""
-    from sqlalchemy import select
-    from app.models import DocumentPhoto
     h = harness
     application = h.applications["bob"]
     document = type("Doc", (), {"id": 1, "file_type": "pdf"})()
@@ -166,8 +170,6 @@ def test_broken_detector_is_not_cached_as_no_photo(harness, monkeypatch):
 
 
 def test_extractor_reports_a_missing_detector(tmp_path, monkeypatch):
-    import json, subprocess, sys
-    from pathlib import Path
     limits = json.dumps({"kind": "pdf", "max_bytes": 1000, "max_uncompressed": 1000})
     code = f"import app.services.resume_photo as rp, pathlib; rp.MODEL = pathlib.Path({str(tmp_path / 'missing.onnx')!r}); import sys; sys.argv = ['x', {limits!r}]; rp.main()"
     result = subprocess.run([sys.executable, "-c", code], input=b"", capture_output=True, cwd=Path(resume_photos.__file__).resolve().parents[2])

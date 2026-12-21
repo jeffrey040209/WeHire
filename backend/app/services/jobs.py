@@ -1,5 +1,5 @@
 from app.crud import jobs as _persistence
-from app.services import discovery, candidate_discovery, review, rag_indexing, drafting, salary, quality, assessments, disc_reports, disc_fit
+from app.services import discovery, candidate_discovery, review, rag_indexing, drafting, salary, quality, assessments, disc_reports, disc_fit, job_ad_import
 from app.services import recruitment_pipeline
 """Idempotent enqueue and fenced state transitions. No slow work inside transactions."""
 from dataclasses import dataclass, field
@@ -37,6 +37,8 @@ def scope_valid(db, job):
         return disc_reports.scope_valid(db,job)
     if job.task_type == disc_fit.TASK:
         return disc_fit.scope_valid(db,job)
+    if job.task_type == job_ad_import.TASK and not job_ad_import.scope_valid(db, job):
+        return False
     user = store.user(db, job.requested_by_id)
     if user is None or not role_names(db, user.id).intersection({"hr", "hiring_manager"}):
         return False
@@ -320,6 +322,8 @@ def complete(db, lease, data):
         validated = disc_reports.finish(db,job,validated)
     if job.task_type == disc_fit.TASK:
         validated = disc_fit.finish(db,job,validated)
+    if job.task_type == job_ad_import.TASK:
+        validated = job_ad_import.finish(db, job, validated)
     if job.task_type == "assessment.interpret":
         validated = assessments.finish(db,job,validated)
     if job.task_type == "assistant.chat":
@@ -335,7 +339,7 @@ def complete(db, lease, data):
     succeed_existing(db, job, current)
     db.flush()
     if job.task_type in discovery.TASKS: discovery.on_job(db, job)
-    elif job.task_type not in {"library.index","assistant.chat","salary.market","candidate.index","disc.explain","disc.fit"}: recruitment_pipeline.on_job(db,job)
+    elif job.task_type not in {"library.index","assistant.chat","salary.market","candidate.index","disc.explain","disc.fit",job_ad_import.TASK}: recruitment_pipeline.on_job(db,job)
     # Caller commits result, terminal status and audit event in the SAME transaction.
     db.flush()
     return True

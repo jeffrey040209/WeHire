@@ -42,9 +42,11 @@ ignore a material requirement or award a higher rating solely for presumed poten
 Do not apply blanket deductions across criteria for a short internship, career stage or limited
 tenure. Duration matters to criteria requiring sustained experience or ownership, not automatically
 to independently demonstrated programming, implementation, testing or other capabilities.
-Experience length is not strict: about half or more of the required years with relevant evidence
-is acceptable (for example 0.5 years against a 1 year minimum), and similar experience should not be
-marked down for falling slightly short. Only experience far below that (less than half) is a gap.
+Experience length has a half-year allowance: relevant experience up to 6 months short of the required
+years is acceptable (0.5 years against a 1 year minimum, 1.5 against 2, 2.5 against 3) and should not
+be marked down. Experience more than 6 months short of the minimum is a gap.
+When the vacancy hires several levels, score only against the supplied criteria of the level named in
+Role level; never mix in expectations from another level.
 This duration guidance does not alter mandatory eligibility rules or lower unrelated ratings.
 
 Separate the skills inherent in using a technology (creditable as above) from distinct practices that
@@ -58,7 +60,8 @@ evidence was found in the resume; this describes missing evidence, not proven in
 Never guess, invent facts or raise a rating just to avoid a zero.
 Every rating above 0 (including 0.5) needs citations identifying evidence_id, source_id and an exact
 contiguous quotation from that source associated with the evidence fact. A rating of 0 may cite
-the evidence that shows the gap, or have no citations when nothing relevant exists.
+the evidence that shows the gap. Include the citations field in every row. When a rating is 0
+and there is no relevant evidence to cite, return "citations": [].
 Use exactly the fields evidence_id, source_id and quote in each citation object.
 Do not invent IDs or quotations. Copy each quote directly from the supplied source text,
 not from your explanation, the fact fields, or your memory. Fact fields are tidied summaries:
@@ -83,6 +86,7 @@ Do not calculate points, rank, infer personality, use DISC or mandatory answers,
 PROMPT = """Pinned approved configuration: {configuration_id}
 Role level: {seniority}
 Minimum professional experience (years): {min_experience_years}
+Vacancy levels: {level_context}
 Approved criteria, weights and anchors:
 {criteria}
 Extracted professional evidence:

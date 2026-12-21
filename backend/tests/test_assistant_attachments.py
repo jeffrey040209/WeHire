@@ -15,7 +15,7 @@ from app.crud import assistant as chat_store, jobs as job_store
 from app.models import VacancyAssignment
 from app.models.assessment import AssessmentImage
 from app.schemas.assistant import ApplicationInput, AttachmentListInput, AssistantResult, MessageInput
-from app.services import assessments, assistant, assistant_attachments, assistant_reads, jobs
+from app.services import assessments, assistant, assistant_attachments, assistant_reads, jobs, application_policy
 from app.db.soft_delete import soft_delete
 
 
@@ -75,7 +75,6 @@ def test_history_versions_archived_files_and_empty_kind(harness,monkeypatch):
     headers(h,'bob')
     head=headers(h,'bob')
     # Submitted resumes are final now; applications from before that rule can still hold two versions.
-    from app.services import application_policy
     with pytest.MonkeyPatch.context() as legacy_rules:
         legacy_rules.setattr(application_policy,'can_submit',lambda *args:True)
         replacement=upload(h,f'/applications/{app.id}/resumes',{**head,'Idempotency-Key':'chat-docx-version'},docx(),'resume.docx')

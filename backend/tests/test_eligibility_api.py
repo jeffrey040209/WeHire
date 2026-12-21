@@ -2,19 +2,17 @@
 from types import SimpleNamespace
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import select,func
+from sqlalchemy import select, func, text
 from test_auth import harness,ORIGIN
 from test_vacancies import created,seed_scorecard,scorecard,approve,headers
 from app.models import Application,ApplicationScreeningContext,EligibilitySubmission,CandidateMandatoryAnswer,AuditEvent,QuestionnaireItem
-from app.crud import jobs as job_store
+from app.crud import jobs as job_store, candidate_vacancies as listing
 from app.schemas.questionnaire import GenerationRequest,QuestionnaireSnapshot
-from app.services import questionnaires,eligibility
+from app.services import questionnaires, eligibility, application_completion, documents, audit
 from test_documents import upload, pdf
-from app.services import application_completion, documents, audit
 from app.api.routes import documents as document_routes
 from app.db.soft_delete import soft_delete
 from app.schemas.eligibility import SubmitAnswers
-from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 
@@ -53,7 +51,6 @@ def setup(h,monkeypatch,*,publish=True,rules=True):
     with pytest.MonkeyPatch.context() as legacy:
         if rules and not publish:
             # Applications saved before that gate existed still have to resolve safely.
-            from app.crud import candidate_vacancies as listing
             legacy.setattr(listing,"open_for_applications",listing.approved)
         response=h.client.post(f"/candidate/vacancies/{vacancy['id']}/apply",headers=head,json={});assert response.status_code==201,response.text
     appid=response.json()["application_id"]
@@ -96,8 +93,11 @@ def test_candidate_answers_staff_review_updates_history_and_replay(harness,monke
     view=h.client.get(f"/applications/{app}/mandatory-questions");assert view.status_code==200
     assert view.json()["can_answer"] and len(view.json()["questions"])==4
     assert "review_reason" not in view.text and "evaluation" not in view.text
-    initial=body(h,app);saved=send(h,app,head,initial);assert saved.status_code==200,saved.text
+    initial=body(h,app);initial["answers"][0]={**initial["answers"][0],"note":"I can start on 15 April."}
+    saved=send(h,app,head,initial);assert saved.status_code==200,saved.text
     assert saved.json()["previous_submission_id"]==saved.json()["submission_id"]
+    # The note comes back to the candidate beside its answer.
+    assert [a["note"] for a in saved.json()["answers"]].count("I can start on 15 April.")==1
     replay=send(h,app,head,initial);assert replay.status_code==200 and replay.json()["replayed"]
     changed={**initial,"answers":[]};assert send(h,app,head,changed).status_code==409
     assert not saved.json()["can_answer"]
@@ -109,6 +109,10 @@ def test_candidate_answers_staff_review_updates_history_and_replay(harness,monke
     headers(h)
     review=h.client.get(f"/staff/applications/{app}/eligibility");assert review.status_code==200,review.text
     assert review.json()["current"]["counts"]=={"met":2,"not_met":0,"unknown":1}
+    # Staff see the note in the current evaluation and in history; it does not change the counts above.
+    notes=[q["note"] for r in review.json()["current"]["rules"] for q in r["questions"] if q["note"]]
+    assert notes==["I can start on 15 April."]
+    assert [a["note"] for a in review.json()["history"]["items"][0]["answers"] if a["note"]]==["I can start on 15 April."]
     assert h.db.scalar(select(func.count()).select_from(EligibilitySubmission))==1
     assert h.db.scalar(select(func.count()).select_from(CandidateMandatoryAnswer))==4
     record=h.db.scalar(select(CandidateMandatoryAnswer));record.answer="no"

@@ -37,9 +37,11 @@ def data(db,application):
     same=bool(binding and binding.deleted_at is None and valid and
         (latest is None or (publication and latest.configuration_id==config.id and latest.questionnaire_id==publication.id)))
     file_mismatch=bool(binding and files and files[0].configuration_id!=binding.configuration_id)
-    values={row.question_id:row.answer for row in store.answers(db,latest.id)} if latest and same else {}
+    rows=store.answers(db,latest.id) if latest and same else []
+    values={row.question_id:row.answer for row in rows}
+    notes={row.question_id:row.note for row in rows if row.note}
     return dict(application=application,binding=binding,config=config,publication=publication,items=items,rules=required,
-        latest=latest,answers=values,answers_open=application_policy.can_submit(db,application,"answers"),available=available,consistent=same and not file_mismatch,
+        latest=latest,answers=values,notes=notes,answers_open=application_policy.can_submit(db,application,"answers"),available=available,consistent=same and not file_mismatch,
         file_mismatch=file_mismatch,requirements_changed=bool(binding and latest_config and latest_config.id!=binding.configuration_id))
 
 
@@ -48,7 +50,8 @@ def evaluation(info):
         return {"state":"no_mandatory_checks", "counts":{"met":0,"not_met":0,"unknown":0}, "rules":[], "basis":"external_screening", "notice":"External resume screening; mandatory eligibility checks do not apply."}
     result=evaluate([rule.model_dump() for rule in info["rules"]],
         [{key:getattr(item,key) for key in ("id","rule_id","kind","question","position","combination")} for item in info["items"]],
-        info["answers"],available=info["available"],published=info["publication"] is not None,consistent=info["consistent"])
+        info["answers"],available=info["available"],published=info["publication"] is not None,consistent=info["consistent"],
+        notes=info.get("notes"))
     if not info["binding"] or not info["config"]:
         result["state"]="unknown";result["context_reason"]="unconfirmed_configuration"
     elif info["file_mismatch"]:result["context_reason"]="resume_configuration_mismatch"
@@ -69,7 +72,7 @@ def candidate_view(info):
         "requirements_changed":info["requirements_changed"],"can_answer":can_answer and info.get("answers_open", True),
         "no_mandatory_rules":bool(info["binding"] and config and not info["rules"]),
         "blocked_rule_count":len({item.rule_id for item in info["items"] if item.kind=="review_flag"}),
-        "questions":questions,"answers":[{"question_id":key,"answer":value} for key,value in sorted(info["answers"].items())],
+        "questions":questions,"answers":[{"question_id":key,"answer":value,"note":info["notes"].get(key)} for key,value in sorted(info["answers"].items())],
         "notice":"Your answers are candidate-reported confirmations. Every question needs an answer before you can save. Submitted answers are final and cannot be edited. Need to discuss responses remain unresolved for manual HR review.",
         "timezone":"Asia/Kuala_Lumpur"}
 
@@ -142,6 +145,7 @@ def submit(db,application_id,user_id,payload,key):
     if {item.question_id for item in payload.answers}!=allowed:
         raise EligibilityError(422,"Answer every mandatory question before saving")
     info["answers"]={item.question_id:item.answer for item in payload.answers}
+    info["notes"]={item.question_id:item.note for item in payload.answers if item.note}
     result=evaluation(info)
     record=_persistence.make_submission(application_id=app.id,configuration_id=config.id,questionnaire_id=publication.id,
         previous_submission_id=latest.id if latest else None,sequence=latest.sequence+1 if latest else 1,
@@ -150,7 +154,7 @@ def submit(db,application_id,user_id,payload,key):
         _persistence.add_record(db, record);db.flush()
         for item in payload.answers:
             _persistence.add_record(db, _persistence.make_answer(submission_id=record.id,questionnaire_id=publication.id,
-                configuration_id=config.id,question_id=item.question_id,answer=item.answer))
+                configuration_id=config.id,question_id=item.question_id,answer=item.answer,note=item.note))
         for action in ("eligibility.answers_submitted","eligibility.evaluated"):
             audit.record(db,action,actor_id=user_id,vacancy_id=app.vacancy_id,application_id=app.id,configuration_id=config.id)
         db.commit()
@@ -165,7 +169,7 @@ def history_view(db,application_id,*,staff=False):
         row={"id":record.id,"sequence":record.sequence,"previous_submission_id":record.previous_submission_id,
             "configuration_id":record.configuration_id,"questionnaire_id":record.questionnaire_id,
             "created_at":display_datetime(record.created_at),
-            "answers":[{"question_id":item.question_id,"answer":item.answer} for item in store.answers(db,record.id)]}
+            "answers":[{"question_id":item.question_id,"answer":item.answer,"note":item.note} for item in store.answers(db,record.id)]}
         if staff:row["evaluation_at_submission"]=record.evaluation
         items.append(row)
     return {"items":items,"limit":50,"timezone":"Asia/Kuala_Lumpur"}

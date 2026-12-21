@@ -26,3 +26,45 @@ export function failureReasonLabel(code?: string | null) {
   const http = /^http_(\d{3})$/.exec(code);
   return http ? `the provider returned HTTP ${http[1]}` : code.replaceAll("_", " ");
 }
+
+/** One value-free validation finding recorded on an AI call: a code and where in the reply it applies. */
+export type ValidationFinding = { type: string; path?: (string | number)[] };
+
+const COLLECTIONS: Record<string, string> = { criteria: "Criterion", mandatory_rules: "Mandatory rule", anchors: "Rating",
+  level_plans: "Level plan", expectations: "Expectation", questions: "Question", assumptions: "Review note", unsupported_requirements: "Review note" };
+const LEVEL_NAMES = new Set(["intern", "junior", "senior", "lead", "manager"]);
+const capital = (value: string) => value[0].toUpperCase() + value.slice(1);
+
+/** "criteria.3.name" → "Criterion 4 name"; "criteria.senior" → "Senior criteria". */
+function placeLabel(path: (string | number)[] = []) {
+  const words: string[] = [];
+  path.forEach((part, index) => {
+    if (typeof part === "number") return;
+    const next = path[index + 1];
+    if (typeof next === "number" && COLLECTIONS[part]) words.push(`${COLLECTIONS[part]} ${next + 1}`);
+    else if (LEVEL_NAMES.has(part)) words.unshift(capital(part));
+    else words.push(part === "unknown_field" ? "a field" : part.replaceAll("_", " "));
+  });
+  return capital(words.join(" ") || "The reply");
+}
+
+/** A plain sentence for staff: which rule the AI reply broke and where. */
+export function validationReason(finding: ValidationFinding) {
+  const path = finding.path ?? [];
+  const criterion = typeof path[1] === "number" ? `Criterion ${path[1] + 1}` : "A criterion";
+  const level = path.find(part => typeof part === "string" && LEVEL_NAMES.has(part)) as string | undefined;
+  switch (finding.type) {
+    case "weights_not_100": return `${level ? `${capital(level)} criteria` : "Criteria"} weights don't total exactly 100.`;
+    case "duplicate_name": return path[0] === "mandatory_rules" ? "Two mandatory rules share a name." : `${criterion} has the same name as another criterion in its level.`;
+    case "missing_anchor": return `${criterion} is missing its description or one of its 0–4 rating descriptions.`;
+    case "duplicate_anchor": return `${criterion} describes the same rating twice.`;
+    case "invalid_review_note": return "A review note is empty or longer than 2000 characters.";
+    case "level_mismatch": return "The reply didn't include one scorecard for every level.";
+    case "json_invalid": return "The reply wasn't valid JSON.";
+    case "missing": return `${placeLabel(path)} is missing.`;
+    case "extra_forbidden": return `${placeLabel(path)} isn't an allowed field.`;
+    case "string_too_long": case "too_long": return `${placeLabel(path)} is too long.`;
+    case "string_too_short": case "too_short": return `${placeLabel(path)} is empty or too short.`;
+    default: return `${placeLabel(path)}: ${finding.type.replaceAll("_", " ")}.`;
+  }
+}

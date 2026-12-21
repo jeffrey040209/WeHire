@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, CircleAlert, Copy, MessageSquareText } from "lucide-react";
+import { Check, CircleAlert } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { RevealIn, RevealScope, TypedText, revealEnd, revealPlan, useRevealAfterWait, type RevealSlot } from "@/components/ui/typing-reveal";
@@ -9,7 +9,7 @@ import { buttonClass, cn } from "@/components/ui/styles";
 
 export type RoleFit = {
   profile: string; alignment: "strong" | "partial" | "limited"; summary: string;
-  strengths: string[]; considerations: string[]; interview_questions: string[]; advisory_only: true;
+  strengths: string[]; considerations: string[]; advisory_only: true;
 };
 export type RoleFitValue = {
   role_title: string | null; fit: RoleFit | null; available: boolean;
@@ -31,9 +31,9 @@ export function DiscRoleFit({ applicationId, value, canRequest, onRefresh }: {
   const { fit, job } = value;
   const pending = !!job && ["queued", "running"].includes(job.status);
   const role = value.role_title ?? "This role";
-  // Generated while watching (job seen running, then a new result): reveal summary, lists, then questions.
+  // Generated while watching (job seen running, then a new result): reveal the summary, then the lists.
   const reveal = useRevealAfterWait(applicationId, pending, fit?.summary);
-  const plan = fit ? revealPlan([fit.summary, ...fit.strengths, ...fit.considerations, ...fit.interview_questions]) : [];
+  const plan = fit ? revealPlan([fit.summary, ...fit.strengths, ...fit.considerations]) : [];
   const slots = (from: number, length: number) => plan.slice(from, from + length);
 
   useEffect(() => {
@@ -83,40 +83,8 @@ export function DiscRoleFit({ applicationId, value, canRequest, onRefresh }: {
       {fit.considerations.length > 0 && <FitList title="Worth exploring" items={fit.considerations} slots={slots(1 + fit.strengths.length, fit.considerations.length)} icon={<CircleAlert className="size-3.5" />}
         dot="text-amber-600 dark:text-amber-300" box="border-amber-200/70 bg-amber-50/50 dark:border-amber-400/20 dark:bg-amber-400/[0.07]" />}
     </div>
-    <RevealIn className="mt-5" at={plan[1 + fit.strengths.length + fit.considerations.length]}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="flex items-center gap-2 text-sm font-semibold"><MessageSquareText aria-hidden className="size-4 text-brand-600 dark:text-[#c4b5fd]" />Questions for the interview</h4>
-        {fit.interview_questions.length > 1 && <CopyButton text={fit.interview_questions.map((question, index) => `${index + 1}. ${question}`).join("\n")} label="Copy all questions" caption="Copy all" />}
-      </div>
-      <ol className="mt-3 space-y-2">{fit.interview_questions.map((question, index) => <RevealIn as="li" key={index} at={plan[1 + fit.strengths.length + fit.considerations.length + index]} className="group flex items-start gap-3 rounded-xl border border-slate-200/70 bg-white/60 py-3 pl-4 pr-2 text-sm leading-6 text-slate-700 transition-colors hover:border-brand-200 dark:border-white/10 dark:bg-white/5 dark:text-white/85 dark:hover:border-white/20">
-        <span aria-hidden className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[0.76rem] font-semibold leading-none tabular-nums text-brand-700 dark:bg-white/10 dark:text-[#c4b5fd]">{index + 1}</span><span className="min-w-0 flex-1 select-text"><TypedText text={question} slot={plan[1 + fit.strengths.length + fit.considerations.length + index]} /></span>
-        <CopyButton text={question} label={`Copy question ${index + 1}`} />
-      </RevealIn>)}</ol>
-    </RevealIn>
     <RevealIn as="p" at={revealEnd(plan)} className="mt-5 text-xs leading-5 text-slate-500">Based on preferred work style only, not skills, experience or ability. Use it alongside the screening results and interview.</RevealIn>
   </RevealScope></section>;
-}
-
-/** Copies text to the clipboard; icon-only unless a caption is given. Shows a tick briefly after copying. */
-function CopyButton({ text, label, caption }: { text: string; label: string; caption?: string }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  async function copy() {
-    try { await navigator.clipboard.writeText(text); setState("copied"); }
-    catch { setState("failed"); }
-    clearTimeout(timer.current); timer.current = setTimeout(() => setState("idle"), 1800);
-  }
-  const done = state === "copied", Icon = done ? Check : Copy;
-  const status = done ? "Copied" : state === "failed" ? "Copy failed, select the text instead" : "";
-  return <button type="button" onClick={() => void copy()} aria-label={caption ? undefined : label} title={status || label}
-    className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full text-xs font-medium transition-[color,background-color,opacity] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:scale-95",
-      caption ? "px-2.5 py-1 text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-brand-50 hover:text-brand-700 dark:text-white/70 dark:ring-white/15 dark:hover:bg-white/10 dark:hover:text-white"
-        : "size-7 justify-center text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:text-white/50 dark:hover:bg-white/10 dark:hover:text-white sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100",
-      done && "!text-emerald-600 opacity-100 dark:!text-emerald-400 sm:opacity-100")}>
-    <Icon aria-hidden className="size-3.5" />{caption && (done ? "Copied" : caption)}
-    <span role="status" className="sr-only">{status}</span>
-  </button>;
 }
 
 function FitList({ title, items, slots, icon, dot, box }: { title: string; items: string[]; slots: RevealSlot[]; icon: React.ReactNode; dot: string; box: string }) {

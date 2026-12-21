@@ -3,7 +3,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from app.db.soft_delete import soft_delete
 from app.crud import vacancy_access
-from app.models import EligibilityRule, RatingAnchor, ScreeningCriterion, Vacancy, VacancyAssignment, VacancyConfiguration, VacancyLifecycle
+from app.models import Application, EligibilityRule, ProcessingJob, RatingAnchor, ScreeningCriterion, Vacancy, VacancyAssignment, VacancyConfiguration, VacancyLifecycle
 
 
 def scoped_vacancy(db: Session, vacancy_id: int, user_id: int, *, lock=False):
@@ -58,6 +58,29 @@ def new_configuration(db: Session, vacancy: Vacancy, actor_id: int, values: dict
     return record
 
 
+def has_applications(db: Session, vacancy_id: int):
+    """Any application, candidate or uploaded resume; removed ones (soft-deleted) do not count."""
+    return db.scalar(select(Application.id).where(Application.vacancy_id == vacancy_id).limit(1)) is not None
+
+
+def has_active_job(db: Session, vacancy_id: int):
+    return db.scalar(select(ProcessingJob.id).where(ProcessingJob.vacancy_id == vacancy_id,
+        ProcessingJob.status.in_(["queued", "running"])).limit(1)) is not None
+
+
+def clear_rules(db: Session, record):
+    for rule in rules(db, record.id):
+        soft_delete(db, rule)
+    record.revision += 1
+    db.flush()
+
+
+def set_external(vacancy: Vacancy, value: bool):
+    if vacancy.lifecycle is None:
+        vacancy.status = vacancy.status  # creates the lifecycle row with the current status
+    vacancy.lifecycle.is_external = value
+
+
 def rules(db: Session, config_id: int):
     return list(db.scalars(select(EligibilityRule).where(EligibilityRule.configuration_id == config_id).order_by(EligibilityRule.position, EligibilityRule.id)))
 
@@ -105,6 +128,9 @@ def mark_approved(vacancy, record, actor_id, approved_at):
 
 def discard(db: Session, record):
     soft_delete(db, record)
+    # Sessions run with autoflush off: write deleted_at now so later reads in this request (the vacancy view,
+    # "was this the only version?") no longer return the discarded draft.
+    db.flush()
 
 
 def archive_record(db: Session, vacancy):

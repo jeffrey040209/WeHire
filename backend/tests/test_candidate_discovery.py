@@ -1,5 +1,5 @@
 """Part 1 semantic retrieval with synthetic local models; never calls paid/live providers."""
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
@@ -13,13 +13,20 @@ from app.crud import jobs as job_store, documents as document_store
 from app.models import (User, Role, UserRole, Vacancy, VacancyAssignment, Application, Document,
     VacancyConfiguration, EvidenceExtraction, EvidenceSource, CandidateEvidence, ProcessingJob)
 from app.models.candidate_discovery import CandidateEvidenceChunk, CandidateEvidenceIndex
-from app.schemas.candidate_discovery import CandidatePreviewRequest, CandidateIndexSnapshot
+from app.schemas.candidate_discovery import CandidatePreviewRequest, CandidateIndexSnapshot, IndexedFact
 from app.schemas.vacancy import RoleBriefInput
 from app.services import candidate_discovery as discovery, rag_providers, jobs, vacancies
 from app.services.rag_providers import EmbeddingResponse
 from app.services.document_processing import ProcessingError
 from app.workers.process_jobs import Worker
 from scripts.backfill_candidate_evidence import page
+from app.models.library import LibraryModelCall
+from fastapi.testclient import TestClient
+from app.main import app
+from app.core import security
+from fastapi import HTTPException
+from app.api.routes.candidate_discovery import call
+from app.workers.handlers import TaskTimedOut
 
 
 class Embedding:
@@ -194,7 +201,6 @@ def test_candidate_and_unassigned_staff_cannot_resolve_target(queue, monkeypatch
 
 
 def seed_historical(q, case, count):
-    from app.schemas.candidate_discovery import IndexedFact
     identifiers = []
     with q.sessions() as db:
         for number in range(count):
@@ -258,8 +264,6 @@ def test_retrieval_refuses_invalid_reranker_order_and_revocation_during_call(que
 
 
 def test_index_crash_rollback_retry_and_accounting(queue, monkeypatch):
-    from app.models.library import LibraryModelCall
-    from datetime import timedelta
     q = queue; setup(q, monkeypatch); case, _ = extract(q, monkeypatch)
     q.settings.worker_lease_seconds = 30
     lease = claim(q, case.index_job)
@@ -282,9 +286,6 @@ def test_index_crash_rollback_retry_and_accounting(queue, monkeypatch):
 
 
 def test_preview_api_csrf_candidate_isolation_and_safe_validation(queue, monkeypatch):
-    from fastapi.testclient import TestClient
-    from app.main import app
-    from app.core import security
     q = queue; setup(q, monkeypatch)
     # isolated_admin_engine already installs authentication and DB overrides using the same schema.
     with q.sessions() as db:
@@ -349,7 +350,6 @@ def test_archived_source_records_and_disabled_candidates_are_never_searched(queu
 
 
 def test_per_person_cap_precedes_global_chunk_limit(queue, monkeypatch):
-    from app.schemas.candidate_discovery import IndexedFact
     q = queue; setup(q, monkeypatch); case, worker = extract(q, monkeypatch); assert worker.tick()
     people = seed_historical(q, case, 4)
     # Publish another immutable index of the same current extraction containing many distinct pieces.
@@ -373,9 +373,6 @@ def test_per_person_cap_precedes_global_chunk_limit(queue, monkeypatch):
 
 
 def test_candidate_session_cannot_call_discovery_api(queue, monkeypatch):
-    from fastapi.testclient import TestClient
-    from app.main import app
-    from app.core import security
     q = queue; setup(q, monkeypatch)
     with q.sessions() as db:
         user = User(email="discovery-candidate@example.com", password_hash=security.password_hasher.hash("synthetic-test-password"))
@@ -391,9 +388,6 @@ def test_candidate_session_cannot_call_discovery_api(queue, monkeypatch):
 
 
 def test_model_deadline_has_a_safe_api_error():
-    from fastapi import HTTPException
-    from app.api.routes.candidate_discovery import call
-    from app.workers.handlers import TaskTimedOut
     def timed_out():
         raise TaskTimedOut()
     with pytest.raises(HTTPException) as error:

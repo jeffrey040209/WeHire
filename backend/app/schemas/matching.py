@@ -40,7 +40,7 @@ class Rating(Input):
     state: Literal["assessed"] = "assessed"
     rating: float = Field(ge=0, le=4, multiple_of=0.5, strict=True)
     explanation: str = Field(min_length=1, max_length=4000)
-    citations: list[Citation] = Field(max_length=50)
+    citations: list[Citation] = Field(default_factory=list, max_length=50)
 
     @field_validator("citations", mode="before")
     @classmethod
@@ -86,6 +86,22 @@ class MatchingSnapshot(Input, RetiredRepairCompatibility):
     # Role level for judging depth; defaults keep snapshots saved before these fields valid.
     seniority: str = Field(default="", max_length=20)
     min_experience_years: int | None = Field(default=None, ge=0, le=50)
+    # Multi-level vacancies: every level's years range, the level scored here (its criteria only), how it
+    # was chosen and the candidate's counted years. Empty for single-level vacancies and older snapshots.
+    levels: list[dict] = Field(default_factory=list, max_length=5)
+    level: str = Field(default="", max_length=16)
+    level_source: Literal["", "experience", "staff"] = ""
+    experience_years: float | None = Field(default=None, ge=0, le=100)
+    # Dated internships inside experience_years (title, employer, period, months), shown to staff.
+    internships: list[dict] = Field(default_factory=list, max_length=10)
+    # When each job was judged against the vacancy: years from relevant jobs only (they place the level and
+    # check the minimum years) and every job with its months, relevance and reason, shown to staff.
+    # None / empty for older snapshots and failed judgments, which use experience_years.
+    relevant_years: float | None = Field(default=None, ge=0, le=100)
+    experience_jobs: list[dict] = Field(default_factory=list, max_length=30)
+    # Staff-set minimum years and CGPA checked against the resume by rules (check, requirement, state,
+    # found), shown to HR instead of asking the candidate. Empty when neither is set and for older snapshots.
+    resume_checks: list[dict] = Field(default_factory=list, max_length=4)
     # Critical quality-validation notes for one bounded rerun; empty for normal runs.
     quality_feedback: list[str] = Field(default_factory=list, max_length=10)
     provider: Literal["alibaba"] = "alibaba"

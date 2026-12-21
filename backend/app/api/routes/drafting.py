@@ -6,7 +6,8 @@ from app.core.permissions import require_staff
 from app.core.security import AuthContext, require_csrf
 from app.db.session import get_db_session
 from app.schemas.drafting import DraftRequest, ReviewRequest, ApplyVacancyRequest
-from app.services import drafting, jobs, vacancies, vacancy_context, application_context
+from app.schemas.job_ad_import import ImportRequest
+from app.services import drafting, jobs, vacancies, vacancy_context, application_context, job_ad_import
 
 router = APIRouter(prefix="/staff/vacancies/{vacancy_id}/versions/{version_id}/drafting", tags=["AI drafting"])
 Identifier = Annotated[int, Path(gt=0)]
@@ -23,6 +24,19 @@ def call(operation, *args):
         return operation(*args)
     except (jobs.JobError, vacancies.VacancyError, vacancy_context.ContextError, application_context.ContextError) as error:
         raise HTTPException(error.status, error.detail) from None
+
+
+@router.post("/job-ad/jobs", status_code=202)
+def import_job_ad(vacancy_id: Identifier, version_id: Identifier, payload: ImportRequest, idempotency_key: Key,
+                  auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):
+    """Read a pasted job ad into role form values; the draft itself is not changed."""
+    return call(job_ad_import.enqueue, db, auth, vacancy_id, version_id, payload, idempotency_key)
+
+
+@router.get("/job-ad/jobs/{job_id}")
+def job_ad_status(vacancy_id: Identifier, version_id: Identifier, job_id: Identifier,
+                  auth: AuthContext = Depends(require_staff), db: Session = Depends(get_db_session)):
+    return call(job_ad_import.view, db, auth, call(job_ad_import.record, db, auth, vacancy_id, version_id, job_id))
 
 
 @router.post("/{kind}/jobs", status_code=202)

@@ -76,6 +76,10 @@ FIELDS = {
     "summary_sentences",
     "highlights",
     "limitations",
+    # Job ad import fields.
+    "title", "location", "employment_type", "work_mode", "salary_min", "salary_max", "salary_currency",
+    "salary_period", "seniority", "levels", "level", "min_years", "min_experience_years", "min_cgpa", "about_role",
+    "responsibilities", "requirements", "nice_to_have", "tech_stack", "employment_details", "benefits",
 }
 
 

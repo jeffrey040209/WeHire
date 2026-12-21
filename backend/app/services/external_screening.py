@@ -3,8 +3,9 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 from app.crud.application_overview import score_for_application
+from app.core.datetime_display import display_datetime
 from app.db.soft_delete import soft_delete
-from app.crud import external_screening as store, documents as files
+from app.crud import external_screening as store, documents as files, vacancies as configurations
 from app.services import vacancies, documents, application_context, audit, recruitment_pipeline, jobs
 
 
@@ -15,6 +16,22 @@ def scoped(db, vacancy_id, actor_id, *, lock=False):
     if vacancy.status != "approved":
         raise jobs.JobError(409, "Approve this external vacancy and scorecard before uploading resumes")
     return vacancy
+
+
+def versions(db, vacancy_id):
+    """The approved scorecard version new resumes are screened against, and any newer draft."""
+    rows = configurations.configurations(db, vacancy_id)
+    return (next((v for v in rows if v.status == "approved"), None), next((v for v in rows if v.status == "draft"), None))
+
+
+def open_for_new_resumes(db, vacancy_id):
+    """While a newer version is a draft, new resumes would be screened against the old approved scorecard
+    without staff noticing. Pause new uploads and screening until the draft is approved or discarded;
+    results already screened, retries and removals are unaffected."""
+    _, draft = versions(db, vacancy_id)
+    if draft is not None:
+        raise jobs.JobError(409, f"Version {draft.version} is still a draft. Approve or discard it before "
+            "uploading or screening new resumes.")
 
 
 def upload(db, vacancy_id, auth, key, name, data, kind, text):
@@ -32,6 +49,7 @@ def upload(db, vacancy_id, auth, key, name, data, kind, text):
             raise jobs.JobError(409, "Upload key or file belongs to an archived or different submission")
         db.commit()
         return {"application_id": app.id, "document": documents.view(doc), "replayed": True}
+    open_for_new_resumes(db, vacancy.id)
     config = files.approved_configuration(db, vacancy.id)
     if config is None:
         raise jobs.JobError(409, "Approved scorecard unavailable")
@@ -67,24 +85,35 @@ def timeline(db, application_id, run):
 
 def listing(db, vacancy_id, auth, limit=20, offset=0):
     scoped(db, vacancy_id, auth.user.id)
+    approved, draft = versions(db, vacancy_id)
+    version_of = {v.id: v.version for v in configurations.configurations(db, vacancy_id)}
     items = []
     for app in store.page(db, vacancy_id, limit, offset):
         doc = store.latest_document(db, app.id)
         run = store.run(db, doc.id) if doc else None
         progress = recruitment_pipeline.summary(db, run) if run else None
-        calculation = None
-        if progress and progress["status"] in {"ready", "finished"} and not progress["superseded"]:
-            calculation = score_for_application(db, app.id)
+        calculation = screened_at = None
+        if progress and progress["status"] in {"ready", "finished"}:
+            # Screened at: when the run's last stage finished.
+            stage = store.job(db, run.stage_job_id)
+            screened_at = display_datetime(stage.completed_at) if stage and stage.completed_at else None
+            if not progress["superseded"]:
+                calculation = score_for_application(db, app.id)
         if progress and progress["status"] not in {"ready", "finished"}:
             progress = {**progress, "started_at": _iso(run.created_at), "steps": timeline(db, app.id, run)}
         items.append({"application_id": app.id, "name": app.external_name, "email": app.external_email, "phone": app.external_phone,
-            "document": documents.view(doc) if doc else None,
-            "progress": progress, "screening_score": calculation.get("final_total") if calculation else None})
-    return {"items": items, "limit": limit, "offset": offset, "server_time": _iso(datetime.now(timezone.utc))}
+            "level": app.level, "level_source": app.level_source, "experience_years": app.experience_years,
+            "document": documents.view(doc) if doc else None, "screened_at": screened_at,
+            "version": version_of.get(doc.configuration_id) if doc else None,
+            "progress": progress, "screening_score": calculation.get("final_total") if calculation else None,
+            "decided": store.has_decision(db, app.id)})
+    return {"items": items, "limit": limit, "offset": offset, "server_time": _iso(datetime.now(timezone.utc)),
+        "screening_version": approved.version if approved else None, "draft_version": draft.version if draft else None}
 
 
 def start(db, vacancy_id, auth, payload):
     scoped(db, vacancy_id, auth.user.id, lock=True)
+    open_for_new_resumes(db, vacancy_id)
     if not recruitment_pipeline.enabled():
         raise jobs.JobError(409, "Enable recruitment automation before starting external screening")
     # Validate every selected record before queuing anything.
@@ -108,17 +137,19 @@ def start(db, vacancy_id, auth, payload):
 
 
 def remove(db, vacancy_id, auth, application_id):
-    """Archive one uploaded external resume that was never screened. Rows are retained (soft delete;
-    the file, scorecard pin and audit trail are append-only) and hidden from every list. Once
-    screening has started, the application and its results stay."""
+    """Archive one uploaded external resume, screened or not. Rows are retained (soft delete; the file,
+    scorecard pin, screening results and audit trail are append-only) and hidden from every list.
+    Not while screening is still running, and never once staff have saved a decision."""
     vacancy = scoped(db, vacancy_id, auth.user.id, lock=True)
     app = documents.owned(db, application_id, auth.user.id, staff=True)
     if app.vacancy_id != vacancy.id or app.candidate_user_id is not None or not app.external_name:
         raise jobs.JobError(404, "External submission not found")
     doc = store.latest_document(db, app.id)
     run = store.run(db, doc.id) if doc else None
-    if run is not None or store.has_any_job(db, app.id):
-        raise jobs.JobError(409, "Only resumes that have not been screened can be removed.")
+    if store.has_decision(db, app.id):
+        raise jobs.JobError(409, "A decision has been saved for this candidate, so the resume can no longer be removed.")
+    if (run is not None and run.status in {"pending", "processing"}) or store.has_active_job(db, app.id):
+        raise jobs.JobError(409, "Screening is still running. Remove the resume once it finishes.")
     for receipt in store.receipts(db, app.id):
         soft_delete(db, receipt)
     soft_delete(db, app)

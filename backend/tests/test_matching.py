@@ -5,10 +5,13 @@ from types import SimpleNamespace
 from copy import deepcopy
 import pytest
 from pydantic import ValidationError
-from app.schemas.matching import MatchingSnapshot, MatchingOutput, validate_support
+from app.schemas.matching import MatchingSnapshot, MatchingOutput, validate_support, source_quotation
 from app.services.scoring import calculate, rating_meaning
 from app.agents import matching
 from app.agents.model_client import ProviderError
+from app.prompts.matching import SYSTEM_PROMPT, SYSTEM_PROMPT as matching_prompt
+from app.prompts.quality_validation import SYSTEM_PROMPT as quality_prompt
+from app.prompts.recommendation import SYSTEM_PROMPT as recommendation_prompt, DEFINITIONS
 
 
 def snapshot(**changes):
@@ -59,23 +62,21 @@ def test_half_rating_meaning_is_built_from_the_neighbouring_anchors():
 
 
 def test_matching_prompt_explains_half_steps():
-    from app.prompts.matching import SYSTEM_PROMPT
     assert 'steps of 0.5' in SYSTEM_PROMPT and 'fully meets anchor x' in SYSTEM_PROMPT
     assert 'multipleOf' in json.dumps(MatchingOutput.model_json_schema())
 
 
 def test_prompts_credit_used_and_alternative_technologies_consistently():
-    from app.prompts.matching import SYSTEM_PROMPT as matching_prompt
-    from app.prompts.quality_validation import SYSTEM_PROMPT as quality_prompt
-    # Experience answers: internships count, and half the required time is enough before flagging.
-    assert 'internships all count' in quality_prompt and 'Compare the total with HALF' in quality_prompt
+    # Experience answers: internships count, and up to 6 months short of the required time is accepted.
+    assert 'internships all count' in quality_prompt and 'required time minus 6 months' in quality_prompt
+    assert '2.5 years supports a 3 year minimum' in quality_prompt
+    assert 'up to 6 months short of the required' in matching_prompt
     assert 'fully supports a 1 year minimum' in quality_prompt
     assert 'routine skills that' in matching_prompt and 'alternative and equivalent technologies' in matching_prompt
     assert 'only listed as a' in matching_prompt and 'at most 1' in matching_prompt
     assert 'Rate a criterion 0 only when nothing in the resume relates to it' in matching_prompt
     # The reviewer applies the same standard, so it does not push ratings back down.
     assert 'same evidence standard the screening uses' in quality_prompt and 'alternative or equivalent' in quality_prompt
-    from app.prompts.recommendation import SYSTEM_PROMPT as recommendation_prompt, DEFINITIONS
     # The recommendation treats inferred or alternative-tool credit as partial alignment, not a gap.
     assert 'partial alignment, not missing evidence' in recommendation_prompt and 'never as no evidence' in recommendation_prompt
     assert 'rated at or below 1' in recommendation_prompt and 'at or below 1' in DEFINITIONS['lower_match']
@@ -163,7 +164,6 @@ def test_layout_equivalent_duplicate_citations_are_rejected():
 
 
 def test_layout_resolver_cannot_expand_a_quote_beyond_its_bound():
-    from app.schemas.matching import source_quotation
     with pytest.raises(ValueError, match="unsupported_quotation"):
         source_quotation("Python developer", "Python" + " "*4000 + "developer")
 
@@ -205,6 +205,29 @@ def test_matching_request_seeds_every_approved_id_and_name():
 
     result = matching.run(SimpleNamespace(check=lambda: None), s, provider=Provider())
     assert result["output"] == model_output
+
+
+def test_matching_accepts_omitted_citations_for_zero_rating():
+    data = output(zero=True)
+    data["criteria"][1]["explanation"] = "No relevant evidence was found."
+    del data["criteria"][1]["citations"]
+    provider = SimpleNamespace(generate=lambda *args: json.dumps(data))
+
+    result = matching.run(SimpleNamespace(check=lambda: None), snapshot(), provider=provider)
+
+    assert result["model_calls"] == 1
+    assert result["output"]["criteria"][1]["rating"] == 0
+    assert result["output"]["criteria"][1]["citations"] == []
+
+
+@pytest.mark.parametrize("rating", [0.5, 1])
+def test_matching_rejects_omitted_citations_for_positive_ratings(rating):
+    data = output()
+    data["criteria"][1]["rating"] = rating
+    del data["criteria"][1]["citations"]
+
+    with pytest.raises(ValidationError, match="rating_requires_citations"):
+        MatchingOutput.model_validate(data)
 
 
 def test_matching_ignores_whitespace_only_citation_key():
@@ -294,6 +317,5 @@ def test_fallback_needs_a_verified_citation_for_the_cited_source():
 
 
 def test_prompt_explains_fields_are_tidied_and_fact_citations_are_safe_to_reuse():
-    from app.prompts.matching import SYSTEM_PROMPT
     assert 'Fact fields are tidied summaries' in SYSTEM_PROMPT
     assert "Each fact's own citations already hold verified source quotations" in SYSTEM_PROMPT

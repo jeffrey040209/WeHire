@@ -16,10 +16,14 @@ from app.crud import assistant as store
 from app.models import AssistantAction, ProcessingJob, ScreeningDecision, VacancyAssignment
 from app.prompts.rendering import render_prompt
 from app.prompts.staff_assistant import SYSTEM_PROMPT
-from app.schemas.assistant import CompareInput, DecisionProposalInput, ReassessInput, AssistantAnswer
+from app.schemas.assistant import CompareInput, DecisionProposalInput, ReassessInput, AssistantAnswer, ActionProposal, SalaryResearchInput
 from app.schemas.review import RecommendationSnapshot
-from app.services import assistant, assistant_actions, assistant_reads, candidate_discovery, discovery, jobs, recruitment_pipeline, review
+from app.services import assistant, assistant_actions, assistant_reads, candidate_discovery, discovery, jobs, recruitment_pipeline, review, matching, salary
 from app.tools.staff_actions import ACTION_CONTRACTS
+from app.models.workflow import JobResult
+from types import SimpleNamespace
+from pydantic import SecretStr, ValidationError
+from app.schemas.salary import MarketSnapshot
 
 
 def quiet(monkeypatch):
@@ -153,7 +157,6 @@ def test_reassessment_card_queues_one_recommendation_job(harness, monkeypatch):
 
 def test_confirmed_card_reports_job_progress_and_salary_range(harness, monkeypatch):
     """A confirmed card follows the job it started, so the chat can show the outcome (e.g. the salary range)."""
-    from app.models.workflow import JobResult
     h = harness
     app, head = recommended(h, monkeypatch)
     monkeypatch.setattr(assistant_actions, "get_settings", lambda: h.settings)
@@ -288,8 +291,6 @@ def test_agent_collects_proposals_without_exposing_parameters():
      {"matching": {"status": "complete", "final_total": "72.50", "earned_points": "72.50", "assessed_weight": "100.00", "criteria": 2}}),
 ])
 def test_finished_job_outcome_is_summarised_for_each_card(monkeypatch, tool, task, data, screening, expected):
-    from types import SimpleNamespace
-    from app.services import matching
     monkeypatch.setattr(assistant_actions.job_store, "result", lambda db, job_id: SimpleNamespace(data=data))
     monkeypatch.setattr(matching.store, "result", lambda db, job_id: SimpleNamespace(calculation=screening) if screening else None)
     row, job = SimpleNamespace(tool=tool), SimpleNamespace(id=1, task_type=task)
@@ -297,8 +298,6 @@ def test_finished_job_outcome_is_summarised_for_each_card(monkeypatch, tool, tas
 
 
 def test_potential_candidate_cards_open_the_administration_results_tab():
-    from types import SimpleNamespace
-    from app.schemas.assistant import ActionProposal
     target = "/admin/vacancies/19?tab=potential"
     row = lambda url, vacancy=19: SimpleNamespace(tool="find_potential_candidates", application_id=None, vacancy_id=vacancy,
         proposal={"url": url, "params": {"configuration_id": 7}})
@@ -318,10 +317,6 @@ def test_potential_candidate_cards_open_the_administration_results_tab():
 
 def test_salary_research_for_a_role_title_without_a_vacancy(harness, monkeypatch):
     """Staff may ask about any role title; the card researches the public market without a vacancy."""
-    from pydantic import SecretStr, ValidationError
-    from app.schemas.assistant import SalaryResearchInput
-    from app.schemas.salary import MarketSnapshot
-    from app.services import salary
     h = harness
     monkeypatch.setattr(recruitment_pipeline, "enabled", lambda: False)
     quiet(monkeypatch)

@@ -12,10 +12,16 @@ Mandatory not_met or unknown MUST produce requirement_check, regardless of score
 Otherwise choose priority_review, standard_review or lower_match using the supplied definitions.
 Every criterion is rated 0-4 in half steps (x.5 fully meets level x with part of level x+1);
 a 0 means the resume showed no supporting evidence for it.
-Judge alignment against the role seniority and minimum experience. Experience is not strict:
-about half or more of the required years with relevant work is acceptable (for example 0.5 years
-for a 1 year minimum) and should not lower the category. Experience far below that (for example
-only internships or study projects for a role needing 3+ years) is limited alignment.
+Judge alignment against the role seniority and minimum experience. Experience has a half-year
+allowance: relevant work up to 6 months short of the required years is acceptable (0.5 years for a
+1 year minimum, 2.5 years for 3) and should not lower the category. Experience more than 6 months
+short (for example only internships or study projects for a role needing 3+ years) is limited alignment.
+When role_context.levels lists several levels, role_context.seniority is the level this candidate was
+scored against (see level_context) and the criteria are that level's scorecard: judge against that
+level only. If the cited evidence clearly shows responsibilities expected at the next level up (for
+example leading people or owning a key model at a junior level), say so in one rationale sentence so
+staff can consider that level; if the candidate is placed in a level only because staff chose it, judge
+them against that level as normal. Never suggest a level the vacancy does not list.
 Choose lower_match when important (high-weight) criteria are mostly rated at or below 1, or the
 evidence shows work clearly below the role level. Choose standard_review for reasonable or mixed
 alignment. For lower_match list the criterion IDs rated at or below 1 that show limited alignment in
@@ -72,6 +78,7 @@ DEFINITIONS = {
 }
 
 PROMPT = """Approved role context: {role_context}
+Level context: {level_context}
 Approved rubric and anchors: {criteria}
 Saved matching calculation: {calculation}
 Professional evidence: {evidence}

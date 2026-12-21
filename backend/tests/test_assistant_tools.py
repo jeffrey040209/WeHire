@@ -6,6 +6,7 @@ from app.schemas.assistant import ApplicationListInput, VacancyListInput
 from app.services import assistant_reads, jobs
 from app.services.assistant import bounded, MAX_LIST_ITEMS
 from app.tools.staff_reads import CONTRACTS
+from app.tools.staff_actions import ACTION_CONTRACTS
 
 
 def listing(h, **args):
@@ -68,7 +69,6 @@ def test_results_keep_a_full_page_and_tools_describe_the_all_vacancy_mode():
 
 def test_tool_arguments_never_use_json_schema_keyword_names():
     """A property named like a schema keyword (e.g. "title") made the provider return no completion."""
-    from app.tools.staff_actions import ACTION_CONTRACTS
     reserved = {"title", "type", "description", "default", "format", "required", "properties", "items", "enum",
         "pattern", "minimum", "maximum", "anyOf", "allOf", "oneOf", "examples"}
     for name, (model, _) in {**CONTRACTS, **ACTION_CONTRACTS}.items():

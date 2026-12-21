@@ -8,6 +8,13 @@ Answer=Literal["yes","no","need_to_discuss"]
 class AnswerInput(Input):
     question_id:int=Field(gt=0,strict=True)
     answer:Answer
+    # Optional explanation for HR, e.g. "No, I can start on 15 April". Blank notes are stored as none.
+    note:str|None=Field(default=None,max_length=1000)
+
+    @field_validator("note")
+    @classmethod
+    def blank_note_is_none(cls,value):
+        return value or None
 
 class SubmitAnswers(Input):
     configuration_id:int=Field(gt=0,strict=True)

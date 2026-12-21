@@ -48,7 +48,7 @@ export function StaffResumeWorkspace({ user, initialVacancy, initialApplication 
       { href: "/staff/resumes", label: "Applications", icon: <FileSearch />, current: true },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
-    <main id="main" className="mx-auto w-full max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-10">
+    <main id="main" className="mx-auto w-full max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
       {/* Compact header: the page title, with the vacancy picker and refresh beside it. */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">

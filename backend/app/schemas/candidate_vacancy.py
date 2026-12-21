@@ -16,6 +16,8 @@ class CandidateVacancy(BaseModel):
     salary_max: int | None = None
     salary_currency: str = "MYR"
     salary_period: str = "month"
+    # Several levels under one title: [{level, min_years, max_years, salary_min, salary_max}].
+    levels: list[dict] = []
 
 class VacancyPage(BaseModel):
     items: list[CandidateVacancy]

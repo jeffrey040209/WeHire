@@ -18,6 +18,14 @@ import sys
 import zipfile
 
 from PIL import Image
+import numpy
+import pypdfium2 as pdfium
+import pypdfium2.raw as raw
+
+try:
+    import cv2
+except ImportError:  # main() reports a missing OpenCV as DETECTOR_UNAVAILABLE, not as a bad resume
+    cv2 = None
 
 SIDE = 192                 # output avatar size in pixels
 MIN_PX = 64                # smaller embedded images are icons
@@ -34,7 +42,8 @@ Image.MAX_IMAGE_PIXELS = 40_000_000
 
 def detector():
     """YuNet from the bundled model, refused if the file is not the published one."""
-    import cv2
+    if cv2 is None:
+        raise RuntimeError("OpenCV is not installed")
     if hashlib.sha256(MODEL.read_bytes()).hexdigest() != MODEL_SHA256:
         raise RuntimeError("Face model checksum mismatch")
     cv2.setNumThreads(1)
@@ -43,7 +52,6 @@ def detector():
 
 def face(image, model):
     """The single clear face in an image as (x, y, width, height, score) in image pixels, or None."""
-    import numpy
     image = image.convert("RGB")
     width, height = image.size
     if min(width, height) < MIN_PX:
@@ -96,8 +104,6 @@ def avatar(image, box):
 
 def from_pdf(data):
     """Images embedded on the first page, largest first."""
-    import pypdfium2 as pdfium
-    import pypdfium2.raw as raw
     with pdfium.PdfDocument(data) as document:
         if not len(document):
             return []

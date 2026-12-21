@@ -16,12 +16,14 @@ from test_vacancies import created, brief, headers
 from app.agents import scorecard_drafting as agent
 from app.core.config import Settings
 from app.crud import jobs as store, scorecards as proposals
-from app.models import AuditEvent, JobResult, ProcessingJob, ScorecardApplication
+from app.models import AuditEvent, JobResult, ProcessingJob, ScorecardApplication, VacancyAssignment, LLMCall
 from app.schemas.scorecard import Proposal, GenerationSnapshot, GenerationRequest, ApplyRequest
 from app.services import jobs, scorecards, vacancies
 from app.workers import process_jobs
-from app.models import VacancyAssignment, LLMCall
 from app.db.soft_delete import soft_delete
+from test_vacancy_levels import LEVELS
+from app.agents.model_client import ProviderError
+from app.services.llm_calls import safe_validation_errors
 
 
 def output():
@@ -370,3 +372,60 @@ def test_generation_parameters_are_snapshotted_on_enqueue(harness,monkeypatch):
     h.settings.llm_temperature=0.8;h.settings.llm_max_tokens=512
     saved=GenerationSnapshot.model_validate(job.payload)
     assert saved.temperature==0.2 and saved.max_tokens==1234
+
+
+def test_multi_level_reply_missing_a_level_gets_one_repair_call():
+    levelled = lambda *names: json.dumps({**output(), "criteria": [{**c, "level": name} for name in names for c in output()["criteria"]]})
+    source = GenerationSnapshot.model_validate({**snapshot().model_dump(), "brief": {**brief(), "levels": LEVELS}})
+    # The first reply stops after junior; the repair names the missing level and the full reply is kept.
+    provider = MockProvider([levelled("junior"), levelled("junior", "senior")])
+    result = agent.draft(context(), source, provider=provider)
+    assert result["model_calls"] == 2 and {c["level"] for c in result["proposal"]["criteria"]} == {"junior", "senior"}
+    repair = provider.calls[1][1][-1]["content"]
+    assert "Missing: senior" in repair and provider.calls[1][1][-2]["role"] == "assistant"
+    # A second incomplete reply fails the job; there is no third call.
+    provider = MockProvider([levelled("junior"), levelled("senior")])
+    with pytest.raises(ProviderError):
+        agent.draft(context(), source, provider=provider)
+    assert len(provider.calls) == 2
+    # Single-level scorecards are never repaired.
+    provider = MockProvider([levelled("junior")])
+    with pytest.raises(ProviderError):
+        agent.draft(context(), snapshot(), provider=provider)
+    assert len(provider.calls) == 1
+
+
+def test_rejected_reply_records_which_rule_failed_and_where(monkeypatch):
+    finished = []
+
+    class Observed:
+        def __init__(self, *args): pass
+        def record_response(self, *args): pass
+        def finish(self, *args, validation_errors=None): finished.append(validation_errors)
+
+    monkeypatch.setattr(agent, "CallContext", Observed)
+    source = GenerationSnapshot.model_validate({**snapshot().model_dump(), "brief": {**brief(), "levels": LEVELS}})
+    reply = {**output(), "criteria": [{**c, "level": name} for name in ("junior", "senior") for c in output()["criteria"]]}
+    reply["criteria"][3]["weight"] = "39.00"   # senior totals 99
+    with pytest.raises(agent.ProviderError):
+        agent.draft(context(), source, provider=MockProvider([json.dumps(reply)]))
+    assert finished == [[{"type": "weights_not_100", "path": ["criteria", "senior"]}]]
+    assert safe_validation_errors(finished[0]) == finished[0]
+
+
+@pytest.mark.parametrize("change,expected", [
+    ("duplicate", [{"type": "duplicate_name", "path": ["criteria", 1, "name"]}]),
+    ("anchors", [{"type": "missing_anchor", "path": ["criteria", 0, "anchors"]}]),
+    ("too_long", [{"type": "string_too_long", "path": ["criteria", 0, "name"]}]),
+])
+def test_rejection_codes_are_value_free_and_point_at_the_criterion(change, expected):
+    data = output()
+    if change == "duplicate": data["criteria"][1]["name"] = "python FUNDAMENTALS"
+    if change == "anchors": data["criteria"][0]["anchors"].pop()
+    if change == "too_long": data["criteria"][0]["name"] = "x" * 201
+    raw = json.dumps(data)
+    with pytest.raises(ValidationError) as caught:
+        Proposal.model_validate_json(raw)
+    found = agent.rejection(caught.value, raw)
+    assert found == expected and safe_validation_errors(found) == expected
+    assert "python" not in json.dumps(found).casefold()

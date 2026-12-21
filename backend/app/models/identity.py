@@ -1,7 +1,7 @@
 """Single-company identity and access foundations with numeric IDs and soft deletion."""
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, SoftDeleteMixin
@@ -81,7 +81,9 @@ class VacancyAssignment(SoftDeleteMixin, Base):
 class Application(SoftDeleteMixin, Base):
     __tablename__ = "applications"
     __table_args__ = (UniqueConstraint("id","vacancy_id",name="uq_application_vacancy_scope"),
-        Index("ix_applications_candidate_vacancy_created", "candidate_user_id", "vacancy_id", "created_at"))
+        Index("ix_applications_candidate_vacancy_created", "candidate_user_id", "vacancy_id", "created_at"),
+        CheckConstraint("(level IS NULL AND level_source IS NULL) OR (level IN ('', 'intern', 'junior', 'senior', 'lead', 'manager') "
+                        "AND level_source IN ('experience', 'staff'))", name="application_level"))
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
     candidate_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     vacancy_id: Mapped[int] = mapped_column(ForeignKey("vacancies.id", ondelete="RESTRICT"), index=True)
@@ -89,6 +91,11 @@ class Application(SoftDeleteMixin, Base):
     # Read from an external resume's text; portal applications use the candidate account instead.
     external_email: Mapped[str | None] = mapped_column(String(254))
     external_phone: Mapped[str | None] = mapped_column(String(32))
+    # Multi-level vacancies only: the level this application is scored against, set from its counted
+    # years of experience when matching starts, or by staff (which then sticks).
+    level: Mapped[str | None] = mapped_column(String(16))
+    level_source: Mapped[str | None] = mapped_column(String(16))
+    experience_years: Mapped[float | None] = mapped_column(Numeric(4, 1, asdecimal=False))
 
 
 class LoginRateLimit(SoftDeleteMixin, Base):

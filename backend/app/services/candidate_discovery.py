@@ -5,7 +5,7 @@ import time
 from types import SimpleNamespace
 from app.core.config import get_settings
 from app.core.security import role_names
-from app.crud import candidate_discovery as store, jobs as job_store
+from app.crud import candidate_discovery as store, documents, jobs as job_store
 from app.db.session import session_scope
 from app.schemas.candidate_discovery import CandidateIndexResult, IndexedFact
 from app.schemas.evidence import SourceSegment
@@ -75,7 +75,6 @@ def enqueue(db, actor_id, extraction_id, key, *, commit=False):
     # Serialize with extraction/upload completion; repeat the current-source check after taking locks.
     vacancy_job = SimpleNamespace(vacancy_id=source["vacancy_id"])
     job_store.lock_job_vacancy(db, vacancy_job)
-    from app.crud import documents
     documents.application(db, source["application_id"], lock=True)
     source = binding(db, actor_id, extraction_id)
     settings = get_settings()

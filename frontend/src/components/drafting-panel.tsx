@@ -3,18 +3,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ClipboardList, Copy, FilePenLine, PencilLine, RefreshCw, Save, Send, Wallet } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
-import { DEFAULT_INTERVIEW_QUESTION_COUNT, formatSalary, type Brief, type Configuration, type Vacancy } from "@/lib/vacancies";
+import { DEFAULT_INTERVIEW_QUESTION_COUNT, MAX_INTERVIEW_QUESTIONS, formatSalary, levelLabel, questionsByLevel, type Brief, type Configuration, type Vacancy } from "@/lib/vacancies";
 import { RevealIn, RevealScope, TypedText, revealEnd, revealPlan, useRevealAfterWait } from "@/components/ui/typing-reveal";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { autoTextareaClass, buttonClass, cardClass, cn, inputClass, textareaClass } from "@/components/ui/styles";
 import { failureReasonLabel } from "@/lib/failure-reasons";
+import { TechStack, commonTechnologies } from "@/components/jd-text";
+
+export { TechStack };
 
 type SalaryRange = { minimum: number; maximum: number; currency: string; period: string };
 
 type Citation = { chunk_id: number; quote: string };
-type VacancyProposal = { title: string; salary_range?: SalaryRange | null; about_role: string; highlights?: string[]; responsibilities: string[]; essential_requirements: string[];
+export type VacancyProposal = { title: string; salary_range?: SalaryRange | null; about_role: string; highlights?: string[]; responsibilities: string[]; essential_requirements: string[];
   desirable_requirements: string[]; skill_tags: string[]; project_tech_stack?: string[]; common_tech_stack?: string[]; assumptions: string[]; citations: Citation[] };
-type Question = { question: string; topic: string; purpose: string; criterion_ids: number[]; expected_indicators: string[]; follow_ups: string[] };
+type Question = { question: string; topic: string; purpose: string; criterion_ids: number[]; level?: string; expected_indicators: string[]; follow_ups: string[] };
 type InterviewProposal = { questions: Question[]; assumptions: string[] };
 type Job = { inputs?: { short_brief: string; facts?: { company_information: string; contract_type: string; work_mode: string; working_days: string; benefits: string[] } }; id: number; status: string; stale: boolean; saved: boolean; applied_revision: number | null; failure_reason: string | null;
   llm_calls?: { id: number; attempt: number; call_number: number; call_purpose: string; failure_reason?: string | null; validation_errors: { type: string; path?: (string | number)[] }[] | null }[];
@@ -26,17 +29,6 @@ export type ProposalFields = { title: string; jd: string; responsibilities: stri
 
 function Notes({ title, items }: { title: string; items: string[] }) {
   return items.length ? <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-4"><h4 className="text-sm font-semibold">{title}</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6">{items.map((item, i) => <li key={i}>{item}</li>)}</ul></section> : null;
-}
-
-/** Use the same technology grouping in the preview and clipboard output. */
-function commonTechnologies(project: string[], common: string[], legacy: string[]) {
-  const seen = new Set(project.map(item => item.toLocaleLowerCase()));
-  return [...common, ...legacy].filter(item => {
-    const key = item.toLocaleLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
 }
 
 function vacancyProposalText(proposal: VacancyProposal) {
@@ -52,37 +44,6 @@ function vacancyProposalText(proposal: VacancyProposal) {
     section("Nice to Have", proposal.desirable_requirements),
     technologies ? `Tech Stack\n\n${technologies}` : "",
   ].filter(Boolean).join("\n\n");
-}
-
-/** Project technologies (named in selected documents) kept apart from typical role technologies. */
-function TechStack({ project, common, legacy = [] }: { project: string[]; common: string[]; legacy?: string[] }) {
-  common = commonTechnologies(project, common, legacy);
-  if (!project.length && !common.length) return null;
-  const group = (label: string, note: string, items: string[], sourced: boolean) => items.length ? <div>
-    <div className="flex items-center gap-3">
-      <p className="shrink-0 text-[12px] font-semibold uppercase tracking-[0.16em] text-slate-500">{label}</p>
-      <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-slate-200 to-transparent" />
-      <span className="shrink-0 text-xs tabular-nums text-slate-400">{items.length}</span>
-    </div>
-    <p className="mt-1 text-xs text-slate-400">{note}</p>
-    <ul aria-label={label} className="mt-3 flex flex-wrap gap-2">{items.map(item => {
-      // "Tool (e.g. A or B)": the term leads, the examples sit quieter beside it.
-      const [, term, examples] = item.match(/^(.*?)\s*(\(e\.g\..*\))$/) ?? [, item, ""];
-      return <li key={item} className={cn("inline-flex items-center gap-2 rounded-full py-1 pl-2.5 pr-3 text-[14px] font-medium leading-5 transition-colors", sourced
-        ? "bg-brand-600 text-white shadow-[0_6px_14px_-6px_var(--color-accent-glow)] hover:bg-brand-700 dark:bg-brand-500 dark:text-[#1b1233] dark:shadow-none dark:hover:bg-brand-600"
-        : "bg-brand-100 text-brand-700 hover:bg-brand-200 dark:bg-brand-500/[0.18] dark:text-brand-700 dark:ring-1 dark:ring-inset dark:ring-brand-500/25 dark:hover:bg-brand-500/[0.28]")}>
-        <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", sourced ? "bg-white dark:bg-[#1b1233]" : "bg-brand-500 dark:bg-brand-400")} />
-        <span>{term}{examples && <span className={cn("ml-1 font-normal", sourced ? "text-white/70 dark:text-[#1b1233]/70" : "text-brand-500 dark:text-white/60")}>{examples}</span>}</span>
-      </li>;
-    })}</ul>
-  </div> : null;
-  return <section className="rounded-2xl border border-slate-200/70 bg-white/60 p-5">
-    <h4 className="font-semibold tracking-tight">Tech Stack</h4>
-    <div className="mt-4 space-y-6">
-      {group("From project documents", "Named in your selected sources", project, true)}
-      {group("Common for this role", "Typical expectations to confirm", common, false)}
-    </div>
-  </section>;
 }
 
 /** Proposed pay only; role settings always remain controlled by the staff form. */
@@ -105,6 +66,7 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
   const [jobs, setJobs] = useState<Job[]>([]);
   const [brief, setBrief] = useState(""), [instruction, setInstruction] = useState("");
   const [count, setCount] = useState(DEFAULT_INTERVIEW_QUESTION_COUNT), [application, setApplication] = useState("");
+  const [levelTab, setLevelTab] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [copied, setCopied] = useState(false);
   const [reviewedFor, setReviewedFor] = useState<number | null>(null);
   const pending = useRef<{ body: string; key: string } | null>(null);
@@ -153,15 +115,21 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
   const vp = current?.result?.kind === "vacancy" ? current.result.proposal as VacancyProposal : null;
   const vacancyHighlights = vp ? [...(vp.highlights ?? []), vp.title, ...vp.skill_tags, ...(vp.project_tech_stack ?? []), ...(vp.common_tech_stack ?? [])] : [];
   const ip = current?.result?.kind === "interview" ? current.result.proposal as InterviewProposal : null;
+  // Multi-level vacancies: questions arrive grouped by level (junior first); `start` keeps reveal order.
+  const questionGroups = questionsByLevel(ip?.questions ?? []);
+  // One tab per level; the reveal types only the open tab's questions.
+  const questionGroup = questionGroups.find(group => group.level === levelTab) ?? questionGroups[0];
+  const levelCount = (version.levels?.length ?? 0) > 1 ? version.levels!.length : 0;
   // A proposal that finishes while this panel watched the job run types in, in reading order.
   const reveal = useRevealAfterWait(base + kind, running, current?.result ? current.id : null);
   const sections: [string, string[]][] = vp ? [["Key Responsibilities", vp.responsibilities], ["Requirements", vp.essential_requirements], ["Nice to Have", vp.desirable_requirements]] : [];
   const plan = revealPlan(vp ? [vp.title, vp.about_role, ...sections.flatMap(([, items]) => items)]
-    : ip ? ip.questions.flatMap(q => [q.question, q.purpose]) : []);
+    : ip ? questionGroup.questions.flatMap(q => [q.question, q.purpose]) : []);
   const sectionStart = (index: number) => 2 + sections.slice(0, index).reduce((sum, [, items]) => sum + items.length, 0);
   async function copy() {
     try {
-      const text = ip ? ip.questions.map((q, i) => `${i + 1}. ${q.question}\nPurpose: ${q.purpose}\nIllustrative indicators: ${q.expected_indicators.join("; ")}\nFollow-ups: ${q.follow_ups.join("; ")}`).join("\n\n")
+      const text = ip ? questionGroups.map(group => (group.level ? `${levelLabel(group.level)} questions\n\n` : "") + group.questions.map((q, i) =>
+        `${i + 1}. ${q.question}\nPurpose: ${q.purpose}\nIllustrative indicators: ${q.expected_indicators.join("; ")}\nFollow-ups: ${q.follow_ups.join("; ")}`).join("\n\n")).join("\n\n")
         : vp ? vacancyProposalText(vp) : "";
       await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1800);
     } catch { setError("Clipboard access is unavailable. Select and copy the displayed text."); }
@@ -174,8 +142,8 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
     {dirty && kind !== "vacancy" && <Alert tone="info">Save or discard your manual changes before drafting interview questions.</Alert>}
     {kind === "vacancy" ? <>
       <label className="block text-sm font-medium">Short role brief<textarea value={brief} maxLength={4000} onChange={e => setBrief(e.target.value)} className={cn(textareaClass, "mt-2 min-h-28 py-3")} placeholder="e.g. Hire a junior AI engineer to help build our internal support chatbot." /></label>
-    </> : <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Number of questions<input type="number" min={1} max={15} value={count} onChange={e => setCount(Number(e.target.value))} className={cn(inputClass, "mt-2 h-11")} /></label><label className="text-sm font-medium">Application ID (optional)<input type="number" min={1} value={application} onChange={e => setApplication(e.target.value)} className={cn(inputClass, "mt-2 h-11")} placeholder="Leave blank for a role-level set" /><span className="mt-1 block text-xs font-normal text-slate-500">Must be pinned to this exact approved configuration. No applicant answers or personal data are used.</span></label></div>}
-    <div className="flex flex-wrap items-center gap-3"><button type="button" disabled={busy || running || locked || (kind === "vacancy" && !brief.trim()) || count < 1 || count > 15} onClick={() => void generate()} className={buttonClass()}>{busy || running ? <Spinner /> : kind === "vacancy" ? <FilePenLine /> : <ClipboardList />}{running ? "Processing…" : kind === "vacancy" ? "Generate vacancy proposal" : "Generate interview questions"}</button><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost" })}><RefreshCw />Refresh proposal</button></div>
+    </> : <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">{levelCount ? "Questions per level" : "Number of questions"}<input type="number" min={1} max={MAX_INTERVIEW_QUESTIONS} value={count} onChange={e => setCount(Number(e.target.value))} className={cn(inputClass, "mt-2 h-11")} />{levelCount > 0 && <span className="mt-1 block text-xs font-normal text-slate-500">{count * levelCount > 30 ? `Lowered to ${Math.floor(30 / levelCount)} per level so all ${levelCount} levels fit in one set.` : `Each of the ${levelCount} levels gets its own ${count} question${count === 1 ? "" : "s"}.`}</span>}</label><label className="text-sm font-medium">Application ID (optional)<input type="number" min={1} value={application} onChange={e => setApplication(e.target.value)} className={cn(inputClass, "mt-2 h-11")} placeholder="Leave blank for a role-level set" /><span className="mt-1 block text-xs font-normal text-slate-500">Must be pinned to this exact approved configuration. No applicant answers or personal data are used.</span></label></div>}
+    <div className="flex flex-wrap items-center gap-3"><button type="button" disabled={busy || running || locked || (kind === "vacancy" && !brief.trim()) || count < 1 || count > MAX_INTERVIEW_QUESTIONS} onClick={() => void generate()} className={buttonClass()}>{busy || running ? <Spinner /> : kind === "vacancy" ? <FilePenLine /> : <ClipboardList />}{running ? "Processing…" : kind === "vacancy" ? "Generate vacancy proposal" : "Generate interview questions"}</button><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost" })}><RefreshCw />Refresh proposal</button></div>
     {current && <p role="status" className="text-sm text-slate-500">{current.status}{current.failure_reason ? ` · ${current.failure_reason}` : ""}</p>}
     {current?.llm_calls?.some(call => call.validation_errors?.length) && <section aria-label="Validation details" className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
       <h4 className="text-sm font-semibold">Model output validation details</h4>
@@ -195,7 +163,18 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
       {Object.entries(current.inputs.facts).filter(([key, value]) => key !== "benefits" && !!value).map(([key, value]) => <section key={key}><h4 className="font-semibold capitalize">{key.replaceAll("_", " ")}</h4><p className="mt-2 whitespace-pre-wrap text-sm leading-7">{value as string}</p></section>)}
       <Notes title="What you'll gain (staff-confirmed)" items={current.inputs.facts.benefits} />
     </>}{!!vp.citations.length && <details><summary className="cursor-pointer text-sm font-medium">Project source support</summary>{vp.citations.map(c => <blockquote key={c.chunk_id} className="mt-3 border-l-2 border-brand-200 pl-3 text-sm">Chunk {c.chunk_id}: {c.quote}</blockquote>)}</details>}</RevealIn></article>}
-    {ip && <div className="space-y-4">{ip.questions.map((q, i) => <RevealIn as="article" key={i} at={plan[i * 2]} className="rounded-2xl border border-slate-200 bg-white/50 p-5"><p className="text-xs font-semibold uppercase tracking-wide text-brand-600">{i + 1} · {q.topic}</p><h3 className="mt-2 text-lg font-semibold"><TypedText text={q.question} slot={plan[i * 2]} /></h3><p className="mt-2 text-sm leading-6 text-slate-500"><TypedText text={q.purpose} slot={plan[i * 2 + 1]} /></p><p className="mt-2 text-xs text-slate-500">Criteria: {q.criterion_ids.join(", ") || "General role context"}</p><details className="mt-4"><summary className="cursor-pointer text-sm font-medium">Illustrative answer indicators and follow-ups</summary><ul className="mt-2 list-disc pl-5 text-sm leading-7">{q.expected_indicators.map((x, n) => <li key={n}>{x}</li>)}</ul>{q.follow_ups.map((x, n) => <p key={n} className="mt-2 text-sm">Follow-up: {x}</p>)}</details></RevealIn>)}</div>}
+    {ip && <div className="space-y-4">
+      {questionGroup.level && <div role="tablist" aria-label="Interview level" className="inline-flex rounded-full bg-slate-100/80 p-1 ring-1 ring-inset ring-slate-200/70 dark:bg-white/5 dark:ring-white/10">
+        {questionGroups.map(group => { const open = group.level === questionGroup.level; return <button key={group.level} type="button" role="tab" aria-selected={open} aria-controls="interview-level-panel" onClick={() => setLevelTab(group.level)}
+          className={cn("inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
+            open ? "bg-[#1c171d] text-white shadow-sm dark:bg-white dark:text-[#1c171d]" : "text-slate-600 hover:text-slate-900")}>
+          {levelLabel(group.level)}<span className={cn("text-xs tabular-nums", open ? "text-white/60 dark:text-[#1c171d]/60" : "text-slate-400")}>{group.questions.length}</span>
+        </button>; })}
+      </div>}
+      <div id="interview-level-panel" role={questionGroup.level ? "tabpanel" : undefined} aria-label={questionGroup.level ? `${levelLabel(questionGroup.level)} questions` : undefined} className="space-y-4">
+        {questionGroup.questions.map((q, i) => { const n = i; return <RevealIn as="article" key={`${questionGroup.level}-${i}`} at={plan[i * 2]} className="rounded-2xl border border-slate-200 bg-white/50 p-5"><p className="text-xs font-semibold uppercase tracking-wide text-brand-600">{n + 1} · {q.topic}</p><h3 className="mt-2 text-lg font-semibold"><TypedText text={q.question} slot={plan[i * 2]} /></h3><p className="mt-2 text-sm leading-6 text-slate-500"><TypedText text={q.purpose} slot={plan[i * 2 + 1]} /></p><p className="mt-2 text-xs text-slate-500">Criteria: {q.criterion_ids.join(", ") || "General role context"}</p><details className="mt-4"><summary className="cursor-pointer text-sm font-medium">Illustrative answer indicators and follow-ups</summary><ul className="mt-2 list-disc pl-5 text-sm leading-7">{q.expected_indicators.map((x, k) => <li key={k}>{x}</li>)}</ul>{q.follow_ups.map((x, k) => <p key={k} className="mt-2 text-sm">Follow-up: {x}</p>)}</details></RevealIn>; })}
+      </div>
+    </div>}
     </RevealScope>}
     {current?.result && <div className="space-y-4 border-t border-slate-200/70 pt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">

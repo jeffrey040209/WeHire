@@ -24,3 +24,8 @@ def add(db,job,snapshot,calculation,superseded):
 def extraction_for_document(db, extraction_id, document_id, document):
     return db.scalar(select(EvidenceExtraction).where(EvidenceExtraction.id==extraction_id,
             EvidenceExtraction.document_id==document_id,EvidenceExtraction.document_version==document.version))
+
+
+def place(application, level, source, years):
+    """Record the level an application is scored against (multi-level vacancies only)."""
+    application.level, application.level_source, application.experience_years = level, source, years

@@ -24,8 +24,9 @@ SAFE_ERRORS=frozenset({"provider_configuration","provider_temporary","provider_r
 DIAGNOSTIC_TYPES = frozenset({"disc_factor_not_allowed", "disc_duplicate_factor", "missing", "extra_forbidden", "string_type", "string_too_short",
     "string_too_long", "list_type", "too_short", "too_long", "int_type", "int_parsing", "greater_than",
     "literal_error", "model_type", "json_invalid", "value_error", "duplicate_citation", "invalid_citation",
-    "duplicate_item", "question_count_mismatch", "duplicate_question", "invalid_criterion_id",
-    "unsupported_role_details", "unsupported_salary", "unsupported_project_tech", "threshold_mismatch", "invalid_model_output", "unknown_chunk_id", "quote_not_found", "unknown_salary_source", "duplicate_salary_source", "salary_quote_not_found", "unsupported_salary_amount", "unsupported_salary_currency", "unsupported_salary_period", "unsupported_salary_basis",
+    "duplicate_item", "question_count_mismatch", "invalid_level", "duplicate_question", "invalid_criterion_id",
+    "weights_not_100", "duplicate_name", "missing_anchor", "duplicate_anchor", "invalid_review_note",
+    "unsupported_role_details", "unsupported_salary", "unsupported_project_tech", "threshold_mismatch", "level_mismatch", "invalid_model_output", "unknown_chunk_id", "quote_not_found", "unknown_salary_source", "duplicate_salary_source", "salary_quote_not_found", "unsupported_salary_amount", "unsupported_salary_currency", "unsupported_salary_period", "unsupported_salary_basis",
     "decimal_parsing", "decimal_type", "decimal_max_digits", "decimal_max_places", "string_pattern_mismatch",
     "bool_type", "bool_parsing", "less_than_equal", "greater_than_equal", "dict_type", "invalid_image_reference", "assistant_duplicate_reference", "assistant_unknown_reference",
     "assistant_references_required", "assistant_references_not_allowed", "assistant_links_not_allowed",
@@ -33,8 +34,11 @@ DIAGNOSTIC_TYPES = frozenset({"disc_factor_not_allowed", "disc_duplicate_factor"
     "assistant_mixed_answer_tools", "assistant_native_response_invalid",
     "missing_salary_proposal", "proposal_unit_mismatch", "unsupported_proposal_source", "insufficient_proposal_sources",
     *CITATION_REASONS})
-DIAGNOSTIC_FIELDS = frozenset({"overview", "profile", "alignment", "summary", "strengths", "considerations", "interview_questions", "advisory_only", "work_preferences", "career_exploration", "reflection_questions", "self_reflection_only", "theme", "factors", "activities", "example_roles", "illustrative_only", "proposal", "source_ids", "kind", "answer", "reference_ids", "limit", "offset", "vacancy_id", "application_id", "recommendation", "decision", "start_date", "end_date", "title", "about_role", "responsibilities", "essential_requirements",
-    "desirable_requirements", "role_details", "seniority", "location", "employment_type", "work_mode",
+DIAGNOSTIC_FIELDS = frozenset({"criteria", "anchors", "weight", "mandatory_rules", "name", "rating", "description",
+    "requirement", "unsupported_requirements", "missing_evidence_policy", "intern", "junior", "senior", "lead", "manager", "level_plans", "expectations", "overview", "profile", "alignment", "summary", "strengths", "considerations", "interview_questions", "advisory_only", "work_preferences", "career_exploration", "reflection_questions", "self_reflection_only", "theme", "factors", "activities", "example_roles", "illustrative_only", "proposal", "source_ids", "kind", "answer", "reference_ids", "limit", "offset", "vacancy_id", "application_id", "recommendation", "decision", "start_date", "end_date", "title", "about_role", "responsibilities", "essential_requirements",
+    "desirable_requirements", "role_details", "seniority", "title", "about_role", "requirements", "nice_to_have",
+    "tech_stack", "employment_details", "benefits", "levels", "level", "min_years", "min_experience_years", "min_cgpa",
+    "salary_min", "salary_max", "salary_currency", "salary_period", "responsibilities", "location", "employment_type", "work_mode",
     "salary_range", "minimum", "maximum", "currency", "period",
     "project_tech_stack", "common_tech_stack", "skill_tags", "evidence", "source_id", "basis", "comparable",
     "reason", "summary", "limitations", "status", "transcriptions", "fields", "image", "text", "label", "value",
@@ -136,9 +140,9 @@ class Recorder:
         self.sessions,self.lease=sessions,lease
 
     def start(self, snapshot, number, parent_id=None, *, agent_name="scorecard_drafting", purpose=None):
-        if agent_name not in {"disc_profile", "disc_fit", "candidate_discovery", "scorecard_drafting", "evidence_extraction", "resume_ocr", "clarification", "matching", "recommendation", "quality_validation", "vacancy_drafting", "interview_drafting", "salary_research", "assessment_ocr", "disc_interpretation", "iq_interpretation", "staff_assistant"}:
+        if agent_name not in {"disc_profile", "disc_fit", "candidate_discovery", "scorecard_drafting", "evidence_extraction", "resume_ocr", "clarification", "matching", "recommendation", "quality_validation", "vacancy_drafting", "interview_drafting", "salary_research", "assessment_ocr", "disc_interpretation", "iq_interpretation", "staff_assistant", "job_ad_import", "experience_relevance"}:
             raise CallLoggingError("llm_call_conflict")
-        if purpose not in {None, "tool_selection", "recommendation", "validation", "matching", "extraction", "transcription", "generation", "revision"}:
+        if purpose not in {None, "tool_selection", "recommendation", "validation", "matching", "extraction", "transcription", "generation", "revision", "relevance"}:
             raise CallLoggingError("llm_call_conflict")
         try:
             with self.sessions() as db:

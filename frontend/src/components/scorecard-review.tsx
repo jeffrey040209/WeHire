@@ -4,7 +4,7 @@ import { useId, useState, type CSSProperties } from "react";
 import { ChevronDown, ClipboardCheck, LockKeyhole } from "lucide-react";
 import { Alert } from "@/components/ui/feedback";
 import { cn } from "@/components/ui/styles";
-import { HALF_STEP_RULE, ratingScale, type Configuration } from "@/lib/vacancies";
+import { HALF_STEP_RULE, levelLabel, levelRange, ratingScale, type Configuration } from "@/lib/vacancies";
 
 const serif = { fontFamily: 'Georgia, "Times New Roman", ui-serif, serif' } as const;
 
@@ -18,12 +18,17 @@ function shade(index: number, count: number) {
 export function ScorecardReview({ version, dirty = false }: { version?: Configuration; dirty?: boolean }) {
   const headingId = useId();
   const [focus, setFocus] = useState<number | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const rules = version?.mandatory_rules ?? [];
-  const criteria = version?.criteria ?? [];
-  const hasScorecard = Boolean(criteria.length || rules.length);
+  // Multi-level vacancies have one scorecard per level; show one level at a time.
+  const levels = version?.levels?.length ? version.levels : [];
+  const level = levels.find(band => band.level === picked)?.level ?? levels[0]?.level ?? "";
+  const everything = version?.criteria ?? [];
+  const criteria = levels.length ? everything.filter(c => c.level === level) : everything;
+  const hasScorecard = Boolean(everything.length || rules.length);
   const provenance = version?.generation_provenance;
   const unsupported = provenance?.proposal.unsupported_requirements ?? [];
-  const total = Number(version?.weight_total ?? 0);
+  const total = Number(levels.length ? version?.level_weight_totals?.[level] ?? 0 : version?.weight_total ?? 0);
   const approved = version?.status === "approved";
 
   return <section className="space-y-8" aria-labelledby={headingId}>
@@ -31,7 +36,7 @@ export function ScorecardReview({ version, dirty = false }: { version?: Configur
       <div className="min-w-0">
         <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-500">Scorecard</p>
         <h2 id={headingId} className="mt-1.5 text-2xl font-semibold text-slate-900">Saved scorecard</h2>
-        <p className="mt-1.5 max-w-xl text-sm leading-6 text-slate-500">How applications to this version are screened. AI proposals that were not applied are kept separately.</p>
+        <p className="mt-1.5 max-w-xl text-sm leading-6 text-slate-500">{levels.length ? "Each level has its own criteria and weights. A resume is scored against the level its years of experience fall in." : "How applications to this version are screened. AI proposals that were not applied are kept separately."}</p>
       </div>
       {hasScorecard && <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium",
         approved ? "border-emerald-200 text-emerald-700 dark:border-emerald-400/25 dark:text-emerald-300" : "border-slate-200 text-slate-600")}>
@@ -47,6 +52,11 @@ export function ScorecardReview({ version, dirty = false }: { version?: Configur
     {dirty && hasScorecard && <Alert tone="warning">This scorecard reflects the saved brief. Save changed role details before reviewing; changed context requires a new scorecard.</Alert>}
 
     {hasScorecard && version && <>
+      {levels.length > 0 && <div role="tablist" aria-label="Scorecard level" className="inline-flex flex-wrap rounded-full bg-slate-100 p-1 ring-1 ring-slate-200/70 dark:bg-white/5 dark:ring-white/10">
+        {levels.map(band => <button key={band.level} type="button" role="tab" aria-selected={level === band.level} onClick={() => { setPicked(band.level); setFocus(null); }}
+          className={cn("h-9 rounded-full px-4 text-sm font-medium transition", level === band.level ? "bg-[#1c171d] text-white shadow dark:bg-white dark:text-[#1c171d]" : "text-slate-600 hover:text-slate-900 dark:text-white/65 dark:hover:text-white")}>
+          {levelLabel(band.level)} scorecard<span className="sr-only">, {levelRange(band)}</span></button>)}
+      </div>}
       <dl className="grid grid-cols-3 divide-x divide-slate-200/80 border-y border-slate-200/80">
         {([["Mandatory rules", String(rules.length)], ["Criteria", String(criteria.length)], ["Weight allocated", `${total}%`]] as const).map(([label, value]) =>
           <div key={label} className="px-4 py-4 first:pl-0 sm:px-6 sm:first:pl-0">

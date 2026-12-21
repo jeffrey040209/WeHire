@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, Fragment, useContext, useState, type ComponentPropsWithoutRef, type ElementType, type ReactNode } from "react";
-import { EmphasizedText } from "@/components/ui/emphasized-text";
+import { EmphasizedText, markEmphasis } from "@/components/ui/emphasized-text";
 import { cn } from "@/components/ui/styles";
 
 /*
@@ -73,7 +73,8 @@ export function TypedText({ text, slot, highlights }: { text: string; slot?: Rev
   const words = (part: string) => part.split(/(\s+)/).map((token, n) => /^\s*$/.test(token)
     ? <Fragment key={n}>{token}</Fragment>
     : <span key={n} className="type-word" style={{ animationDelay: `${Math.round(slot.start + index++ * step)}ms` }}>{token}</span>);
-  return <>{text.split(/(\*\*[^*\n]+\*\*)/g).map((part, n) => /^\*\*[^*\n]+\*\*$/.test(part)
+  // Highlight phrases bold while typing too, not only once the reveal is over.
+  return <>{markEmphasis(text, highlights).split(/(\*\*[^*\n]+\*\*)/g).map((part, n) => /^\*\*[^*\n]+\*\*$/.test(part)
     ? <strong key={n} className="font-bold text-slate-900">{words(part.slice(2, -2))}</strong>
     : <Fragment key={n}>{words(part)}</Fragment>)}</>;
 }

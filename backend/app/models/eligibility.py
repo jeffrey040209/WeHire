@@ -1,5 +1,5 @@
 """Immutable application configuration bindings and candidate answer snapshots."""
-from sqlalchemy import CheckConstraint,ForeignKey,ForeignKeyConstraint,Identity,Integer,String,UniqueConstraint,JSON,event,inspect
+from sqlalchemy import CheckConstraint,ForeignKey,ForeignKeyConstraint,Identity,Integer,String,Text,UniqueConstraint,JSON,event,inspect
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped,Session,mapped_column
 from app.db.base import Base,SoftDeleteMixin
@@ -48,13 +48,16 @@ class CandidateMandatoryAnswer(SoftDeleteMixin,Base):
         ForeignKeyConstraint(["submission_id","questionnaire_id","configuration_id"],["eligibility_submissions.id","eligibility_submissions.questionnaire_id","eligibility_submissions.configuration_id"],ondelete="RESTRICT"),
         ForeignKeyConstraint(["question_id","questionnaire_id","configuration_id"],["questionnaire_items.id","questionnaire_items.questionnaire_id","questionnaire_items.configuration_id"],ondelete="RESTRICT"),
         UniqueConstraint("submission_id","question_id",name="uq_candidate_mandatory_answer"),
-        CheckConstraint("answer IN ('yes','no','need_to_discuss')",name="candidate_mandatory_answer_enum"),)
+        CheckConstraint("answer IN ('yes','no','need_to_discuss')",name="candidate_mandatory_answer_enum"),
+        CheckConstraint("note IS NULL OR (length(trim(note)) > 0 AND length(note) <= 1000)",name="candidate_mandatory_answer_note"),)
     id:Mapped[int]=mapped_column(Integer,Identity(start=1),primary_key=True)
     submission_id:Mapped[int]=mapped_column(Integer,index=True)
     questionnaire_id:Mapped[int]=mapped_column(Integer)
     configuration_id:Mapped[int]=mapped_column(Integer)
     question_id:Mapped[int]=mapped_column(Integer)
     answer:Mapped[str]=mapped_column(String(24))
+    # Optional explanation for HR ("No, I can start on 15 April"); never changes met / not met.
+    note:Mapped[str|None]=mapped_column(Text,nullable=True)
 
 
 @event.listens_for(Session,"before_flush")

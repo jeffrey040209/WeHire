@@ -2,7 +2,7 @@
 from decimal import Decimal
 
 import pytest
-from pydantic import ValidationError
+from pydantic import ValidationError, SecretStr
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -10,8 +10,12 @@ from test_auth import harness, ORIGIN  # noqa: F401
 from app.db.soft_delete import soft_delete
 from app.models import Administrator, EligibilityRule, User, Vacancy, RatingAnchor, ScreeningCriterion, VacancyAssignment, VacancyConfiguration
 from app.schemas.vacancy import ConfigurationInput, UpdateConfigurationInput
-from app.services import vacancies as service
+from app.services import vacancies as service, jobs, questionnaires
 from app.services.identity import add_role
+from types import SimpleNamespace
+from app.core.config import get_settings
+from app.crud import jobs as job_store
+from app.schemas.questionnaire import GenerationRequest, PublishRequest, QuestionnaireSnapshot
 
 BASE = "/staff/vacancies"
 
@@ -39,12 +43,6 @@ def seed_scorecard(db, vacancy_id, version_id, actor_id, payload=None):
 
 def publish_questions(db, vacancy_id, configuration_id, user_id):
     """Publish a synthetic one-question-per-rule questionnaire so an approved version is open to candidates."""
-    from types import SimpleNamespace
-    from pydantic import SecretStr
-    from app.core.config import get_settings
-    from app.crud import jobs as job_store
-    from app.schemas.questionnaire import GenerationRequest, PublishRequest, QuestionnaireSnapshot
-    from app.services import jobs, questionnaires
     auth = SimpleNamespace(user=SimpleNamespace(id=user_id), roles=frozenset({"hr"}))
     settings = get_settings().model_copy(update={"llm_api_key": SecretStr("synthetic-only")})
     with pytest.MonkeyPatch.context() as patch:
@@ -151,6 +149,7 @@ def test_role_edit_invalidates_only_draft_scorecard_preserving_approved_snapshot
 
 def test_revision_conflict_archive_and_discard(harness):
     h = harness
+    h.db.autoflush = False  # Like production sessions: reads in the same request must not see the discarded draft.
     vacancy, version, head = created(h)
     path = f"{BASE}/{vacancy['id']}/versions/{version['id']}"
     assert h.client.put(path, headers=head, json={**brief(), "revision": 99}).status_code == 409

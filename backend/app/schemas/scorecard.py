@@ -1,15 +1,26 @@
 """Strict model, job-snapshot and public scorecard generation contracts."""
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from app.schemas.stored_ai import StoredAICompatibility
 from pydantic import Field, model_validator
 from app.schemas.vacancy import Input, RuleInput, CriterionInput, RoleBriefInput, RevisionInput
 
 
 
+class LevelPlan(Input):
+    """One level's distinct, scorable expectations, written before that level's criteria."""
+    level: Literal["intern", "junior", "senior", "lead", "manager"]
+    expectations: list[Annotated[str, Field(min_length=1, max_length=300)]] = Field(min_length=1, max_length=15)
+
+
 class Proposal(Input):
+    # Declared first so the model writes each level's plan before any criteria (JSON is generated in
+    # schema order). Planning per level stops the second level mirroring the first level's list.
+    # Guidance only: applying a proposal saves mandatory rules and criteria, never the plans.
+    level_plans: list[LevelPlan] = Field(default_factory=list, max_length=5)
     mandatory_rules: list[RuleInput] = Field(max_length=50)
-    criteria: list[CriterionInput] = Field(min_length=1, max_length=30)
+    # Up to 10 criteria per level and 5 levels, the same cap a saved version allows.
+    criteria: list[CriterionInput] = Field(min_length=1, max_length=50)
     assumptions: list[str] = Field(max_length=30)
     unsupported_requirements: list[str] = Field(max_length=30)
     missing_evidence_policy: Literal["clarify_then_manual_review"]
@@ -18,10 +29,12 @@ class Proposal(Input):
     def valid_scorecard(self):
         # Cross-group duplicates are also rejected: a mandatory rule must not quietly
         # become a second, weighted copy of the same requirement.
-        names = [item.name.casefold() for item in self.mandatory_rules + self.criteria]
-        if len(set(names)) != len(names):
+        # Multi-level scorecards repeat a criterion name across levels; within one level it stays unique.
+        rules = [item.name.casefold() for item in self.mandatory_rules]
+        criteria = [(c.level, c.name.casefold()) for c in self.criteria]
+        if len(set(rules)) != len(rules) or len(set(criteria)) != len(criteria) or set(rules) & {name for _, name in criteria}:
             raise ValueError("All rule and criterion names must be unique")
-        if sum((c.weight for c in self.criteria), Decimal(0)) != Decimal(100):
+        if any(sum((c.weight for c in self.criteria if c.level == level), Decimal(0)) != Decimal(100) for level in self.levels()):
             raise ValueError("Weights must total exactly 100")
         for c in self.criteria:
             if not c.description or {a.rating for a in c.anchors} != set(range(5)):
@@ -30,6 +43,10 @@ class Proposal(Input):
             if not note.strip() or len(note) > 2000:
                 raise ValueError("Review notes must be nonempty and at most 2000 characters")
         return self
+
+    def levels(self):
+        """The levels this proposal scores, in first-seen order ('' for a single-level scorecard)."""
+        return list(dict.fromkeys(c.level for c in self.criteria))
 
 
 class ExternalProposal(Proposal):

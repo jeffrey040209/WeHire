@@ -8,7 +8,7 @@ from test_auth import harness, ORIGIN
 from test_vacancies import created, brief, scorecard, seed_scorecard, headers
 from test_scorecards import output
 from app.agents import model_client
-from app.models import RecruitmentRun, LLMCall, Application, ProcessingJob, ExternalResumeReceipt, VacancyConfiguration
+from app.models import RecruitmentRun, LLMCall, Application, ProcessingJob, ExternalResumeReceipt, VacancyConfiguration, ScreeningDecision
 from test_jobs_postgresql import queue
 from test_admin_concurrency import isolated_admin_engine
 from test_evidence_postgresql import mock
@@ -23,7 +23,8 @@ from app.schemas.vacancy import CreateVacancyInput
 from app.schemas.scorecard import ExternalProposal
 from app.prompts.scorecard_drafting import system_prompt
 from app.schemas.external_screening import StartScreening
-from app.services import evidence, matching, review, quality, discovery, external_screening, documents, vacancies, eligibility, application_completion, recruitment_pipeline, candidate_vacancies
+from app.services import evidence, matching, review, quality, discovery, external_screening, documents, vacancies, eligibility, application_completion, recruitment_pipeline, candidate_vacancies, external_screening as service
+from app.services.jobs import JobError
 
 
 def prepare(h):
@@ -226,7 +227,7 @@ def test_concurrent_upload_and_start_create_one_record(queue, monkeypatch):
         assert db.scalar(select(func.count()).select_from(RecruitmentRun))==1
 
 
-def test_staff_can_remove_only_unscreened_uploaded_resumes(harness, monkeypatch):
+def test_staff_can_remove_resumes_until_a_decision_is_saved(harness, monkeypatch):
     h = harness; vacancy, config, head = prepare(h)
     monkeypatch.setattr(documents, 'validate', lambda data, name: 'pdf')
     monkeypatch.setattr(documents, 'extract_text', lambda data, kind: {'text':'Synthetic resume', 'status':'extracted', 'truncated':False})
@@ -247,21 +248,27 @@ def test_staff_can_remove_only_unscreened_uploaded_resumes(harness, monkeypatch)
     assert h.client.post(f"{url}/{drop}/archive", headers=head).status_code == 404
     again = h.client.post(url+'/uploads', files={'file':('drop.pdf',b'drop')}, headers={**head, 'Idempotency-Key':'drop-again'})
     assert again.status_code == 201 and again.json()['application_id'] != drop
-    # Once screening starts the application stays, whether running, failed or finished.
+    # While screening runs the resume stays; once it has finished it can go, until staff save a decision.
     monkeypatch.setattr(recruitment_pipeline, 'enabled', lambda: True)
     monkeypatch.setattr(recruitment_pipeline, 'advance', lambda db, run: None)
     auth = SimpleNamespace(user=h.users['hr'], roles=frozenset({'hr'}))
-    external_screening.start(h.db, vacancy['id'], auth, StartScreening(application_ids=[keep]))
+    screened = again.json()['application_id']
+    external_screening.start(h.db, vacancy['id'], auth, StartScreening(application_ids=[keep, screened]))
     busy = h.client.post(f"{url}/{keep}/archive", headers=head)
-    assert busy.status_code == 409 and 'not been screened' in busy.json()['detail']
-    run = h.db.scalar(select(RecruitmentRun).where(RecruitmentRun.application_id == keep))
-    run.status = 'failed'; h.db.commit()
-    assert h.client.post(f"{url}/{keep}/archive", headers=head).status_code == 409
-    assert [item['application_id'] for item in h.client.get(url).json()['items']] == [again.json()['application_id'], keep]
+    assert busy.status_code == 409 and 'still running' in busy.json()['detail']
+    for run in h.db.scalars(select(RecruitmentRun).where(RecruitmentRun.application_id.in_([keep, screened]))):
+        run.status = 'ready'
+    h.db.add(ScreeningDecision(application_id=keep, actor_id=h.users['hr'].id, outcome='hold', idempotency_key='decided', request_data={}))
+    h.db.commit()
+    decided = h.client.post(f"{url}/{keep}/archive", headers=head)
+    assert decided.status_code == 409 and 'decision has been saved' in decided.json()['detail']
+    assert h.client.post(f"{url}/{screened}/archive", headers=head).status_code == 200
+    assert [item['application_id'] for item in h.client.get(url).json()['items']] == [keep]
+    assert [item['application_id'] for item in h.client.get(f"/staff/vacancies/{vacancy['id']}/applications").json()['items']] == [keep]
     # Other vacancies' applications and unassigned staff cannot be removed through this route.
     assert h.client.post(f"{url}/{h.applications['carol'].id}/archive", headers=head).status_code == 404
     manager = headers(h, 'manager')
-    assert h.client.post(f"{url}/{again.json()['application_id']}/archive", headers=manager).status_code == 404
+    assert h.client.post(f"{url}/{keep}/archive", headers=manager).status_code == 404
 
 
 def test_timeline_keeps_only_the_current_round(monkeypatch):
@@ -271,3 +278,14 @@ def test_timeline_keeps_only_the_current_round(monkeypatch):
     monkeypatch.setattr(external_screening.store, "stage_jobs", lambda *args: jobs)
     steps = external_screening.timeline(None, 1, SimpleNamespace(created_at=None))
     assert [(s["stage"], s["status"]) for s in steps] == [("resume.extract", "succeeded"), ("resume.match", "running")]
+
+
+def test_new_resumes_pause_while_a_newer_version_is_a_draft(monkeypatch):
+    approved, draft = SimpleNamespace(id=1, version=1, status="approved"), SimpleNamespace(id=2, version=2, status="draft")
+    monkeypatch.setattr(service.configurations, "configurations", lambda db, vacancy_id: [draft, approved])
+    assert service.versions(None, 46) == (approved, draft)
+    with pytest.raises(JobError) as paused:
+        service.open_for_new_resumes(None, 46)
+    assert paused.value.status == 409 and "Version 2 is still a draft" in paused.value.detail
+    monkeypatch.setattr(service.configurations, "configurations", lambda db, vacancy_id: [approved])
+    service.open_for_new_resumes(None, 46)

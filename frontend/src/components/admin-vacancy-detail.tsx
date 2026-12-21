@@ -18,13 +18,13 @@ import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 import { adminRequest } from "@/lib/admin-api";
 import type { Identity } from "@/lib/api";
 import { formatDateTime } from "@/lib/datetime";
-import { editableBrief, type Configuration } from "@/lib/vacancies";
+import { editableBrief, levelLabel, questionsByLevel, type Configuration } from "@/lib/vacancies";
 import { RecordId } from "@/components/ui/record-id";
 
 type Rule = { rule_id: number; name: string; requirement: string };
 type Item = { id: number; rule_id: number; kind: "question" | "review_flag"; question: string | null; review_reason: string | null; position: number; combination: "all" | "any" | null };
 type Questionnaire = { id: number; status: "draft" | "published"; created_at: string; published_by: number | null; published_at: string | null; items: Item[] };
-type Question = { question: string; topic: string; purpose: string; criterion_ids: number[]; expected_indicators: string[]; follow_ups: string[] };
+type Question = { question: string; topic: string; purpose: string; criterion_ids: number[]; level?: string; expected_indicators: string[]; follow_ups: string[] };
 type InterviewSet = { id: number; application_id: number | null; saved: boolean; saved_at: string | null; created_at: string; questions: Question[]; assumptions: string[] };
 type Overview = {
   id: number; title: string; is_external?: boolean; status: "draft" | "approved" | "archived";
@@ -76,7 +76,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
       { href: back, label: "Administration", icon: <ShieldCheck />, current: true },
       { href: "/staff", label: "Staff workspace", icon: <LayoutDashboard /> },
     ]} />
-    <main id="main" className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
+    <main id="main" className="mx-auto w-full max-w-[96rem] px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
       <Link href={back} className={buttonClass({ variant: "ghost", size: "sm", className: "-ml-3" })}><ArrowLeft aria-hidden />All vacancies</Link>
 
       {error && <Alert className="mt-5" action={<button onClick={() => void load()} className="shrink-0 underline">Retry</button>}>{error}</Alert>}
@@ -116,7 +116,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
               : tab === "external" ? <ExternalScreening vacancyId={vacancyId} approved={data.status === "approved" && config.status === "approved"} />
               : tab === "potential" ? <PotentialCandidates key={config.id} vacancyId={vacancyId} configurationId={config.id} approved={config.status === "approved"} />
               : tab === "questions" ? <MandatoryQuestions rules={data.rules} questionnaire={data.questionnaire} approved={config.status === "approved"} />
-              : <InterviewQuestions sets={data.interview_sets} names={data.criterion_names} approved={config.status === "approved"} savedCount={savedSets} />}
+              : <InterviewQuestions sets={data.interview_sets} names={data.criterion_names} approved={config.status === "approved"} savedCount={savedSets} multiLevel={(config.levels?.length ?? 0) > 1} />}
           </motion.div>
         </section>
       </>}
@@ -159,10 +159,14 @@ function MandatoryQuestions({ rules, questionnaire, approved }: { rules: Rule[];
   </div>;
 }
 
-function InterviewQuestions({ sets, names, approved, savedCount }: { sets: InterviewSet[]; names: Record<string, string>; approved: boolean; savedCount: number }) {
+function InterviewQuestions({ sets, names, approved, savedCount, multiLevel }: { sets: InterviewSet[]; names: Record<string, string>; approved: boolean; savedCount: number; multiLevel: boolean }) {
   // Prefer a set staff have reviewed and saved; otherwise show the newest proposal, clearly marked.
   const [selected, setSelected] = useState<number | null>(null);
+  const [levelPick, setLevelPick] = useState("");
   const current = sets.find(set => set.id === selected) ?? sets.find(set => set.saved) ?? sets[0];
+  // Multi-level vacancies: each level has its own questions; the interviewer uses the candidate's level.
+  const groups = questionsByLevel(current?.questions ?? []);
+  const group = groups.find(item => item.level === levelPick) ?? groups[0];
   if (!current) return <Empty icon={MessagesSquare} title="No interview questions yet" body={approved ? "HR or the vacancy's creator can generate them from the Interview questions tab in the vacancy studio." : "Interview questions are drafted after this version is approved."} />;
   return <div className={cn(cardClass, "p-5 sm:p-7")}>
     <PanelHeader eyebrow="For interviewers" title="Interview questions"
@@ -175,8 +179,18 @@ function InterviewQuestions({ sets, names, approved, savedCount }: { sets: Inter
         {set.saved && <Check aria-hidden className="size-3" />}{set.application_id ? `Application #${set.application_id}` : "Role-level"} · {formatDateTime(set.created_at)}
       </button>)}
     </div>}
-    <ol className="mt-6 space-y-3">
-      {current.questions.map((q, i) => <li key={i} className="group rounded-2xl border border-slate-200/70 bg-white/50 dark:bg-white/[0.02]">
+    {group.level ? <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div role="group" aria-label="Interview level" className="inline-flex rounded-full bg-slate-100/80 p-1 ring-1 ring-inset ring-slate-200/70 dark:bg-white/5 dark:ring-white/10">
+        {groups.map(item => <button key={item.level} type="button" aria-pressed={item.level === group.level} onClick={() => setLevelPick(item.level)}
+          className={cn("inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
+            item.level === group.level ? "bg-[#1c171d] text-white shadow-sm dark:bg-white dark:text-[#1c171d]" : "text-slate-600 hover:text-slate-900")}>
+          {levelLabel(item.level)}<span className={cn("text-xs tabular-nums", item.level === group.level ? "text-white/60 dark:text-[#1c171d]/60" : "text-slate-400")}>{item.questions.length}</span>
+        </button>)}
+      </div>
+      <p className="text-xs leading-5 text-slate-500">Use the questions for the level the candidate was matched to.</p>
+    </div> : multiLevel && current.questions.length > 0 && <Alert tone="info" className="mt-6">These questions were drafted before each level got its own set. Generate them again in the vacancy studio to get questions for each level.</Alert>}
+    <ol className="mt-4 space-y-3">
+      {group.questions.map((q, i) => <li key={`${group.level}-${i}`} className="group rounded-2xl border border-slate-200/70 bg-white/50 dark:bg-white/[0.02]">
         <div className="flex gap-4 p-5">
           <span aria-hidden className="w-7 shrink-0 text-xl font-semibold leading-7 tracking-tight text-brand-300 tabular-nums dark:text-brand-400/60">{String(i + 1).padStart(2, "0")}</span>
           <div className="min-w-0 flex-1">

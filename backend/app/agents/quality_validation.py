@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
 from app.prompts.quality_validation import SYSTEM_PROMPT, PROMPT, synthetic_example
 from app.prompts.rendering import render_prompt
+from app.agents.matching import level_context
 from app.schemas.quality import QualityOutput, QualityResult, validate_quality
 
 logger = logging.getLogger(__name__)
@@ -83,6 +84,7 @@ def run(context, snapshot, *, provider=None):
         PROMPT,
         today=snapshot.today,
         role_context=snapshot.role_context.model_dump(),
+        level_context=level_context(snapshot),
         criteria=[c.model_dump(mode="json") for c in snapshot.criteria],
         evidence=[e.model_dump() for e in snapshot.evidence],
         sources=[s.model_dump() for s in snapshot.sources],

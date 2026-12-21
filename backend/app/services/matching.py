@@ -8,7 +8,38 @@ from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import documents as document_store, evidence as evidence_store, vacancies as vacancy_store, matching as store, jobs as job_store
 from app.schemas.matching import MatchingSnapshot, MatchingResult
-from app.services import application_context, audit, documents, evidence, jobs, scoring
+from app.services import application_context, audit, documents, evidence, experience, jobs, resume_checks, scoring
+
+
+def relevance(db, extraction_job, configuration):
+    """The extraction's per-job relevance ({"job", "relevant", "reason"} in employment order) when it was
+    judged against this exact configuration revision; None otherwise, so total years are used."""
+    payload = extraction_job.payload or {}
+    if payload.get("configuration_id") != configuration.id or payload.get("source_revision") != configuration.revision:
+        return None
+    stored = job_store.result(db, extraction_job.id)
+    return (stored.data or {}).get("experience_relevance") if stored else None
+
+
+def level_plan(application, configuration, facts, judged=None):
+    """Multi-level vacancies score one level: the one staff chose, else the one the candidate's years fall in.
+    Those years are relevant years when each job was judged against the vacancy, else total counted years."""
+    levels = [{k: band[k] for k in ("level", "min_years", "max_years")} for band in configuration.levels or []]
+    employment = [f["fields"] for f in facts if f["category"] == "employment"]
+    flags = [item["relevant"] for item in judged] if judged and len(judged) == len(employment) else None
+    total, relevant = experience.counted_years(employment), experience.relevant_years(employment, flags)
+    shown = {"experience_years": total, "relevant_years": relevant, "experience_jobs": experience.jobs(employment, judged if flags else None)}
+    # The vacancy's own minimums, whichever level is scored.
+    checks = resume_checks.checks(facts, configuration.min_experience_years, configuration.min_cgpa, relevant=flags)
+    if not levels:
+        return {"seniority": configuration.seniority or "", "min_experience_years": configuration.min_experience_years,
+            "resume_checks": checks, **(shown if flags else {})}
+    years = relevant if relevant is not None else total
+    chosen = application.level if application.level_source == "staff" and experience.band(levels, application.level) else None
+    level = chosen or experience.place(levels, years)
+    return {"levels": levels, "level": level, "level_source": "staff" if chosen else "experience", **shown,
+        "internships": experience.internships(employment), "seniority": level, "min_experience_years": experience.band(levels, level)["min_years"] or None,
+        "resume_checks": checks}
 
 
 def inputs(db,auth,application_id,document_id,extraction_id,*,lock=False):
@@ -22,14 +53,15 @@ def inputs(db,auth,application_id,document_id,extraction_id,*,lock=False):
     extraction_job=job_store.get(db,extraction.job_id)
     if extraction_job is None or extraction_job.status!="succeeded":
         raise jobs.JobError(409,"Select a successfully completed evidence extraction")
-    criteria=[{"criterion_id":c.id,"name":c.name,"description":c.description,"weight":str(c.weight),
-        "anchors":[{"rating":a.rating,"description":a.description} for a in vacancy_store.anchors(db,c.id)]}
-        for c in vacancy_store.criteria(db,configuration.id)]
     facts=[{"evidence_id":f.id,"category":f.category,"fields":f.fields,"citations":f.citations}
         for f in evidence_store.facts(db,extraction.id)]
+    plan=level_plan(application,configuration,facts,relevance(db,extraction_job,configuration))
+    criteria=[{"criterion_id":c.id,"name":c.name,"description":c.description,"weight":str(c.weight),"level":c.level,
+        "anchors":[{"rating":a.rating,"description":a.description} for a in vacancy_store.anchors(db,c.id)]}
+        for c in vacancy_store.criteria(db,configuration.id) if c.level==plan.get("level","")]
     sources=[{"source_id":s.id,"segment_key":s.segment_key,"location":s.location,"text":s.text}
         for s in evidence_store.sources(db,extraction.id)]
-    return application,document,configuration,{"criteria":criteria,"evidence":facts,"sources":sources}
+    return application,document,configuration,{"criteria":criteria,"evidence":facts,"sources":sources,**plan}
 
 
 def superseded(db,snapshot):
@@ -59,7 +91,7 @@ def enqueue(db,auth,application_id,document_id,request,key,*,commit=True,quality
     try:
         snapshot=MatchingSnapshot(application_id=application_id,document_id=document_id,document_version=document.version,
             extraction_id=request.extraction_id,configuration_id=config.id,source_revision=config.revision,**data,
-            seniority=config.seniority or "",min_experience_years=config.min_experience_years,quality_feedback=list(quality_feedback),
+            quality_feedback=list(quality_feedback),
             model=settings.llm_model,base_url=settings.llm_base_url,temperature=settings.llm_temperature,
             max_tokens=settings.llm_max_tokens,timeout_seconds=settings.scorecard_timeout_seconds,)
     except ValueError:raise jobs.JobError(409,"The pinned scorecard or evidence is incomplete or exceeds matching limits") from None
@@ -68,6 +100,11 @@ def enqueue(db,auth,application_id,document_id,request,key,*,commit=True,quality
         "payload_hash":fingerprint,"idempotency_hash":jobs.digest(key),"max_attempts":settings.job_max_attempts,
         "status":"queued","attempts":0,"available_at":job_store.clock(db)})
     if not created:raise jobs.JobError(409,"Matching changed concurrently; retry the original request")
+    if snapshot.level:
+        # Remember the level this application is scored against, for lists, filters and staff changes.
+        # The years that placed the level: relevant years when judged, else total counted years.
+        years=snapshot.relevant_years if snapshot.relevant_years is not None else snapshot.experience_years
+        _persistence.place(application,snapshot.level,snapshot.level_source,years)
     audit.job_event(db,job,"job.enqueued");(recruitment_pipeline.on_manual(db,job) if commit else None)
     (db.commit() if commit else db.flush())
     return status(db,auth,application_id,document_id,job.id)
@@ -88,7 +125,18 @@ def view(db,row,snapshot):
     return {"id":row.id,"job_id":row.job_id,"configuration_id":row.configuration_id,"document_id":row.document_id,
         "document_version":row.document_version,"extraction_id":row.extraction_id,"created_at":display_datetime(row.created_at),
         "provider":snapshot.provider,"model":snapshot.model,"superseded_at_completion":row.superseded_at_completion,
-        "superseded":superseded(db,snapshot),"sources":[s.model_dump() for s in snapshot.sources],**row.calculation}
+        "superseded":superseded(db,snapshot),"sources":[s.model_dump() for s in snapshot.sources],
+        "level":level_view(snapshot),**row.calculation}
+
+
+def level_view(snapshot):
+    """Which level a multi-level screening was scored against, and why; None for one level."""
+    if not snapshot.level:
+        return None
+    band=experience.band(snapshot.levels,snapshot.level) or {}
+    return {"level":snapshot.level,"source":snapshot.level_source,"experience_years":snapshot.experience_years,
+        "relevant_years":snapshot.relevant_years,"internships":snapshot.internships,
+        "range":experience.range_text(band) if band else "","levels":[item["level"] for item in snapshot.levels]}
 
 
 def history(db,auth,application_id,document_id):
@@ -107,6 +155,8 @@ def finish(db,job,data):
     application,document,config,current=inputs(db,auth,snapshot.application_id,snapshot.document_id,snapshot.extraction_id)
     if job.application_id!=snapshot.application_id or job.vacancy_id!=application.vacancy_id or document.version!=snapshot.document_version or config.id!=snapshot.configuration_id or config.revision!=snapshot.source_revision:
         raise ValueError("Matching provenance mismatch")
+    # Counted years and internship months use today's date for "Present", so only the level they chose must still match.
+    for key in ("experience_years","relevant_years","experience_jobs","internships","resume_checks"):current.pop(key,None)
     rebuilt=MatchingSnapshot.model_validate({**snapshot.model_dump(mode="json"),**current})
     if rebuilt!=snapshot:raise ValueError("Matching inputs changed")
     calculation=scoring.calculate(snapshot,result.output)

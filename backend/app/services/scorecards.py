@@ -23,8 +23,7 @@ def current(db, job):
     applied = store.latest_receipt(db, config.id)
     if applied and applied.applied_revision > payload.source_revision:
         return False
-    return all(getattr(config, key) == value for key, value in
-        payload.brief.model_dump(include=set(vacancies.CONTEXT_FIELDS)).items())
+    return vacancies.same_context(config, payload.brief.model_dump(include=set(vacancies.CONTEXT_FIELDS)))
 
 
 def view(db, auth, job):

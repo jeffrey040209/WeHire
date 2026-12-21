@@ -2,11 +2,12 @@ import json
 from types import SimpleNamespace
 import pytest
 from test_matching import snapshot as matching_snapshot,output
-from app.schemas.review import RecommendationSnapshot,Recommendation,supported_basis,validate_recommendation
+from app.schemas.review import RecommendationSnapshot, Recommendation, supported_basis, validate_recommendation, Gap, Strength
 from app.services.scoring import calculate
 from app.schemas.matching import MatchingOutput
 from app.agents import recommendation
 from app.agents.model_client import ProviderError
+from pydantic import ValidationError
 
 def snapshot(state='met',zero=False,technical=False):
     s=matching_snapshot()
@@ -101,8 +102,6 @@ def test_supported_basis_edge_cases():
 
 
 def test_unrequested_keys_on_strengths_and_gaps_are_dropped():
-    from pydantic import ValidationError
-    from app.schemas.review import Gap, Recommendation, Strength
     gap = Gap.model_validate({"criterion_id": 1, "significance": "moderate", "explanation": "Limited SQL.", "note": "extra"})
     assert not hasattr(gap, "note") and "note" not in gap.model_dump()
     strength = Strength.model_validate({"explanation": "Built APIs.", "citations": [{"evidence_id": 1, "source_id": 1, "quote": "Built APIs"}], "score": 3})
@@ -112,3 +111,33 @@ def test_unrequested_keys_on_strengths_and_gaps_are_dropped():
     with pytest.raises(ValidationError):
         Recommendation.model_validate({"category": "standard_review", "rationale": "x", "strengths": [], "gaps": [],
             "human_review_required": True, "confidence": 0.9})
+
+
+def test_misquoted_strength_keeps_the_strength_with_the_fact_s_real_quote():
+    class Provider:
+        def generate(self,*args):return json.dumps(reply)
+    good={'explanation':'Python experience is cited.','citations':[{'evidence_id':1,'source_id':1,'quote':'Python developer'}]}
+    invented={'explanation':'Led a team.','citations':[{'evidence_id':1,'source_id':1,'quote':'Led a team of twelve engineers'}]}
+    nowhere={'explanation':'Unknown work.','citations':[{'evidence_id':99,'source_id':1,'quote':'Python developer'}]}
+    # A quote not in the resume is replaced with the cited fact's verified quote, so the strength stays.
+    extracted=snapshot();extracted.evidence[0].citations=[{'source_id':1,'quote':'Python developer building APIs.'}]
+    reply={**proposal(),'strengths':[good,invented]}
+    result=recommendation.run(SimpleNamespace(check=lambda:None),extracted,provider=Provider())
+    strengths=result['output']['strengths']
+    assert [s['explanation'] for s in strengths]==['Python experience is cited.','Led a team.']
+    assert [c['quote'] for s in strengths for c in s['citations']]==['Python developer','Python developer building APIs.']
+    # With no verified quote on the fact to swap in, the misquoted citation goes rather than show invented text.
+    result=recommendation.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())
+    assert [s['explanation'] for s in result['output']['strengths']]==['Python experience is cited.']
+    # A citation to a fact the snapshot does not have is removed with its strength; the rest stays.
+    reply={**proposal(),'strengths':[good,nowhere]}
+    result=recommendation.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())
+    assert [s['explanation'] for s in result['output']['strengths']]==['Python experience is cited.']
+    # A strength keeps its real citations when another one points nowhere.
+    reply={**proposal(),'strengths':[{**good,'citations':good['citations']+nowhere['citations']}]}
+    result=recommendation.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())
+    assert [c['evidence_id'] for c in result['output']['strengths'][0]['citations']]==[1]
+    # Every strength citing evidence that does not exist: the reply is invented and fails.
+    reply={**proposal(),'strengths':[nowhere]}
+    with pytest.raises(ProviderError, match='invalid_model_output'):
+        recommendation.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())

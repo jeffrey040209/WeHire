@@ -4,17 +4,16 @@ from sqlalchemy.exc import IntegrityError
 from test_auth import harness,ORIGIN
 from test_matching_api import setup as matching_setup,enqueue
 from test_matching_postgresql import response
-from test_vacancies import headers
-from app.crud import application_overview
-from app.crud import jobs as job_store,review as store
-from app.models import ScreeningResult,ScreeningRecommendation,ScreeningDecision,VacancyAssignment
+from test_vacancies import headers, publish_questions
+from app.crud import application_overview, jobs as job_store, review as store, application_overview as overview
+from app.models import ScreeningResult, ScreeningRecommendation, ScreeningDecision, VacancyAssignment, ScreeningValidation, RecruitmentRun, ProcessingJob
 from app.schemas.matching import MatchingSnapshot
-from app.schemas.review import RecommendationSnapshot
-from app.services import jobs,review
-from app.schemas.review import RecommendationRequest
-from app.models import ScreeningValidation
+from app.schemas.review import RecommendationSnapshot, RecommendationRequest
+from app.services import jobs, review, quality, recruitment_pipeline as pipeline
 from app.schemas.quality import QualitySnapshot
-from app.services import quality
+from test_eligibility_api import candidate_headers, body, send
+from pydantic import SecretStr
+from types import SimpleNamespace
 
 
 def setup(h,monkeypatch):
@@ -152,9 +151,6 @@ def test_quality_validation_job_flags_issues_without_rerun(harness,monkeypatch):
 
 def test_answer_contradiction_reads_as_requirement_check_on_every_list(harness,monkeypatch):
     """The dashboard, admin and assistant filters must show the same category as the review page."""
-    from test_vacancies import publish_questions
-    from test_eligibility_api import candidate_headers,body,send
-    from app.crud import application_overview as overview
     h=harness;app,base,head,wid,row=setup(h,monkeypatch);url=f'/staff/applications/{app.id}'
     monkeypatch.setattr(quality,'get_settings',lambda:h.settings)
     publish_questions(h.db,app.vacancy_id,row.configuration_id,h.users['hr'].id)
@@ -183,9 +179,6 @@ def test_answer_contradiction_reads_as_requirement_check_on_every_list(harness,m
 
 
 def test_manual_recommendation_joins_the_screening_run_and_advances_it(harness,monkeypatch):
-    from pydantic import SecretStr
-    from app.models import RecruitmentRun,ProcessingJob
-    from app.services import recruitment_pipeline as pipeline
     h=harness;app,base,head,wid,row=setup(h,monkeypatch);url=f'/staff/applications/{app.id}'
     h.settings.recruitment_automation_enabled=True;h.settings.llm_api_key=SecretStr('synthetic-key')
     for module in (pipeline,quality):monkeypatch.setattr(module,'get_settings',lambda:h.settings)
@@ -205,8 +198,6 @@ def test_manual_recommendation_joins_the_screening_run_and_advances_it(harness,m
 
 
 def test_retry_continues_from_a_later_successful_stage(monkeypatch):
-    from types import SimpleNamespace
-    from app.services import recruitment_pipeline as pipeline
     run=SimpleNamespace(kind='screening',application_id=67,document_id=60,stage_job_id=604)
     failed=SimpleNamespace(id=604,task_type='resume.recommend')
     monkeypatch.setattr(pipeline._persistence,'newer_succeeded',lambda db,a,t,i:SimpleNamespace(id=608,payload={'document_id':60}))

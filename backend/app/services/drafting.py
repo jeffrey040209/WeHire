@@ -6,7 +6,7 @@ from app.agents.model_client import configured
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import drafting as store, jobs as job_store, vacancies as vacancy_store, library as library_store
-from app.schemas.drafting import DraftSnapshot, DraftResult, VacancyProposal, InterviewProposal
+from app.schemas.drafting import DraftSnapshot, DraftResult, VacancyProposal, InterviewProposal, interview_levels, per_level_count
 from app.schemas.vacancy import UpdateRoleBriefInput
 from app.services import jobs, vacancies, vacancy_context, application_context, recruitment_pipeline, audit
 from app.services.document_processing import ProcessingError
@@ -89,6 +89,14 @@ def record(db, auth, vacancy_id, config_id, kind, job_id, *, lock=False):
     return vacancy, config, job
 
 
+BASICS = (("title", "role title"), ("seniority", "levels"), ("employment_type", "employment type"), ("location", "location"))
+
+
+def missing_basics(brief):
+    """Role basics a form-driven vacancy draft needs; level ranges are already checked by RoleBriefInput."""
+    return [label for field, label in BASICS if not str(getattr(brief, field) or "").strip()]
+
+
 def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True):
     vacancy, config = source(db, auth.user.id, vacancy_id, config_id, kind, lock=True, application_id=request.application_id)
     fingerprint = jobs.digest(json.dumps({"kind": kind, "config_id": config_id, **request.model_dump(exclude={"brief"} if request.brief is None else set())}, sort_keys=True))
@@ -103,6 +111,9 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
             raise jobs.JobError(422, "Vacancy drafting does not accept an application")
         if not request.short_brief.strip():
             raise jobs.JobError(422, "Provide a short role brief")
+        if request.brief is not None and (missing := missing_basics(request.brief)):
+            # The role form drafts from its basics, so the description matches the levels and years.
+            raise jobs.JobError(422, f"Fill in {', '.join(missing)} before drafting")
         if commit: recruitment_pipeline.guard_manual(db, config.id, stage="vacancy_draft")
         frozen = vacancy_context.snapshot(db, vacancy, config, auth.user.id)
     else:
@@ -128,12 +139,14 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
         if parent.application_id != request.application_id:
             raise jobs.JobError(409, "Revision must retain its application scope")
         previous = DraftResult.model_validate(result.data).proposal if fresh else None
-    criteria = [{"criterion_id": c.id, "name": c.name, "description": c.description, "weight": str(c.weight),
+    criteria = [{"criterion_id": c.id, "name": c.name, "description": c.description, "weight": str(c.weight), "level": c.level,
         "anchors": [{"rating": a.rating, "description": a.description} for a in vacancy_store.anchors(db, c.id)]}
         for c in vacancy_store.criteria(db, config.id)] if kind == "interview" else []
+    # A multi-level vacancy's question_count is per level, lowered so every level fits in one call.
+    question_count = per_level_count(request.question_count, interview_levels(c["level"] for c in criteria))
     snapshot = DraftSnapshot(kind=kind, configuration_id=config.id, source_revision=config.revision,
         brief=request.brief if request.brief is not None else {k: getattr(config, k) for k in vacancies.BRIEF_FIELDS}, short_brief=request.short_brief,
-        facts=request.facts, criteria=criteria, question_count=request.question_count, context=frozen,
+        facts=request.facts, criteria=criteria, question_count=question_count, context=frozen,
         model=settings.llm_model, base_url=settings.llm_base_url,
          timeout_seconds=settings.scorecard_timeout_seconds,
         temperature=settings.llm_temperature, max_tokens=settings.llm_max_tokens,
@@ -263,13 +276,69 @@ def apply(db, auth, vacancy_id, config_id, job_id, request):
     missing = vacancies.brief_errors(values)
     if missing:
         raise jobs.JobError(422, "; ".join(missing) + " before saving the role brief")
-    vacancy_store.save_brief(db, vacancy, config, values, invalidate_scorecard=True)
+    vacancy_store.save_brief(db, vacancy, config, vacancies.with_levels(values), invalidate_scorecard=True)
     store.create_receipt(db, job_id=job.id, configuration_id=config.id,
         applied_revision=config.revision, applied_by=auth.user.id)
     audit.record(db, "draft.applied", actor_id=auth.user.id, vacancy_id=vacancy.id, configuration_id=config.id, job_id=job.id)
     recruitment_pipeline.on_reviewed_stage(db, job, "vacancy_draft", auth.user.id)
     db.commit()
     return vacancies.vacancy_view(db, vacancy)
+
+
+def _interview_inputs(db, config):
+    """What interview drafting reads from a version: the role form and the criteria (ids aside)."""
+    return ({key: getattr(config, key) for key in vacancies.BRIEF_FIELDS},
+        [(c.name, c.description, str(c.weight), c.level, [(a.rating, a.description) for a in vacancy_store.anchors(db, c.id)])
+         for c in vacancy_store.criteria(db, config.id)])
+
+
+def copy_interviews(db, vacancy, source, target, actor_id):
+    """Put the source version's saved interview questions on a just-approved version with the same role
+    form and criteria (a vacancy switched to external), so they are not drafted again.
+
+    Returns the new interview job id, or None when there is nothing safe to copy; the usual drafting
+    then runs. The copy is its own succeeded job and saved question set; the source stays untouched.
+    """
+    if source is None or source.status != "approved" or target.status != "approved":
+        return None
+    if _interview_inputs(db, source) != _interview_inputs(db, target):
+        return None
+    saved = next((row for row in store.sets_for(db, source.id) if row.saved_by and row.application_id is None), None)
+    original = job_store.get(db, saved.job_id) if saved else None
+    result = job_store.result(db, saved.job_id) if saved else None
+    if original is None or result is None or original.status != "succeeded":
+        return None
+    # Criteria are copied in order with new ids; questions point at the new ones.
+    ids = {old.id: new.id for old, new in zip(vacancy_store.criteria(db, source.id), vacancy_store.criteria(db, target.id))}
+    criteria = [{"criterion_id": c.id, "name": c.name, "description": c.description, "weight": str(c.weight), "level": c.level,
+        "anchors": [{"rating": a.rating, "description": a.description} for a in vacancy_store.anchors(db, c.id)]}
+        for c in vacancy_store.criteria(db, target.id)]
+    try:
+        snapshot = DraftSnapshot.model_validate({**original.payload, "configuration_id": target.id,
+            "source_revision": target.revision, "brief": {key: getattr(target, key) for key in vacancies.BRIEF_FIELDS},
+            "criteria": criteria, "parent_job_id": None, "instruction": "", "previous_proposal": None})
+        proposal = json.loads(json.dumps(saved.data))
+        for question in proposal.get("questions") or []:
+            question["criterion_ids"] = [ids[i] for i in question.get("criterion_ids") or [] if i in ids]
+        validate_proposal(InterviewProposal.model_validate(proposal), snapshot, [])
+        data = DraftResult.model_validate({**result.data, "configuration_id": target.id,
+            "source_revision": target.revision, "proposal": proposal, "stale_at_completion": False}).model_dump(mode="json")
+    except ValueError:
+        return None
+    clock = job_store.clock(db)
+    job, created = job_store.insert_once(db, {"requested_by_id": actor_id, "vacancy_id": vacancy.id, "application_id": None,
+        "task_type": "interview.generate", "payload": snapshot.model_dump(mode="json"),
+        "payload_hash": jobs.digest(json.dumps({"kind": "interview", "config_id": target.id, "copied_from_job_id": original.id}, sort_keys=True)),
+        "idempotency_hash": jobs.digest(f"interview-copy:{target.id}:{original.id}"), "status": "succeeded", "attempts": 0,
+        "max_attempts": get_settings().job_max_attempts, "available_at": clock, "started_at": clock, "completed_at": clock})
+    if not created:
+        return job.id
+    job_store.add_result(db, job.id, data)
+    row = store.create_set(db, job_id=job.id, configuration_id=target.id, application_id=None, data=proposal)
+    # Reviewed once already: keep who saved the originals.
+    store.save_set(row, saved.saved_by, clock)
+    audit.record(db, "interview.copied", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=target.id, job_id=job.id)
+    return job.id
 
 
 def save_interviews(db, auth, vacancy_id, config_id, job_id, request):

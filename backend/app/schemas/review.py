@@ -8,7 +8,9 @@ from app.schemas.matching import (
     MatchingSnapshot,
     Citation,
     MatchingOutput,
+    source_quotation,
     validate_support,
+    verified_fact_quotation,
 )
 
 Category = Literal[
@@ -68,6 +70,11 @@ class RecommendationRequest(Input):
     screening_result_id: int = Field(gt=0, strict=True)
 
 
+class LevelRequest(Input):
+    """Staff choose which level of a multi-level vacancy an application is scored against."""
+    level: Literal["intern", "junior", "senior", "lead", "manager"]
+
+
 class RecommendationSnapshot(MatchingSnapshot):
     technical_issue: bool = False
     screening_result_id: int = Field(gt=0, strict=True)
@@ -112,6 +119,67 @@ def supported_basis(output, snapshot):
     criteria = {c["criterion_id"]: c for c in snapshot.calculation["criteria"]}
     return list(dict.fromkeys(i for i in output.lower_match_basis
         if i in criteria and criteria[i]["state"] == "assessed" and criteria[i]["rating"] <= 1))
+
+
+def _fact_quote(quote, fact, source):
+    """The cited fact's own extraction-verified quotation for this source, as a literal source span: the one
+    sharing the most words with the model's quote (the first that resolves when none share); None if none."""
+    words, best = set(quote.casefold().split()), None
+    for candidate in fact.citations:
+        if candidate.get("source_id") != source.source_id or not isinstance(candidate.get("quote"), str):
+            continue
+        try:
+            literal = source_quotation(candidate["quote"], source.text)
+        except ValueError:
+            continue
+        shared = len(words & set(literal.casefold().split()))
+        if best is None or shared > best[0]:
+            best = (shared, literal)
+    return best[1] if best else None
+
+
+def ground_strength_quotes(output, snapshot):
+    """Keep every strength whose citations point at real resume evidence, with quotes that are really on it.
+
+    A quote not found in the resume (for example the model's tidied wording) is replaced with the cited
+    fact's own extraction-verified quotation, so the strength stays and HR only ever sees resume text.
+    A citation to a fact or source the snapshot does not have, or to a source the fact was not extracted
+    from, is removed; a strength left with no citation goes. When every strength goes, the evidence was
+    invented and the reply fails. Returns the number of quotes replaced, citations removed and strengths removed.
+    """
+    facts = {f.evidence_id: f for f in snapshot.evidence}
+    sources = {s.source_id: s for s in snapshot.sources}
+    replaced = removed = 0
+    kept = []
+    for strength in output.strengths:
+        citations, seen = [], set()
+        for cite in strength.citations:
+            fact, source = facts.get(cite.evidence_id), sources.get(cite.source_id)
+            if fact is None or source is None or not any(c.get("source_id") == cite.source_id for c in fact.citations):
+                removed += 1
+                continue
+            try:
+                source_quotation(cite.quote, source.text)
+            except ValueError:
+                if verified_fact_quotation(cite.quote, fact, source) is None:
+                    real = _fact_quote(cite.quote, fact, source)
+                    if real is None:
+                        removed += 1
+                        continue
+                    cite.quote = real
+                    replaced += 1
+            key = (cite.evidence_id, cite.source_id, cite.quote)
+            if key not in seen:
+                seen.add(key)
+                citations.append(cite)
+        if citations:
+            strength.citations = citations
+            kept.append(strength)
+    dropped = len(output.strengths) - len(kept)
+    if output.strengths and not kept:
+        raise ValueError("unsupported_quotation")
+    output.strengths = kept
+    return replaced, removed, dropped
 
 
 def validate_recommendation(output, snapshot):

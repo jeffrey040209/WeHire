@@ -9,7 +9,7 @@ from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import documents as store,eligibility as eligibility_store
 from app.schemas.document import DocumentView
-from app.services import audit, evidence, application_context, application_completion, application_policy
+from app.services import audit, evidence, application_context, application_completion, application_policy, eligibility
 from app.services.document_processing import preview
 
 MEDIA={"pdf":"application/pdf","docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
@@ -45,7 +45,6 @@ def view(record):
 
 
 def contexts(db,user_id):
-    from app.services import eligibility  # eligibility imports this module
     items=[]
     for application in store.candidate_applications(db,user_id):
         vacancy,config,enabled=context(db,application)

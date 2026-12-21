@@ -6,7 +6,7 @@ from app.agents.model_client import configured
 from app.crud import review as store,jobs as job_store,documents as document_store,vacancies as vacancy_store,assistant as assistant_store
 from app.crud.application_overview import SCREENING_IN_PROGRESS, is_screening_in_progress
 from app.schemas.review import RecommendationSnapshot,RecommendationResult,validate_recommendation,CATEGORIES
-from app.schemas.matching import MatchingSnapshot
+from app.schemas.matching import MatchingSnapshot, MatchingRequest
 from app.schemas.vacancy import RoleBriefInput
 from app.services import documents,evidence,eligibility,matching,jobs,audit,vacancies,quality,recruitment_pipeline
 
@@ -36,8 +36,12 @@ def snapshot(db,auth,app_id,result_id,quality_feedback=()):
     if config is None or config.status!='approved':raise jobs.JobError(409,'Pinned approved configuration unavailable')
     mandatory=eligibility_context(db,app_id,auth.user.id)
     settings=get_settings()
+    role={k:getattr(config,k) for k in vacancies.BRIEF_FIELDS}
+    if original.level:
+        # Multi-level vacancies: judge the level this screening was scored against.
+        role.update(seniority=original.seniority,min_experience_years=original.min_experience_years)
     return app,row,RecommendationSnapshot(**{**original.model_dump(mode='json'),
-        'screening_result_id':row.id,'quality_feedback':list(quality_feedback),'role_context':RoleBriefInput(**{k:getattr(config,k) for k in vacancies.BRIEF_FIELDS}),
+        'screening_result_id':row.id,'quality_feedback':list(quality_feedback),'role_context':RoleBriefInput(**role),
         'calculation':row.calculation,'eligibility':mandatory,'eligibility_submission_id':mandatory['submission_id'],
         'model':settings.llm_model,'base_url':settings.llm_base_url,'temperature':settings.llm_temperature,
         'max_tokens':settings.llm_max_tokens,'timeout_seconds':settings.scorecard_timeout_seconds,
@@ -114,6 +118,15 @@ def view(db,auth,app_id):
     stale=bool(current and outdated(db,current,auth.user.id))
     review_context={'processing_issue':bool(technical_issue or stale),'screening_result_id':results[0].id if results else None,'document_id':latest.id if latest else None,
         'document_version':latest.version if latest else None,'eligibility':mandatory}
+    level=None;checks=[];counted=None
+    if results and (source:=job_store.get(db,results[0].job_id)):
+        screened=MatchingSnapshot.model_validate(source.payload)
+        level=matching.level_view(screened);checks=screened.resume_checks
+        # Each job judged relevant or not, with its months: how the years behind the level and checks were counted.
+        if screened.experience_jobs:
+            counted={'total_years':screened.experience_years,'relevant_years':screened.relevant_years,'jobs':screened.experience_jobs}
+        if level and app.level and app.level!=level['level']:
+            level={**level,'pending':app.level}
     validation=quality.latest(db,current.id) if current else None
     # Resume evidence contradicting a candidate's mandatory answer is a requirement check for HR.
     active=latest is not None and is_screening_in_progress(db,app_id,latest.id)
@@ -124,7 +137,7 @@ def view(db,auth,app_id):
         'outdated':outdated(db,row,auth.user.id),**row.data}
     return {'application_id':app_id,'configuration_id':mandatory['configuration_id'],'category':category,'outdated':stale,
         'technical_issue':technical_issue,'review_context':review_context,'eligibility':mandatory,'screening_result_id':results[0].id if results else None,
-        'calculation':results[0].calculation if results else None,'recommendation':rec(current) if current else None,
+        'calculation':results[0].calculation if results else None,'level':level,'resume_checks':checks,'experience':counted,'recommendation':rec(current) if current else None,
         'recommendations':[rec(row) for row in records],
         'sources':job_store.get(db,current.job_id).payload['sources'] if current else [],
         'jobs':[jobs.status(db,auth,j.id) for j in recommendation_jobs],
@@ -159,6 +172,26 @@ def decide(db,auth,app_id,payload,key):
         outcome=payload.outcome,remark=payload.remark,idempotency_key=key,request_data=request)
     audit.record(db,'review.decided',actor_id=auth.user.id,vacancy_id=app.vacancy_id,application_id=app_id,configuration_id=current['configuration_id'])
     db.commit();return view(db,auth,app_id)
+
+
+def change_level(db,auth,app_id,payload,key):
+    """Staff move an application to another level of its vacancy: it is scored again against that level's
+    scorecard, then recommended and checked as usual. The staff choice sticks for later screenings."""
+    app=documents.owned(db,app_id,auth.user.id,staff=True)
+    vacancy=vacancies.scoped(db,app.vacancy_id,auth.user.id,lock=True);document_store.application(db,app_id,lock=True)
+    if vacancy.status=='archived':raise jobs.JobError(409,'Archived vacancy is read-only')
+    files=document_store.versions(db,app_id);latest=files[0] if files else None
+    config=vacancy_store.configuration(db,app.vacancy_id,latest.configuration_id) if latest else None
+    if config is None or payload.level not in vacancies.level_names(config.levels):
+        raise jobs.JobError(422,'Choose one of the levels this vacancy hires for')
+    if is_screening_in_progress(db,app_id,latest.id):
+        raise jobs.JobError(409,'Wait for screening to finish before changing the level')
+    runs=matching.evidence_store.runs(db,latest.id)
+    if not runs:raise jobs.JobError(409,'Screen the resume before choosing a level')
+    matching.store.place(app,payload.level,'staff',app.experience_years)
+    audit.record(db,'review.level_changed',actor_id=auth.user.id,vacancy_id=app.vacancy_id,application_id=app_id,configuration_id=config.id)
+    matching.enqueue(db,auth,app_id,latest.id,MatchingRequest(extraction_id=runs[0].id),key)
+    return view(db,auth,app_id)
 
 
 def queue(db,auth,vacancy_id,limit=25,offset=0):

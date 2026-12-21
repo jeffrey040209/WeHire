@@ -12,6 +12,7 @@ from app.schemas.assessment import AssessmentResult, AssessmentSnapshot
 from app.schemas.drafting import DraftResult, DraftSnapshot
 from app.schemas.evidence import ExtractionResult, ExtractionSnapshot
 from app.schemas.jobs import DemoPayload, DemoResult
+from app.schemas.job_ad_import import ImportResult, ImportSnapshot
 from app.schemas.library import IndexResult, IndexSnapshot
 from app.schemas.matching import MatchingResult, MatchingSnapshot
 from app.schemas.quality import QualityResult, QualitySnapshot
@@ -20,7 +21,7 @@ from app.schemas.review import RecommendationResult, RecommendationSnapshot
 from app.schemas.salary import MarketResult, MarketSnapshot, ResearchResult, ResearchSnapshot
 from app.schemas.scorecard import GenerationResult, GenerationSnapshot
 # Module-qualified imports avoid resolving service functions during circular imports.
-from app.services import discovery, candidate_discovery, evidence, rag_indexing, drafting, salary, assessments, assistant, disc_reports, disc_fit
+from app.services import discovery, candidate_discovery, evidence, rag_indexing, drafting, salary, assessments, assistant, disc_reports, disc_fit, job_ad_import
 
 
 class TransientTaskError(Exception):
@@ -118,4 +119,5 @@ TASKS = {
     "salary.research": TaskDefinition(ResearchSnapshot, ResearchResult, salary_research),
     "salary.market": TaskDefinition(MarketSnapshot, MarketResult, market_salary),
     "assessment.interpret": TaskDefinition(AssessmentSnapshot, AssessmentResult, interpret_assessment),
+    "vacancy.import_ad": TaskDefinition(ImportSnapshot, ImportResult, lambda context, snapshot: job_ad_import.process(context, snapshot)),
 }

@@ -2,11 +2,29 @@
 from app.schemas.stored_ai import RetiredRepairCompatibility
 from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, model_validator
-from app.schemas.vacancy import Input, RoleBriefInput, AnchorInput, RevisionInput
+from app.schemas.vacancy import Input, RoleBriefInput, AnchorInput, RevisionInput, LEVELS
 from app.schemas.vacancy_context import ContextSnapshot
 
 Text = Annotated[str, Field(min_length=1, max_length=2000)]
 DEFAULT_INTERVIEW_QUESTION_COUNT = 3
+# question_count is per level (a multi-level vacancy gets that many for each level), at most this many.
+MAX_INTERVIEW_QUESTIONS = 8
+# Every level's questions come from one call, so all of them together stay within this total.
+MAX_INTERVIEW_TOTAL = 30
+
+
+def interview_levels(levels):
+    """The levels a multi-level vacancy's interview questions are grouped by, junior first; empty for a
+    single-level vacancy (its criteria carry no level, or all the same one)."""
+    found = {level for level in levels if level}
+    return [level for level in LEVELS if level in found] if len(found) > 1 else []
+
+
+def per_level_count(question_count, levels):
+    """Questions per level: the requested count, at most MAX_INTERVIEW_QUESTIONS, and lowered when every
+    level together would pass MAX_INTERVIEW_TOTAL."""
+    count = min(question_count, MAX_INTERVIEW_QUESTIONS)
+    return min(count, MAX_INTERVIEW_TOTAL // len(levels)) if levels else count
 
 
 class EmployerFacts(Input):
@@ -94,6 +112,8 @@ class InterviewCriterion(Input):
     description: str = Field(max_length=4000)
     weight: str
     anchors: list[AnchorInput]
+    # Multi-level vacancies: the level whose scorecard this criterion belongs to.
+    level: str = Field(default="", max_length=16)
 
 
 class InterviewQuestion(Input):
@@ -101,12 +121,14 @@ class InterviewQuestion(Input):
     topic: str = Field(min_length=1, max_length=200)
     purpose: Text
     criterion_ids: list[Annotated[int, Field(gt=0, strict=True)]] = Field(max_length=30)
+    # Multi-level vacancies: the level this question is for; empty for a single-level vacancy.
+    level: str = Field(default="", max_length=16)
     expected_indicators: list[Text] = Field(min_length=1, max_length=8)
     follow_ups: list[Text] = Field(max_length=4)
 
 
 class InterviewProposal(Input):
-    questions: list[InterviewQuestion] = Field(min_length=1, max_length=15)
+    questions: list[InterviewQuestion] = Field(min_length=1, max_length=MAX_INTERVIEW_TOTAL)
     assumptions: list[Text] = Field(max_length=20)
 
 
@@ -116,7 +138,7 @@ class DraftRequest(RevisionInput):
     instruction: str = Field(default="", max_length=4000)
     parent_job_id: int | None = Field(default=None, gt=0, strict=True)
     application_id: int | None = Field(default=None, gt=0, strict=True)
-    question_count: int = Field(default=DEFAULT_INTERVIEW_QUESTION_COUNT, ge=1, le=15, strict=True)
+    question_count: int = Field(default=DEFAULT_INTERVIEW_QUESTION_COUNT, ge=1, le=MAX_INTERVIEW_QUESTIONS, strict=True)
     facts: EmployerFacts = Field(default_factory=EmployerFacts)
 
     @model_validator(mode="after")

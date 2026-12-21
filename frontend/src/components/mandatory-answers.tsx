@@ -11,8 +11,11 @@ import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 
 type Answer = "yes" | "no" | "need_to_discuss";
 type Question = { question_id: number; rule_id: number; question: string; position: number; combination: "all" | "any" };
-type View = { application_id: number; configuration_id: number | null; questionnaire_id: number | null; previous_submission_id: number | null; role_title: string | null; role_context: { location: string; employment_type: string; jd: string } | null; requires_configuration_confirmation: boolean; can_confirm_configuration: boolean; requirements_changed: boolean; can_answer: boolean; no_mandatory_rules: boolean; blocked_rule_count: number; questions: Question[]; answers: { question_id: number; answer: Answer }[]; notice: string };
-type HistoryRow = { id: number; sequence: number; created_at: string; answers: { question_id: number; answer: Answer }[] };
+type View = { application_id: number; configuration_id: number | null; questionnaire_id: number | null; previous_submission_id: number | null; role_title: string | null; role_context: { location: string; employment_type: string; jd: string } | null; requires_configuration_confirmation: boolean; can_confirm_configuration: boolean; requirements_changed: boolean; can_answer: boolean; no_mandatory_rules: boolean; blocked_rule_count: number; questions: Question[]; answers: { question_id: number; answer: Answer; note?: string | null }[]; notice: string };
+type HistoryRow = { id: number; sequence: number; created_at: string; answers: { question_id: number; answer: Answer; note?: string | null }[] };
+/** A note explains a No or Need to discuss answer for HR ("I can start on 15 April"); Yes needs none. */
+const NOTED: Answer[] = ["no", "need_to_discuss"];
+const NOTE_LIMIT = 1000;
 const options: { value: Answer; label: string }[] = [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }, { value: "need_to_discuss", label: "Need to discuss" }];
 
 /** Candidate answers to the published mandatory questions. Every question must be answered and saved before the candidate can leave the page. */
@@ -22,6 +25,7 @@ export function MandatoryAnswers({ applicationId, onPendingChange, onSubmitted }
   const base = `/applications/${applicationId}`;
   const [data, setData] = useState<View | null>(null);
   const [draft, setDraft] = useState<Record<number, Answer>>({});
+  const [notes, setNotes] = useState<Record<number, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<HistoryRow[] | null>(null);
@@ -30,10 +34,15 @@ export function MandatoryAnswers({ applicationId, onPendingChange, onSubmitted }
   const [leaving, setLeaving] = useState(false);
   const mounted = useRef(false);
   const pending = useRef<{ body: string; key: string } | null>(null);
-  function accept(value: View) { setData(value); setDraft(Object.fromEntries(value.answers.map(item => [item.question_id, item.answer]))); }
+  function accept(value: View) {
+    setData(value); setDraft(Object.fromEntries(value.answers.map(item => [item.question_id, item.answer])));
+    setNotes(Object.fromEntries(value.answers.filter(item => item.note).map(item => [item.question_id, item.note!])));
+  }
+  // The note sent with an answer: only for No / Need to discuss, trimmed, and left out when empty.
+  const noteFor = (id: number) => NOTED.includes(draft[id]) ? (notes[id] ?? "").trim() || null : null;
   const load = useCallback(async () => {
     try { const value = await request<View>(`${base}/mandatory-questions`); if (mounted.current) { accept(value); setError(""); } }
-    catch (e) { if (mounted.current) { setData(null); setDraft({}); setError((e as Error).message); } }
+    catch (e) { if (mounted.current) { setData(null); setDraft({}); setNotes({}); setError((e as Error).message); } }
   }, [base]);
   useEffect(() => { mounted.current = true; const timer = setTimeout(() => void load(), 0); return () => { mounted.current = false; clearTimeout(timer); }; }, [load]);
   useEffect(() => {
@@ -51,9 +60,10 @@ export function MandatoryAnswers({ applicationId, onPendingChange, onSubmitted }
   const questions = data?.questions ?? [];
   const answerable = Boolean(data?.can_answer && data.questionnaire_id && questions.length);
   const saved = Object.fromEntries((data?.answers ?? []).map(item => [item.question_id, item.answer]));
+  const savedNotes = Object.fromEntries((data?.answers ?? []).map(item => [item.question_id, item.note ?? null]));
   const answered = questions.filter(item => draft[item.question_id]).length;
   const unanswered = questions.filter(item => !draft[item.question_id]);
-  const unsaved = questions.some(item => draft[item.question_id] !== saved[item.question_id]);
+  const unsaved = questions.some(item => draft[item.question_id] !== saved[item.question_id] || noteFor(item.question_id) !== (savedNotes[item.question_id] ?? null));
   const savedComplete = questions.every(item => saved[item.question_id]);
   // Unconfirmed requirements also count: the questions only appear after confirming.
   const mustStay = Boolean(data && ((data.requires_configuration_confirmation && data.can_confirm_configuration) || (answerable && (!savedComplete || unsaved))));
@@ -74,7 +84,10 @@ export function MandatoryAnswers({ applicationId, onPendingChange, onSubmitted }
       setError(`Please answer all ${questions.length} questions. ${unanswered.length} still ${unanswered.length === 1 ? "needs" : "need"} an answer.`);
       focusFirstOpen(); return;
     }
-    const body = { configuration_id: data.configuration_id, questionnaire_id: data.questionnaire_id, previous_submission_id: data.previous_submission_id, answers: data.questions.filter(item => draft[item.question_id]).map(item => ({ question_id: item.question_id, answer: draft[item.question_id] })) };
+    const body = { configuration_id: data.configuration_id, questionnaire_id: data.questionnaire_id, previous_submission_id: data.previous_submission_id, answers: data.questions.filter(item => draft[item.question_id]).map(item => {
+      const note = noteFor(item.question_id);
+      return { question_id: item.question_id, answer: draft[item.question_id], ...(note ? { note } : {}) };
+    }) };
     const serialized = JSON.stringify(body);
     if (pending.current?.body !== serialized) pending.current = { body: serialized, key: crypto.randomUUID() };
     setBusy(true); setError("");
@@ -112,6 +125,16 @@ export function MandatoryAnswers({ applicationId, onPendingChange, onSubmitted }
             <div className="clear-left pt-3 sm:pl-10">
               <p className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{item.combination === "all" ? "All conditions for this requirement are needed" : "Any one condition for this requirement is sufficient"} · Condition {item.position}</p>
               <div className="mt-4 flex flex-wrap gap-2">{options.map(option => <label key={option.value} className={cn("relative inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-4 py-2.5 text-sm transition focus-within:ring-2 focus-within:ring-brand-400", draft[item.question_id] === option.value ? "border-brand-500 bg-brand-50 font-semibold text-brand-700" : "border-slate-200 bg-surface text-slate-600 hover:border-brand-200 hover:text-slate-900")}><input type="radio" className="sr-only" name={`question-${item.question_id}`} value={option.value} checked={draft[item.question_id] === option.value} onChange={() => setDraft(value => ({ ...value, [item.question_id]: option.value }))} />{draft[item.question_id] === option.value && <Check aria-hidden className="size-3.5" />}{option.label}</label>)}</div>
+              {NOTED.includes(draft[item.question_id]) && <div className="mt-4">
+                <label htmlFor={`note-${item.question_id}`} className="flex items-baseline justify-between gap-3 text-sm font-medium text-slate-700">
+                  <span>Add a note for HR <span className="font-normal text-slate-500">(optional)</span></span>
+                  <span className="text-xs font-normal tabular-nums text-slate-400">{(notes[item.question_id] ?? "").length}/{NOTE_LIMIT}</span>
+                </label>
+                <textarea id={`note-${item.question_id}`} rows={2} maxLength={NOTE_LIMIT} value={notes[item.question_id] ?? ""}
+                  onChange={event => { const text = event.target.value; setNotes(value => ({ ...value, [item.question_id]: text })); }}
+                  placeholder={draft[item.question_id] === "no" ? "For example: I can start on 15 April, after my notice period." : "What would you like to discuss with HR?"}
+                  className="mt-2 w-full resize-y rounded-2xl border border-slate-200 bg-surface px-4 py-3 text-sm leading-6 text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-brand-300 focus:ring-2 focus:ring-brand-200 disabled:opacity-60 dark:border-white/10 dark:focus:ring-brand-500/30" />
+              </div>}
               {attempted && !draft[item.question_id] && <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-300"><AlertCircle aria-hidden className="size-3.5" />An answer is required</p>}
             </div>
           </fieldset>)}
@@ -119,7 +142,7 @@ export function MandatoryAnswers({ applicationId, onPendingChange, onSubmitted }
         </form>
       </>}
       <button type="button" disabled={busy} onClick={() => void showHistory()} className={buttonClass({ variant: "ghost", size: "sm" })}><History aria-hidden />View answer history</button>
-      {history && <div className="space-y-3">{history.length ? history.map(row => <details key={row.id} className="rounded-xl border border-slate-200/70 p-4"><summary className="cursor-pointer text-sm font-medium">Submission {row.sequence} · {formatDateTime(row.created_at)} · {row.answers.length} answers</summary><ul className="mt-3 space-y-2 text-sm text-slate-500">{row.answers.map(item => <li key={item.question_id}>Question {item.question_id}: {options.find(option => option.value === item.answer)?.label}</li>)}</ul></details>) : <p className="text-sm text-slate-500">No saved answers yet.</p>}</div>}
+      {history && <div className="space-y-3">{history.length ? history.map(row => <details key={row.id} className="rounded-xl border border-slate-200/70 p-4"><summary className="cursor-pointer text-sm font-medium">Submission {row.sequence} · {formatDateTime(row.created_at)} · {row.answers.length} answers</summary><ul className="mt-3 space-y-2 text-sm text-slate-500">{row.answers.map(item => <li key={item.question_id}>Question {item.question_id}: {options.find(option => option.value === item.answer)?.label}{item.note && <span className="block pl-4 text-slate-600">Note: {item.note}</span>}</li>)}</ul></details>) : <p className="text-sm text-slate-500">No saved answers yet.</p>}</div>}
     </div>}
     <Dialog open={leaving} onClose={() => setLeaving(false)} size="sm" icon={<ClipboardList />} title="Please finish your mandatory questions"
       description={data?.requires_configuration_confirmation ? "Confirm your application requirements and answer the questions before leaving. Your application cannot be processed without them."

@@ -3,7 +3,10 @@ from collections import Counter
 
 ANSWER_STATES={"yes":"met","no":"not_met","need_to_discuss":"unknown",None:"unknown"}
 
-def evaluate(rules,items,answers,*,available=True,published=True,consistent=True):
+def evaluate(rules,items,answers,*,available=True,published=True,consistent=True,notes=None):
+    """Met / not met come from the Yes / No / Need to discuss answers only. A candidate's optional note is
+    carried to HR beside its answer and never changes the outcome."""
+    notes=notes or {}
     rows=[]
     for rule in rules:
         group=[item for item in items if item["rule_id"]==rule["rule_id"]]
@@ -30,7 +33,8 @@ def evaluate(rules,items,answers,*,available=True,published=True,consistent=True
         rows.append({"rule_id":rule["rule_id"],"name":rule["name"],"requirement":rule["requirement"],
             "state":state,"reason":reason,"combination":policy,
             "questions":[{"question_id":item["id"],"question":item["question"],"position":item["position"],
-                "answer":answers.get(item["id"]),"condition_state":ANSWER_STATES.get(answers.get(item["id"]),"unknown")} for item in questions]})
+                "answer":answers.get(item["id"]),"note":notes.get(item["id"]),
+                "condition_state":ANSWER_STATES.get(answers.get(item["id"]),"unknown")} for item in questions]})
     counts=Counter(row["state"] for row in rows)
     state=("no_mandatory_checks" if not rows else "not_met" if counts["not_met"] else "unknown" if counts["unknown"] else "met")
     return {"state":state,"counts":{key:counts[key] for key in ("met","not_met","unknown")},"rules":rows,

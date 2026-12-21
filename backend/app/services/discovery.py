@@ -10,7 +10,7 @@ from app.crud import discovery as store, jobs as job_store, vacancies as vacancy
 from app.schemas.candidate_discovery import CandidatePreviewRequest
 from app.schemas.discovery import DiscoveryEvaluationResult, DiscoveryRetrievalResult, FrozenCandidate, MAX_EVALUATION_CANDIDATES
 from app.schemas.matching import MatchingSnapshot, MatchingResult
-from app.services import assistant_attachments, audit, candidate_discovery as retrieval, jobs, scoring
+from app.services import assistant_attachments, audit, candidate_discovery as retrieval, experience, jobs, scoring
 from app.workflows import discovery_graph
 from app.services.document_processing import ProcessingError
 
@@ -20,13 +20,15 @@ CATEGORY_LABELS = {"strong_potential": "Strong potential", "potential_fit": "Pot
 
 
 def scorecard(db, config):
-    criteria = [{"criterion_id": c.id, "name": c.name, "description": c.description, "weight": str(c.weight),
+    criteria = [{"criterion_id": c.id, "name": c.name, "description": c.description, "weight": str(c.weight), "level": c.level,
         "anchors": [{"rating": a.rating, "description": a.description} for a in vacancy_store.anchors(db, c.id)]}
         for c in vacancy_store.criteria(db, config.id)]
+    levels = [{k: band[k] for k in ("level", "min_years", "max_years")} for band in config.levels or []]
     return {"configuration_id": config.id, "source_revision": config.revision, "title": config.title,
         "jd": config.jd, "responsibilities": config.responsibilities, "location": config.location,
         "employment_type": config.employment_type, "work_mode": config.work_mode,
-        "seniority": config.seniority or "", "min_experience_years": config.min_experience_years, "criteria": criteria}
+        "seniority": config.seniority or "", "min_experience_years": config.min_experience_years, "criteria": criteria,
+        **({"levels": levels} if levels else {})}
 
 
 def target(db, actor_id, vacancy_id, configuration_id):
@@ -171,11 +173,20 @@ def freeze_candidate(db, run, person):
     segments = [{"source_id": sid, "segment_key": sources[sid].segment_key,
         "location": sources[sid].location, "text": "\n".join(dict.fromkeys(texts))} for sid, texts in quotes.items()]
     config = run.snapshot["scorecard"]
+    plan = {"criteria": config["criteria"], "seniority": config["seniority"], "min_experience_years": config["min_experience_years"]}
+    if levels := config.get("levels"):
+        # Multi-level vacancies: score each candidate against the level their counted years fall in.
+        employment = [f["fields"] for f in facts if f["category"] == "employment"]
+        years = experience.counted_years(employment)
+        level = experience.place(levels, years)
+        plan = {"criteria": [c for c in config["criteria"] if c.get("level") == level], "seniority": level,
+            "min_experience_years": experience.band(levels, level)["min_years"] or None, "levels": levels,
+            "level": level, "level_source": "experience", "experience_years": years,
+            "internships": experience.internships(employment)}
     try:
         snapshot = MatchingSnapshot(application_id=base["application_id"], document_id=base["document_id"],
             document_version=current["document_version"], extraction_id=base["extraction_id"],
-            configuration_id=run.configuration_id, source_revision=config["source_revision"], criteria=config["criteria"],
-            seniority=config["seniority"], min_experience_years=config["min_experience_years"], evidence=facts, sources=segments,
+            configuration_id=run.configuration_id, source_revision=config["source_revision"], **plan, evidence=facts, sources=segments,
             **{key: run.snapshot[key] for key in ("provider", "model", "base_url", "temperature", "max_tokens", "timeout_seconds")})
     except ValueError:
         return FrozenCandidate(**base, failure_code="source_limit")

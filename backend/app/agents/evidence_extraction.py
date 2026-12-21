@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
 from app.prompts.evidence_extraction import PROMPT, system_prompt, synthetic_example
 from app.prompts.rendering import render_prompt
-from app.schemas.evidence import IDENTITY_FIELDS, Evidence, ExtractionOutput, SourceSupportError, supported_identity, validate_support
+from app.schemas.evidence import IDENTITY_FIELDS, Evidence, ExtractionOutput, SourceSupportError, drop_unsupported, ground_months, supported_identity, validate_support
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +30,10 @@ _SAFE_FIELDS = frozenset(
         "institution",
         "qualification",
         "field",
+        "grade",
+        "employment_type",
+        "start_month",
+        "end_month",
     }
 )
 _SUPPORT_ERRORS = frozenset(
@@ -122,7 +126,17 @@ def extract(context, snapshot, segments, *, provider=None, first_call=1):
         context.check()
         output = ExtractionOutput.model_validate_json(raw)
         evidence = Evidence.model_validate(output.model_dump(exclude=IDENTITY_FIELDS))
+        evidence, removed, total = drop_unsupported(evidence, segments)
+        if removed:
+            # Values are not logged. Many unsupported facts means the reply is not trustworthy as a whole.
+            logger.info("Unsupported facts dropped: document_id=%s removed=%s of %s", snapshot.document_id, removed, total)
+            if removed * 4 > total:
+                raise SourceSupportError("Unsupported source quotation", ["citations"])
         validate_support(evidence, segments)
+        # A month whose date text is not quoted, or that is guessed from a year alone, is dropped, never fails.
+        evidence, months_dropped = ground_months(evidence)
+        if months_dropped:
+            logger.info("Unsupported job months dropped: document_id=%s months=%s", snapshot.document_id, months_dropped)
         identity = supported_identity(output, segments)
         # A wrong or unsupported identity value is dropped, never fails the extraction; values are not logged.
         for field, kept in (("name", identity.name), ("email", identity.email), ("phone", identity.phone)):

@@ -5,7 +5,7 @@ from app.models import Application, EligibilityRule, Questionnaire, Vacancy, Vac
 
 SAFE_FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode",
     "min_cgpa", "min_experience_years",
-    "salary_min", "salary_max", "salary_currency", "salary_period")
+    "salary_min", "salary_max", "salary_currency", "salary_period", "levels")
 
 def published():
     # The stable vacancy title may describe a newer draft: project only the latest APPROVED version.

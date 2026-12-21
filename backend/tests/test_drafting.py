@@ -4,11 +4,12 @@ import pytest
 from pydantic import ValidationError
 from app.agents import vacancy_drafting, interview_drafting
 from app.agents.model_client import ProviderError
-from app.schemas.drafting import DraftSnapshot, VacancyProposal
+from app.schemas.drafting import DraftSnapshot, VacancyProposal, VacancyModelProposal, DraftResult, InterviewProposal, per_level_count, interview_levels, MAX_INTERVIEW_QUESTIONS, MAX_INTERVIEW_TOTAL, DraftRequest
 from app.services.drafting import render_vacancy
 from app.services.llm_calls import safe_validation_errors
-from app.agents.drafting_common import validate, feedback, CitationValidationError
-from app.schemas.drafting import VacancyModelProposal, DraftResult
+from app.agents.drafting_common import validate, feedback, CitationValidationError, question_plan
+from app.prompts.vacancy_drafting import SYSTEM_PROMPT
+from app.prompts import vacancy_drafting as prompts
 
 
 def proposal():
@@ -270,7 +271,83 @@ def test_retired_details_are_absent_from_model_contract_and_historical_reads():
 
 
 def test_prompt_states_staff_experience_years_in_about_role_and_requirements():
-    from app.prompts.vacancy_drafting import SYSTEM_PROMPT
     assert "when staff have stated how many years the role needs, state that exact figure" in SYSTEM_PROMPT
     assert "In about_role, mention it once" in SYSTEM_PROMPT
     assert "In essential_requirements, include one requirement stating it" in SYSTEM_PROMPT
+
+
+def test_fresh_draft_follows_short_brief_not_the_saved_description():
+    assert 'the short staff brief says what this person will actually do' in prompts.SYSTEM_PROMPT
+    assert 'follow the brief, not the usual meaning of the title' in prompts.SYSTEM_PROMPT
+    assert 'usually 8 to 12' in prompts.SYSTEM_PROMPT
+    assert 'do not ask a senior to lead, manage or mentor others unless the short brief says so' in prompts.SYSTEM_PROMPT
+    ctx=SimpleNamespace(check=lambda:None)
+    saved={'title':'AI engineer','seniority':'junior','jd':'Train machine learning models OLDTEXT','responsibilities':'Monitor drift OLDDUTY'}
+    # A fresh draft hides the earlier description, so the model writes from the new short brief.
+    provider=Provider([proposal()]);vacancy_drafting.draft(ctx,snapshot(brief=saved),provider=provider)
+    assert 'OLDTEXT' not in provider.messages[0][1]['content'] and 'OLDDUTY' not in provider.messages[0][1]['content']
+    # Without a short brief the saved description is the only guide, so it stays.
+    provider=Provider([proposal()]);vacancy_drafting.draft(ctx,snapshot(brief=saved,short_brief=''),provider=provider)
+    assert 'OLDTEXT' in provider.messages[0][1]['content']
+
+
+def leveled_snapshot(count=2):
+    anchors=[{'rating':r,'description':f'Rating {r}.'} for r in range(1,5)]
+    criteria=[{'criterion_id':i,'name':name,'description':'Builds APIs.','weight':'50','anchors':anchors,'level':level}
+        for i,name,level in [(11,'API delivery','junior'),(12,'Testing','junior'),(21,'API design','senior'),(22,'Mentoring','senior')]]
+    return snapshot('interview',question_count=count,criteria=criteria,
+        brief={'title':'Backend engineer','seniority':'junior','levels':[{'level':'junior','min_years':0,'max_years':3},{'level':'senior','min_years':3}]})
+
+
+def leveled_question(n,level,ids):
+    return {'question':f'Question {level} {n}?','topic':'APIs','purpose':'Explore delivery.','criterion_ids':ids,'level':level,
+        'expected_indicators':['Explains the approach.'],'follow_ups':[]}
+
+
+def test_multi_level_roles_get_questions_for_each_level_citing_only_that_level():
+    # Senior first from the model; stored junior first, two each.
+    questions=[leveled_question(1,'senior',[21]),leveled_question(2,'senior',[22]),leveled_question(1,'junior',[11]),leveled_question(2,'junior',[11,12])]
+    provider=Provider([{'questions':questions,'assumptions':[]}])
+    result=interview_drafting.draft(SimpleNamespace(check=lambda:None),leveled_snapshot(),provider=provider)
+    assert [q['level'] for q in result['proposal']['questions']]==['junior','junior','senior','senior']
+    prompt=provider.messages[0][1]['content']
+    assert '2 questions for each level: junior, senior (4 in total)' in prompt
+
+
+@pytest.mark.parametrize('questions,error',[
+    # A level is missing its share of questions.
+    ([leveled_question(1,'junior',[11]),leveled_question(2,'junior',[12]),leveled_question(3,'junior',[11]),leveled_question(1,'senior',[21])],'question_count_mismatch'),
+    # A senior question cites a junior criterion.
+    ([leveled_question(1,'junior',[11]),leveled_question(2,'junior',[12]),leveled_question(1,'senior',[11]),leveled_question(2,'senior',[22])],'invalid_criterion_id'),
+    # A question has no level, or one the vacancy does not have.
+    ([leveled_question(1,'junior',[11]),leveled_question(2,'junior',[12]),leveled_question(1,'',[]),leveled_question(2,'senior',[22])],'invalid_level'),
+    ([leveled_question(1,'junior',[11]),leveled_question(2,'junior',[12]),leveled_question(1,'lead',[]),leveled_question(2,'senior',[22])],'invalid_level'),
+])
+def test_multi_level_questions_are_rejected_when_a_level_is_wrong(questions,error):
+    with pytest.raises(ValueError) as caught:
+        validate(InterviewProposal.model_validate({'questions':questions,'assumptions':[]}),leveled_snapshot(),[])
+    assert str(caught.value)==error and feedback(caught.value)==[{'type':error}]
+
+
+def test_single_level_roles_keep_one_set_without_levels():
+    q={**leveled_question(1,'junior',[]),'question':'How would you debug an API?'}
+    checked=validate(InterviewProposal.model_validate({'questions':[q],'assumptions':[]}),snapshot('interview'),[])
+    assert checked.questions[0].level==''
+    assert 'single-level role' in question_plan(snapshot('interview'))
+
+
+def test_per_level_count_keeps_every_level_within_one_call():
+    assert interview_levels(['senior','junior','senior',''])==['junior','senior']
+    assert interview_levels(['junior','junior'])==[] and interview_levels(['',''])==[]
+    assert MAX_INTERVIEW_QUESTIONS==8
+    assert per_level_count(3,['junior','senior'])==3 and per_level_count(8,['junior','senior'])==8
+    assert per_level_count(8,['intern','junior','senior'])==8
+    five=['intern','junior','senior','lead','manager']
+    assert per_level_count(8,five)==MAX_INTERVIEW_TOTAL//5
+    assert per_level_count(7,[])==7 and per_level_count(15,[])==8
+
+
+def test_question_count_is_capped_at_eight_per_level():
+    assert DraftRequest(revision=1,question_count=8).question_count==8
+    with pytest.raises(ValidationError):
+        DraftRequest(revision=1,question_count=9)

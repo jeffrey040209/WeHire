@@ -3,6 +3,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from typing import Literal
+from app.schemas.profile import clean_phone
 from app.schemas.stored_ai import StoredAICompatibility
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -29,10 +30,15 @@ class Citation(Contract):
     quote: str = Field(min_length=2, max_length=4000)
 
 class Fact(Contract):
-    citations: list[Citation] = Field(min_length=1, max_length=8)
+    # A long job can have many bullet points; 20 leaves room while still bounding the output.
+    citations: list[Citation] = Field(min_length=1, max_length=20)
 
 class Skill(Fact):
     name: str = Field(min_length=1, max_length=200)
+
+EmploymentType = Literal["full_time", "part_time", "internship", "contract", "freelance"]
+# A calendar month as YYYY-MM between 1950 and 2099.
+MONTH = r"^(19[5-9][0-9]|20[0-9]{2})-(0[1-9]|1[0-2])$"
 
 class Employment(Fact):
     employer: str | None = Field(default=None, min_length=1, max_length=300)
@@ -40,6 +46,11 @@ class Employment(Fact):
     start_date: str | None = Field(default=None, min_length=1, max_length=100)
     end_date: str | None = Field(default=None, min_length=1, max_length=100)
     description: str | None = Field(default=None, min_length=1, max_length=3000)
+    # Read by the model from any wording or language ("Latihan Industri", "Ogos 2022 - kini"); older results
+    # have none of these keys. Counting years from them is done by code (app.services.experience), never here.
+    employment_type: EmploymentType | None = None
+    start_month: str | None = Field(default=None, pattern=MONTH)
+    end_month: str | None = Field(default=None, pattern=rf"{MONTH[:-1]}|^present$")
 
 class Project(Fact):
     name: str | None = Field(default=None, min_length=1, max_length=300)
@@ -52,6 +63,8 @@ class Education(Fact):
     field: str | None = Field(default=None, min_length=1, max_length=300)
     start_date: str | None = Field(default=None, min_length=1, max_length=100)
     end_date: str | None = Field(default=None, min_length=1, max_length=100)
+    # CGPA/GPA exactly as written ("3.65/4.00"); older results have none. Checked by rules, never scored here.
+    grade: str | None = Field(default=None, min_length=1, max_length=100)
 
 class Evidence(Contract):
     skills: list[Skill] = Field(max_length=100)
@@ -78,6 +91,30 @@ class ExtractionOutput(Evidence):
     candidate_phone: ContactClaim | None = None
 
 IDENTITY_FIELDS = {"candidate_name", "candidate_email", "candidate_phone"}
+
+
+class RelevanceRole(Contract):
+    """The vacancy an extraction's jobs are judged against, frozen when the extraction is queued."""
+    title: str = Field(min_length=1, max_length=200)
+    jd: str = Field(default="", max_length=20000)
+    responsibilities: str = Field(default="", max_length=20000)
+
+
+class JobRelevance(Contract):
+    """Whether one employment entry (numbered from 1 in extraction order) relates to the vacancy."""
+    job: int = Field(ge=1, le=100)
+    relevant: bool
+    reason: str = Field(min_length=1, max_length=300)
+
+
+class RelevanceOutput(Contract):
+    jobs: list[JobRelevance] = Field(max_length=100)
+
+
+def check_relevance(jobs, employment_count):
+    """Every employment entry judged exactly once; anything else is not trusted."""
+    if sorted(item.job for item in jobs) != list(range(1, employment_count + 1)):
+        raise ValueError("Relevance must cover each job once")
 
 @dataclass(frozen=True)
 class CandidateIdentity:
@@ -108,6 +145,9 @@ class ExtractionSnapshot(Contract, StoredAICompatibility):
     parse_timeout: int = Field(ge=6, le=30)
     vision_enabled: bool = False
     ocr_max_pages: int = Field(default=5, ge=1, le=20)
+    # Set when the vacancy has levels or a minimum years: each job is then judged relevant or not, so only
+    # relevant experience places the level. Older snapshots have none.
+    relevance_role: RelevanceRole | None = None
 
 class ExtractionResult(Contract, StoredAICompatibility):
     document_id: int
@@ -124,12 +164,17 @@ class ExtractionResult(Contract, StoredAICompatibility):
     candidate_name: str | None = Field(default=None, min_length=2, max_length=120)
     candidate_email: str | None = Field(default=None, max_length=254)
     candidate_phone: str | None = Field(default=None, max_length=32)
+    # One entry per employment fact when the relevance step ran and passed; None otherwise (older results,
+    # vacancies without levels or a minimum years, or a failed relevance call), so total years are used.
+    experience_relevance: list[JobRelevance] | None = Field(default=None, max_length=100)
     model_calls: int = Field(gt=0)
     superseded_at_completion: bool = False
 
     @model_validator(mode="after")
     def supported(self):
         validate_support(self.evidence, self.segments)
+        if self.experience_relevance is not None:
+            check_relevance(self.experience_relevance, len(self.evidence.employment))
         if self.candidate_name and not any(name_key(self.candidate_name) in name_key(s.text) for s in self.segments):
             raise ValueError("Candidate name not in source")
         if self.candidate_email and not any(self.candidate_email in name_key(s.text) for s in self.segments):
@@ -194,7 +239,6 @@ def supported_email(claim, segments):
 def supported_phone(claim, segments):
     """The model's contact number in the stored format (+60 11-7220 5882) when its digits appear together
     in its cited quotation; else None."""
-    from app.schemas.profile import clean_phone
     if claim is None:
         return None
     value = normal(claim.value)
@@ -211,11 +255,65 @@ def supported_identity(output, segments):
         supported_email(output.candidate_email, segments), supported_phone(output.candidate_phone, segments))
 
 
+def _year_written(month, text):
+    """The month's year appears in its date text, in full or as two digits ("08/22")."""
+    year = month[:4]
+    return bool(re.search(rf"(?<!\d)({year}|{year[2:]})(?!\d)", text))
+
+
+def ground_months(evidence):
+    """Keep a model-read start_month/end_month only when the date text it came from is quoted in that job's
+    citations, names more than a year, and (for a calendar month) shows its year. Otherwise the month is
+    dropped, never guessed; years are then counted from the date text by the older rules, or not at all.
+    Returns the evidence and how many months were dropped."""
+    jobs, dropped = [], 0
+    for job in evidence.employment:
+        quoted = " ".join(name_key(c.quote) for c in job.citations)
+        update = {}
+        for month_field, text_field in (("start_month", "start_date"), ("end_month", "end_date")):
+            month, text = getattr(job, month_field), getattr(job, text_field)
+            if month is None:
+                continue
+            key = name_key(text or "")
+            year_only = bool(re.fullmatch(r"\W*\d{4}\W*", key))
+            # "present" comes from wording such as "Present", "kini" or "to date", never from a dated end.
+            wrong = bool(re.search(r"(?<!\d)(19|20)\d{2}(?!\d)", key)) if month == "present" else year_only or not _year_written(month, key)
+            if not key or key not in quoted or wrong:
+                update[month_field] = None
+                dropped += 1
+        jobs.append(job.model_copy(update=update) if update else job)
+    return evidence.model_copy(update={"employment": jobs}), dropped
+
+
 class SourceSupportError(ValueError):
     """A static reason and code-owned field location; no resume values."""
     def __init__(self, reason, path):
         super().__init__(reason)
         self.path = path
+
+
+def drop_unsupported(evidence, segments):
+    """Remove citations whose quotation is not in its cited segment, then facts left with no citation.
+
+    One misquoted line should not discard a whole resume, and an unverified quotation is never kept.
+    Returns the cleaned evidence, the number of facts removed and the number of facts returned.
+    """
+    sources = {s.key: normal(s.text) for s in segments}
+    def supported(ref):
+        quote = normal(ref.quote)
+        return bool(quote) and quote in sources.get(ref.segment_key, "")
+    kept, removed, total = {}, 0, 0
+    for kind in ("skills", "employment", "projects", "education"):
+        facts = []
+        for fact in getattr(evidence, kind):
+            total += 1
+            good = [ref for ref in fact.citations if supported(ref)]
+            if good:
+                facts.append(fact.model_copy(update={"citations": good}))
+            else:
+                removed += 1
+        kept[kind] = facts
+    return evidence.model_copy(update=kept), removed, total
 
 
 def validate_support(evidence, segments):

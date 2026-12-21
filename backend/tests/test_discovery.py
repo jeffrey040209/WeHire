@@ -9,15 +9,21 @@ from test_jobs_postgresql import queue  # noqa: F401
 from test_admin_concurrency import isolated_admin_engine  # noqa: F401
 from test_candidate_discovery import setup as models, extract, target, seed_historical
 from test_evidence_postgresql import mock, claim, context
-from app.crud import jobs as job_store
+from app.crud import jobs as job_store, documents
 from app.models import (Application, ScreeningResult, VacancyAssignment, User, UserRole, Role, Document,
     ProcessingJob, LLMCall, VacancyConfiguration)
 from app.models.discovery import CandidateDiscoveryRun, CandidateDiscoveryResult
 from app.schemas.discovery import DiscoveryTask, DiscoveryRetrievalResult
 from app.schemas.matching import MatchingSnapshot
-from app.services import discovery, jobs
+from app.services import discovery, jobs, vacancies
 from app.agents.model_client import ProviderError
 from app.workers.process_jobs import Worker
+from fastapi.testclient import TestClient
+from app.main import app
+from test_vacancies import seed_scorecard
+from app.agents import model_client
+from app.models import CandidateEvidence, EvidenceSource
+from sqlalchemy.exc import IntegrityError
 
 
 def prepare(q, monkeypatch):
@@ -130,7 +136,6 @@ def test_failed_evaluation_is_separate_and_refresh_starts_new_run(queue, monkeyp
 
 
 def test_source_change_before_call_is_unavailable_and_old_results_are_stale(queue, monkeypatch):
-    from app.crud import documents
     q = queue; case = prepare(q, monkeypatch); assert case.worker.tick()
     with q.sessions() as db:
         documents.add(db, case.case.app, case.case.config, case.case.candidate, "new.pdf", "pdf", "application/pdf",
@@ -186,8 +191,6 @@ def test_evaluation_retry_lease_fencing_and_no_duplicate_result(queue, monkeypat
 
 
 def test_scoped_apis_csrf_reload_and_category_filter(queue, monkeypatch):
-    from fastapi.testclient import TestClient
-    from app.main import app
     q = queue; case = prepare(q, monkeypatch); assert case.worker.tick(); rate(q, case, monkeypatch)
     with TestClient(app) as client:
         origin = {"Origin": "http://localhost:3012"}
@@ -241,8 +244,6 @@ def test_exhausted_transient_evaluation_has_two_accounted_calls_and_no_fit_label
 
 
 def test_new_approved_configuration_marks_previous_run_stale_and_queues_once(queue, monkeypatch):
-    from app.services import vacancies
-    from test_vacancies import seed_scorecard
     q = queue; case = prepare(q, monkeypatch); assert case.worker.tick(); rate(q, case, monkeypatch)
     with q.sessions() as db:
         vacancy = vacancies.scoped(db, case.vid, q.user_id, lock=True)
@@ -256,8 +257,6 @@ def test_new_approved_configuration_marks_previous_run_stale_and_queues_once(que
 
 
 def test_source_change_during_provider_call_disallows_publishing_fresh_score(queue, monkeypatch):
-    from app.agents import model_client
-    from app.crud import documents
     q = queue; case = prepare(q, monkeypatch); assert case.worker.tick()
     with q.sessions() as db:
         frozen = discovery.store.results(db, case.rid)[0]
@@ -321,7 +320,6 @@ def test_discovery_disabled_never_queues_new_approval_or_refresh(queue, monkeypa
 
 
 def test_resume_assessment_claims_are_not_model_inputs(queue, monkeypatch):
-    from app.models import CandidateEvidence, EvidenceSource
     q = queue; case = prepare(q, monkeypatch)
     with q.sessions() as db:
         source = EvidenceSource(extraction_id=case.case.extraction, segment_key="s000002", location="pdf/page/2",
@@ -349,7 +347,6 @@ def test_disabled_queued_discovery_stops_without_model_calls(queue, monkeypatch)
 
 
 def test_database_position_bounds_cannot_be_bypassed(queue, monkeypatch):
-    from sqlalchemy.exc import IntegrityError
     q = queue; case = prepare(q, monkeypatch); assert case.worker.tick()
     with q.sessions() as db:
         row = discovery.store.results(db, case.rid)[0]

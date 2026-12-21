@@ -9,7 +9,7 @@ from app.core.permissions import require_staff
 from app.core.security import AuthContext, require_csrf
 from app.crud import vacancies as store
 from app.db.session import get_db_session
-from app.schemas.vacancy import CloneInput, CreateVacancyInput, RevisionInput, UpdateRoleBriefInput
+from app.schemas.vacancy import ChangeTypeInput, CloneInput, CreateVacancyInput, RevisionInput, UpdateRoleBriefInput
 from app.services import vacancies as service
 
 router = APIRouter(prefix="/staff/vacancies", tags=["vacancies"], dependencies=[Depends(require_staff)])
@@ -68,6 +68,12 @@ def discard(vacancy_id: RecordId, version_id: RecordId, payload: RevisionInput,
             auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):
     vacancy = locked(vacancy_id, db, auth)
     return call(service.discard, db, vacancy, call(service.get_version, db, vacancy, version_id), payload.revision, actor_id=auth.user.id)
+
+
+@router.post("/{vacancy_id}/type")
+def change_type(vacancy_id: RecordId, payload: ChangeTypeInput, auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):
+    """Switch internal/external before any application or resume has come in."""
+    return call(service.change_type, db, locked(vacancy_id, db, auth), auth.user.id, payload.is_external)
 
 
 @router.post("/{vacancy_id}/archive")

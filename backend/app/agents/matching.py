@@ -7,6 +7,7 @@ from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
 from app.prompts.matching import SYSTEM_PROMPT, PROMPT, response_template
 from app.prompts.rendering import render_prompt
 from app.schemas.matching import MatchingOutput, MatchingResult, validate_support
+from app.services.experience import range_text
 
 logger = logging.getLogger(__name__)
 SAFE_FIELDS = {
@@ -50,6 +51,21 @@ def safe_feedback(error):
     ]
 
 
+def level_context(snapshot):
+    """One line on a multi-level vacancy: its levels and why this candidate is scored at one of them."""
+    if not snapshot.level:
+        return "one level only"
+    levels = "; ".join(f"{band['level']} ({range_text(band)})" for band in snapshot.levels)
+    if snapshot.experience_years is None:
+        years = "no clearly dated jobs"
+    elif snapshot.relevant_years is not None:
+        years = f"{snapshot.relevant_years} years of relevant experience ({snapshot.experience_years} counted in total)"
+    else:
+        years = f"{snapshot.experience_years} counted years"
+    why = "chosen by staff" if snapshot.level_source == "staff" else f"placed by {years}"
+    return f"{levels}. This candidate is scored as {snapshot.level}, {why}."
+
+
 def run(context, snapshot, *, provider=None, system_prompt=SYSTEM_PROMPT, agent_name="matching"):
     provider = provider or AlibabaProvider()
     content = render_prompt(
@@ -61,6 +77,7 @@ def run(context, snapshot, *, provider=None, system_prompt=SYSTEM_PROMPT, agent_
             if snapshot.min_experience_years is None
             else snapshot.min_experience_years
         ),
+        level_context=level_context(snapshot),
         criteria=[c.model_dump(mode="json") for c in snapshot.criteria],
         evidence=[e.model_dump() for e in snapshot.evidence],
         sources=[s.model_dump() for s in snapshot.sources],

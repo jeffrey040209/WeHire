@@ -196,10 +196,13 @@ def on_brief(db,vacancy,configuration,actor_id):
     safe_advance(db,run)
 
 
-def on_approval(db,vacancy,configuration,actor_id):
+def on_approval(db,vacancy,configuration,actor_id,*,interview_job_id=None):
+    """interview_job_id: interview questions already copied onto this version, so none are drafted."""
     run=store.by_scope(db,f'vacancy:{configuration.id}')
     if not enabled() and run is None:return
     run=run or new(db,'vacancy',vacancy.id,configuration.id,actor_id)
+    if interview_job_id:
+        _persistence.assign_value(run, ('state',), {**run.state, 'interview_job_id': interview_job_id})
     options=run.state.get('options')
     if options and ((options['draft_vacancy'] and not run.state.get('draft_applied')) or
                     (options.get('salary') and not run.state.get('salary_resolved'))):

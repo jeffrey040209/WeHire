@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.permissions import require_staff
 from app.core.security import AuthContext, require_csrf
 from app.db.session import get_db_session
-from app.schemas.review import RecommendationRequest, DecisionRequest
+from app.schemas.review import RecommendationRequest, DecisionRequest, LevelRequest
 from app.schemas.quality import QualityRequest
 from app.services import review, jobs, documents, eligibility, quality
 
@@ -95,6 +95,18 @@ def validate(
         payload,
         idempotency_key,
     )
+
+
+@router.post("/staff/applications/{application_id}/level", status_code=202)
+def change_level(
+    application_id: Identifier,
+    payload: LevelRequest,
+    idempotency_key: Key,
+    auth: AuthContext = Depends(mutation),
+    db: Session = Depends(get_db_session),
+):
+    """Score a multi-level application against another level the vacancy hires for."""
+    return call(review.change_level, db, auth, application_id, payload, idempotency_key)
 
 
 @router.post("/staff/applications/{application_id}/decisions")

@@ -16,8 +16,10 @@ from app.core.datetime_display import display_datetime
 from app.core.security import now, verify_password
 from app.db.soft_delete import soft_delete
 from app.main import app
-from app.models import Administrator, AdminSetup, Application, User, UserRole, VacancyAssignment
+from app.models import Administrator, AdminSetup, Application, User, UserRole, VacancyAssignment, ProcessingJob
 from app.crud import application_overview
+from app.models.drafting import InterviewQuestionSet
+from app.services import vacancies as vacancy_service
 
 SETUP_TOKEN = "synthetic-private-bootstrap-key-for-tests-only"
 
@@ -301,8 +303,6 @@ def test_assignment_listing_never_looks_up_candidate_application(administrator, 
 
 
 def test_admin_vacancy_overview_is_read_only_and_unscoped(administrator):
-    from app.models import ProcessingJob
-    from app.models.drafting import InterviewQuestionSet
     h = administrator
     vacancy = h.client.post("/admin/vacancies", headers=h.headers, json={"title": "Overview role"}).json()
     data = h.client.get(f"/admin/vacancies/{vacancy['id']}/overview")
@@ -331,7 +331,6 @@ def test_admin_vacancy_overview_is_read_only_and_unscoped(administrator):
 
 def test_staff_archived_vacancies_are_hidden_unless_archived_are_included(administrator):
     h = administrator
-    from app.services import vacancies as vacancy_service
     identifier = h.client.post("/admin/vacancies", headers=h.headers, json={"title": "Read-only vacancy"}).json()["id"]
     listed = lambda query="": [row["id"] for row in h.client.get(f"/admin/vacancies{query}").json()["items"]]
     count = lambda: h.client.get("/admin/summary").json()["vacancies"]

@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 from email_validator import EmailNotValidError
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import BaseModel, Field, SecretStr
+from xlsxwriter import Workbook
 
 from app.core.datetime_display import display_datetime
 from app.schemas.profile import full_name
@@ -311,7 +312,6 @@ def csv_cell(value):
 
 
 def application_workbook(sections):
-    from xlsxwriter import Workbook
 
     output = BytesIO()
     with Workbook(output, {"in_memory": True}) as workbook:

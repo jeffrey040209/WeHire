@@ -6,21 +6,19 @@ import json
 from types import SimpleNamespace
 import pytest
 from PIL import Image,ImageDraw
-from pydantic import ValidationError
+from pydantic import ValidationError, SecretStr
 from test_documents import docx,pdf,text_pdf,setup,upload
 from test_auth import harness,ORIGIN  # noqa: F401
-from app.agents.evidence_extraction import extract
+from app.agents.evidence_extraction import extract, validation_feedback
 from app.agents.model_client import ProviderError
 from app.agents.resume_ocr import transcribe
-from app.schemas.evidence import Evidence,ExtractionOutput,ExtractionSnapshot,SourceSegment,validate_support
+from app.schemas.evidence import Evidence, ExtractionOutput, ExtractionSnapshot, SourceSegment, validate_support, ExtractionResult
 from app.services.document_parser import parse
 from app.services.document_processing import parse_original,render_page
 from app.services import evidence as service
 from pypdf import PdfWriter, PdfReader
-from pydantic import SecretStr
-from app.agents.evidence_extraction import validation_feedback
-from app.schemas.evidence import ExtractionResult
 from app.prompts.evidence_extraction import synthetic_example, system_prompt
+import logging
 
 LIMITS={"kind":"pdf","max_bytes":10485760,"max_pages":200,"max_uncompressed":20971520,"max_chars":200000}
 
@@ -171,10 +169,13 @@ def test_blank_technology_feedback_identifies_list_item():
 
 def test_paraphrased_descriptions_pass_both_validation_layers():
     example=synthetic_example()
-    segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text=example["segments"][0]["text"])]
+    segments=[SourceSegment(key=s["key"],location="pdf/page/1",page=1,text=s["text"]) for s in example["segments"]]
     provider=Provider(json.dumps(example["output"]))
     evidence,calls,identity=extract(SimpleNamespace(check=lambda:None),snapshot(),segments,provider=provider)
     assert calls==1 and identity.name is identity.email is identity.phone is None and evidence.projects[0].description=="Developed a Python-based chatbot."
+    # The example job's months come from date text quoted in its citation, so they are kept.
+    job=evidence.employment[0]
+    assert (job.employment_type,job.start_month,job.end_month)==("internship","2022-08","present")
     result=ExtractionResult(**snapshot().model_dump(include={"document_id","document_version","application_id",
         "configuration_id","source_revision","parser_version","provider","model"}),
         segments=segments,evidence=evidence,model_calls=calls)
@@ -280,7 +281,6 @@ def test_resume_name_is_kept_apart_from_evidence_and_must_be_on_the_resume():
 
 
 def test_only_external_applications_take_the_resume_name(monkeypatch):
-    from app.services import evidence as service
     events=[]
     monkeypatch.setattr(service.audit,"record",lambda db,action,**kw:events.append(action))
     job=SimpleNamespace(application_id=7,requested_by_id=2,vacancy_id=3,id=11)
@@ -299,3 +299,31 @@ def test_only_external_applications_take_the_resume_name(monkeypatch):
     app=run(external(),candidate_name=None)
     assert app.external_name=="Alex CV v3" and app.external_email=="alex@example.com"
     assert len(events)==2
+
+
+def test_one_misquoted_fact_is_dropped_not_the_whole_resume(caplog):
+    caplog.set_level(logging.INFO)
+    context=SimpleNamespace(check=lambda:None)
+    text="Python developer. JavaScript. SQL. Docker. Built FastAPI services."
+    segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text=text)]
+    cite=lambda quote:[{"segment_key":"s000001","quote":quote}]
+    result={"skills":[{"name":name,"citations":cite(name)} for name in ("Python","JavaScript","SQL","Docker")]
+        +[{"name":"Kubernetes","citations":cite("Kubernetes")}],
+        "employment":[],"projects":[{"name":"API","description":"Built APIs.","technologies":[],
+            "citations":cite("Built FastAPI services")+cite("NOT_IN_SOURCE")}],"education":[]}
+    evidence,calls,_=extract(context,snapshot(),segments,provider=Provider(json.dumps(result)))
+    assert [s.name for s in evidence.skills]==["Python","JavaScript","SQL","Docker"]
+    # A fact keeps its supported quotations; the unsupported one is removed.
+    assert [c.quote for c in evidence.projects[0].citations]==["Built FastAPI services"]
+    assert "removed=1 of 6" in caplog.text and "Kubernetes" not in caplog.text
+
+
+def test_many_misquoted_facts_still_fail_the_extraction():
+    context=SimpleNamespace(check=lambda:None)
+    segments=[SourceSegment(key="s000001",location="pdf/page/1",page=1,text="Python developer")]
+    result={"skills":[{"name":"Python","citations":[{"segment_key":"s000001","quote":"Python"}]}]
+        +[{"name":f"Made up {n}","citations":[{"segment_key":"s000001","quote":f"Invented {n}"}]} for n in range(3)],
+        "employment":[],"projects":[],"education":[]}
+    with pytest.raises(ProviderError) as failure:
+        extract(context,snapshot(),segments,provider=Provider(json.dumps(result)))
+    assert failure.value.code=="invalid_model_output"

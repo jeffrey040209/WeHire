@@ -2,14 +2,25 @@ from app.crud import evidence as _persistence
 from app.services import recruitment_pipeline
 """Assigned-staff extraction, immutable sources and fenced, atomic completion."""
 import json
-from app.agents import evidence_extraction, resume_ocr
-from app.agents.model_client import configured
+import logging
+from app.agents import evidence_extraction, experience_relevance, resume_ocr
+from app.agents.model_client import ProviderError, configured
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import documents as documents_store, evidence as store, jobs as job_store
-from app.schemas.evidence import ExtractionResult, ExtractionSnapshot, SourceSegment
-from app.services import audit, documents, jobs
+from app.schemas.evidence import ExtractionResult, ExtractionSnapshot, RelevanceRole, SourceSegment
+from app.services import audit, candidate_discovery, documents, jobs
 from app.services.document_processing import ProcessingError, parse_original, render_page
+
+logger = logging.getLogger(__name__)
+
+
+def relevance_role(config):
+    """The role each job is judged against, only when relevant years are used: to place a level or to check
+    a minimum years. Other vacancies skip the call."""
+    if not (config.levels or config.min_experience_years):
+        return None
+    return RelevanceRole(title=config.title, jd=config.jd or "", responsibilities=config.responsibilities or "")
 
 
 def source(db, auth, application_id, document_id, *, lock=False):
@@ -57,7 +68,7 @@ def enqueue(db, auth, application_id, document_id, key,*,commit=True):
         max_bytes=settings.resume_max_bytes,max_pages=settings.resume_max_pages,
         max_uncompressed=settings.resume_docx_max_uncompressed_bytes,max_chars=settings.resume_text_max_chars,
         parse_timeout=settings.resume_validation_timeout_seconds,vision_enabled=settings.resume_vision_enabled,
-        ocr_max_pages=settings.resume_ocr_max_pages)
+        ocr_max_pages=settings.resume_ocr_max_pages,relevance_role=relevance_role(config))
     job,created=job_store.insert_once(db,{"requested_by_id":auth.user.id,"vacancy_id":application.vacancy_id,
         "application_id":application.id,"task_type":"resume.extract","payload":snapshot.model_dump(mode="json"),
         "payload_hash":fingerprint,"idempotency_hash":jobs.digest(key),"max_attempts":settings.job_max_attempts,
@@ -126,11 +137,20 @@ def process(context,snapshot):
     if not segments:raise ProcessingError("no_source_text")
     if sum(len(s.text)+2 for s in segments)>snapshot.max_chars+2:raise ProcessingError("source_limit")
     extracted,count,identity=evidence_extraction.extract(context,snapshot,segments,first_call=calls+1)
+    calls+=count
     context.check()
+    relevance=None
+    if snapshot.relevance_role is not None and extracted.employment:
+        calls+=1
+        try:relevance=experience_relevance.judge(context,snapshot,extracted.employment,call_number=calls)
+        except ProviderError as error:
+            # Not fatal: without a judgment the level and minimum years use total counted years.
+            logger.warning("Experience relevance unavailable: document_id=%s code=%s",snapshot.document_id,error.code)
+        context.check()
     return ExtractionResult(**snapshot.model_dump(include={"document_id","document_version","application_id","configuration_id",
         "source_revision","parser_version","provider","model"}),
         segments=segments,evidence=extracted,candidate_name=identity.name,candidate_email=identity.email,
-        candidate_phone=identity.phone,model_calls=calls+count).model_dump(mode="json")
+        candidate_phone=identity.phone,experience_relevance=relevance,model_calls=calls).model_dump(mode="json")
 
 
 def finish(db,job,data):
@@ -153,7 +173,6 @@ def finish(db,job,data):
     extraction = store.add(db,job,result)
     label_external(db,job,result)
     if not result.superseded_at_completion and documents.owned(db, job.application_id, job.requested_by_id, staff=True).candidate_user_id is not None:
-        from app.services import candidate_discovery
         candidate_discovery.enqueue(db, job.requested_by_id, extraction.id, f"candidate-index:extraction:{extraction.id}")
     audit.record(db,"resume.evidence_saved",actor_id=job.requested_by_id,vacancy_id=job.vacancy_id,
         application_id=job.application_id,configuration_id=snapshot.configuration_id,job_id=job.id,

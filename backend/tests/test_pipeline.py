@@ -3,13 +3,12 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select,func
 from test_auth import harness
-from test_vacancies import created,headers
+from test_vacancies import created, headers, brief
 from test_matching_api import setup as resume_setup
-from app.models import RecruitmentRun,GraphCheckpoint,ProcessingJob
-from app.services import recruitment_pipeline as pipeline,jobs
+from app.models import RecruitmentRun, GraphCheckpoint, ProcessingJob, Application, VacancyConfiguration, Document, ScreeningResult, ScreeningValidation
+from app.services import recruitment_pipeline as pipeline, jobs, drafting, salary, discovery, application_context, matching, review, quality, candidate_discovery, vacancies, scorecards, questionnaires
 from app.crud import jobs as job_store
 from pydantic import SecretStr
-from app.services import drafting, salary, discovery
 from app.schemas.drafting import ReviewRequest, DraftRequest
 from test_drafting_postgresql import setup, auth, model
 from test_drafting import proposal
@@ -20,6 +19,8 @@ from app.agents.model_client import AlibabaProvider
 from app.tools.tavily_search import TavilySearch
 from concurrent.futures import ThreadPoolExecutor
 from app.api.routes.pipeline import resume
+import json
+from threading import Barrier
 
 
 def test_vacancy_graph_checkpoint_and_replay(harness,monkeypatch):
@@ -45,9 +46,7 @@ from test_admin_concurrency import isolated_admin_engine  # noqa: F401
 from test_evidence_postgresql import prepare as prepare_resume,mock
 from test_evidence import output
 from test_matching_postgresql import response
-from app.models import Application,VacancyConfiguration,Document,ScreeningResult,ScreeningValidation
 from app.schemas.matching import MatchingSnapshot
-from app.services import application_context,matching,review,quality,candidate_discovery
 from app.workers.process_jobs import Worker
 
 
@@ -103,11 +102,9 @@ def test_upload_graph_extract_match_and_atomic_checkpoint(queue,monkeypatch):
         pipeline.advance(db,run);db.rollback()
         assert db.scalar(select(func.count()).select_from(ProcessingJob))==count
 
-from app.services import vacancies,scorecards,questionnaires
 from app.schemas.vacancy import RoleBriefInput
 from app.schemas.scorecard import ApplyRequest
 from app.schemas.questionnaire import PublishRequest
-from test_vacancies import brief
 from test_scorecards import output as scorecard_output
 
 @pytest.mark.parametrize('with_rules',[False,True])
@@ -354,8 +351,6 @@ def test_manual_vacancy_interview_dispatch_uses_default_count(monkeypatch):
 @pytest.mark.parametrize("publish_first", [False, True])
 def test_approved_questions_run_on_two_workers_before_either_review(queue, monkeypatch, publish_first):
     """Both model calls overlap; review order cannot lose or regenerate a sibling."""
-    import json
-    from threading import Barrier
     q = queue
     q.settings.recruitment_automation_enabled = True
     q.settings.llm_api_key = SecretStr('synthetic-key')

@@ -11,12 +11,13 @@ from app.core.security import now
 from app.crud import vacancies as store
 from app.crud import scorecards as scorecard_store, jobs as job_store
 from app.crud.application_overview import open_application_count
-from app.services import audit
+from app.services import audit, discovery, drafting
 from app.schemas.vacancy import ConfigurationInput, UpdateRoleBriefInput
 
 FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode",
           "min_cgpa", "min_experience_years",
-          "salary_min", "salary_max", "salary_currency", "salary_period", "missing_evidence_policy")
+          "salary_min", "salary_max", "salary_currency", "salary_period", "levels", "posted_title", "ad_url",
+          "missing_evidence_policy")
 
 
 class VacancyError(Exception):
@@ -62,7 +63,7 @@ def points(weight: Decimal, rating: int) -> Decimal:
 def content(db, record):
     return {**{name: getattr(record, name) for name in FIELDS},
         "mandatory_rules": [{"name": r.name, "requirement": r.requirement} for r in store.rules(db, record.id)],
-        "criteria": [{"name": c.name, "description": c.description, "weight": c.weight,
+        "criteria": [{"name": c.name, "description": c.description, "weight": c.weight, "level": c.level,
             "anchors": [{"rating": a.rating, "description": a.description} for a in store.anchors(db, c.id)]}
             for c in store.criteria(db, record.id)]}
 
@@ -71,9 +72,36 @@ BRIEF_FIELDS = FIELDS[:-1]
 # Optional fields: work mode and the advertised salary range never block approval.
 REQUIRED_BRIEF_FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type")
 SALARY_FIELDS = ("salary_min", "salary_max", "salary_currency", "salary_period")
-# Role context that scorecards are built from. Pay is advertised information, not an evaluation input,
-# so editing it keeps an existing scorecard.
-CONTEXT_FIELDS = tuple(field for field in BRIEF_FIELDS if field not in SALARY_FIELDS)
+# Role context that scorecards are built from. Pay and the advertised title/link are not evaluation
+# inputs, so editing them keeps an existing scorecard.
+CONTEXT_FIELDS = tuple(field for field in BRIEF_FIELDS if field not in (*SALARY_FIELDS, "posted_title", "ad_url"))
+
+
+def context_value(key, value):
+    """A role-context value as scorecards see it: level bands without their pay."""
+    if key == "levels":
+        return [{k: v for k, v in dict(band).items() if k not in ("salary_min", "salary_max")} for band in value or []]
+    return value
+
+
+def same_context(record, values):
+    return all(context_value(key, getattr(record, key)) == context_value(key, values[key]) for key in CONTEXT_FIELDS if key in values)
+
+
+def with_levels(values):
+    """Multi-level briefs keep the single-level fields filled from their bands, so everything that reads
+    one seniority, minimum years or pay range still works: the most junior level and the overall pay."""
+    levels = values.get("levels") or []
+    if not levels:
+        return values
+    lows = [band["salary_min"] for band in levels if band.get("salary_min") is not None]
+    highs = [band["salary_max"] for band in levels if band.get("salary_max") is not None]
+    return {**values, "seniority": levels[0]["level"], "min_experience_years": levels[0]["min_years"] or None,
+        "salary_min": min(lows) if lows else None, "salary_max": max(highs) if highs else None}
+
+
+def level_names(levels):
+    return [band["level"] for band in levels or []]
 
 
 def brief_errors(data):
@@ -84,9 +112,21 @@ def scorecard_errors(data):
     errors = []
     if not data["criteria"]:
         errors.append("Awaiting AI scorecard generation")
-    total = sum((c["weight"] for c in data["criteria"]), Decimal("0"))
-    if total != Decimal("100"):
-        errors.append("Criterion weights must total exactly 100%")
+    names = level_names(data.get("levels"))
+    if names:
+        # One scorecard per level: each level needs criteria whose weights total exactly 100%.
+        if data["criteria"] and {c.get("level", "") for c in data["criteria"]} != set(names):
+            errors.append("Each level needs its own scorecard; generate the scorecard again")
+        for name in names:
+            total = sum((c["weight"] for c in data["criteria"] if c.get("level") == name), Decimal("0"))
+            if data["criteria"] and total != Decimal("100"):
+                errors.append(f"{name.title()} criterion weights must total exactly 100%")
+    else:
+        if any(c.get("level") for c in data["criteria"]):
+            errors.append("This scorecard was made for several levels; generate the scorecard again")
+        total = sum((c["weight"] for c in data["criteria"]), Decimal("0"))
+        if total != Decimal("100"):
+            errors.append("Criterion weights must total exactly 100%")
     for criterion in data["criteria"]:
         if not criterion["description"].strip():
             errors.append(f"Describe criterion: {criterion['name']}")
@@ -103,7 +143,12 @@ def version_view(db, record):
     data = content(db, record)
     brief_checks, scorecard_checks = brief_errors(data), scorecard_errors(data)
     scorecard_state = "awaiting_generation" if not data["criteria"] else "needs_review" if scorecard_checks else "ready"
+    names = level_names(data["levels"])
     total = sum((c["weight"] for c in data["criteria"]), Decimal("0"))
+    # Each level's weights total 100%, so show the allocation of one scorecard (the lowest one shown).
+    level_totals = {name: str(sum((c["weight"] for c in data["criteria"] if c["level"] == name), Decimal("0"))) for name in names}
+    if names:
+        total = min((Decimal(value) for value in level_totals.values()), default=Decimal("0"))
     for criterion in data["criteria"]:
         for anchor in criterion["anchors"]:
             anchor["points"] = str(points(criterion["weight"], anchor["rating"]))
@@ -113,11 +158,11 @@ def version_view(db, record):
     if receipt:
         job = job_store.get(db, receipt.job_id)
         result = job_store.result(db, receipt.job_id)
-        if job and result and all(getattr(record, k) == v for k, v in job.payload["brief"].items() if k in CONTEXT_FIELDS):
+        if job and result and same_context(record, job.payload["brief"]):
             provenance = {**result.data, "job_id": job.id, "applied_by": receipt.applied_by,
                           "applied_revision": receipt.applied_revision}
     return {"generation_provenance": provenance, "id": record.id, "version": record.version, "revision": record.revision, "status": record.status,
-        **data, "weight_total": str(total), "approval_errors": brief_checks + scorecard_checks,
+        **data, "weight_total": str(total), "level_weight_totals": level_totals, "approval_errors": brief_checks + scorecard_checks,
         "role_brief_errors": brief_checks, "scorecard_errors": scorecard_checks,
         "scorecard_state": scorecard_state, "scorecard_generation_available": True,
         "rating_to_points": "weight × rating / 4; round half-up to 2 decimal places per criterion; sum rounded points",
@@ -126,7 +171,8 @@ def version_view(db, record):
         **{key: display_datetime(getattr(record, key)) for key in ("approved_at", "created_at", "updated_at", "deleted_at")}}
 
 
-CARD_FIELDS = ("seniority", "location", "employment_type", "work_mode", "min_experience_years", *SALARY_FIELDS)
+CARD_FIELDS = ("seniority", "location", "employment_type", "work_mode", "min_experience_years", *SALARY_FIELDS,
+               "levels", "posted_title")
 
 
 def card_details(record):
@@ -151,12 +197,62 @@ def vacancy_view(db, vacancy, *, full=True):
     if full:
         result["versions"] = [version_view(db, v) for v in versions]
         result["open_applications"] = open_application_count(db, vacancy.id)
+        result["type_change"] = type_change(db, vacancy, versions)
     return result
+
+
+def type_change(db, vacancy, versions=None):
+    """Whether staff can switch this vacancy between internal and external now, and what the switch does.
+
+    Only before anything has come in: no applications or uploaded resumes, and no work still running.
+    Internal to external removes mandatory rules. When the live approved version has rules (and no draft
+    is open), a new version is opened instead, because approved versions never change.
+    """
+    versions = store.configurations(db, vacancy.id) if versions is None else versions
+    approved = next((v for v in versions if v.status == "approved"), None)
+    draft = next((v for v in versions if v.status == "draft"), None)
+    reason = None
+    if vacancy.status == "archived":
+        reason = "Archived vacancies can't change type"
+    elif store.has_applications(db, vacancy.id):
+        reason = "Resumes have already been uploaded" if vacancy.is_external else "Applications have already been received"
+    elif store.has_active_job(db, vacancy.id):
+        reason = "Wait for drafting to finish"
+    new_version = bool(not vacancy.is_external and approved and draft is None and store.rules(db, approved.id))
+    removes_rules = bool(not vacancy.is_external and any(store.rules(db, v.id) for v in (approved, draft) if v))
+    return {"allowed": reason is None, "reason": reason, "new_version": new_version, "removes_rules": removes_rules}
+
+
+def change_type(db, vacancy, actor_id, is_external):
+    editable(vacancy)
+    if vacancy.is_external == is_external:
+        raise VacancyError(409, f"This vacancy is already {'external' if is_external else 'internal'}")
+    check = type_change(db, vacancy)
+    if not check["allowed"]:
+        raise VacancyError(409, check["reason"])
+    versions = store.configurations(db, vacancy.id)
+    approved = next((v for v in versions if v.status == "approved"), None)
+    draft = next((v for v in versions if v.status == "draft"), None)
+    if is_external:
+        if check["new_version"]:
+            draft = start_draft(db, vacancy, actor_id, approved.id)
+            audit.record(db, "vacancy.draft_created", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=draft.id)
+        if draft is not None:
+            if store.rules(db, draft.id):
+                store.clear_rules(db, draft)
+            if approved is not None:
+                # Copied on approval only if the role form and criteria are unchanged by then.
+                draft.interview_source_id = approved.id
+    store.set_external(vacancy, is_external)
+    audit.record(db, "vacancy.type_changed", actor_id=actor_id, vacancy_id=vacancy.id,
+        configuration_id=draft.id if draft else approved.id if approved else None)
+    commit(db)
+    return vacancy_view(db, vacancy)
 
 
 def create(db, payload, actor_id):
     vacancy = store.create(db, payload.title, actor_id, is_external=getattr(payload, "is_external", False))
-    record = store.new_configuration(db, vacancy, actor_id, payload.model_dump(include=set(FIELDS)))
+    record = store.new_configuration(db, vacancy, actor_id, with_levels(payload.model_dump(include=set(FIELDS))))
     audit.record(db, "vacancy.created", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
     recruitment_pipeline.on_brief(db,vacancy,record,actor_id)
     commit(db)
@@ -184,7 +280,7 @@ def replace_draft(db, vacancy, record, payload):
         _persistence.assign_value(vacancy, ('title',), payload.title)
     if vacancy.is_external and payload.mandatory_rules:
         raise VacancyError(422, "External vacancies cannot have mandatory rules")
-    store.replace_contents(db, record, payload.model_dump(include=set(FIELDS)),
+    store.replace_contents(db, record, with_levels(payload.model_dump(include=set(FIELDS))),
         [r.model_dump() for r in payload.mandatory_rules], [c.model_dump() for c in payload.criteria])
     commit(db)
     return vacancy_view(db, vacancy)
@@ -198,13 +294,13 @@ def save_brief(db, vacancy, record, payload, *, actor_id=None, require_complete=
     """
     editable(vacancy)
     ensure_draft(record, payload.revision)
-    values = payload.model_dump(include=set(BRIEF_FIELDS))
+    values = with_levels(payload.model_dump(include=set(BRIEF_FIELDS)))
     errors = brief_errors(values)
     # Staff saves need the complete brief; an administrator title rename changes only the title.
     if errors and require_complete:
         raise VacancyError(422, "; ".join(errors))
     # Only role-context changes invalidate the scorecard; a salary-only edit keeps it.
-    changed = any(getattr(record, key) != values[key] for key in CONTEXT_FIELDS)
+    changed = not same_context(record, values)
     store.save_brief(db, vacancy, record, values, invalidate_scorecard=changed)
     audit.record(db, "vacancy.brief_saved", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
     recruitment_pipeline.on_brief(db,vacancy,record,actor_id)
@@ -255,8 +351,10 @@ def approve(db, vacancy, record, revision, actor_id):
         raise VacancyError(422, "; ".join(errors))
     store.mark_approved(vacancy, record, actor_id, now())
     audit.record(db, "vacancy.approved", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
-    recruitment_pipeline.on_approval(db,vacancy,record,actor_id)
-    from app.services import discovery
+    copied = None
+    if record.interview_source_id:
+        copied = drafting.copy_interviews(db, vacancy, store.configuration(db, vacancy.id, record.interview_source_id), record, actor_id)
+    recruitment_pipeline.on_approval(db,vacancy,record,actor_id,interview_job_id=copied)
     discovery.on_approval(db, vacancy, record, actor_id)
     commit(db)
     return vacancy_view(db, vacancy)

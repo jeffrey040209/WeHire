@@ -6,6 +6,8 @@ from sqlalchemy import select
 from test_auth import harness, ORIGIN, PASSWORD  # noqa: F401
 from app.models import User
 from app.schemas.profile import ProfileInput, clean_phone
+from types import SimpleNamespace
+from app.services import candidate_vacancies as service
 
 PROFILE = {"first_name": "  Mira   Demo ", "last_name": "binti Example", "phone": "+60 12-000 0000"}
 
@@ -55,8 +57,6 @@ def test_owner_updates_profile_and_me_reports_completeness(harness):
 
 
 def test_new_application_needs_a_complete_profile(monkeypatch):
-    from types import SimpleNamespace
-    from app.services import candidate_vacancies as service
     monkeypatch.setattr(service.store, "lock_vacancy", lambda db, i: object())
     monkeypatch.setattr(service.store, "open_for_applications", lambda db, i: SimpleNamespace(id=1))
     monkeypatch.setattr(service.store, "application", lambda db, u, v: None)
@@ -67,7 +67,6 @@ def test_new_application_needs_a_complete_profile(monkeypatch):
 
 
 def test_malaysian_numbers_share_one_format():
-    from app.schemas.profile import clean_phone
     for typed in ("01100000000", "011-0000 0000", "+60110000 0000", "60110000 0000", "(+60) 11 0000-0000", "+60 11-00000000"):
         assert clean_phone(typed) == "+60 11-0000 0000"
     assert clean_phone("012 0000000") == clean_phone("+0120000000") == "+60 12-000 0000"

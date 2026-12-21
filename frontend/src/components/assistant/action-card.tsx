@@ -7,7 +7,7 @@ import { adminRequest as request } from "@/lib/admin-api";
 import { Spinner } from "@/components/ui/feedback";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { autoTextareaClass, buttonClass, cn, inputClass } from "@/components/ui/styles";
-import { DEFAULT_INTERVIEW_QUESTION_COUNT } from "@/lib/vacancies";
+import { DEFAULT_INTERVIEW_QUESTION_COUNT, MAX_INTERVIEW_QUESTIONS } from "@/lib/vacancies";
 import type { ActionProgress, ActionTool, AssistantAction, SalaryOutcome } from "./contracts";
 
 const ICONS: Record<ActionTool, ReactNode> = {
@@ -79,8 +79,8 @@ function Controls({ action, edits, set, disabled }: { action: AssistantAction; e
   </div>;
   if (action.tool === "draft_interview_questions") return <div className="space-y-3">
     <Field label="Number of questions">
-      <input type="number" min={1} max={15} value={Number(edits.question_count ?? DEFAULT_INTERVIEW_QUESTION_COUNT)} disabled={disabled}
-        onChange={e => set("question_count", Math.max(1, Math.min(15, Number(e.target.value) || 1)))} className={cn(small, "w-24")} />
+      <input type="number" min={1} max={MAX_INTERVIEW_QUESTIONS} value={Number(edits.question_count ?? DEFAULT_INTERVIEW_QUESTION_COUNT)} disabled={disabled}
+        onChange={e => set("question_count", Math.max(1, Math.min(MAX_INTERVIEW_QUESTIONS, Number(e.target.value) || 1)))} className={cn(small, "w-24")} />
     </Field>
     {action.options.revisable && <Field label="Revise focus" hint="Leave empty for a new set">
       <textarea value={String(edits.instruction ?? "")} maxLength={4000} disabled={disabled} onChange={e => set("instruction", e.target.value)}

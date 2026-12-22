@@ -3,6 +3,7 @@ from pydantic import BaseModel, ConfigDict
 
 class CandidateVacancy(BaseModel):
     id: int
+    intake_closed: bool = False
     title: str
     jd: str
     responsibilities: str

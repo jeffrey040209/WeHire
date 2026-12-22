@@ -141,9 +141,11 @@ def process(context,snapshot):
     context.check()
     relevance=None
     if snapshot.relevance_role is not None and extracted.employment:
-        calls+=1
-        try:relevance=experience_relevance.judge(context,snapshot,extracted.employment,call_number=calls)
+        try:
+            relevance,used=experience_relevance.judge(context,snapshot,extracted.employment,call_number=calls+1)
+            calls+=used
         except ProviderError as error:
+            calls+=getattr(error,"calls",1)
             # Not fatal: without a judgment the level and minimum years use total counted years.
             logger.warning("Experience relevance unavailable: document_id=%s code=%s",snapshot.document_id,error.code)
         context.check()

@@ -109,6 +109,18 @@ def change_level(
     return call(review.change_level, db, auth, application_id, payload, idempotency_key)
 
 
+@router.post("/staff/applications/{application_id}/level-comparisons", status_code=202)
+def compare_level(
+    application_id: Identifier,
+    payload: LevelRequest,
+    idempotency_key: Key,
+    auth: AuthContext = Depends(mutation),
+    db: Session = Depends(get_db_session),
+):
+    """Also score a multi-level application against another level, keeping its current result and level."""
+    return call(review.compare_level, db, auth, application_id, payload, idempotency_key)
+
+
 @router.post("/staff/applications/{application_id}/decisions")
 def decide(
     application_id: Identifier,

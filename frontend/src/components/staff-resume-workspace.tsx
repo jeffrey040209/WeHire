@@ -8,11 +8,17 @@ import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 import { type Identity } from "@/lib/api";
 import { evidenceRequest as request } from "@/lib/resume-evidence";
+import { setSearchParams } from "@/lib/url-state";
+import type { QueueFilters } from "@/components/review-queue";
 
 type Vacancy = { id: number; title: string; status: string; is_external?: boolean };
+/** The vacancy last reviewed on this browser, for visits whose link names none (the header link). */
+const LAST_VACANCY = "wehire-review-vacancy";
+function remembered() { try { return Number(localStorage.getItem(LAST_VACANCY)) || null; } catch { return null; } }
+function remember(id: number) { try { localStorage.setItem(LAST_VACANCY, String(id)); } catch { /* private mode: the address bar still keeps it */ } }
 
 /** Application review: pick a vacancy, then one list of its applications and one review per application. */
-export function StaffResumeWorkspace({ user, initialVacancy, initialApplication = null, initialRecommendation, initialDecision }: { user: Identity; initialVacancy: number | null; initialApplication?: number | null; initialRecommendation?:string; initialDecision?:string }) {
+export function StaffResumeWorkspace({ user, initialVacancy, initialApplication = null, initialRecommendation, initialDecision, initialFilters }: { user: Identity; initialVacancy: number | null; initialApplication?: number | null; initialRecommendation?:string; initialDecision?:string; initialFilters?: QueueFilters }) {
   const [vacancies, setVacancies] = useState<Vacancy[]>([]);
   const [vacancy, setVacancy] = useState<number | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -32,14 +38,22 @@ export function StaffResumeWorkspace({ user, initialVacancy, initialApplication 
       const linked = initialVacancy === null ? undefined : data.vacancies.find(item => item.id === initialVacancy);
       const reason = initialVacancy === null ? null : !linked ? "unassigned" : linked.status === "archived" ? "archived" : null;
       setBlocked(reason);
-      setVacancy(reason ? null : initialVacancy ?? active[0]?.id ?? null);
+      const last = remembered();
+      const shown = reason ? null : initialVacancy ?? (active.some(item => item.id === last) ? last : active[0]?.id ?? null);
+      setVacancy(shown);
+      // Name the vacancy shown in the address bar, so a reload stays on it instead of the first one.
+      if (shown !== null) { remember(shown); if (shown !== initialVacancy) setSearchParams({ vacancy_id: shown }); }
       setReady(true);
     }).catch(error => { if (!cancelled) setError(error.message); });
     return () => { cancelled = true; };
   }, [initialVacancy]);
 
   const chosen = vacancies.find(item => item.id === vacancy);
-  function changeVacancy(value: number) { setVacancy(value); setBlocked(null); setError(""); }
+  function changeVacancy(value: number) {
+    setVacancy(value); setBlocked(null); setError(""); remember(value);
+    // A new vacancy starts unfiltered on its first application; links for the old one no longer apply.
+    setSearchParams({ vacancy_id: value, application_id: null, recommendation: null, decision: null, level: null, below: null, q: null });
+  }
   function reload() { setRefresh(value => value + 1); }
   return <div className="min-h-dvh text-slate-900">
     <AppHeader account={<UserMenu user={user} />} nav={[
@@ -93,8 +107,9 @@ export function StaffResumeWorkspace({ user, initialVacancy, initialApplication 
       </div>}
       {ready && !vacancies.length && !blocked && <div className={cn(cardClass, "mt-5 p-8 text-center")}><ShieldCheck aria-hidden className="mx-auto size-10 text-brand-400" /><h2 className="mt-4 font-semibold">No active vacancies</h2><p className="mt-2 text-sm text-slate-500">Create a vacancy in the vacancy studio to start receiving and reviewing applications.</p></div>}
       {!ready && !error && <p role="status" className="mt-5 flex items-center gap-2 text-sm text-slate-500"><Spinner />Loading vacancies…</p>}
-      {chosen && <ReviewQueue key={`reviews-${chosen.id}`} vacancy={chosen} refreshSignal={refresh} initialCategory={initialRecommendation} initialDecision={initialDecision}
-        initialApplication={chosen.id === initialVacancy ? initialApplication : null} />}
+      {/* The link's filters and application belong to the vacancy it named, not to one picked afterwards. */}
+      {chosen && <ReviewQueue key={`reviews-${chosen.id}`} vacancy={chosen} refreshSignal={refresh}
+        {...(chosen.id === initialVacancy ? { initialCategory: initialRecommendation, initialDecision, initialApplication, initialFilters } : {})} />}
     </main>
   </div>;
 }

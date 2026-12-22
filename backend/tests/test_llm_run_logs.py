@@ -39,7 +39,7 @@ def test_inline_images_are_replaced_and_oversized_text_is_cut():
 
 def test_rejected_tool_reply_is_logged_with_its_reason():
     calls = [{"id": f"call-{n}", "type": "function",
-        "function": {"name": "list_applications", "arguments": json.dumps({"vacancy_id": n})}} for n in range(1, 5)]
+        "function": {"name": "list_applications", "arguments": "{not json"}} for n in range(1, 3)]
     raw = {"id": "chatcmpl-tools", "model": "deepseek-v4.1-flash",
         "choices": [{"finish_reason": "tool_calls", "message": {"content": "", "tool_calls": calls}}]}
     provider = AlibabaProvider(Settings(_env_file=None, llm_api_key="synthetic-secret-key"),
@@ -48,9 +48,9 @@ def test_rejected_tool_reply_is_logged_with_its_reason():
     with pytest.raises(ProviderError):
         staff_assistant.run(context(recorder), snapshot(), [{"role": "user", "content": "which applications are unreviewed?"}],
             lambda *_: pytest.fail("A rejected reply must not run tools"), provider=provider)
-    assert recorder.calls[0]["error_detail"]["detail"] == "invalid_tool_calls"
-    [log] = recorder.payloads
-    assert log["error"] == "invalid_tool_calls" and log["http_status"] == 200 and log["response"] == raw
+    assert recorder.calls[0]["error_detail"]["detail"] == "tool_arguments_invalid"
+    log, retry = recorder.payloads  # the rejected reply and its one correction round, each logged
+    assert log["error"] == retry["error"] == "tool_arguments_invalid" and log["http_status"] == 200 and log["response"] == raw
     assert log["request"]["messages"][-1]["content"] == "which applications are unreviewed?"
     assert log["request"]["tools"] and log["request"]["tool_choice"] == "required"
     assert "synthetic-secret-key" not in json.dumps(log)

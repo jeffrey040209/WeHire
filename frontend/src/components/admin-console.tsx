@@ -6,7 +6,7 @@ import { ExternalVacancySwitch } from "@/components/external-vacancy-switch";
 
 import {
   Archive, ArrowLeftRight, PanelLeftClose, PanelLeftOpen, BriefcaseBusiness, CheckCircle2, ChevronLeft, ChevronRight, Download, FileStack, KeyRound, LayoutDashboard,
-  CalendarDays, History, Mail, Pencil, Phone, Plus, ShieldCheck, UserRound, RefreshCw, Search, UserCog, UserPlus, UserRoundCheck,
+  CalendarDays, History, Mail, PauseCircle, Pencil, Phone, PlayCircle, Plus, ShieldCheck, UserRound, RefreshCw, Search, UserCog, UserPlus, UserRoundCheck,
   UserRoundX, UsersRound, X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -37,7 +37,7 @@ import { RecordId } from "@/components/ui/record-id";
 export type Section = "users" | "vacancies" | "applications";
 type ScreeningScore = { final_total: string | null; earned_points: string; assessed_weight: string; status: string };
 type ScoreScope = { configuration_id: number; vacancy_id: number; title: string; version: number; is_external?: boolean; vacancy_archived?: boolean };
-type Row = { vacancy_archived?: boolean; vacancy_status?: "draft" | "approved" | "archived"; screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number | null; is_external?: boolean; vacancy_id?: number; vacancy_title?: string; created_at?: string; updated_at?: string; deleted_at?: string | null; name?: string | null; phone?: string | null };
+type Row = { intake_closed_at?: string | null; vacancy_archived?: boolean; vacancy_status?: "draft" | "approved" | "archived"; screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number | null; is_external?: boolean; vacancy_id?: number; vacancy_title?: string; created_at?: string; updated_at?: string; deleted_at?: string | null; name?: string | null; phone?: string | null };
 /** Email shown under a person's name, when a name is shown above it and it is a real address. */
 const contactEmail = (row: Row) => row.name && row.email?.includes("@") && row.email !== row.name ? row.email : null;
 /** Contact line under a person's name: a clickable email, plus the contact number for accounts only. */
@@ -268,7 +268,8 @@ function StatusBadge({ row }: { row: Row }) {
   // Vacancies: staff archive (read-only) and never-approved drafts are not "Active".
   // Applications of an archived vacancy count as archived too (hidden unless "Include archived").
   return row.deleted_at || row.vacancy_status === "archived" || row.vacancy_archived ? <Badge tone="neutral" dot>Archived</Badge>
-    : row.vacancy_status === "draft" ? <Badge tone="warning" dot>Draft</Badge> : row.is_active === false ? <Badge tone="warning" dot>Disabled</Badge> : <Badge tone="success" dot>Active</Badge>;
+    : row.vacancy_status === "draft" ? <Badge tone="warning" dot>Draft</Badge> : row.is_active === false ? <Badge tone="warning" dot>Disabled</Badge> : <span className="inline-flex flex-wrap items-center gap-1.5"><Badge tone="success" dot>Active</Badge>
+        {row.vacancy_status === "approved" && row.intake_closed_at && <Badge tone="warning" dot>Intake closed</Badge>}</span>;
 }
 
 function recordHref(row: Row, section: Section) {
@@ -390,6 +391,22 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
   const archiveMessage = (row: Row) => section === "users" ? `Archive ${row.email}? Its sessions and related access will be revoked; stored rows are retained.` : section === "vacancies" ? `Archive ${row.title}? Its applications will also be archived.` : "Archive this application? Its stored record will be retained.";
   const archive = (row: Row) => void change(archiveMessage(row), `/admin/${section}/${row.id}`, "DELETE", undefined, { title: "Archive record?", confirmLabel: "Archive", tone: "danger", icon: <Archive /> });
 
+  function intakeAction(row: Row): MenuAction {
+    const closed = !row.intake_closed_at;
+    const label = closed ? "Close intake" : "Reopen intake";
+    const icon = closed ? <PauseCircle /> : <PlayCircle />;
+    const message = closed
+      ? row.is_external
+        ? "New resume uploads will stop. Staff can still screen and review resumes already uploaded."
+        : "New applications will stop. Candidates who already applied can finish their outstanding steps, and staff can still screen and review them."
+      : row.is_external
+        ? "Staff can upload resumes again when the approved scorecard is ready."
+        : "Candidates can apply again once the vacancy is ready to accept applications.";
+    return { label, icon, onSelect: () => void change(message, `/admin/vacancies/${row.id}/intake`, "PUT", { closed }, {
+      title: `${label} for ${row.title}?`, confirmLabel: label, icon,
+    }) };
+  }
+
   function rowActions(row: Row): MenuAction[] {
     if (section === "users") return [
       { label: "Roles", icon: <UserCog />, onSelect: () => setForm({ mode: "roles", row }) },
@@ -399,6 +416,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
     ];
     if (section === "vacancies") return [
       { label: "Edit", icon: <Pencil />, onSelect: () => setForm({ mode: "edit-vacancy", row }) },
+      ...(row.vacancy_status === "approved" ? [intakeAction(row)] : []),
       { label: "Archive", icon: <Archive />, tone: "danger", separatorBefore: true, onSelect: () => archive(row) },
     ];
     return [];

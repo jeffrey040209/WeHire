@@ -14,6 +14,8 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from langchain_core.prompts import ChatPromptTemplate
 from langsmith import tracing_context
 from app.core.config import get_settings
+from app.prompts.correction import ARRAY_REPLY, CORRECTION
+from app.schemas.model_output import object_reply
 from app.workers import diagnostics
 
 # Which check failed (value-free); persisted in llm_calls.error_detail and job attempt diagnostics.
@@ -117,7 +119,8 @@ class AlibabaProvider:
                 timeout=snapshot.timeout_seconds, max_retries=0)
             rendered = prompt.invoke({}, config={"callbacks": []})
             response = model.invoke(rendered, config={"callbacks": []})
-            return response.content
+            # Asked for one JSON object, some models wrap it in a one-item array or a code fence.
+            return object_reply(response.content)
 
     def request_tools(self, snapshot, messages, context, tools, *, tool_choice="required"):
         """One accounted request using LangChain's native tool-call contract."""
@@ -203,21 +206,23 @@ class AlibabaProvider:
                         if choice["message"].get("tool_calls"):
                             raise ProviderError("invalid_model_output", detail="text_with_tool_calls")
                         return AIMessage(content=content)
-                    if choice.get("finish_reason") != "tool_calls":
-                        raise ProviderError("invalid_model_output", detail=finish_detail(choice.get("finish_reason")))
                     message = choice["message"]
                     calls = message.get("tool_calls")
-                    if not isinstance(calls, list) or not calls or len(calls) > 3:
-                        raise ProviderError("invalid_model_output", detail="invalid_tool_calls")
+                    # Some providers end a tool-call reply with "stop"; only a reply cut off mid-call is unusable.
+                    if choice.get("finish_reason") not in ("tool_calls", "stop") or not isinstance(calls, list) or not calls:
+                        raise ProviderError("invalid_model_output", detail=finish_detail(choice.get("finish_reason"))
+                            if choice.get("finish_reason") != "tool_calls" else "invalid_tool_calls")
                     parsed = []
-                    for call in calls:
+                    # At most three calls per round are run; any more are left out rather than failing the round.
+                    for index, call in enumerate(calls[:3]):
                         try:
-                            arguments = json.loads(call["function"]["arguments"])
+                            arguments = json.loads(call["function"]["arguments"] or "{}")
                         except (ValueError, KeyError, TypeError):
                             raise ProviderError("invalid_model_output", detail="tool_arguments_invalid") from None
-                        if not isinstance(arguments, dict) or not isinstance(call["id"], str):
+                        if not isinstance(arguments, dict):
                             raise ProviderError("invalid_model_output", detail="tool_arguments_invalid")
-                        parsed.append({"name": call["function"]["name"], "args": arguments, "id": call["id"]})
+                        identifier = call.get("id") if isinstance(call.get("id"), str) and call.get("id") else f"call-{index}"
+                        parsed.append({"name": call["function"]["name"], "args": arguments, "id": identifier})
                     return AIMessage(content=message.get("content") or "", tool_calls=parsed)
                 if choice.get("finish_reason") != "stop":
                     raise ProviderError("invalid_model_output", detail=finish_detail(choice.get("finish_reason")))
@@ -298,3 +303,65 @@ class CallContext:
             self.recorder.finish(self.identifier,status,validation,error,
                 max(0,int((time.monotonic()-self.started)*1000)), **options)
 
+
+
+class ReplyRejected(ValueError):
+    """Raised by a parse step that already knows which rules a reply broke (value-free issues) and, optionally,
+    a hint for the retry written from the snapshot, never from the reply."""
+    def __init__(self, issues, hint=None):
+        super().__init__("reply_rejected")
+        self.issues, self.hint = issues, hint
+
+
+def _is_array(raw):
+    """Whether a reply is a JSON array at the top level (after unwrapping a code fence)."""
+    try:
+        return isinstance(json.loads(object_reply(raw)), list)
+    except (TypeError, ValueError):
+        return False
+
+
+def retry_once(context, snapshot, messages, parse, *, provider, agent_name, purpose, feedback, log, first_call=1):
+    """One model call, and when its reply cannot be used (invalid JSON, wrong shape, or a check in parse fails)
+    exactly one more, with the problems listed but no values. parse(raw) returns the result or raises ValueError /
+    ProviderError("invalid_model_output"). Provider errors (quota, network, timeouts) are never retried here.
+    Returns (result, calls used); a reply that still fails raises ProviderError("invalid_model_output") carrying
+    .calls, so callers keep their call numbering."""
+    recorder = getattr(context, "llm_recorder", None)
+    parent = None
+    for attempt in (0, 1):
+        context.check()
+        number = first_call + attempt
+        identifier = recorder.start(snapshot, number, parent, agent_name=agent_name,
+            purpose="repair" if attempt else purpose) if recorder else None
+        observed = CallContext(context, recorder, identifier)
+        raw = None
+        try:
+            raw = provider.generate(snapshot, messages, observed)
+            observed.record_response({})
+            context.check()
+            result = parse(object_reply(raw))
+            observed.finish("completed", "passed")
+            return result, attempt + 1
+        except (ValueError, ProviderError) as error:
+            invalid = not isinstance(error, ProviderError) or error.code == "invalid_model_output"
+            issues = (error.issues if isinstance(error, ReplyRejected) else feedback(error)) if invalid else None
+            observed.finish("completed" if invalid else "failed", "failed" if invalid else "not_run",
+                "invalid_model_output" if invalid else error.code, validation_errors=issues)
+            if not invalid:
+                raise
+            log(number, issues)
+            if attempt:
+                failure = ProviderError("invalid_model_output")
+                failure.calls = attempt + 1
+                raise failure from None
+            parent = identifier
+            # The rejected reply is not sent back: shown its own answer, qwen4-max copied it word for word
+            # (jobs 837 and 848). The retry is the original request plus a note naming what was wrong.
+            hints = [ARRAY_REPLY] if _is_array(raw) else []
+            hints += [error.hint] if getattr(error, "hint", None) else []
+            correction = "\n".join([CORRECTION.format(issues=json.dumps(issues)), *hints])
+            messages = [*messages, {"role": "user", "content": correction}]
+        except BaseException:
+            observed.finish("interrupted", "not_run", "call_interrupted")
+            raise

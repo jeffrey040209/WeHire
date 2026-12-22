@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, CircleAlert, ClipboardCheck, ClipboardList, ClipboardPaste, Copy, ExternalLink, Eye, FileText, History, Info, LayoutDashboard, Layers, LockKeyhole, MapPin, MessagesSquare, Pencil, Type, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, Laptop, type LucideIcon } from "lucide-react";
+import { Archive, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, CircleAlert, ClipboardCheck, ClipboardList, ClipboardPaste, Copy, ExternalLink, Eye, FileText, History, Info, LayoutDashboard, Layers, LockKeyhole, MapPin, MessagesSquare, PauseCircle, Pencil, PlayCircle, Type, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, Laptop, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -16,6 +16,7 @@ import { QuestionnairePanel } from "@/components/questionnaire-panel";
 import { ScorecardReview } from "@/components/scorecard-review";
 import { ScorecardGenerator } from "@/components/scorecard-generator";
 import { UserMenu } from "@/components/user-menu";
+import { setSearchParams } from "@/lib/url-state";
 import { ExternalScreening } from "@/components/external-screening";
 import { ExternalVacancySwitch } from "@/components/external-vacancy-switch";
 import { JobTitleField } from "@/components/job-title-field";
@@ -46,9 +47,12 @@ function archiveMessage(open: number) {
 export function VacancyWorkspace({ user, initialId }: { user: Identity; initialId: number | null }) {
   const [rows, setRows] = useState<Vacancy[]>([]);
   const [total, setTotal] = useState(0);
+  // The list's search and status live in the address bar, so a reload or Back from a vacancy keeps them.
+  const startSearch = useSearchParams();
+  const startStatus = startSearch.get("status");
   const [offset, setOffset] = useState(0);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("approved");
+  const [query, setQuery] = useState(startSearch.get("q")?.slice(0, 200) ?? "");
+  const [filter, setFilter] = useState(startStatus === "all" ? "" : ["draft", "approved", "archived"].includes(startStatus ?? "") ? startStatus! : "approved");
   const [active, setActive] = useState<number | null>(initialId);
   // cacheComponents keeps a visited studio alive between navigations, so useState(initialId) alone goes stale:
   // follow the URL's ?id= whenever it changes (e.g. arriving from Administration's Create vacancy).
@@ -74,7 +78,9 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
     } catch (e) { setError((e as Error).message); } finally { setLoading(false); }
   }, [query, offset, filter]);
   useEffect(() => { if (active === null) { const timer = setTimeout(() => void reload(), 200); return () => clearTimeout(timer); } }, [reload, active]);
-  function open(id: number | null) { setActive(id); window.history.replaceState(null, "", id ? `${base}?id=${id}` : base); }
+  // Opening a vacancy keeps the list's filters for Back; links to one version, tab or section stay with the vacancy they named.
+  function open(id: number | null) { setActive(id); setSearchParams({ id, tab: null, version: null, section: null }); }
+  useEffect(() => { if (active === null) setSearchParams({ q: query.trim() || null, status: filter === "approved" ? null : filter || "all" }); }, [active, query, filter]);
   async function create() {
     setBusy(true); setError("");
     try {
@@ -90,7 +96,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
     <main id="main" className="mx-auto w-full max-w-[96rem] px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
-      {active !== null ? <VacancyEditor key={`${active}:${focus.version}:${focus.tab}:${focus.section}`} id={active} focus={String(active) === urlId ? focus : undefined} onBack={() => open(null)} /> : <>
+      {active !== null ? <VacancyEditor key={`${active}:${focus.version}:${focus.section}`} id={active} focus={String(active) === urlId ? focus : undefined} onBack={() => open(null)} /> : <>
         <Reveal className="flex flex-wrap items-end justify-between gap-5">
           <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Vacancy setup</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review it and route the draft to HR for approval.</p></div>
           <button onClick={() => { setIsExternal(true); setCreateOpen(true); }} className={buttonClass()}><Plus aria-hidden />New vacancy</button>
@@ -135,6 +141,15 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
   const [versionId, setVersionId] = useState<number | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
   const [tab, setTab] = useState<EditorTab>(EDITOR_TABS.find(([key]) => key === focus?.tab)?.[0] ?? "brief");
+  // The open tab lives in the address bar, so a reload stays on it. A link naming another tab while this
+  // vacancy is open (an assistant card) switches to it here instead of reopening the vacancy.
+  const [seenTab, setSeenTab] = useState(focus?.tab ?? null);
+  if ((focus?.tab ?? null) !== seenTab) {
+    setSeenTab(focus?.tab ?? null);
+    const linkedTab = EDITOR_TABS.find(([key]) => key === focus?.tab)?.[0];
+    if (linkedTab && linkedTab !== tab) setTab(linkedTab);
+  }
+  useEffect(() => { setSearchParams({ tab: tab === "brief" ? null : tab }); }, [tab]);
   const tabsRef = useRef<HTMLDivElement>(null);
   const [docked, setDocked] = useState(false);
   const reduceMotion = useReducedMotion();
@@ -215,7 +230,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
     if (!vacancy?.type_change) return;
     const external = !vacancy.is_external, plan = vacancy.type_change;
     const message = !external
-      ? `${vacancy.approved_version ? "It appears in the candidate job list straight away" : "Once approved, it appears in the candidate job list"} and candidates can apply. The role form, scorecard and interview questions stay the same. ${vacancy.draft_id
+      ? `${vacancy.intake_closed_at ? "Candidates can apply after intake reopens." : vacancy.approved_version ? "It appears in the candidate job list and candidates can apply." : "Once approved, it appears in the candidate job list and candidates can apply."} The role form, scorecard and interview questions stay the same. ${vacancy.draft_id
         ? "There are no mandatory questions yet. To add some, draft the scorecard again in the draft before approving it."
         : "This version has no mandatory questions. To add some, create a new version and draft its scorecard again."}`
       : plan.new_version
@@ -224,6 +239,23 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
     if (!await confirm({ title: external ? "Make this an external vacancy?" : "Make this an internal vacancy?", message, icon: <ArrowLeftRight />,
       confirmLabel: external ? plan.new_version ? "Create external version" : "Make external" : "Make internal" })) return;
     await run("/type", "POST", { is_external: external });
+  }
+  async function changeIntake(closed: boolean) {
+    if (!vacancy) return;
+    const message = closed
+      ? vacancy.is_external
+        ? "Uploads will close. Your team can still screen and review resumes already uploaded. You can reopen intake at any time."
+        : "New applications will close. Candidates who already applied can finish their outstanding steps, and your team can continue screening and reviewing them. You can reopen intake at any time."
+      : vacancy.is_external
+        ? "Staff can upload resumes again when the approved scorecard is ready."
+        : "Candidates can apply again once the vacancy is ready to accept applications.";
+    const label = closed ? "Close intake" : "Reopen intake";
+    if (!await confirm({ title: `${label}?`, message, confirmLabel: label, icon: closed ? <PauseCircle /> : <PlayCircle /> })) return;
+    setBusy(true); setError("");
+    try {
+      const record = await request<Vacancy>(`${base}/${id}/intake`, "PUT", { closed });
+      setVacancy(record);
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   // Values read from a pasted job ad go into the form as unsaved changes; HR reviews and saves them.
   const fillFromAd = useCallback(async (values: Partial<Brief>, jobId: number) => {
@@ -261,7 +293,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
   return <>
     <button onClick={() => void leave()} className={buttonClass({ variant: "ghost", size: "sm", className: "-ml-3" })}><ArrowLeft aria-hidden />All vacancies</button>
     <Reveal className="mt-5 flex flex-wrap items-start justify-between gap-5">
-      <div><div className="flex flex-wrap items-center gap-2"><RecordId value={id} /><Badge tone={statusTone[vacancy.status]} dot>{vacancy.status}</Badge>{dirty && <Badge tone="warning">Unsaved changes</Badge>}</div><h1 className="mt-3 break-words text-3xl font-semibold tracking-tight">{brief?.title || vacancy.title}</h1><div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-slate-500"><VacancyType vacancy={vacancy} busy={busy} dirty={dirty} onChange={changeType} /><span>{vacancy.approved_version ? `Approved v${vacancy.approved_version} preserved` : "Not yet approved"}</span></div></div>
+      <div><div className="flex flex-wrap items-center gap-2"><RecordId value={id} /><Badge tone={statusTone[vacancy.status]} dot>{vacancy.status}</Badge>{vacancy.status === "approved" && vacancy.intake_closed_at && <Badge tone="warning" dot>Intake closed</Badge>}{dirty && <Badge tone="warning">Unsaved changes</Badge>}</div><h1 className="mt-3 break-words text-3xl font-semibold tracking-tight">{brief?.title || vacancy.title}</h1><div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-slate-500"><VacancyType vacancy={vacancy} busy={busy} dirty={dirty} onChange={changeType} /><span>{vacancy.approved_version ? `Approved v${vacancy.approved_version} preserved` : "Not yet approved"}</span></div></div>
       <div className="flex flex-wrap gap-2">
         {vacancy.status !== "archived" && !vacancy.draft_id && <button disabled={busy} onClick={() => void run("/drafts", "POST", { source_version_id: version?.id })} className={buttonClass({ variant: "secondary" })}><Copy aria-hidden />{version ? "Create new draft" : "Start configuration"}</button>}
         {locked && vacancy.draft_id && vacancy.status !== "archived" && <button onClick={() => void switchVersion(vacancy.draft_id!)} className={buttonClass({ variant: "secondary" })}>Open current draft</button>}
@@ -326,7 +358,8 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
           {version && <SalaryResearchPanel key={`salary-${version.id}`} vacancyId={id} version={version} dirty={dirty} onApplied={record => accept(record, version.id)} />}
           </div>}
 
-          {tab === "external" && vacancy.is_external && <ExternalScreening vacancyId={id} approved={vacancy.status === "approved" && vacancy.approved_version_id != null} />}
+          {tab === "external" && vacancy.is_external && <ExternalScreening key={vacancy.intake_closed_at ?? "open"} vacancyId={id}
+            approved={vacancy.status === "approved" && vacancy.approved_version_id != null} initiallyClosed={Boolean(vacancy.intake_closed_at)} />}
           {tab === "interview" && (version?.status === "approved" ? <DraftingPanel vacancyId={id} version={version} kind="interview" /> : <Alert tone="info">Approve a vacancy configuration before drafting interview questions.</Alert>)}
           {tab === "scorecard" && <div className="space-y-3">
             {version && <>
@@ -372,13 +405,15 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
               {!dirty && version && version.scorecard_state === "awaiting_generation" && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">{version.role_brief_errors.length ? "Complete the role brief and save it. The scorecard is prepared automatically once the brief is complete." : "Role brief saved. The scorecard is prepared automatically; review the proposal in the Scorecard tab. No manual weight or anchor entry is required."}</p>}
               {!dirty && version && version.scorecard_state !== "awaiting_generation" && version.approval_errors.length > 0 && <ul className="mt-4 space-y-2">{version.approval_errors.map(e => <li key={e} className="flex gap-2 text-xs leading-5 text-slate-500"><ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 text-amber-500" />{e}</li>)}</ul>}
               {!locked && version?.scorecard_state === "awaiting_generation" && <p className="mt-3 text-xs leading-5 text-slate-500">Approval unlocks after a complete scorecard is available and validated.</p>}
-              {!locked && <p className="mt-4 text-xs leading-5 text-slate-500">HR or the hiring manager who created it can approve the completed configuration. Candidates can apply once its mandatory questions are published, or straight after approval if it has none.</p>}
-              {!locked && version ? <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: `This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.${version.mandatory_rules.length && !vacancy.is_external
+              {!locked && <p className="mt-4 text-xs leading-5 text-slate-500">HR or the hiring manager who created it can approve the completed configuration.{vacancy.intake_closed_at
+                ? " Intake will stay closed after approval."
+                : !vacancy.is_external && " Candidates can apply once its mandatory questions are published, or straight after approval if it has none."}</p>}
+              {!locked && version ? <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: `This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.${vacancy.intake_closed_at ? " Intake will stay closed after approval." : version.mandatory_rules.length && !vacancy.is_external
                 ? vacancy.approved_version_id
                   ? " Candidates will stop seeing this vacancy until the mandatory questions for this version are published."
                   : " Candidates can see and apply once its mandatory questions are published."
                 : ""}`, confirmLabel: "Approve version" })) void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision }); }} className={buttonClass({ className: "mt-4 w-full" })}><ShieldCheck aria-hidden />Approve version</button> :
-                locked && <p className="mt-1 flex items-center gap-2.5 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs leading-5 text-emerald-800 ring-1 ring-inset ring-emerald-200/70"><LockKeyhole aria-hidden className="size-3.5 shrink-0" />{vacancy.status === "archived" ? "Archived · read-only" : vacancy.is_external ? "Approved · external screening only" : readiness.mandatoryState === "done" || readiness.mandatoryState === "not_required" ? "Approved · open to candidates" : readiness.mandatoryState === "locked" ? "Approved · locked" : "Approved. Candidates can apply once the mandatory questions are published."}</p>}
+                locked && <p className="mt-1 flex items-center gap-2.5 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs leading-5 text-emerald-800 ring-1 ring-inset ring-emerald-200/70"><LockKeyhole aria-hidden className="size-3.5 shrink-0" />{vacancy.status === "archived" ? "Archived · read-only" : vacancy.intake_closed_at ? "Approved · intake closed" : vacancy.is_external ? "Approved · external screening only" : readiness.mandatoryState === "done" || readiness.mandatoryState === "not_required" ? "Approved · open to candidates" : readiness.mandatoryState === "locked" ? "Approved · locked" : "Approved. Candidates can apply once the mandatory questions are published."}</p>}
             </div>
           </section>;
         })()}
@@ -415,13 +450,17 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
               if (record.discarded) onBack(); else accept(record);
             } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
           }} />}
+          {vacancy.status === "approved" && <SideAction icon={vacancy.intake_closed_at ? PlayCircle : PauseCircle}
+            label={vacancy.intake_closed_at ? "Reopen intake" : "Close intake"}
+            hint={vacancy.intake_closed_at ? "Resume accepting submissions" : vacancy.is_external ? "Stop new resume uploads" : "Stop new applications"}
+            disabled={busy} onClick={() => void changeIntake(!vacancy.intake_closed_at)} />}
           {vacancy.status !== "archived" && <SideAction icon={Archive} label="Archive vacancy" hint="Make this vacancy read-only" tone="danger" disabled={busy} onClick={async () => { if (await confirm({ title: "Archive this vacancy?", message: archiveMessage(vacancy.open_applications ?? 0), confirmLabel: "Archive vacancy", tone: "danger" })) void run("/archive", "POST"); }} />}
           <SideAction icon={ArrowLeft} label="Recruitment workspace" hint="Back to your vacancies" href="/staff" />
         </nav>
       </aside>
     </div>
     <AnimatePresence>{docked && <DockedTabs external={Boolean(vacancy?.is_external)} key="dock" tab={tab} onSelect={value => jumpTo(value)} onTop={() => jumpTo(null)} />}</AnimatePresence>
-    {!vacancy?.is_external && <VacancyReadyAcknowledgement vacancyId={id} versionId={approvedId} version={version?.version} title={brief?.title || vacancy.title}
+    {!vacancy.is_external && !vacancy.intake_closed_at && <VacancyReadyAcknowledgement vacancyId={id} versionId={approvedId} version={version?.version} title={brief?.title || vacancy.title}
       readiness={readiness} onPreview={() => jumpTo("preview")} />}
     {confirmation}
   </>;

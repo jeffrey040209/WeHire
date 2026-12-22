@@ -186,18 +186,14 @@ export function DraftingPanel({ vacancyId, version, kind, dirty = false, formBri
         <label id="revision-heading" htmlFor="revision-instruction" className="flex items-center gap-2.5 text-sm font-semibold"><span aria-hidden className="grid size-7 place-items-center rounded-lg bg-brand-50 text-brand-600 ring-1 ring-inset ring-brand-100"><PencilLine className="size-3.5" /></span>Request a revision</label>
         <p className="mt-1 text-xs leading-5 text-slate-500">Describe what to change. A new proposal is created; this one stays in history.</p>
         <textarea id="revision-instruction" value={instruction} maxLength={4000} onChange={e => setInstruction(e.target.value)} className={cn(autoTextareaClass, "mt-3 min-h-24")} placeholder="e.g. Focus more on practical API debugging, keeping junior expectations." />
-        <div className="mt-4 flex justify-end">
-          <button type="button" disabled={busy || running || locked || !instruction.trim() || (current.stale && !current.applied_revision)} onClick={() => void generate(true)} className={buttonClass({ variant: "secondary" })}>{running ? <Spinner /> : <Send />}Create revised proposal</button>
-        </div>
-      </section>
-
-      <section aria-label="Review and apply" className="rounded-2xl border border-slate-200/70 bg-white/40 p-4 sm:p-5">
-        <label className={cn("flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-sm leading-6 transition-colors", reviewed ? "border-brand-300 bg-brand-50/70" : "border-slate-200 hover:border-slate-300")}>
+        <label className={cn("mt-4 flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-sm leading-6 transition-colors", reviewed ? "border-brand-300 bg-brand-50/70" : "border-slate-200 hover:border-slate-300")}>
           <input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} className="mt-1 size-4 shrink-0 accent-brand-600" />
           <span>I reviewed the wording and source context. <span className="text-slate-500">This does not approve a vacancy or evaluate a candidate.</span></span>
         </label>
+        {/* One action row: revise (secondary) beside save/apply (primary). */}
         <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
           {filled && <p role="status" className="text-xs leading-5 text-slate-500 sm:mr-auto">Added to the role brief. Review the wording, then click Save role brief to keep it.</p>}
+          <button type="button" disabled={busy || running || locked || !instruction.trim() || (current.stale && !current.applied_revision)} onClick={() => void generate(true)} className={buttonClass({ variant: "secondary" })}>{running ? <Spinner /> : <Send />}Create revised proposal</button>
           <button type="button" disabled={busy || locked || !reviewed || current.stale || !!current.applied_revision || current.saved || filled || (kind === "vacancy" && !(onFill && current.rendered))}
             onClick={() => { if (kind === "vacancy") { if (current.rendered) onFill?.(current.id, current.rendered); } else void act("save"); }} className={buttonClass()}>
             {current.applied_revision || current.saved || filled ? <Check /> : <Save />}{kind === "vacancy" ? (current.applied_revision ? "Applied to draft" : filled ? "Added to role brief" : "Apply proposal to draft") : current.saved ? "Question set saved" : "Save question set"}</button>

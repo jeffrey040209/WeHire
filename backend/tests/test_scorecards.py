@@ -4,6 +4,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 from prompt_utils import prompt_data
 import json
+from decimal import Decimal
 import time
 import httpx
 import pytest
@@ -23,6 +24,7 @@ from app.workers import process_jobs
 from app.db.soft_delete import soft_delete
 from test_vacancy_levels import LEVELS
 from app.agents.model_client import ProviderError
+from app.agents import model_client as agent_client
 from app.services.llm_calls import safe_validation_errors
 
 
@@ -92,14 +94,17 @@ def test_reject_invalid_model_outputs(change):
     with pytest.raises(ValidationError): Proposal.model_validate(data)
 
 
-def test_exact_decimal_total_and_single_attempt():
+def test_exact_decimal_total_and_one_retry():
     good=output(); good['criteria'][0]['weight']='33.33';good['criteria'][1]['weight']='66.67'
     mock=MockProvider([json.dumps(good)])
     result=agent.draft(context(),snapshot(),provider=mock)
     assert result['model_calls']==1 and result['proposal']['criteria'][0]['weight']=='33.33'
+    # Unreadable once: one retry answers. Unreadable twice: the job fails, with no third call.
     mock=MockProvider(['not json',json.dumps(good)])
+    assert agent.draft(context(),snapshot(),provider=mock)['model_calls']==2
+    mock=MockProvider(['not json','still not json',json.dumps(good)])
     with pytest.raises(agent.ProviderError,match='invalid_model_output'):agent.draft(context(),snapshot(),provider=mock)
-    assert len(mock.calls)==1
+    assert len(mock.calls)==2
 
 
 @pytest.mark.parametrize("level", ["junior", "senior"])
@@ -382,17 +387,16 @@ def test_multi_level_reply_missing_a_level_gets_one_repair_call():
     result = agent.draft(context(), source, provider=provider)
     assert result["model_calls"] == 2 and {c["level"] for c in result["proposal"]["criteria"]} == {"junior", "senior"}
     repair = provider.calls[1][1][-1]["content"]
-    assert "Missing: senior" in repair and provider.calls[1][1][-2]["role"] == "assistant"
+    assert "Missing: senior" in repair and provider.calls[1][1][-2]["role"] == "user"
     # A second incomplete reply fails the job; there is no third call.
     provider = MockProvider([levelled("junior"), levelled("senior")])
     with pytest.raises(ProviderError):
         agent.draft(context(), source, provider=provider)
     assert len(provider.calls) == 2
-    # Single-level scorecards are never repaired.
-    provider = MockProvider([levelled("junior")])
-    with pytest.raises(ProviderError):
-        agent.draft(context(), snapshot(), provider=provider)
-    assert len(provider.calls) == 1
+    # A single-level scorecard labelled with a level gets the one retry too, told to leave levels empty.
+    provider = MockProvider([levelled("junior"), json.dumps(output())])
+    assert agent.draft(context(), snapshot(), provider=provider)["model_calls"] == 2
+    assert "leave every criterion's level empty" in provider.calls[1][1][-1]["content"]
 
 
 def test_rejected_reply_records_which_rule_failed_and_where(monkeypatch):
@@ -403,13 +407,17 @@ def test_rejected_reply_records_which_rule_failed_and_where(monkeypatch):
         def record_response(self, *args): pass
         def finish(self, *args, validation_errors=None): finished.append(validation_errors)
 
-    monkeypatch.setattr(agent, "CallContext", Observed)
+    monkeypatch.setattr(agent_client, "CallContext", Observed)
     source = GenerationSnapshot.model_validate({**snapshot().model_dump(), "brief": {**brief(), "levels": LEVELS}})
     reply = {**output(), "criteria": [{**c, "level": name} for name in ("junior", "senior") for c in output()["criteria"]]}
-    reply["criteria"][3]["weight"] = "39.00"   # senior totals 99
+    near = json.loads(json.dumps(reply)); near["criteria"][3]["weight"] = str(Decimal(near["criteria"][3]["weight"]) - 1)
+    # A level one point off 100 is settled on its heaviest criterion, so the draft is kept.
+    assert agent.draft(context(), source, provider=MockProvider([json.dumps(near)]))["model_calls"] == 1
+    finished.clear()
+    reply["criteria"][3]["weight"] = "1.00"   # senior far from 100: recorded and retried, then failed
     with pytest.raises(agent.ProviderError):
-        agent.draft(context(), source, provider=MockProvider([json.dumps(reply)]))
-    assert finished == [[{"type": "weights_not_100", "path": ["criteria", "senior"]}]]
+        agent.draft(context(), source, provider=MockProvider([json.dumps(reply)] * 2))
+    assert finished == [[{"type": "weights_not_100", "path": ["criteria", "senior"]}]] * 2  # the reply and its retry
     assert safe_validation_errors(finished[0]) == finished[0]
 
 

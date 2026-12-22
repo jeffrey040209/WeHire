@@ -8,8 +8,9 @@ import json
 import re
 from pydantic import ValidationError
 from langsmith import tracing_context
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import StructuredTool
+from app.prompts.correction import CORRECTION
 from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
 from app.prompts.staff_assistant import SYSTEM_PROMPT
 from app.prompts.rendering import render_prompt
@@ -87,23 +88,23 @@ def conversational(answer, consulted):
     return not consulted and len(answer.answer) <= 300 and not re.search(r"\d", answer.answer)
 
 
-def validate_answer(content, allowed_refs, *, prepared_card=False, consulted=True):
+_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)|https?://\S+")
+
+
+def validate_answer(content, allowed_refs, *, prepared_card=False, consulted=True, lenient=False):
+    """Settle a staff answer instead of failing the turn: a repeated reference is kept once, a reference to no
+    record the tools returned this turn is dropped (it was never shown) and links are removed (a Markdown link
+    keeps its text). A "factual" answer left with no verified reference is first sent back once to cite or
+    rephrase (lenient=False); on that correction (lenient=True) it is shown as a clarification, so nothing
+    unverified is ever presented as a database finding."""
     answer = AssistantAnswer.model_validate_json(content)
-    seen = set()
-    for index, identifier in enumerate(answer.reference_ids):
-        if identifier in seen:
-            raise AnswerValidationError(
-                "assistant_duplicate_reference", ["reference_ids", index]
-            )
-        if identifier not in allowed_refs:
-            raise AnswerValidationError(
-                "assistant_unknown_reference", ["reference_ids", index]
-            )
-        seen.add(identifier)
+    kept = [identifier for identifier in dict.fromkeys(answer.reference_ids) if identifier in allowed_refs]
+    if kept != answer.reference_ids:
+        answer = answer.model_copy(update={"reference_ids": kept})
     # A reply about a card prepared this turn is grounded by the card itself; a market salary card
     # has no vacancy or application to cite.
     if answer.kind == "factual" and not answer.reference_ids and not prepared_card:
-        if not conversational(answer, consulted):
+        if not lenient and not conversational(answer, consulted):
             raise AnswerValidationError("assistant_references_required", ["reference_ids"])
         answer = answer.model_copy(update={"kind": "clarification"})
     # A clarification may cite the verified records it asks staff to choose between (for example
@@ -111,12 +112,11 @@ def validate_answer(content, allowed_refs, *, prepared_card=False, consulted=Tru
     # are dropped instead of failing the whole turn.
     if answer.kind == "unsupported" and answer.reference_ids:
         answer = answer.model_copy(update={"reference_ids": []})
-    if (
-        "http://" in answer.answer
-        or "https://" in answer.answer
-        or "](" in answer.answer
-    ):
-        raise AnswerValidationError("assistant_links_not_allowed", ["answer"])
+    if _LINK.search(answer.answer):
+        text = re.sub(r"[ \t]{2,}", " ", _LINK.sub(lambda m: m.group(1) or "", answer.answer)).strip()
+        if not text:
+            raise AnswerValidationError("assistant_links_not_allowed", ["answer"])
+        answer = answer.model_copy(update={"answer": text})
     return answer
 
 
@@ -155,14 +155,23 @@ def run(context, snapshot, history, execute, *, provider=None):
     final_tool = answer_tool()
     allowed_refs, seen_calls, proposals = {}, set(), {}
     executed = 0
-    for number in range(1, MAX_ROUNDS + 1):
+    corrected = False
+    rounds = 0
+    number = 0
+    # Up to MAX_ROUNDS rounds, plus one correction round after an unusable reply; that round and the last
+    # regular round offer only the final-answer tool.
+    while rounds < MAX_ROUNDS:
+        rounds += 1
+        number += 1
+        repairing = corrected and rounds == MAX_ROUNDS
+        last = rounds >= MAX_ROUNDS
         context.check()
         identifier = context.llm_recorder.start(
             snapshot,
             number,
             None,
             agent_name="staff_assistant",
-            purpose="tool_selection",
+            purpose="repair" if repairing else "tool_selection",
         )
         observed = CallContext(context, context.llm_recorder, identifier)
         response = None
@@ -170,7 +179,7 @@ def run(context, snapshot, history, execute, *, provider=None):
             # Reserve the final round for the output contract; it performs no reads/writes.
             tools = (
                 [final_tool]
-                if number == MAX_ROUNDS or executed >= MAX_TOOLS
+                if last or executed >= MAX_TOOLS
                 else [*read_tools, final_tool]
             )
             response = provider.request_tools(
@@ -178,15 +187,23 @@ def run(context, snapshot, history, execute, *, provider=None):
             )
             observed.record_response({})
             context.check()
-            if not isinstance(response, AIMessage) or not response.tool_calls:
+            if not isinstance(response, AIMessage):
                 raise AnswerValidationError("assistant_structured_answer_required", [])
             calls = response.tool_calls
-            if any(call["name"] == FINAL_TOOL for call in calls):
-                if len(calls) != 1:
-                    raise AnswerValidationError("assistant_mixed_answer_tools", [])
+            # A plain-text reply with no tool call is read as a clarification with no references; it can
+            # present nothing as a verified finding.
+            if not calls and isinstance(response.content, str) and response.content.strip():
+                calls = [{"id": f"text-{number}", "name": FINAL_TOOL, "args": {"kind": "clarification",
+                    "answer": response.content.strip(), "reference_ids": []}}]
+            if not calls:
+                raise AnswerValidationError("assistant_structured_answer_required", [])
+            final = next((call for call in calls if call["name"] == FINAL_TOOL), None)
+            if final is not None:
+                # Read calls sent alongside the final answer are not run: the answer can only cite what the
+                # tools returned in earlier rounds.
                 answer = validate_answer(
-                    json.dumps(calls[0]["args"], ensure_ascii=False), allowed_refs,
-                    prepared_card=bool(proposals), consulted=executed > 0,
+                    json.dumps(final["args"], ensure_ascii=False), allowed_refs,
+                    prepared_card=bool(proposals), consulted=executed > 0, lenient=repairing,
                 )
                 observed.finish("completed", "passed")
                 return AssistantResult(
@@ -197,20 +214,31 @@ def run(context, snapshot, history, execute, *, provider=None):
                     results=[ref for ref in allowed_refs.values() if ref.get("type") == "result"],
                     actions=list(proposals.values()),
                 ).model_dump()
-            if number == MAX_ROUNDS or executed + len(calls) > MAX_TOOLS:
+            if last:
                 raise AnswerValidationError("assistant_tool_budget_exceeded", [])
+            # A call without a usable id gets one, so its result can still be returned to the model.
+            for index, call in enumerate(calls):
+                if not call.get("id") or call["id"] in seen_calls:
+                    call["id"] = f"call-{number}-{index}"
             messages.append(response)
             for call in calls:
                 context.check()
                 call_id, name = call["id"], call["name"]
-                if not call_id or call_id in seen_calls:
-                    raise AnswerValidationError("assistant_duplicate_tool_call", [])
                 seen_calls.add(call_id)
-                executed += 1
                 contract = CONTRACTS.get(name) or ACTION_CONTRACTS.get(name)
-                if contract is None:
-                    raise AnswerValidationError("assistant_unknown_tool", [])
-                contract[0].model_validate(call["args"])
+                # Over budget, an unknown tool or arguments that do not fit: the model is told and answers with
+                # what it has, instead of the whole turn failing. Nothing is read or written for that call.
+                problem = ("tool_budget_reached" if executed >= MAX_TOOLS else "unknown_tool" if contract is None else None)
+                if problem is None:
+                    try:
+                        contract[0].model_validate(call["args"])
+                    except ValidationError as invalid:
+                        problem = "invalid_arguments: " + ", ".join(".".join(map(str, e["loc"])) or "arguments"
+                            for e in invalid.errors(include_input=False, include_url=False)[:5])
+                if problem is not None:
+                    messages.append(ToolMessage(content=json.dumps({"error": problem}), tool_call_id=call_id))
+                    continue
+                executed += 1
                 with tracing_context(enabled=False, parent=False):
                     result = next(t for t in read_tools if t.name == name).invoke(
                         call["args"], config={"callbacks": []}
@@ -241,15 +269,23 @@ def run(context, snapshot, history, execute, *, provider=None):
         # finish() runs inside each handler so error_detail records the active exception's reason
         # (e.g. invalid_tool_calls, missing_tool_call), not just the generic validation type.
         except (ValueError, ValidationError) as error:
-            observed.finish("completed", "failed", "invalid_model_output", validation_errors=validation_feedback(error))
+            issues = validation_feedback(error)
+            observed.finish("completed", "failed", "invalid_model_output", validation_errors=issues)
         except ProviderError as error:
             if error.code != "invalid_model_output":
                 observed.finish("failed", "not_run", error.code)
                 raise
-            observed.finish("completed", "failed", "invalid_model_output",
-                validation_errors=[{"type": "assistant_native_response_invalid", "path": []}])
+            issues = [{"type": "assistant_native_response_invalid", "path": []}]
+            observed.finish("completed", "failed", "invalid_model_output", validation_errors=issues)
         except BaseException:
             observed.finish("interrupted", "not_run", "call_interrupted")
             raise
-        raise ProviderError("invalid_model_output") from None
+        if corrected:
+            raise ProviderError("invalid_model_output") from None
+        # One correction: the unusable reply is not kept; the model is told what was wrong (no values) and must
+        # answer through submit_staff_answer with what it already has, in the very next round.
+        corrected = True
+        rounds = MAX_ROUNDS - 1
+        messages.append(HumanMessage(content=CORRECTION.format(issues=json.dumps(issues))
+            + f"\nCall only {FINAL_TOOL} now, citing only reference ids returned by the tools, or ask a clarifying question."))
     raise ProviderError("invalid_model_output")

@@ -23,7 +23,7 @@ from app.db.session import get_db_session
 from app.services.identity import add_role
 from app.services import vacancies as vacancy_service
 from app.services import vacancy_overview
-from app.schemas.vacancy import CreateVacancyInput
+from app.schemas.vacancy import CreateVacancyInput, IntakeInput
 from app.api.errors import vacancy_call
 
 router = APIRouter(prefix="/admin", tags=["administration"], dependencies=[Depends(require_admin)])
@@ -215,7 +215,8 @@ def vacancies(q: str = Query(default="", max_length=200), include_archived: bool
     if not include_archived:
         statement = not_archived(statement)
     records, total = page(db, statement, Vacancy, include_archived, limit, offset)
-    return envelope([{"id": record.id, "title": record.title, "is_external": record.is_external, "vacancy_status": record.status, **dates(record)} for record in records], total)
+    return envelope([{"id": record.id, "title": record.title, "is_external": record.is_external, "vacancy_status": record.status,
+                      "intake_closed_at": display_datetime(record.intake_closed_at), **dates(record)} for record in records], total)
 
 
 @router.get("/vacancies/{vacancy_id}/overview")
@@ -241,6 +242,13 @@ def update_vacancy(vacancy_id: RecordId, payload: VacancyInput, auth: AuthContex
         raise HTTPException(422, "Enter a vacancy title")
     vacancy = vacancy_call(vacancy_service.rename_title, db, vacancy_id, auth.user.id, payload.title.strip())
     return {"id": vacancy.id, "title": vacancy.title, **dates(vacancy)}
+
+
+@router.put("/vacancies/{vacancy_id}/intake")
+def set_vacancy_intake(vacancy_id: RecordId, payload: IntakeInput,
+                       auth: AuthContext = Depends(require_admin_mutation), db: Session = Depends(get_db_session)) -> dict:
+    vacancy = vacancy_call(vacancy_service.administered, db, vacancy_id, lock=True)
+    return vacancy_call(vacancy_service.set_intake, db, vacancy, auth.user.id, payload.closed)
 
 
 @router.delete("/vacancies/{vacancy_id}", status_code=204)

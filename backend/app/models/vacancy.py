@@ -17,6 +17,7 @@ class VacancyLifecycle(SoftDeleteMixin, Base):
     vacancy_id: Mapped[int] = mapped_column(ForeignKey("vacancies.id", ondelete="RESTRICT"), unique=True)
     status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
     is_external: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    intake_closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class VacancyConfiguration(SoftDeleteMixin, Base):

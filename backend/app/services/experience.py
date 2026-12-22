@@ -6,7 +6,9 @@ This module only does the arithmetic, so the same resume always gives the same y
 - Counted: jobs and internships with a clear start month and a clear end month (or "present").
   Overlapping periods count once. Not counted: project work, education, and jobs with missing or
   year-only dates.
-- Relevant years count only the jobs judged relevant; they place the level when the judgment exists.
+- Each job is judged twice. Field years count the jobs in the vacancy's discipline (e.g. any software or IT
+  work for an AI role); the minimum-years check uses them. Relevant years count only the jobs in its
+  specialisation (e.g. AI or automation work); they place the level. Both need the judgment to exist.
 - Older extractions have no model-read type or months: the English word lists below read them instead,
   until the resume is extracted again.
 """
@@ -93,6 +95,12 @@ def relevant_years(employment, relevant, today: date | None = None):
     return counted_years([fields for fields, keep in zip(employment, relevant) if keep], today) or 0.0
 
 
+def field_years(employment, in_field, today: date | None = None):
+    """Counted years from the jobs judged in the vacancy's field (in_field[i] for employment[i]); checked
+    against the minimum years. Same rules as relevant_years."""
+    return relevant_years(employment, in_field, today)
+
+
 def _period(fields):
     return f"{str(fields.get('start_date') or '').strip()} – {str(fields.get('end_date') or '').strip()}"[:60]
 
@@ -110,8 +118,9 @@ def internships(employment, today: date | None = None):
 
 
 def jobs(employment, relevance, today: date | None = None):
-    """Each job with its counted months and the relevance judgment, for staff to see; [] without a judgment.
-    relevance holds {"relevant", "reason"} per job, in employment order."""
+    """Each job with its counted months and both judgments, for staff to see; [] without a judgment.
+    relevance holds {"in_field", "relevant", "reason"} per job, in employment order (older judgments have no
+    in_field: a relevant job is in the field, others are read as not)."""
     if relevance is None or len(relevance) != len(employment):
         return []
     current = _current(today)
@@ -120,6 +129,7 @@ def jobs(employment, relevance, today: date | None = None):
         months = _months(fields, current)
         found.append({"title": str(fields.get("title") or "").strip()[:200], "employer": str(fields.get("employer") or "").strip()[:200],
             "period": _period(fields), "months": len(months) if months else None, "internship": is_internship(fields),
+            "in_field": bool(judged.get("in_field", judged["relevant"]) or judged["relevant"]),
             "relevant": bool(judged["relevant"]), "reason": str(judged["reason"])[:300]})
     return found[:30]
 

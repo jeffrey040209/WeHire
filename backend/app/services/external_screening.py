@@ -6,7 +6,7 @@ from app.crud.application_overview import score_for_application
 from app.core.datetime_display import display_datetime
 from app.db.soft_delete import soft_delete
 from app.crud import external_screening as store, documents as files, vacancies as configurations
-from app.services import vacancies, documents, application_context, audit, recruitment_pipeline, jobs
+from app.services import vacancies, documents, application_context, audit, recruitment_pipeline, jobs, matching
 
 
 def scoped(db, vacancy_id, actor_id, *, lock=False):
@@ -49,6 +49,8 @@ def upload(db, vacancy_id, auth, key, name, data, kind, text):
             raise jobs.JobError(409, "Upload key or file belongs to an archived or different submission")
         db.commit()
         return {"application_id": app.id, "document": documents.view(doc), "replayed": True}
+    if vacancy.intake_closed_at is not None:
+        raise jobs.JobError(409, "Intake is closed. Reopen intake before uploading new resumes.")
     open_for_new_resumes(db, vacancy.id)
     config = files.approved_configuration(db, vacancy.id)
     if config is None:
@@ -79,12 +81,31 @@ def timeline(db, application_id, run):
         index = STAGES.index(job.task_type)
         current = {key: value for key, value in current.items() if STAGES.index(key) < index}
         current[job.task_type] = job
-    return [{"stage": job.task_type, "status": job.status, "queued_at": _iso(job.created_at),
-        "started_at": _iso(job.started_at), "completed_at": _iso(job.completed_at)} for job in current.values()]
+    return [jobs.progress_step(db, job) for job in current.values()]
+
+
+def comparison(db, application_id, document):
+    """A side-by-side score against another level that is still queued or running, so the row can show it working."""
+    if document is None:
+        return None
+    for job in matching.store.comparison_jobs(db, application_id, document.id):
+        if job.status in {"queued", "running"}:
+            return {"job_id": job.id, "level": job.payload.get("level"), "status": job.status, **matching.comparison_progress(db, job)}
+    return None
+
+
+def field_years(db, application_id, doc):
+    """Years in the role's field from this resume's latest screening, shown beside the specialist years that
+    placed the level; None for older screenings (one judgment only) or before any screening."""
+    if doc is None:
+        return None
+    latest = matching.store.recent_jobs(db, application_id, doc.id)
+    payload = latest[0].payload if latest else {}
+    return payload.get("field_years") if payload.get("relevant_years") is not None else None
 
 
 def listing(db, vacancy_id, auth, limit=20, offset=0):
-    scoped(db, vacancy_id, auth.user.id)
+    vacancy = scoped(db, vacancy_id, auth.user.id)
     approved, draft = versions(db, vacancy_id)
     version_of = {v.id: v.version for v in configurations.configurations(db, vacancy_id)}
     items = []
@@ -103,11 +124,13 @@ def listing(db, vacancy_id, auth, limit=20, offset=0):
             progress = {**progress, "started_at": _iso(run.created_at), "steps": timeline(db, app.id, run)}
         items.append({"application_id": app.id, "name": app.external_name, "email": app.external_email, "phone": app.external_phone,
             "level": app.level, "level_source": app.level_source, "experience_years": app.experience_years,
+            "field_years": field_years(db, app.id, doc),
             "document": documents.view(doc) if doc else None, "screened_at": screened_at,
             "version": version_of.get(doc.configuration_id) if doc else None,
-            "progress": progress, "screening_score": calculation.get("final_total") if calculation else None,
+            "progress": progress, "comparison": comparison(db, app.id, doc), "screening_score": calculation.get("final_total") if calculation else None,
             "decided": store.has_decision(db, app.id)})
     return {"items": items, "limit": limit, "offset": offset, "server_time": _iso(datetime.now(timezone.utc)),
+        "intake_closed": vacancy.intake_closed_at is not None,
         "screening_version": approved.version if approved else None, "draft_version": draft.version if draft else None}
 
 
@@ -148,7 +171,9 @@ def remove(db, vacancy_id, auth, application_id):
     run = store.run(db, doc.id) if doc else None
     if store.has_decision(db, app.id):
         raise jobs.JobError(409, "A decision has been saved for this candidate, so the resume can no longer be removed.")
-    if (run is not None and run.status in {"pending", "processing"}) or store.has_active_job(db, app.id):
+    # A run is left "processing" on a failed or finished stage so staff can resume it; read its status as the screen
+    # shows it, so a resume whose screening stopped can be removed.
+    if (run is not None and recruitment_pipeline.summary(db, run)["status"] in {"pending", "processing"}) or store.has_active_job(db, app.id):
         raise jobs.JobError(409, "Screening is still running. Remove the resume once it finishes.")
     for receipt in store.receipts(db, app.id):
         soft_delete(db, receipt)

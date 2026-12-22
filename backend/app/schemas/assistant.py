@@ -2,7 +2,8 @@
 
 from datetime import date
 from typing import Annotated, Literal
-from pydantic import Field, field_validator, model_validator
+from pydantic import BeforeValidator, Field, field_validator, model_validator
+from app.schemas.model_output import MODEL_REPLY, label
 from app.schemas.drafting import DEFAULT_INTERVIEW_QUESTION_COUNT, MAX_INTERVIEW_QUESTIONS
 from app.schemas.vacancy import Input
 
@@ -113,12 +114,28 @@ MAX_REFERENCES = 60
 
 
 class AssistantAnswer(Input):
-    kind: Literal["factual", "clarification", "unsupported"]
+    model_config = MODEL_REPLY
+    kind: Annotated[Literal["factual", "clarification", "unsupported"], BeforeValidator(
+        lambda value: (label(value) if label(value) in ("factual", "clarification", "unsupported") else "clarification")
+        if isinstance(value, str) else value)]
     answer: str = Field(min_length=1, max_length=6000, description=(
         "Plain text for the chat. One direct opening sentence; lists with each item on its own line "
         "starting with '- ' (or '1. ' for ordered steps); optional bold label lines such as '**Gaps**' "
         "above a list; blank lines between groups; **bold** for a few key facts. No tables, headings or links."))
     reference_ids: list[str] = Field(max_length=MAX_REFERENCES)
+
+    @field_validator("answer", mode="before")
+    @classmethod
+    def bounded_answer(cls, value):
+        return value.strip()[:5999] + "…" if isinstance(value, str) and len(value.strip()) > 6000 else value
+
+    @field_validator("reference_ids", mode="before")
+    @classmethod
+    def bounded_references(cls, value):
+        """Ids written as numbers are read as text; a list over the limit is cut. Unknown ids are dropped later."""
+        if not isinstance(value, list):
+            return value
+        return [str(item) for item in value if isinstance(item, (str, int)) and not isinstance(item, bool)][:MAX_REFERENCES]
 
 
 class AssistantResult(Input):

@@ -1,13 +1,17 @@
 """Recommendations are private proposals; decisions are separately confirmed by staff."""
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import BeforeValidator, ConfigDict, Field, field_validator
+
+from app.schemas.model_output import ModelId, clip, label
 
 from app.schemas.vacancy import Input, RoleBriefInput
 from app.schemas.matching import (
     MatchingSnapshot,
     Citation,
     MatchingOutput,
+    fact_quote,
+    resolve_citation,
     source_quotation,
     validate_support,
     verified_fact_quotation,
@@ -37,8 +41,8 @@ LENIENT = ConfigDict(extra="ignore", str_strip_whitespace=True, json_schema_extr
 class Strength(Input):
     model_config = LENIENT
     # Short staff-facing label for the strength (not a criterion name); older results have none.
-    title: str | None = Field(default=None, min_length=1, max_length=80)
-    explanation: str = Field(min_length=1, max_length=2000)
+    title: Annotated[str | None, clip(80)] = Field(default=None, min_length=1, max_length=80)
+    explanation: Annotated[str, clip(2000)] = Field(min_length=1, max_length=2000)
 
     @field_validator("title")
     @classmethod
@@ -52,18 +56,44 @@ class Strength(Input):
 
 class Gap(Input):
     model_config = LENIENT
-    criterion_id: int = Field(gt=0, strict=True)
+    criterion_id: Annotated[int, ModelId] = Field(gt=0, strict=True)
     significance: Literal["minor", "moderate", "significant", "uncertain"]
-    explanation: str = Field(min_length=1, max_length=2000)
+    explanation: Annotated[str, clip(2000)] = Field(min_length=1, max_length=2000)
+
+    @field_validator("significance", mode="before")
+    @classmethod
+    def plain_significance(cls, value):
+        """'Significant', 'high' or 'major' are read as the scale's own words; any other word is 'uncertain'."""
+        value = label(value)
+        if not isinstance(value, str):
+            return value
+        value = {"high": "significant", "major": "significant", "critical": "significant", "medium": "moderate",
+                 "low": "minor"}.get(value, value)
+        return value if value in {"minor", "moderate", "significant", "uncertain"} else "uncertain"
 
 
 class Recommendation(Input):
-    category: Category
-    rationale: str = Field(min_length=1, max_length=4000)
+    model_config = LENIENT
+    category: Annotated[Category, BeforeValidator(label)]
+    rationale: Annotated[str, clip(4000)] = Field(min_length=1, max_length=4000)
     strengths: list[Strength] = Field(max_length=50)
     gaps: list[Gap] = Field(max_length=50)
-    lower_match_basis: list[int] = Field(default_factory=list, max_length=50)
-    human_review_required: Literal[True]
+    lower_match_basis: list[Annotated[int, ModelId]] = Field(default_factory=list, max_length=50)
+    # Every recommendation goes to a person; the model cannot opt out, so whatever it sends is read as True.
+    human_review_required: Annotated[Literal[True], BeforeValidator(lambda value: True)] = True
+
+    @field_validator("strengths", mode="before")
+    @classmethod
+    def cited_strengths(cls, value):
+        """A strength with no citation is dropped here; ground_strength_quotes then checks the cited ones."""
+        if not isinstance(value, list):
+            return value
+        return [item for item in value if not isinstance(item, dict) or item.get("citations")][:50]
+
+    @field_validator("gaps", mode="before")
+    @classmethod
+    def bounded_gaps(cls, value):
+        return value[:50] if isinstance(value, list) else value
 
 
 class RecommendationRequest(Input):
@@ -121,21 +151,7 @@ def supported_basis(output, snapshot):
         if i in criteria and criteria[i]["state"] == "assessed" and criteria[i]["rating"] <= 1))
 
 
-def _fact_quote(quote, fact, source):
-    """The cited fact's own extraction-verified quotation for this source, as a literal source span: the one
-    sharing the most words with the model's quote (the first that resolves when none share); None if none."""
-    words, best = set(quote.casefold().split()), None
-    for candidate in fact.citations:
-        if candidate.get("source_id") != source.source_id or not isinstance(candidate.get("quote"), str):
-            continue
-        try:
-            literal = source_quotation(candidate["quote"], source.text)
-        except ValueError:
-            continue
-        shared = len(words & set(literal.casefold().split()))
-        if best is None or shared > best[0]:
-            best = (shared, literal)
-    return best[1] if best else None
+_fact_quote = fact_quote
 
 
 def ground_strength_quotes(output, snapshot):
@@ -180,6 +196,35 @@ def ground_strength_quotes(output, snapshot):
         raise ValueError("unsupported_quotation")
     output.strengths = kept
     return replaced, removed, dropped
+
+
+def settle_recommendation(output, snapshot):
+    """Settle what the backend already knows before validate_recommendation judges the reply, so a known answer
+    never fails it: unanswered or unmet mandatory requirements always make it a requirement check; a requirement
+    check with every requirement met, a processing issue (only the backend reports those) or a lower match no
+    low-rated criterion supports becomes a standard review; gaps for unknown criteria and repeats are dropped.
+    Returns what changed, for logs; the rationale and strengths are kept as written."""
+    changed = []
+    criteria = {c["criterion_id"] for c in snapshot.calculation["criteria"]}
+    gaps, seen = [], set()
+    for gap in output.gaps:
+        if gap.criterion_id in criteria and gap.criterion_id not in seen:
+            seen.add(gap.criterion_id)
+            gaps.append(gap)
+    if len(gaps) != len(output.gaps):
+        changed.append("gaps_dropped")
+        output.gaps = gaps
+    unmet = snapshot.eligibility["current"]["state"] in {"unknown", "not_met"}
+    settled = ("requirement_check" if unmet
+        else "standard_review" if output.category in {"requirement_check", "processing_issue"}
+        or (output.category == "lower_match" and not output.lower_match_basis)
+        else output.category)
+    if settled != output.category:
+        changed.append(f"category_{output.category}_to_{settled}")
+        output.category = settled
+    if output.category != "lower_match" and output.lower_match_basis:
+        output.lower_match_basis = []
+    return changed
 
 
 def validate_recommendation(output, snapshot):

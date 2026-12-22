@@ -1,9 +1,13 @@
 """Shared bounded structured generation; no persistence or approval authority."""
 
+import logging
 import re
 from pydantic import ValidationError
-from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
+from app.schemas.model_output import list_reply
+from app.agents.model_client import AlibabaProvider, CallContext, ProviderError, retry_once
 from app.prompts.rendering import render_prompt
+
+logger = logging.getLogger(__name__)
 from app.schemas.drafting import (
     VacancyProposal,
     VacancyModelProposal,
@@ -65,17 +69,77 @@ class CitationValidationError(ValueError):
 def attach_sources(proposal, passages):
     """Resolve model-selected IDs only against passages actually sent to this call."""
     allowed = {row["chunk_id"]: row["text"] for row in passages}
-    errors = [
-        {"type": "unknown_chunk_id", "path": ["citations", index, "chunk_id"]}
-        for index, citation in enumerate(proposal.citations)
-        if citation.chunk_id not in allowed
-    ]
-    if errors:
-        raise CitationValidationError(errors)
     data = proposal.model_dump()
-    selected = dict.fromkeys(c.chunk_id for c in proposal.citations)
+    # An id for a passage this call did not send is dropped; only sent passages are ever attached.
+    selected = dict.fromkeys(c.chunk_id for c in proposal.citations if c.chunk_id in allowed)
     data["citations"] = [{"chunk_id": key, "quote": allowed[key]} for key in selected]
     return VacancyProposal.model_validate(data)
+
+
+_GRADE = re.compile(r"\b(?:cgpa|gpa)\b", re.IGNORECASE)
+
+
+def _unique(values):
+    return list({value.casefold(): value for value in reversed(values)}.values())[::-1]
+
+
+def settle(proposal, snapshot, passages):
+    """Settle what the backend already owns before validate judges a draft, so it never fails on it. Vacancy:
+    the salary is staff's (the model's is dropped); a project technology no sent passage names moves to the common
+    stack; CGPA/GPA lines are removed (CGPA comes only from the staff form); repeated items are dropped. Interview:
+    repeated questions and unknown or other-level criterion ids are dropped, questions for unknown levels are
+    dropped and extra questions beyond the count are cut. Too few questions still fails. Returns what changed."""
+    changed = []
+    if snapshot.kind == "vacancy":
+        brief = snapshot.brief
+        salary = proposal.salary_range
+        if salary and (salary.minimum, salary.maximum, salary.currency, salary.period) != (
+                brief.salary_min, brief.salary_max, brief.salary_currency, brief.salary_period):
+            proposal.salary_range = None
+            changed.append("salary")
+        source_text = " ".join(" ".join(row["text"].lower().split()) for row in passages)
+        named = [item for item in proposal.project_tech_stack if " ".join(item.lower().split()) in source_text]
+        if len(named) != len(proposal.project_tech_stack):
+            moved = [item for item in proposal.project_tech_stack if item not in named]
+            proposal.project_tech_stack, proposal.common_tech_stack = named, (proposal.common_tech_stack + moved)
+            changed.append("project_tech_moved")
+        for field in ("essential_requirements", "desirable_requirements"):
+            kept = [line for line in getattr(proposal, field) if not _GRADE.search(line)]
+            if len(kept) != len(getattr(proposal, field)) and (kept or field == "desirable_requirements"):
+                setattr(proposal, field, kept)
+                changed.append(f"{field}_grade_removed")
+        if _GRADE.search(proposal.about_role):
+            sentences = [s for s in re.split(r"(?<=[.!?])\s+", proposal.about_role) if not _GRADE.search(s)]
+            if sentences:
+                proposal.about_role = " ".join(sentences)
+                changed.append("about_role_grade_removed")
+        for field in ("responsibilities", "essential_requirements", "desirable_requirements", "skill_tags",
+                      "project_tech_stack", "common_tech_stack"):
+            values = getattr(proposal, field)
+            unique = _unique(values)[:20 if field.endswith("stack") or field == "skill_tags" else 15]
+            if unique != values:
+                setattr(proposal, field, unique)
+                changed.append(f"{field}_deduped")
+    else:
+        levels = interview_levels(c.level for c in snapshot.criteria)
+        criterion_level = {c.criterion_id: c.level for c in snapshot.criteria}
+        kept, seen, counts = [], set(), {}
+        for q in proposal.questions:
+            if q.question.casefold() in seen or (levels and q.level not in levels):
+                continue
+            ids = list(dict.fromkeys(i for i in q.criterion_ids if i in criterion_level and (not levels or criterion_level[i] == q.level)))
+            level = q.level if levels else ""
+            if counts.get(level, 0) >= snapshot.question_count:
+                continue
+            counts[level] = counts.get(level, 0) + 1
+            seen.add(q.question.casefold())
+            q.criterion_ids = ids
+            kept.append(q)
+        if len(kept) != len(proposal.questions):
+            changed.append("questions_settled")
+        if kept:
+            proposal.questions = kept
+    return changed
 
 
 def validate(proposal, snapshot, passages):
@@ -239,41 +303,12 @@ def generate(context, snapshot, prompts, *, passages=(), provider=None):
         values.update(
             short_brief=snapshot.short_brief,
             passages=list(passages),
-            example={
-                "title": "Junior Backend Engineer",
-                "salary_range": None,
-                "about_role": "Contribute to backend services with guidance.",
-                "highlights": ["backend services", "Implement and test APIs"],
-                "responsibilities": ["Implement and test APIs with senior review."],
-                "essential_requirements": ["Demonstrated programming fundamentals."],
-                "desirable_requirements": [],
-                "skill_tags": [],
-                "project_tech_stack": [],
-                "common_tech_stack": [
-                    "Python", "REST API development (e.g. FastAPI or Flask)",
-                    "SQL databases (e.g. PostgreSQL or MySQL)",
-                    "Automated testing (e.g. pytest)", "Git",
-                ],
-                "assumptions": ["Guided delivery is appropriate for junior seniority."],
-                "citations": [],
-            },
         )
     else:
         values.update(
             criteria=[c.model_dump() for c in snapshot.criteria],
             question_count=snapshot.question_count,
             question_plan=question_plan(snapshot),
-            example={
-                "question": "How would you investigate a failing API request?",
-                "topic": "Debugging",
-                "purpose": "Explore a structured investigation approach.",
-                "criterion_ids": [],
-                "level": "",
-                "expected_indicators": [
-                    "Reproduce the issue and inspect relevant logs."
-                ],
-                "follow_ups": [],
-            },
         )
     if snapshot.kind == "vacancy" and values["previous_proposal"]:
         values["previous_proposal"] = {
@@ -292,67 +327,29 @@ def generate(context, snapshot, prompts, *, passages=(), provider=None):
         {"role": "user", "content": render_prompt(prompts.PROMPT, **values)},
     ]
     provider = provider or AlibabaProvider()
-    recorder = getattr(context, "llm_recorder", None)
 
-    context.check()
-    identifier = (
-        recorder.start(
-            snapshot,
-            1,
-            None,
-            agent_name=f"{snapshot.kind}_drafting",
-            purpose="revision" if snapshot.parent_job_id else "generation",
-        )
-        if recorder
-        else None
-    )
-    observed = CallContext(context, recorder, identifier)
-
-    raw = ""
-    try:
-        raw = provider.generate(snapshot, messages, observed)
-        observed.record_response({})
-        context.check()
+    def parse(raw):
+        if snapshot.kind != "vacancy":
+            raw = list_reply(raw, "questions", "question", assumptions=[])
         proposal = schema.model_validate_json(raw)
         if snapshot.kind == "vacancy":
             proposal = attach_sources(proposal, passages)
-        proposal = validate(proposal, snapshot, passages)
-        observed.finish("completed", "passed")
-        return DraftResult(
-            kind=snapshot.kind,
-            configuration_id=snapshot.configuration_id,
-            source_revision=snapshot.source_revision,
-            provider=snapshot.provider,
-            model=snapshot.model,
-            proposal=proposal.model_dump(),
-            source_references=[
-                {
-                    k: row[k]
-                    for k in (
-                        "document_id",
-                        "version_id",
-                        "chunk_id",
-                        "location",
-                        "page",
-                    )
-                }
-                for row in passages
-            ],
-            model_calls=1,
-        ).model_dump(mode="json")
-    except (ValidationError, ValueError, ProviderError) as error:
-        invalid = (
-            not isinstance(error, ProviderError) or error.code == "invalid_model_output"
-        )
-        observed.finish(
-            "completed" if invalid else "failed",
-            "failed" if invalid else "not_run",
-            "invalid_model_output" if invalid else error.code,
-            validation_errors=feedback(error) if invalid else None,
-        )
-        if not invalid:
-            raise
-        raise ProviderError("invalid_model_output") from None
-    except BaseException:
-        observed.finish("interrupted", "not_run", "call_interrupted")
-        raise
+        if changed := settle(proposal, snapshot, passages):
+            logger.info("Draft settled: kind=%s configuration_id=%s changes=%s", snapshot.kind, snapshot.configuration_id, changed)
+        return validate(proposal, snapshot, passages)
+
+    proposal, calls = retry_once(context, snapshot, messages, parse, provider=provider, agent_name=f"{snapshot.kind}_drafting",
+        purpose="revision" if snapshot.parent_job_id else "generation", feedback=feedback, log=lambda number, issues: None)
+    return DraftResult(
+        kind=snapshot.kind,
+        configuration_id=snapshot.configuration_id,
+        source_revision=snapshot.source_revision,
+        provider=snapshot.provider,
+        model=snapshot.model,
+        proposal=proposal.model_dump(),
+        source_references=[
+            {k: row[k] for k in ("document_id", "version_id", "chunk_id", "location", "page")}
+            for row in passages
+        ],
+        model_calls=calls,
+    ).model_dump(mode="json")

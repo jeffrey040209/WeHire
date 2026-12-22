@@ -125,6 +125,7 @@ export type Vacancy = {
   details?: VacancyDetails | null;
   /** Active applications not yet rejected (not reviewed, on hold or shortlisted); full view only. */
   open_applications?: number;
+  intake_closed_at?: string | null;
   /** Whether internal/external can still be switched (nothing has come in yet) and what the switch does; full view only. */
   type_change?: { allowed: boolean; reason: string | null; new_version: boolean; removes_rules: boolean };
 };

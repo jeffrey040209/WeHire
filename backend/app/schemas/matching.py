@@ -4,8 +4,9 @@ import logging
 import re
 import unicodedata
 from decimal import Decimal
-from typing import Literal
-from pydantic import Field, field_serializer, field_validator, model_validator
+from typing import Annotated, Literal
+from pydantic import BeforeValidator, Field, field_serializer, field_validator, model_validator
+from app.schemas.model_output import MODEL_REPLY, ModelId, clip, half_step
 from app.schemas.vacancy import Input, CriterionInput
 
 logger = logging.getLogger(__name__)
@@ -26,8 +27,9 @@ class Fact(Input):
     citations: list[dict]
 
 class Citation(Input):
-    evidence_id: int = Field(gt=0, strict=True)
-    source_id: int = Field(gt=0, strict=True)
+    model_config = MODEL_REPLY
+    evidence_id: Annotated[int, ModelId] = Field(gt=0, strict=True)
+    source_id: Annotated[int, ModelId] = Field(gt=0, strict=True)
     quote: str = Field(min_length=1, max_length=4000)
 
 class Rating(Input):
@@ -36,10 +38,11 @@ class Rating(Input):
     does not demonstrate the anchor (including no relevant evidence); anything above 0 must cite the
     supporting evidence. Older stored results may still contain state "unknown"; new model output is
     always assessed."""
-    criterion_id: int = Field(gt=0, strict=True)
+    model_config = MODEL_REPLY
+    criterion_id: Annotated[int, ModelId] = Field(gt=0, strict=True)
     state: Literal["assessed"] = "assessed"
-    rating: float = Field(ge=0, le=4, multiple_of=0.5, strict=True)
-    explanation: str = Field(min_length=1, max_length=4000)
+    rating: Annotated[float, BeforeValidator(half_step)] = Field(ge=0, le=4, multiple_of=0.5, strict=True)
+    explanation: Annotated[str, clip(4000)] = Field(min_length=1, max_length=4000)
     citations: list[Citation] = Field(default_factory=list, max_length=50)
 
     @field_validator("citations", mode="before")
@@ -63,11 +66,12 @@ class Rating(Input):
     def resolved(self):
         if self.rating > 0 and not self.citations:
             raise ValueError("rating_requires_citations")
-        keys=[(c.evidence_id,c.source_id,c.quote) for c in self.citations]
-        if len(keys)!=len(set(keys)):raise ValueError("duplicate_citation")
+        # The same citation twice is kept once.
+        self.citations = list({(c.evidence_id, c.source_id, c.quote): c for c in self.citations}.values())
         return self
 
 class MatchingOutput(Input):
+    model_config = MODEL_REPLY
     criteria: list[Rating] = Field(min_length=1, max_length=50)
 
 class MatchingRequest(Input):
@@ -94,10 +98,12 @@ class MatchingSnapshot(Input, RetiredRepairCompatibility):
     experience_years: float | None = Field(default=None, ge=0, le=100)
     # Dated internships inside experience_years (title, employer, period, months), shown to staff.
     internships: list[dict] = Field(default_factory=list, max_length=10)
-    # When each job was judged against the vacancy: years from relevant jobs only (they place the level and
-    # check the minimum years) and every job with its months, relevance and reason, shown to staff.
+    # When each job was judged against the vacancy: years from relevant (specialisation) jobs only, which place
+    # the level, and every job with its months, both judgments and reason, shown to staff.
     # None / empty for older snapshots and failed judgments, which use experience_years.
     relevant_years: float | None = Field(default=None, ge=0, le=100)
+    # Years in the vacancy's field (discipline), checked against the minimum; None for older snapshots.
+    field_years: float | None = Field(default=None, ge=0, le=100)
     experience_jobs: list[dict] = Field(default_factory=list, max_length=30)
     # Staff-set minimum years and CGPA checked against the resume by rules (check, requirement, state,
     # found), shown to HR instead of asking the candidate. Empty when neither is set and for older snapshots.
@@ -215,6 +221,79 @@ def verified_fact_quotation(quote, fact, source):
         if shared and (best is None or shared > best[0]):
             best = (shared, literal)
     return best[1] if best else None
+
+
+def fact_quote(quote, fact, source):
+    """The cited fact's own extraction-verified quotation for this source, as a literal source span: the one
+    sharing the most words with the model's quote (the first that resolves when none share); None if none."""
+    words, best = set(quote.casefold().split()), None
+    for candidate in fact.citations:
+        if candidate.get("source_id") != source.source_id or not isinstance(candidate.get("quote"), str):
+            continue
+        try:
+            literal = source_quotation(candidate["quote"], source.text)
+        except ValueError:
+            continue
+        shared = len(words & set(literal.casefold().split()))
+        if best is None or shared > best[0]:
+            best = (shared, literal)
+    return best[1] if best else None
+
+
+def resolve_citation(cite, facts, sources):
+    """A model citation that validate_support accepts, or None to drop it. Its fact must exist. When the quote is
+    not on its source, or the source is not one the fact was extracted from, it becomes the fact's own verified
+    quotation, so only resume text is ever kept and nothing the model wrote is trusted."""
+    fact = facts.get(cite.evidence_id)
+    if fact is None:
+        return None
+    source = sources.get(cite.source_id)
+    if source is not None and any(c.get("source_id") == cite.source_id for c in fact.citations):
+        try:
+            source_quotation(cite.quote, source.text)
+            return cite
+        except ValueError:
+            pass
+        if verified_fact_quotation(cite.quote, fact, source) is not None:
+            return cite
+        real = fact_quote(cite.quote, fact, source)
+        return cite.model_copy(update={"quote": real}) if real else None
+    for candidate in fact.citations:
+        other = sources.get(candidate.get("source_id"))
+        real = fact_quote(cite.quote, fact, other) if other is not None else None
+        if real:
+            return cite.model_copy(update={"source_id": other.source_id, "quote": real})
+    return None
+
+
+def settle_matching(output, snapshot):
+    """Repair a matching reply before validate_support judges it, without adding support: a rating for a
+    criterion the scorecard does not have is dropped, an exact repeat of a rating is dropped, and each citation
+    goes through resolve_citation. A rating above 0 left with no citation still fails, and so do a missing
+    criterion and two different ratings for one. Returns how many ratings and citations changed, for logs."""
+    known = {c.criterion_id for c in snapshot.criteria}
+    facts = {f.evidence_id: f for f in snapshot.evidence}
+    sources = {s.source_id: s for s in snapshot.sources}
+    kept, ratings, changed = [], {}, {"ratings_dropped": 0, "citations_fixed": 0, "citations_dropped": 0}
+    for rating in output.criteria:
+        if rating.criterion_id not in known or (rating.criterion_id in ratings and ratings[rating.criterion_id] == rating.rating):
+            changed["ratings_dropped"] += 1
+            continue
+        ratings.setdefault(rating.criterion_id, rating.rating)
+        citations = {}
+        for cite in rating.citations:
+            resolved = resolve_citation(cite, facts, sources)
+            if resolved is None:
+                changed["citations_dropped"] += 1
+                continue
+            changed["citations_fixed"] += resolved is not cite
+            citations.setdefault((resolved.evidence_id, resolved.source_id, resolved.quote), resolved)
+        rating.citations = list(citations.values())
+        if rating.rating > 0 and not rating.citations:
+            raise ValueError("rating_requires_citations")
+        kept.append(rating)
+    output.criteria = kept
+    return changed
 
 
 def validate_support(output,snapshot):

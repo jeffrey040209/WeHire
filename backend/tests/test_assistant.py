@@ -236,13 +236,10 @@ def test_unknown_citations_and_unbounded_loop_rejected():
             )
 
     rec = Recorder()
-    with pytest.raises(ProviderError):
-        staff_assistant.run(
-            context(rec), snapshot(), [], lambda *_: {}, provider=Invalid()
-        )
-    assert len(rec.calls) == 1
-    assert [call["parent"] for call in rec.calls] == [None]
-    assert rec.calls[0]["metadata"]["purpose"] == "tool_selection"
+    # The invented id is dropped; the unreferenced fact gets one correction and is then shown only as a
+    # clarification with no references, never as a verified finding.
+    result = staff_assistant.run(context(rec), snapshot(), [], lambda *_: {}, provider=Invalid())
+    assert result["references"] == [] and len(rec.calls) <= 2
 
     class Loop:
         def request_tools(self, *args, **kwargs):
@@ -266,7 +263,7 @@ def test_invalid_arguments_cannot_inject_identity():
         def request_tools(self,*args,**kwargs):return answer_message(tool_calls=[{'id':'bad','name':'list_my_vacancies','args':{'user_id':999}}])
     recorder=Recorder()
     with pytest.raises(ProviderError):staff_assistant.run(context(recorder),snapshot(),[],lambda *_:pytest.fail('Identity injection reached service'),provider=Provider())
-    assert len(recorder.calls)==1
+    assert len(recorder.calls)<=staff_assistant.MAX_ROUNDS+1  # bounded: the model is told, the service is never called
 
 
 def test_private_api_idempotency_csrf_and_atomic_completion(harness, monkeypatch):
@@ -489,13 +486,6 @@ def test_all_tools_use_scoped_read_services_without_mutations(harness, monkeypat
         ("{}", "missing", ["kind"]),
         ("not JSON", "json_invalid", []),
         (
-            json.dumps(
-                {"kind": "wrong", "answer": "Private response", "reference_ids": []}
-            ),
-            "literal_error",
-            ["kind"],
-        ),
-        (
             json.dumps({"kind": "factual", "answer": "Fact", "reference_ids": []}),
             "assistant_references_required",
             ["reference_ids"],
@@ -508,30 +498,8 @@ def test_all_tools_use_scoped_read_services_without_mutations(harness, monkeypat
                     "reference_ids": ["private-invalid-id"],
                 }
             ),
-            "assistant_unknown_reference",
-            ["reference_ids", 0],
-        ),
-        (
-            json.dumps(
-                {
-                    "kind": "factual",
-                    "answer": "Fact",
-                    "reference_ids": ["vacancy:1", "vacancy:1"],
-                }
-            ),
-            "assistant_duplicate_reference",
-            ["reference_ids", 1],
-        ),
-        (
-            json.dumps(
-                {
-                    "kind": "clarification",
-                    "answer": "See https://private.example",
-                    "reference_ids": [],
-                }
-            ),
-            "assistant_links_not_allowed",
-            ["answer"],
+            "assistant_references_required",  # the unknown id is dropped, leaving the fact unreferenced
+            ["reference_ids"],
         ),
     ],
 )
@@ -547,12 +515,28 @@ def test_specific_value_free_validation_feedback(content, expected, path):
     ) and "private-invalid-id" not in json.dumps(feedback)
 
 
+def test_settled_answers_never_show_unverified_references_or_links():
+    allowed = {"vacancy:1": {}}
+    repeated = staff_assistant.validate_answer(json.dumps({"kind": "factual", "answer": "Fact",
+        "reference_ids": ["vacancy:1", "vacancy:1", "private-invalid-id"]}), allowed)
+    assert repeated.reference_ids == ["vacancy:1"] and repeated.kind == "factual"
+    linked = staff_assistant.validate_answer(json.dumps({"kind": "clarification",
+        "answer": "See [the role](https://private.example) or https://private.example now", "reference_ids": []}), allowed)
+    assert "http" not in linked.answer and "the role" in linked.answer
+    odd = staff_assistant.validate_answer(json.dumps({"kind": "Wrong", "answer": "Which vacancy?", "reference_ids": []}), allowed)
+    assert odd.kind == "clarification"
+    # On the correction round an answer still without a verified reference is shown as a clarification.
+    unverified = staff_assistant.validate_answer(json.dumps({"kind": "factual", "answer": "There are 3 roles",
+        "reference_ids": []}), allowed, lenient=True)
+    assert unverified.kind == "clarification" and unverified.reference_ids == []
+
+
 def test_repair_receives_specific_errors_and_diagnostics_survive_success():
     class Provider:
         def request_tools(self,*args,**kwargs):return answer_message(content='{}')
     recorder=Recorder()
     with pytest.raises(ProviderError):staff_assistant.run(context(recorder),snapshot(),[],lambda *_:{},provider=Provider())
-    assert len(recorder.calls)==1
+    assert len(recorder.calls)==2 and recorder.calls[1]['metadata']['purpose']=='repair'  # one correction, then fail
     assert recorder.calls[0]['validation_errors'][0]=={'type':'missing','path':['kind']}
 
 
@@ -569,7 +553,7 @@ def test_unknown_field_names_are_not_logged():
             {},
         )
     feedback = staff_assistant.validation_feedback(error.value)
-    assert {"type": "extra_forbidden", "path": ["unknown_field"]} in feedback
+    assert {"type": "missing", "path": ["reference_ids"]} in feedback  # the extra key itself is ignored
     assert "private-identity-value" not in json.dumps(
         feedback
     ) and "secret" not in json.dumps(feedback)
@@ -579,18 +563,16 @@ def test_plain_text_answer_is_repaired_into_native_contract():
     class Provider:
         def request_tools(self,*args,**kwargs):return AIMessage(content='Which application should I summarise?')
     recorder=Recorder()
-    with pytest.raises(ProviderError):staff_assistant.run(context(recorder),snapshot(),[],lambda *_:pytest.fail('Unexpected read'),provider=Provider())
-    assert len(recorder.calls)==1
-    assert recorder.calls[0]['validation_errors']==[{'type':'assistant_structured_answer_required','path':[]}]
+    result=staff_assistant.run(context(recorder),snapshot(),[],lambda *_:pytest.fail('Unexpected read'),provider=Provider())
+    assert result['answer']=='Which application should I summarise?' and result['references']==[] and len(recorder.calls)==1
 
 
 def test_mixed_final_and_read_calls_do_not_execute_reads():
     class Provider:
         def request_tools(self,*args,**kwargs):return AIMessage(content='',tool_calls=[{'id':'read','name':'list_my_vacancies','args':{}},{'id':'final','name':'submit_staff_answer','args':{'kind':'clarification','answer':'Which role?','reference_ids':[]}}])
     recorder=Recorder()
-    with pytest.raises(ProviderError):staff_assistant.run(context(recorder),snapshot(),[],lambda *_:pytest.fail('Mixed reply executed a read'),provider=Provider())
-    assert len(recorder.calls)==1
-    assert recorder.calls[0]['validation_errors'][0]['type']=='assistant_mixed_answer_tools'
+    result=staff_assistant.run(context(recorder),snapshot(),[],lambda *_:pytest.fail('Mixed reply executed a read'),provider=Provider())
+    assert result['answer']=='Which role?' and len(recorder.calls)==1
 
 
 def test_clarification_may_cite_verified_records_and_unsupported_drops_citations():
@@ -601,9 +583,9 @@ def test_clarification_may_cite_verified_records_and_unsupported_drops_citations
     unsupported = staff_assistant.validate_answer(
         json.dumps({"kind": "unsupported", "answer": "I can't do that.", "reference_ids": ["vacancy:1"]}), refs)
     assert unsupported.reference_ids == []
-    with pytest.raises(staff_assistant.AnswerValidationError):
-        staff_assistant.validate_answer(
-            json.dumps({"kind": "clarification", "answer": "Which role?", "reference_ids": ["vacancy:9"]}), refs)
+    unknown = staff_assistant.validate_answer(
+        json.dumps({"kind": "clarification", "answer": "Which role?", "reference_ids": ["vacancy:9"]}), refs)
+    assert unknown.reference_ids == []  # a record the tools never returned is dropped, never shown
 
 
 def test_reply_about_a_prepared_card_needs_no_reference():

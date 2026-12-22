@@ -44,12 +44,13 @@ def approved_vacancy(db, user_id, title):
     return vid
 
 
-def test_schema_and_validator_reject_numbers_links_and_hiring_shape():
+def test_schema_rejects_hiring_shape_and_validator_removes_numbers_and_links():
     assert DiscRoleFit.model_validate(fit()).alignment == "strong"
     with pytest.raises(ValueError):
         DiscRoleFit.model_validate({**fit(), "alignment": "hire"})
-    with pytest.raises(ValueError):
-        agent.validate_fit(DiscRoleFit.model_validate({**fit(), "summary": "Dominance sits at 72% which suits the role."}))
+    # A percentage or link is removed from the text rather than failing the fit; it never reaches staff.
+    cleaned = agent.validate_fit(DiscRoleFit.model_validate({**fit(), "summary": "Dominance sits at 72% which suits the role, see https://example.com."}))
+    assert "%" not in cleaned.summary and "http" not in cleaned.summary and "suits the role" in cleaned.summary
     assert "Never say the candidate is qualified" in agent.SYSTEM_PROMPT and "third person" in agent.SYSTEM_PROMPT
     assert "plain, everyday English" in agent.SYSTEM_PROMPT and "Do not name the DISC factors" in agent.SYSTEM_PROMPT
     assert "Put **bold** around the most important words" in agent.SYSTEM_PROMPT

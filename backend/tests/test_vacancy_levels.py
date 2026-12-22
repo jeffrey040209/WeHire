@@ -12,9 +12,8 @@ from app.agents.matching import level_context
 from app.schemas.scorecard import Proposal
 from app.schemas.vacancy import RoleBriefInput
 from app.services import experience, matching, vacancies as service
-from app.prompts.scorecard_drafting import system_prompt, synthetic_example
+from app.prompts.scorecard_drafting import PROMPT as SCORECARD_PROMPT, system_prompt
 from app.services.drafting import missing_basics
-from collections import Counter
 
 LEVELS = [{"level": "junior", "min_years": 0, "max_years": 3, "salary_min": 3500, "salary_max": 5000},
           {"level": "senior", "min_years": 3, "max_years": None, "salary_min": 7000, "salary_max": 10000}]
@@ -175,30 +174,20 @@ def test_form_drafting_needs_role_basics_first():
     assert missing_basics(RoleBriefInput(**{**brief(), "location": "", "seniority": ""})) == ["levels", "location"]
 
 
-def test_multi_level_scorecard_example_and_prompt_do_not_mirror_levels():
-    example = synthetic_example(["junior", "senior"])
-    proposal = Proposal.model_validate(example)
-    assert sorted(proposal.levels()) == ["junior", "senior"]
-    counts = Counter(c["level"] for c in example["criteria"])
-    assert counts["junior"] != counts["senior"]
+def test_multi_level_scorecard_prompt_plans_each_level_without_an_example():
     prompt = system_prompt(is_external=False, multi_level=True)
     assert "Step 1, level_plans" in prompt and "Plan every level on its own" in prompt
-    # Each level's criteria follow its own plan in the example.
-    plans = {plan.level: len(plan.expectations) for plan in proposal.level_plans}
-    assert plans == dict(counts)
     # Senior means independent depth; people leadership is for lead and manager unless the brief asks.
     assert "Leading or mentoring\n  people is not a senior expectation" in prompt
-    assert not any("mentor" in c["name"].casefold() for c in example["criteria"])
-    assert len(synthetic_example()["criteria"]) == 5 and synthetic_example()["level_plans"] == []
-    # 5 to 10 criteria per level, never named after the level.
-    assert all(5 <= n <= 10 for n in counts.values())
-    assert not any("junior" in c["name"].casefold() or "senior" in c["name"].casefold() for c in example["criteria"])
     assert "Draft 5 to 10 weighted criteria" in prompt and "Never put the level in a criterion name" in prompt
     assert "return level_plans as an empty list" in system_prompt(is_external=False, multi_level=False)
+    # No example criteria for the model to copy; the schema gives the shape.
+    assert "example" not in SCORECARD_PROMPT.casefold() and "{output_schema}" in SCORECARD_PROMPT
+    # Habits resumes rarely state are left out or folded into related work.
+    assert "testing, debugging or troubleshooting" in prompt and "AI assistants" in prompt
 
 
-def test_scorecard_example_rules_never_state_years():
-    for levels in ([], ["junior", "senior"]):
-        rules = synthetic_example(levels)["mandatory_rules"]
-        assert not any("year" in rule["requirement"].casefold() for rule in rules)
-        assert any(" OR " in rule["requirement"] for rule in rules)  # The OR shape is still shown.
+def test_scorecard_rule_format_never_states_years_and_keeps_or_rules():
+    prompt = system_prompt(is_external=False, multi_level=True)
+    assert "Never create a rule about years of experience" in prompt
+    assert '"Must have X OR Y."' in prompt

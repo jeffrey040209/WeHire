@@ -46,7 +46,7 @@ def test_dynamic_rules_schema_and_data_separation():
 
 
 @pytest.mark.parametrize("change",["missing","unknown","duplicate","cross_list_duplicate","extra","blank","bad_type"])
-def test_invalid_output_fails_without_repair(change):
+def test_invalid_output_gets_one_retry(change):
     bad=deepcopy(output())
     if change=="missing":bad["review_flags"]=[]
     if change=="unknown":bad["questions"][0]["rule_id"]=999
@@ -56,8 +56,11 @@ def test_invalid_output_fails_without_repair(change):
     if change=="blank":bad["questions"][0]["question"]=" "
     if change=="bad_type":bad["questions"][0]["rule_id"]="17"
     provider=Provider(json.dumps(bad),json.dumps(output()))
+    assert draft(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)["model_calls"]==2
+    assert len(provider.messages)==2 and len(provider.messages[1])==3 and json.dumps(bad) not in json.dumps(provider.messages[1])
+    provider=Provider(json.dumps(bad),json.dumps(bad),json.dumps(output()))
     with pytest.raises(ProviderError):draft(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)
-    assert len(provider.messages)==1
+    assert len(provider.messages)==2  # never a third call
 
 
 def test_revision_uses_previous_draft_and_untrusted_instruction():
@@ -87,7 +90,7 @@ def test_provider_errors_do_not_become_repairs_and_logs_hide_data(caplog):
     assert len(provider.messages)==1
     bad={**output(),"PRIVATE_EXTRA":"PRIVATE_VALUE"}
     with pytest.raises(ProviderError):
-        draft(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider(json.dumps(bad),json.dumps(output())))
+        draft(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider(json.dumps(bad),json.dumps(bad)))
     assert "PRIVATE_EXTRA" not in caplog.text and "PRIVATE_VALUE" not in caplog.text
 
 
@@ -119,8 +122,7 @@ def test_split_rules_reject_unsafe_groupings_and_repair(change):
     if change=="invalid_policy":value["questions"][0]["combination"]="guess"
     with pytest.raises(ValidationError):QuestionnaireDraft.model_validate(value)
     provider=Provider(json.dumps(value),json.dumps(split_output()))
-    with pytest.raises(ProviderError):draft(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)
-    assert len(provider.messages)==1
+    assert draft(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)["model_calls"]==2
 
 
 def test_legacy_single_question_snapshots_remain_readable():

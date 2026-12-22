@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from pydantic import ValidationError
 from app.core.config import get_settings
 from app.schemas.scorecard import GenerationResult, Proposal, ExternalProposal
-from app.prompts.scorecard_drafting import PROMPT, system_prompt, synthetic_example
+from app.prompts.scorecard_drafting import PROMPT, system_prompt
 from app.prompts.rendering import render_prompt
 
 
@@ -17,7 +17,9 @@ from app.agents.model_client import (
     AlibabaProvider as SharedAlibabaProvider,
     ProviderError,
     CallContext,
+    ReplyRejected,
     configured,
+    retry_once,
     valid_endpoint,
 )
 
@@ -87,6 +89,38 @@ class AlibabaProvider(SharedAlibabaProvider):
         super().__init__(settings or get_settings(), transport=transport)
 
 
+def tidy_reply(raw, external):
+    """Settle small slips in a scorecard reply before validation, never its meaning: weights with more than two
+    decimals are rounded, a level whose weights total 95-105 has the difference put on its heaviest criterion
+    (staff review every weight before approval), blank review notes are dropped, and an external scorecard's
+    mandatory rules (it has none) are ignored. Anything else is left for validation and the one retry."""
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return raw
+    if not isinstance(data, dict) or not isinstance(data.get("criteria"), list):
+        return raw
+    criteria = [c for c in data["criteria"] if isinstance(c, dict)]
+    levels = {}
+    for c in criteria:
+        try:
+            c["weight"] = str(Decimal(str(c.get("weight"))).quantize(Decimal("0.01")))
+        except (InvalidOperation, ValueError):
+            return raw
+        levels.setdefault(c.get("level") if isinstance(c.get("level"), str) else "", []).append(c)
+    for group in levels.values():
+        gap = Decimal(100) - sum(Decimal(c["weight"]) for c in group)
+        heaviest = max(group, key=lambda c: Decimal(c["weight"]))
+        if gap and abs(gap) <= 5 and Decimal(heaviest["weight"]) + gap > 0:
+            heaviest["weight"] = str(Decimal(heaviest["weight"]) + gap)
+    for name in ("assumptions", "unsupported_requirements"):
+        data[name] = [n.strip()[:2000] for n in data.get(name) or [] if isinstance(n, str) and n.strip()][:30]
+    data.setdefault("missing_evidence_policy", "clarify_then_manual_review")
+    if external:
+        data["mandatory_rules"] = []
+    return json.dumps(data)
+
+
 def draft(context, snapshot, *, provider=None):
     provider = provider or AlibabaProvider()
     # Salary is advertised pay, not scorecard evidence; keep it out of the scorecard prompt.
@@ -105,64 +139,39 @@ def draft(context, snapshot, *, provider=None):
             else None
         ),
         output_schema=proposal_schema.model_json_schema(),
-        synthetic_example={**synthetic_example(levels), **({"mandatory_rules": []} if snapshot.is_external else {})},
     )
     messages = [
         {"role": "system", "content": system_prompt(is_external=snapshot.is_external, multi_level=bool(levels))},
         {"role": "user", "content": content},
     ]
-    recorder = getattr(context, "llm_recorder", None)
-
     expected = sorted(levels or [""])
-    parent = None
-    # One repair call, only when a multi-level reply leaves out a level (models sometimes stop after the
-    # first level). Every other validation failure fails the job as before.
-    for number in (1, 2):
-        context.check()
-        identifier = recorder.start(snapshot, number, parent, **({"purpose": "revision"} if parent else {})) if recorder else None
-        observed = CallContext(context, recorder, identifier)
+
+    def parse(raw):
+        raw = tidy_reply(raw, snapshot.is_external)
         try:
-            raw = provider.generate(snapshot, messages, observed)
-            observed.record_response({})
-            context.check()
             proposal = proposal_schema.model_validate_json(raw)
-            # Exactly one scorecard per vacancy level (or one unlabelled scorecard for a single level).
-            got = proposal.levels()
-            if sorted(got) != expected:
-                observed.finish("completed", "failed", "invalid_model_output", validation_errors=[{"type": "level_mismatch"}])
-                if number == 2 or not levels:
-                    raise ProviderError("invalid_model_output")
-                missing = [level for level in levels if level not in got]
-                messages = [*messages, {"role": "assistant", "content": raw}, {"role": "user", "content":
-                    f"Your reply has scorecards for {', '.join(got) or 'no level'}, but this vacancy has the levels "
-                    f"{', '.join(levels)}. Missing: {', '.join(missing) or 'none'}; criteria must use only these levels. "
-                    "Return the complete JSON again with one full scorecard for every level, each level's weights "
-                    "totalling exactly 100, and the same mandatory_rules."}]
-                parent = identifier
-                continue
-            observed.finish("completed", "passed")
-            return GenerationResult(
-                proposal=proposal,
-                provider=snapshot.provider,
-                model=snapshot.model,
-                source_revision=snapshot.source_revision,
-                configuration_id=snapshot.configuration_id,
-                model_calls=number,
-            ).model_dump(mode="json")
-        except (ValidationError, ProviderError) as error:
-            invalid = (
-                isinstance(error, ValidationError) or error.code == "invalid_model_output"
-            )
-            observed.finish(
-                "completed" if invalid else "failed",
-                "failed" if invalid else "not_run",
-                "invalid_model_output" if invalid else error.code,
-                # Record which rule the reply broke and where, so staff see the reason, not only "invalid".
-                **({"validation_errors": rejection(error, raw)} if isinstance(error, ValidationError) else {}),
-            )
-            if isinstance(error, ProviderError) and error.code != "invalid_model_output":
-                raise
-            raise ProviderError("invalid_model_output") from None
-        except BaseException:
-            observed.finish("interrupted", "not_run", "call_interrupted")
-            raise
+        except ValidationError as error:
+            # Which rule the reply broke and where, so staff and the retry see the reason, not only "invalid".
+            raise ReplyRejected(rejection(error, raw)) from None
+        # Exactly one scorecard per vacancy level (or one unlabelled scorecard for a single level).
+        got = proposal.levels()
+        if sorted(got) != expected:
+            missing = [level for level in levels if level not in got]
+            raise ReplyRejected([{"type": "level_mismatch"}], (
+                f"Your reply has scorecards for {', '.join(got) or 'no level'}, but this vacancy has the levels "
+                f"{', '.join(levels)}. Missing: {', '.join(missing) or 'none'}; criteria must use only these levels. "
+                "Return the complete JSON again with one full scorecard for every level, each level's weights "
+                "totalling exactly 100, and the same mandatory_rules.") if levels else
+                "This vacancy has one level: leave every criterion's level empty.")
+        return proposal
+
+    proposal, calls = retry_once(context, snapshot, messages, parse, provider=provider, agent_name="scorecard_drafting",
+        purpose=None, feedback=lambda error: [{"type": "invalid_model_output"}], log=lambda number, issues: None)
+    return GenerationResult(
+        proposal=proposal,
+        provider=snapshot.provider,
+        model=snapshot.model,
+        source_revision=snapshot.source_revision,
+        configuration_id=snapshot.configuration_id,
+        model_calls=calls,
+    ).model_dump(mode="json")

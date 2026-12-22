@@ -414,9 +414,12 @@ def on_publication(db,configuration_id):
 
 def summary(db,run):
     job=job_store.get(db,run.stage_job_id) if run.stage_job_id else None
+    # A finished stage always moves its run on in the same transaction; a run still processing after its stage
+    # finished missed that step, so staff get Resume instead of a spinner that never ends.
+    stalled=run.status=='processing' and job is not None and job.status=='succeeded'
     return {'id':run.id,'kind':run.kind,'configuration_id':run.configuration_id,'application_id':run.application_id,
-        'document_id':run.document_id,'automated_preparation':bool(run.state.get('options')), 'status': 'failed' if job and job.status=='failed' else run.status,
-        'job_id':run.stage_job_id,'stage':job.task_type if job else None,'failure_code':job.failure_code if job and job.status=='failed' else run.state.get('error'),
+        'document_id':run.document_id,'automated_preparation':bool(run.state.get('options')), 'status': 'failed' if job and job.status=='failed' else 'blocked' if stalled else run.status,
+        'job_id':run.stage_job_id,'stage':job.task_type if job else None,'failure_code':job.failure_code if job and job.status=='failed' else 'stalled' if stalled else run.state.get('error'),
         'superseded':bool(run.document_id and evidence.superseded(db,_persistence.document_for_summary(db, run)))}
 
 

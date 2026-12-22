@@ -3,7 +3,7 @@
 import json
 import unicodedata
 from pydantic import ValidationError
-from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
+from app.agents.model_client import AlibabaProvider, CallContext, ProviderError, retry_once
 from app.prompts import assessment as prompts
 from app.prompts.rendering import render_prompt
 from app.schemas.assessment import (
@@ -119,46 +119,9 @@ def request(
     start,
     validate=lambda value: value,
 ):
-    recorder = getattr(context, "llm_recorder", None)
-    context.check()
-    identifier = (
-        recorder.start(
-            snapshot,
-            start,
-            None,
-            agent_name=agent_name,
-            purpose="transcription" if agent_name == "assessment_ocr" else "generation",
-        )
-        if recorder
-        else None
-    )
-
-    observed = CallContext(context, recorder, identifier)
-    raw = ""
-    try:
-        raw = provider.generate(snapshot, messages, observed)
-        observed.record_response({})
-        context.check()
-        value = validate(schema.model_validate_json(raw))
-        observed.finish("completed", "passed")
-        return (value, 1)
-    except (ValueError, ProviderError) as error:
-        invalid = (
-            not isinstance(error, ProviderError) or error.code == "invalid_model_output"
-        )
-        details = feedback(error) if invalid else None
-        observed.finish(
-            "completed" if invalid else "failed",
-            "failed" if invalid else "not_run",
-            "invalid_model_output" if invalid else error.code,
-            validation_errors=details,
-        )
-        if not invalid:
-            raise
-        raise ProviderError("invalid_model_output") from None
-    except BaseException:
-        observed.finish("interrupted", "not_run", "call_interrupted")
-        raise
+    return retry_once(context, snapshot, messages, lambda raw: validate(schema.model_validate_json(raw)), provider=provider,
+        agent_name=agent_name, purpose="transcription" if agent_name == "assessment_ocr" else "generation",
+        feedback=feedback, log=lambda number, issues: None, first_call=start)
 
 
 def interpret(context, snapshot, images, reported_provider, *, provider=None):

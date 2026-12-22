@@ -3,10 +3,11 @@
 The model only reports issues. The backend derives the verdict and any bounded rerun, so
 the model cannot approve, reject or loop the pipeline by itself.
 """
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import Field, field_validator
 from app.schemas.vacancy import Input
-from app.schemas.matching import Citation, MatchingOutput, validate_support
+from app.schemas.matching import Citation, MatchingOutput, resolve_citation, validate_support
+from app.schemas.model_output import MODEL_REPLY, ModelId, clip, label
 from app.schemas.review import RecommendationSnapshot, Recommendation
 
 IssueKind = Literal[
@@ -23,24 +24,37 @@ MODEL_KINDS = {"answer_contradiction", "unsupported_claim", "rating_inconsistenc
 
 
 class QualityIssue(Input):
+    model_config = MODEL_REPLY
     kind: IssueKind
     severity: Severity
-    rule_id: int | None = Field(default=None, gt=0, strict=True)
-    criterion_id: int | None = Field(default=None, gt=0, strict=True)
-    summary: str = Field(min_length=1, max_length=1000)
+    rule_id: Annotated[int | None, ModelId] = Field(default=None, gt=0, strict=True)
+    criterion_id: Annotated[int | None, ModelId] = Field(default=None, gt=0, strict=True)
+    summary: Annotated[str, clip(1000)] = Field(min_length=1, max_length=1000)
     citations: list[Citation] = Field(default_factory=list, max_length=10)
 
     @field_validator("severity", mode="before")
     @classmethod
     def normalize_severity(cls, value):
-        # Accept a single misplaced comma on a known label without inferring severity.
-        if isinstance(value, str) and value in ("warning,", "critical,"):
-            return value[:-1]
-        return value
+        # A known label in any case or with stray punctuation is read as that label. Any other word is a
+        # warning: the issue still reaches HR, but only a model that says "critical" can force manual review.
+        if not isinstance(value, str):
+            return value
+        value = label(value).strip(".,;:!_ ")
+        return value if value in ("warning", "critical") else "warning"
 
 
 class QualityOutput(Input):
+    model_config = MODEL_REPLY
     issues: list[QualityIssue] = Field(max_length=30)
+
+    @field_validator("issues", mode="before")
+    @classmethod
+    def model_issues(cls, value):
+        """Issues of a kind the model may not report (or no known kind) are dropped, not the whole check."""
+        if not isinstance(value, list):
+            return value
+        kept = [{**item, "kind": label(item.get("kind"))} if isinstance(item, dict) else item for item in value]
+        return [item for item in kept if not isinstance(item, dict) or item["kind"] in MODEL_KINDS][:30]
 
 
 class QualityRequest(Input):
@@ -59,6 +73,35 @@ class QualitySnapshot(RecommendationSnapshot):
 class QualityResult(Input):
     output: QualityOutput
     model_calls: int = Field(ge=0, le=3, strict=True)
+
+
+def settle_quality(output, snapshot):
+    """Repair a quality reply before validate_quality judges it: an unknown rule or criterion id is cleared, each
+    citation goes through resolve_citation, and an issue that then lacks what its kind needs (a contradiction its
+    rule and resume quote, a rating issue its criterion) is dropped as unsupported. Returns how many were dropped."""
+    rules = {r["rule_id"] for r in snapshot.eligibility.get("current", {}).get("rules", [])}
+    criteria = {c.criterion_id for c in snapshot.criteria}
+    facts = {f.evidence_id: f for f in snapshot.evidence}
+    sources = {s.source_id: s for s in snapshot.sources}
+    kept = []
+    for issue in output.issues:
+        if issue.rule_id not in rules:
+            issue.rule_id = None
+        if issue.criterion_id not in criteria:
+            issue.criterion_id = None
+        citations = {}
+        for cite in issue.citations:
+            if (resolved := resolve_citation(cite, facts, sources)) is not None:
+                citations.setdefault((resolved.evidence_id, resolved.source_id, resolved.quote), resolved)
+        issue.citations = list(citations.values())
+        if issue.kind == "answer_contradiction" and (issue.rule_id is None or not issue.citations):
+            continue
+        if issue.kind == "rating_inconsistency" and issue.criterion_id is None:
+            continue
+        kept.append(issue)
+    dropped = len(output.issues) - len(kept)
+    output.issues = kept
+    return dropped
 
 
 def validate_quality(output, snapshot):

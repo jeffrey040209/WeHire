@@ -1,24 +1,10 @@
 """Same-provider vision OCR, with explicit provenance and per-request accounting."""
 
-from pydantic import Field, model_validator
-from app.schemas.evidence import Contract
-from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
-from app.prompts.resume_ocr import PROMPT, system_prompt, synthetic_example
+from app.schemas.ocr import Transcription
+from app.agents.model_client import AlibabaProvider, retry_once
+from app.prompts.resume_ocr import PROMPT, system_prompt
 from app.prompts.rendering import render_prompt
 from app.services.document_processing import ProcessingError
-
-
-class Transcription(Contract):
-    text: str | None = Field(default=None, max_length=20000)
-    readable: bool
-
-    @model_validator(mode="after")
-    def coherent(self):
-        if self.readable and not (self.text and self.text.strip()):
-            raise ValueError("Empty transcription")
-        if not self.readable and self.text is not None:
-            raise ValueError("Unreadable text must be null")
-        return self
 
 
 def transcribe(context, snapshot, image, page, first_call, *, provider=None):
@@ -36,45 +22,17 @@ def transcribe(context, snapshot, image, page, first_call, *, provider=None):
                         PROMPT,
                         page=page,
                         output_schema=Transcription.model_json_schema(),
-                        synthetic_example=synthetic_example(),
                     ),
                 },
                 {"type": "image_url", "image_url": {"url": image}},
             ],
         },
     ]
-    recorder = getattr(context, "llm_recorder", None)
+    def feedback(error):
+        return [{"type": e["type"], "path": [p for p in e["loc"] if isinstance(p, int) or p in ("readable", "text")]}
+            for e in error.errors(include_input=False, include_context=False, include_url=False)[:10]] \
+            if hasattr(error, "errors") else [{"type": "invalid_model_output"}]
 
-    context.check()
-    number = first_call
-    identifier = (
-        recorder.start(
-            snapshot, number, None, agent_name="resume_ocr", purpose="transcription"
-        )
-        if recorder
-        else None
-    )
-    observed = CallContext(context, recorder, identifier)
-
-    try:
-        raw = provider.generate(snapshot, messages, observed)
-        observed.record_response({})
-        context.check()
-        result = Transcription.model_validate_json(raw)
-        observed.finish("completed", "passed")
-        return (result, 1)
-    except (ValueError, ProviderError) as error:
-        invalid = (
-            not isinstance(error, ProviderError) or error.code == "invalid_model_output"
-        )
-        observed.finish(
-            "completed" if invalid else "failed",
-            "failed" if invalid else "not_run",
-            "invalid_model_output" if invalid else error.code,
-        )
-        if not invalid:
-            raise
-        raise ProviderError("invalid_model_output") from None
-    except BaseException:
-        observed.finish("interrupted", "not_run", "call_interrupted")
-        raise
+    return retry_once(context, snapshot, messages, Transcription.model_validate_json, provider=provider,
+        agent_name="resume_ocr", purpose="transcription", feedback=feedback, log=lambda number, issues: None,
+        first_call=first_call)

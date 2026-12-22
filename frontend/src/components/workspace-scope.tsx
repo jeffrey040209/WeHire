@@ -7,10 +7,10 @@ import { cardClass, cn } from "@/components/ui/styles";
 
 /** Dates are plain "YYYY-MM-DD" strings in UTC arithmetic, matching the date range picker's presets. */
 const DAY = 86_400_000;
-const localToday = () => { const now = new Date(); return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10); };
-const daysBack = (today: string, days: number) => new Date(Date.parse(`${today}T00:00:00Z`) - days * DAY).toISOString().slice(0, 10);
+export const localToday = () => { const now = new Date(); return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10); };
+export const daysBack = (today: string, days: number) => new Date(Date.parse(`${today}T00:00:00Z`) - days * DAY).toISOString().slice(0, 10);
 /** Quick periods; 30 days is the server default, sent as an empty range. */
-const PERIODS = [{ key: "7d", days: 7 }, { key: "30d", days: 30 }, { key: "90d", days: 90 }] as const;
+export const PERIODS = [{ key: "7d", days: 7 }, { key: "30d", days: 30 }, { key: "90d", days: 90 }] as const;
 const DOTS = ["#8b5cf6", "#f59e0b", "#0ea5e9", "#10b981", "#d946ef", "#6366f1", "#f43f5e", "#14b8a6"];
 
 type Vacancy = { id: number; title: string; is_external?: boolean };

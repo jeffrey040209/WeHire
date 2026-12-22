@@ -3,11 +3,10 @@
 import json
 import logging
 from pydantic import ValidationError
-from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
+from app.agents.model_client import AlibabaProvider, retry_once
 from app.prompts.recommendation import (
     SYSTEM_PROMPT,
     PROMPT,
-    synthetic_example,
     DEFINITIONS,
 )
 from app.prompts.rendering import render_prompt
@@ -16,6 +15,7 @@ from app.schemas.review import (
     Recommendation,
     RecommendationResult,
     ground_strength_quotes,
+    settle_recommendation,
     supported_basis,
     validate_recommendation,
 )
@@ -109,70 +109,35 @@ def run(context, snapshot, *, provider=None):
         eligibility=without_notes(snapshot.eligibility),
         categories=DEFINITIONS,
         output_schema=Recommendation.model_json_schema(),
-        synthetic_example=synthetic_example(),
         quality_feedback=snapshot.quality_feedback or "none",
     )
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": content},
     ]
-    recorder = getattr(context, "llm_recorder", None)
-    context.check()
-    identifier = (
-        recorder.start(
-            snapshot, 1, None, agent_name="recommendation", purpose="recommendation"
-        )
-        if recorder
-        else None
-    )
-
-    observed = CallContext(context, recorder, identifier)
-    raw = None
-    try:
-        raw = provider.generate(snapshot, messages, observed)
-        observed.record_response({})
-        context.check()
+    def parse(raw):
         output = Recommendation.model_validate_json(raw)
         # Drop basis IDs the saved ratings do not support instead of rejecting a sound category.
         basis = supported_basis(output, snapshot)
         if dropped := [i for i in output.lower_match_basis if i not in basis]:
-            logger.info(
-                "Recommendation basis trimmed: configuration_id=%s category=%s dropped=%s",
-                snapshot.configuration_id, output.category, dropped,
-            )
+            logger.info("Recommendation basis trimmed: configuration_id=%s category=%s dropped=%s",
+                snapshot.configuration_id, output.category, dropped)
         output.lower_match_basis = basis
         # A strength quote not in the resume gets the cited fact's real quote; the strength is kept.
         replaced, removed, strengths = ground_strength_quotes(output, snapshot)
         if replaced or removed:
-            logger.info(
-                "Strength quotes grounded: configuration_id=%s replaced=%s citations_removed=%s strengths_removed=%s",
-                snapshot.configuration_id, replaced, removed, strengths,
-            )
+            logger.info("Strength quotes grounded: configuration_id=%s replaced=%s citations_removed=%s strengths_removed=%s",
+                snapshot.configuration_id, replaced, removed, strengths)
+        if settled := settle_recommendation(output, snapshot):
+            logger.info("Recommendation settled: configuration_id=%s changes=%s", snapshot.configuration_id, settled)
         validate_recommendation(output, snapshot)
         output.gaps = [gap for gap in output.gaps if gap.significance in {"moderate", "significant"}]
-        observed.finish("completed", "passed")
-        return RecommendationResult(output=output, model_calls=1).model_dump(
-            mode="json"
-        )
-    except (ValueError, ProviderError) as error:
-        invalid = (
-            not isinstance(error, ProviderError) or error.code == "invalid_model_output"
-        )
-        feedback = safe_feedback(error) if invalid else None
-        observed.finish(
-            "completed" if invalid else "failed",
-            "failed" if invalid else "not_run",
-            "invalid_model_output" if invalid else error.code,
-            validation_errors=feedback,
-        )
-        if not invalid:
-            raise
-        logger.warning(
-            "Recommendation validation rejected: configuration_id=%s issues=%s",
-            snapshot.configuration_id,
-            json.dumps(feedback),
-        )
-        raise ProviderError("invalid_model_output") from None
-    except BaseException:
-        observed.finish("interrupted", "not_run", "call_interrupted")
-        raise
+        return output
+
+    def log(number, issues):
+        logger.warning("Recommendation validation rejected: configuration_id=%s call=%s issues=%s",
+            snapshot.configuration_id, number, json.dumps(issues))
+
+    output, calls = retry_once(context, snapshot, messages, parse, provider=provider, agent_name="recommendation",
+        purpose="recommendation", feedback=safe_feedback, log=log)
+    return RecommendationResult(output=output, model_calls=calls).model_dump(mode="json")

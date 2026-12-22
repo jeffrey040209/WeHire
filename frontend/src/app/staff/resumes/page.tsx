@@ -7,7 +7,7 @@ import { StaffResumeWorkspace } from "@/components/staff-resume-workspace";
 import { SERVER_API_URL } from "@/lib/server-api";
 import type { Identity } from "@/lib/api";
 
-type Search = Promise<{ vacancy_id?: string; application_id?: string; recommendation?:string; decision?:string }>;
+type Search = Promise<{ vacancy_id?: string; application_id?: string; recommendation?:string; decision?:string; level?: string; below?: string; q?: string }>;
 async function Content({ searchParams }: { searchParams: Search }) {
   const token = (await cookies()).get("wehire_session")?.value;
   if (!token) redirect("/sign-in");
@@ -23,14 +23,14 @@ async function Content({ searchParams }: { searchParams: Search }) {
   if (!response.ok) return <StatePanel icon={<CloudOff />} title="Unable to verify access" message="Please try again." retryHref="/staff/resumes" />;
   const user: Identity = await response.json();
   if (!user.roles.some(role => ["hr", "hiring_manager"].includes(role))) redirect("/access-denied");
-  const { vacancy_id, application_id, recommendation, decision } = await searchParams;
+  const { vacancy_id, application_id, recommendation, decision, level, below, q } = await searchParams;
   const id = (value?: string) => value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
   const initialVacancy = id(vacancy_id), initialApplication = initialVacancy ? id(application_id) : null;
   // cacheComponents keeps a visited page mounted and reuses it on the next visit, so its state would
   // ignore new links (e.g. a dashboard filter). A new key per link starts a fresh workspace.
   return <StaffResumeWorkspace key={[initialVacancy, initialApplication, recommendation, decision].join("|")}
     user={user} initialVacancy={initialVacancy} initialApplication={initialApplication}
-    initialRecommendation={recommendation} initialDecision={decision} />;
+    initialRecommendation={recommendation} initialDecision={decision} initialFilters={{ level, below: below === "1", query: q?.slice(0, 200) }} />;
 }
 export default function StaffResumesPage(props: { searchParams: Search }) {
   return <Suspense fallback={<PageSkeleton label="Loading application review…" />}><Content {...props} /></Suspense>;

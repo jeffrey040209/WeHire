@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown, TriangleAlert } from "lucide-react";
-import { halfStepText } from "@/lib/vacancies";
+import { halfStepText, levelLabel } from "@/lib/vacancies";
 import { cn } from "@/components/ui/styles";
 
 export type ScoreCriterion = {
@@ -31,7 +31,8 @@ function meaning(c: ScoreCriterion) {
  * The resume score at the top of a review: the total, where its points came from, one track per
  * criterion, and the full scoring detail (children) one click away. Clicking a criterion opens its detail.
  */
-export function RubricScore({ calculation, gaps, children }: { calculation: ScoreCalculation | null; gaps: Record<number, string>; children: ReactNode }) {
+/** level: the scorecard a multi-level vacancy scored against, so points are never compared across levels. */
+export function RubricScore({ calculation, gaps, level, children }: { calculation: ScoreCalculation | null; gaps: Record<number, string>; level?: string; children: ReactNode }) {
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(DETAIL_OPEN_KEY) === "1"; } catch { return false; } });
   const detail = useRef<HTMLDivElement>(null);
   function show(next: boolean) { setOpen(next); try { localStorage.setItem(DETAIL_OPEN_KEY, next ? "1" : "0"); } catch { /* storage unavailable */ } }
@@ -55,7 +56,7 @@ export function RubricScore({ calculation, gaps, children }: { calculation: Scor
     <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 size-64 rounded-full bg-brand-400/10 blur-3xl dark:bg-brand-400/15" />
     <div className="relative flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p className="text-sm font-medium text-slate-500 dark:text-white/60">{!calculation ? "Rubric score" : partial ? "Partial earned points" : "Final rubric points"}</p>
+        <p className="text-sm font-medium text-slate-500 dark:text-white/60">{!calculation ? "Rubric score" : partial ? "Partial earned points" : "Final rubric points"}{calculation && level && <span className="text-slate-400 dark:text-white/45"> · {levelLabel(level)} scorecard</span>}</p>
         {calculation ? <p className="mt-1.5 flex items-baseline gap-1.5">
           <span className="text-[2.75rem] font-semibold leading-none tracking-tight tabular-nums text-slate-950 dark:text-white">{calculation.final_total ?? calculation.earned_points}</span>
           <span className="text-lg font-medium text-slate-400 dark:text-white/40">/ 100</span>

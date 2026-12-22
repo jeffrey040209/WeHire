@@ -7,11 +7,12 @@ passed in as `checks`; when any is critical the model is not called at all.
 import json
 import logging
 from pydantic import ValidationError
-from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
-from app.prompts.quality_validation import SYSTEM_PROMPT, PROMPT, synthetic_example
+from app.schemas.model_output import list_reply
+from app.agents.model_client import AlibabaProvider, retry_once
+from app.prompts.quality_validation import SYSTEM_PROMPT, PROMPT
 from app.prompts.rendering import render_prompt
 from app.agents.matching import level_context
-from app.schemas.quality import QualityOutput, QualityResult, validate_quality
+from app.schemas.quality import QualityOutput, QualityResult, settle_quality, validate_quality
 
 logger = logging.getLogger(__name__)
 SAFE_FIELDS = {
@@ -92,51 +93,22 @@ def run(context, snapshot, *, provider=None):
         calculation=snapshot.calculation,
         recommendation=snapshot.recommendation.model_dump(mode="json"),
         output_schema=QualityOutput.model_json_schema(),
-        synthetic_example=synthetic_example(),
     )
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": content},
     ]
-    recorder = getattr(context, "llm_recorder", None)
-    context.check()
-    identifier = (
-        recorder.start(
-            snapshot, 1, None, agent_name="quality_validation", purpose="validation"
-        )
-        if recorder
-        else None
-    )
-
-    observed = CallContext(context, recorder, identifier)
-    raw = None
-    try:
-        raw = provider.generate(snapshot, messages, observed)
-        observed.record_response({})
-        context.check()
-        output = QualityOutput.model_validate_json(raw)
+    def parse(raw):
+        output = QualityOutput.model_validate_json(list_reply(raw, "issues", "kind"))
+        if dropped := settle_quality(output, snapshot):
+            logger.info("Quality issues dropped as unsupported: configuration_id=%s dropped=%s", snapshot.configuration_id, dropped)
         validate_quality(output, snapshot)
-        observed.finish("completed", "passed")
-        return QualityResult(output=output, model_calls=1).model_dump(mode="json")
-    except (ValueError, ProviderError) as error:
-        invalid = (
-            not isinstance(error, ProviderError) or error.code == "invalid_model_output"
-        )
-        feedback = safe_feedback(error) if invalid else None
-        observed.finish(
-            "completed" if invalid else "failed",
-            "failed" if invalid else "not_run",
-            "invalid_model_output" if invalid else error.code,
-            validation_errors=feedback,
-        )
-        if not invalid:
-            raise
-        logger.warning(
-            "Quality validation rejected: configuration_id=%s issues=%s",
-            snapshot.configuration_id,
-            json.dumps(feedback),
-        )
-        raise ProviderError("invalid_model_output") from None
-    except BaseException:
-        observed.finish("interrupted", "not_run", "call_interrupted")
-        raise
+        return output
+
+    def log(number, issues):
+        logger.warning("Quality validation rejected: configuration_id=%s call=%s issues=%s",
+            snapshot.configuration_id, number, json.dumps(issues))
+
+    output, calls = retry_once(context, snapshot, messages, parse, provider=provider, agent_name="quality_validation",
+        purpose="validation", feedback=safe_feedback, log=log)
+    return QualityResult(output=output, model_calls=calls).model_dump(mode="json")

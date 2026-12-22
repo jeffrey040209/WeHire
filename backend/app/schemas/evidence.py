@@ -101,10 +101,25 @@ class RelevanceRole(Contract):
 
 
 class JobRelevance(Contract):
-    """Whether one employment entry (numbered from 1 in extraction order) relates to the vacancy."""
+    """How one employment entry (numbered from 1 in extraction order) relates to the vacancy, judged twice:
+    in_field: the job is in the vacancy's discipline (e.g. software and IT work for an AI role); these years
+      are checked against the minimum years.
+    relevant: the job's work is the vacancy's specialisation (e.g. AI or automation work); these years place
+      the level. Specialist work is always in the field."""
     job: int = Field(ge=1, le=100)
+    in_field: bool
     relevant: bool
     reason: str = Field(min_length=1, max_length=300)
+
+    @model_validator(mode="before")
+    @classmethod
+    def field_follows_specialism(cls, data):
+        # Older stored judgments (and a reply that leaves it out) have no in_field: read it as relevant.
+        if isinstance(data, dict):
+            data = {**data}
+            if data.get("relevant") is True or data.get("in_field") is None:
+                data["in_field"] = bool(data.get("relevant")) if data.get("relevant") is not None else data.get("in_field")
+        return data
 
 
 class RelevanceOutput(Contract):
@@ -290,6 +305,114 @@ class SourceSupportError(ValueError):
     def __init__(self, reason, path):
         super().__init__(reason)
         self.path = path
+
+
+FACT_KINDS = {"skills": Skill, "employment": Employment, "projects": Project, "education": Education}
+_JOB_TYPES = {"fulltime": "full_time", "parttime": "part_time", "intern": "internship", "industrial_training": "internship",
+              "contractor": "contract", "freelancer": "freelance", "self_employed": "freelance"}
+_PRESENT = {"present", "current", "now", "ongoing", "today", "till_date", "to_date"}
+
+
+def _limit(model, name):
+    return next((m.max_length for m in model.model_fields[name].metadata if getattr(m, "max_length", None)), None)
+
+
+def _tidy_text(value, limit):
+    if not isinstance(value, str):
+        return value
+    value = value.strip()
+    if not value:
+        return None
+    return value[: limit - 1].rstrip() + "…" if limit and len(value) > limit else value
+
+
+def _tidy_month(value, end=False):
+    """'2022-8' as '2022-08', 'Present' as 'present'; anything else unreadable is left out (ground_months
+    drops a month its dates do not support anyway)."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip().lower().replace(" ", "_")
+    if end and text in _PRESENT:
+        return "present"
+    match = re.fullmatch(r"((?:19|20)\d{2})[-/.](\d{1,2})", value.strip())
+    if match and 1 <= int(match.group(2)) <= 12:
+        text = f"{match.group(1)}-{int(match.group(2)):02d}"
+    return text if re.fullmatch(MONTH, text) else None
+
+
+def _tidy_citation(item):
+    if not isinstance(item, dict):
+        return None
+    key = item.get("segment_key")
+    match = re.fullmatch(r"[sS]0*(\d{1,6})", key.strip()) if isinstance(key, str) else None
+    citation = {"segment_key": f"s{int(match.group(1)):06d}" if match else key, "quote": item.get("quote")}
+    try:
+        return Citation.model_validate(citation).model_dump()
+    except ValueError:
+        return None
+
+
+def _tidy_fact(model, item):
+    fact = {}
+    for name in model.model_fields:
+        if name not in item or name == "citations":
+            continue
+        value = item[name]
+        if name == "employment_type":
+            value = re.sub(r"[\s\-]+", "_", value.strip().lower()) if isinstance(value, str) else None
+            value = _JOB_TYPES.get(value, value)
+            value = value if value in ("full_time", "part_time", "internship", "contract", "freelance") else None
+        elif name in ("start_month", "end_month"):
+            value = _tidy_month(value, end=name == "end_month")
+        elif name == "technologies":
+            value = [t for t in (_tidy_text(v, 200) for v in value) if isinstance(t, str)][:50] if isinstance(value, list) else []
+        else:
+            value = _tidy_text(value, _limit(model, name))
+        fact[name] = value
+    citations = item.get("citations") if isinstance(item.get("citations"), list) else []
+    fact["citations"] = list({(c["segment_key"], c["quote"]): c for c in map(_tidy_citation, citations) if c}.values())[:20]
+    return fact
+
+
+def salvage_extraction(data):
+    """Read an extraction reply item by item: an unknown key is ignored, a month or job type in another spelling
+    is normalised, a too-long text is shortened, and a fact that still does not fit (no citation, no content, a
+    repeat) is dropped on its own, as is an identity claim, instead of failing the whole resume. Facts are never
+    added or changed in meaning; drop_unsupported and validate_support still check every quotation. Returns the
+    cleaned reply and how many facts were dropped; a reply whose every fact was dropped fails."""
+    # A reply with no fact list at all is not an extraction; it is left for validation to reject.
+    if not isinstance(data, dict) or not any(isinstance(data.get(kind), list) for kind in FACT_KINDS):
+        return data, 0
+    cleaned, dropped = {}, 0
+    for kind, model in FACT_KINDS.items():
+        items = data.get(kind) if isinstance(data.get(kind), list) else []
+        kept, seen = [], set()
+        for item in items:
+            fact = _tidy_fact(model, item) if isinstance(item, dict) else None
+            content = {k: v for k, v in (fact or {}).items() if k != "citations" and v not in (None, [], "")}
+            identity = str(sorted(content.items()))
+            try:
+                if not content or identity in seen:
+                    raise ValueError("empty or repeated fact")
+                model.model_validate(fact)
+            except ValueError:
+                dropped += 1
+                continue
+            seen.add(identity)
+            kept.append(fact)
+        cleaned[kind] = kept[:100]
+        dropped += max(0, len(kept) - 100)
+    if dropped and not any(cleaned[kind] for kind in FACT_KINDS):
+        raise ValueError("No usable facts")
+    for name, model in (("candidate_name", NameClaim), ("candidate_email", ContactClaim), ("candidate_phone", ContactClaim)):
+        claim = data.get(name)
+        if isinstance(claim, dict):
+            claim = {**{k: claim.get(k) for k in model.model_fields if k != "citation"}, "citation": _tidy_citation(claim.get("citation"))}
+            try:
+                cleaned[name] = model.model_validate(claim).model_dump()
+            except ValueError:
+                pass
+    return cleaned, dropped
 
 
 def drop_unsupported(evidence, segments):

@@ -68,12 +68,12 @@ def test_matching_prompt_explains_half_steps():
 
 def test_prompts_credit_used_and_alternative_technologies_consistently():
     # Experience answers: internships count, and up to 6 months short of the required time is accepted.
-    assert 'internships all count' in quality_prompt and 'required time minus 6 months' in quality_prompt
+    assert 'internships). Projects of any kind' in quality_prompt and 'never add their dates' in quality_prompt and 'required time minus 6 months' in quality_prompt
     assert '2.5 years supports a 3 year minimum' in quality_prompt
     assert 'up to 6 months short of the required' in matching_prompt
     assert 'fully supports a 1 year minimum' in quality_prompt
     assert 'routine skills that' in matching_prompt and 'alternative and equivalent technologies' in matching_prompt
-    assert 'only listed as a' in matching_prompt and 'at most 1' in matching_prompt
+    assert 'only listed as a' in matching_prompt and 'at most 1' in matching_prompt and 'up to 2' in matching_prompt
     assert 'Rate a criterion 0 only when nothing in the resume relates to it' in matching_prompt
     # The reviewer applies the same standard, so it does not push ratings back down.
     assert 'same evidence standard the screening uses' in quality_prompt and 'alternative or equivalent' in quality_prompt
@@ -103,11 +103,22 @@ def test_invalid_references_and_coverage(kind):
     if kind=='mismatch':s.evidence[0].citations=[]
     with pytest.raises(ValueError):validate_support(MatchingOutput.model_validate(data),s)
 
-@pytest.mark.parametrize('update',[{'rating':5},{'rating':True},{'rating':None},{'citations':[]},{'state':'unknown','rating':0},{'state':'unknown'},{'points':100},
-    {'rating':2.25},{'rating':4.5},{'rating':'3'},{'rating':0.5,'citations':[]}])
+@pytest.mark.parametrize('update',[{'rating':5},{'rating':True},{'rating':None},{'citations':[]},{'state':'unknown','rating':0},{'state':'unknown'},
+    {'rating':4.5},{'rating':'high'},{'rating':0.5,'citations':[]}])
 def test_strict_ratings_and_no_model_points(update):
     data=output();data['criteria'][0].update(update)
     with pytest.raises(ValidationError):MatchingOutput.model_validate(data)
+
+
+@pytest.mark.parametrize('update,rating',[({'points':100},None),({'rating':2.25},2),({'rating':3.9},3.5),({'rating':'3'},3),
+    ({'criterion_id':'1'},None)])
+def test_harmless_reply_slips_are_read_not_rejected(update,rating):
+    """An extra key (model points are never read), a rating between half steps (rounded down, never up) or a
+    number written as a string."""
+    data=output();data['criteria'][0].update(update)
+    parsed=MatchingOutput.model_validate_json(json.dumps(data)).criteria[0]
+    assert parsed.criterion_id==1 and not hasattr(parsed,'points')
+    if rating is not None:assert parsed.rating==rating
 
 
 def test_agent_repairs_prompt_and_feedback():
@@ -115,7 +126,9 @@ def test_agent_repairs_prompt_and_feedback():
     def generate(s,m,c):provider.messages.append(deepcopy(m));return '{}'
     provider.generate=generate
     with pytest.raises(ProviderError):matching.run(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)
-    assert len(provider.messages)==1
+    # One retry with the problems (no values), then the job fails; there is no third call.
+    assert len(provider.messages)==2 and provider.messages[1][:2]==provider.messages[0]
+    assert len(provider.messages[1])==3 and provider.messages[1][2]['role']=='user' and 'criteria' in provider.messages[1][2]['content']
     assert 'Observable level 4' in provider.messages[0][1]['content']
     assert 'Python developer' not in json.dumps(matching.safe_feedback(ValueError('Python developer')))
 
@@ -194,7 +207,7 @@ def test_matching_request_seeds_every_approved_id_and_name():
         def generate(self, snapshot, messages, context):
             content = messages[1]["content"]
             template = json.loads(
-                content.rsplit("Response template for the approved scorecard:\n", 1)[1]
+                content.rsplit("Response template for the approved scorecard:\n", 1)[1].rsplit("\nNow write", 1)[0]
             )
             assert [(row["criterion_id"], row["criterion_name"]) for row in template["criteria"]] == [
                 (165, "Spreadsheet analysis"),
@@ -241,19 +254,27 @@ def test_matching_ignores_whitespace_only_citation_key():
     assert result["output"] == output()
 
 
-@pytest.mark.parametrize("update,expected_error", [
-    ({"unexpected": 1}, "extra_forbidden"),
-    ({"quote": "Invented evidence"}, "unsupported_quotation"),
-])
-def test_blank_citation_key_does_not_bypass_validation(update, expected_error, caplog):
+@pytest.mark.parametrize("update", [{"unexpected": 1}, {"quote": "Invented evidence"}])
+def test_blank_or_extra_citation_keys_and_invented_quotes_never_reach_the_result(update):
+    """Stray keys are ignored; an invented quote is replaced by the cited fact's verified resume quote."""
     data = output()
     data["criteria"][1]["citations"][0].update({"   ": 1, **update})
     provider = SimpleNamespace(generate=lambda *args: json.dumps(data))
+    verified = snapshot(evidence=[dict(evidence_id=1, category="skills", fields={"name": "Python"},
+        citations=[{"source_id": 1, "quote": "Python developer"}])])
+    result = matching.run(SimpleNamespace(check=lambda: None), verified, provider=provider)
+    cited = result["output"]["criteria"][1]["citations"][0]
+    assert result["model_calls"] == 1 and set(cited) == {"evidence_id", "source_id", "quote"}
+    assert cited["quote"] == "Python developer"
 
+
+def test_a_rating_left_without_any_real_evidence_still_fails():
+    """With no verified quote to fall back on, the invented one is dropped and the rating above 0 fails."""
+    data = output(); data["criteria"][1]["citations"][0]["quote"] = "Invented evidence"
+    provider = SimpleNamespace(generate=lambda *args: json.dumps(data))
     with pytest.raises(ProviderError) as failure:
         matching.run(SimpleNamespace(check=lambda: None), snapshot(), provider=provider)
-    assert failure.value.code == "invalid_model_output"
-    assert expected_error in caplog.text
+    assert failure.value.calls == 2
 
 
 def test_blank_citation_is_rejected_before_source_matching():
@@ -319,3 +340,15 @@ def test_fallback_needs_a_verified_citation_for_the_cited_source():
 def test_prompt_explains_fields_are_tidied_and_fact_citations_are_safe_to_reuse():
     assert 'Fact fields are tidied summaries' in SYSTEM_PROMPT
     assert "Each fact's own citations already hold verified source quotations" in SYSTEM_PROMPT
+
+
+def test_level_context_always_gives_the_backend_counted_years_and_excludes_projects():
+    # Job 847: the quality check added a personal project's months to the internship. The backend count
+    # (jobs and internships only) is now in every prompt's level context, single-level vacancies included.
+    s = snapshot()
+    s.level, s.experience_years, s.relevant_years = None, 0.6, 0.6
+    text = matching.level_context(s)
+    assert text.startswith("One level only.") and "0.6 years in the role's field" in text and "never projects" in text
+    from app.prompts import quality_validation, recommendation
+    assert "never add their dates" in quality_validation.SYSTEM_PROMPT
+    assert "never add years" in recommendation.SYSTEM_PROMPT and "0.6 years meets a 1 year minimum" in recommendation.SYSTEM_PROMPT and "not with the specialisation years" in recommendation.SYSTEM_PROMPT

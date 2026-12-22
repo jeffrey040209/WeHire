@@ -341,3 +341,36 @@ def test_staff_archived_vacancies_are_hidden_unless_archived_are_included(admini
     assert identifier not in listed() and count() == before - 1
     archived = [row for row in h.client.get("/admin/vacancies?include_archived=true").json()["items"] if row["id"] == identifier]
     assert archived and archived[0]["vacancy_status"] == "archived" and archived[0]["deleted_at"] is None
+
+
+def test_admin_can_close_and_reopen_vacancy_intake(administrator):
+    from test_vacancies import approve, created, headers
+
+    h = administrator
+    vacancy, version, staff = created(h, with_scorecard=True)
+    vacancy_id = vacancy["id"]
+    admin_url = f"/admin/vacancies/{vacancy_id}/intake"
+    assert h.client.put(admin_url, headers=staff, json={"closed": True}).status_code == 409
+    assert approve(h, vacancy, version, staff).status_code == 200
+
+    application = Application(candidate_user_id=h.users["bob"].id, vacancy_id=vacancy_id)
+    h.db.add(application)
+    h.db.commit()
+    assert h.client.put(admin_url, json={"closed": True}).status_code == 403
+    assert h.client.put(admin_url, headers=headers(h, "manager"), json={"closed": True}).status_code == 403
+    staff = headers(h)
+    closed = h.client.put(admin_url, headers=staff, json={"closed": True})
+    assert closed.status_code == 200, closed.text
+
+    def vacancy_row():
+        rows = h.client.get("/admin/vacancies").json()["items"]
+        return next(row for row in rows if row["id"] == vacancy_id)
+
+    assert vacancy_row()["vacancy_status"] == "approved"
+    assert vacancy_row()["intake_closed_at"] == closed.json()["intake_closed_at"]
+    assert closed.json()["intake_closed_at"] is not None
+    assert h.client.get(f"/staff/vacancies/{vacancy_id}").json()["intake_closed_at"] is not None
+    assert application.id in {row["id"] for row in h.client.get("/admin/applications").json()["items"]}
+
+    reopened = h.client.put(admin_url, headers=staff, json={"closed": False})
+    assert reopened.status_code == 200 and vacancy_row()["intake_closed_at"] is None

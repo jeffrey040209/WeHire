@@ -262,6 +262,28 @@ def claim(db, worker_id):
     return Lease(job.id, worker_id, job.attempts, job.task_type, dict(job.payload), token, job.run_deadline_at)
 
 
+def progress_step(db, job):
+    """Show the current attempt's timestamps. The job row retains its first start across retries."""
+    queued_at, started_at = job.created_at, job.started_at
+    queued = job.status == "queued"
+    if job.attempts > 1 or (queued and job.attempts):
+        events = store.events(db, job.id)
+        retry_attempt = job.attempts if queued else job.attempts - 1
+        queued_at = next((event.created_at for event in reversed(events)
+            if event.action == "job.retry_scheduled" and event.attempt == retry_attempt), job.available_at)
+        if not queued:
+            started_at = next((event.created_at for event in reversed(events)
+                if event.action == "job.started" and event.attempt == job.attempts), None)
+    if queued:
+        started_at = None
+    step = {"stage": job.task_type, "status": job.status, "queued_at": aware(queued_at).isoformat(),
+        "started_at": aware(started_at).isoformat() if started_at else None,
+        "completed_at": aware(job.completed_at).isoformat() if job.completed_at else None}
+    if job.started_at and job.started_at != started_at:
+        step["first_started_at"] = aware(job.started_at).isoformat()
+    return step
+
+
 def heartbeat(db, lease, *, stopping=False):
     job, current = owned(db, lease)
     if job is None:
@@ -276,13 +298,13 @@ def complete(db, lease, data):
     if lease.task_type == "library.index":
         candidate = store.get(db, lease.job_id)
         if candidate is not None: rag_indexing.store.document(db, candidate.payload["document_id"], candidate.requested_by_id, lock=True)
-    if lease.task_type in {"discovery.retrieve", "discovery.evaluate", "candidate.index", "scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.recommend", "resume.validate", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research", "assessment.interpret", "disc.explain"}:
+    if lease.task_type in {"discovery.retrieve", "discovery.evaluate", "candidate.index", "scorecard.generate", "scorecard.revise", "resume.extract", "questionnaire.generate", "questionnaire.revise", "resume.match", "resume.compare", "resume.recommend", "resume.validate", "vacancy.generate", "vacancy.revise", "interview.generate", "interview.revise", "salary.research", "assessment.interpret", "disc.explain"}:
         # Global order is vacancy -> job (enqueue/apply use the same order).
         # Re-evaluate the lease using database time AFTER acquiring both locks.
         candidate = store.get(db, lease.job_id)
         if candidate is not None:
             _persistence.lock_job_vacancy(db, candidate)
-    if lease.task_type in {"candidate.index", "resume.extract", "resume.match", "resume.recommend", "resume.validate", "assessment.interpret", "disc.explain", "disc.fit"}:
+    if lease.task_type in {"candidate.index", "resume.extract", "resume.match", "resume.compare", "resume.recommend", "resume.validate", "assessment.interpret", "disc.explain", "disc.fit"}:
         candidate = store.get(db, lease.job_id)
         if candidate is not None:document_store.application(db,candidate.application_id,lock=True)
     if lease.task_type in drafting.store.TASKS:
@@ -312,6 +334,8 @@ def complete(db, lease, data):
         validated = questionnaires.finish(db, job, validated)
     if job.task_type == "resume.match":
         validated = matching.finish(db, job, validated)
+    if job.task_type == "resume.compare":
+        validated = matching.finish_comparison(db, job, validated)
     if job.task_type == "resume.recommend":
         validated = review.finish(db,job,validated)
     if job.task_type == "resume.validate":

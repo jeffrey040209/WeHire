@@ -10,7 +10,7 @@ def scoped_vacancy(db: Session, vacancy_id: int, user_id: int, *, lock=False):
     statement = select(Vacancy).where(Vacancy.id == vacancy_id, Vacancy.id.in_(
         select(VacancyAssignment.vacancy_id).where(VacancyAssignment.user_id == user_id)))
     if lock:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update().execution_options(populate_existing=True)
     return db.scalar(statement)
 
 
@@ -135,6 +135,10 @@ def discard(db: Session, record):
 
 def archive_record(db: Session, vacancy):
     soft_delete(db, vacancy)
+
+
+def set_intake_closed_at(vacancy, closed_at):
+    vacancy.lifecycle.intake_closed_at = closed_at
 
 
 def archive(vacancy):

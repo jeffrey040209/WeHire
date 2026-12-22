@@ -14,6 +14,19 @@ def recent_jobs(db,application_id,document_id):
         ProcessingJob.task_type=="resume.match",ProcessingJob.payload["document_id"].as_integer()==document_id)
         .order_by(ProcessingJob.id.desc()).limit(100)))
 
+def level_jobs(db,application_id,document_id):
+    """Every level this resume version was scored at: side-by-side comparisons and earlier screenings, newest first."""
+    return list(db.scalars(select(ProcessingJob).where(ProcessingJob.application_id==application_id,
+        ProcessingJob.task_type.in_(("resume.compare","resume.match")),ProcessingJob.payload["document_id"].as_integer()==document_id)
+        .order_by(ProcessingJob.id.desc()).limit(50)))
+
+
+def comparison_jobs(db,application_id,document_id):
+    """Side-by-side level comparisons for one resume version, newest first."""
+    return list(db.scalars(select(ProcessingJob).where(ProcessingJob.application_id==application_id,
+        ProcessingJob.task_type=="resume.compare",ProcessingJob.payload["document_id"].as_integer()==document_id)
+        .order_by(ProcessingJob.id.desc()).limit(50)))
+
 def add(db,job,snapshot,calculation,superseded):
     row=ScreeningResult(job_id=job.id,application_id=snapshot.application_id,configuration_id=snapshot.configuration_id,
         document_id=snapshot.document_id,document_version=snapshot.document_version,extraction_id=snapshot.extraction_id,

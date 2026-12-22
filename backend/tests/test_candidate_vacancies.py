@@ -10,7 +10,7 @@ from app.services import documents
 from app.api.routes import documents as route
 from test_vacancies import headers
 
-SAFE={'id','title','jd','responsibilities','seniority','location','employment_type','work_mode','min_cgpa','min_experience_years',
+SAFE={'id','intake_closed','title','jd','responsibilities','seniority','location','employment_type','work_mode','min_cgpa','min_experience_years',
       'salary_min','salary_max','salary_currency','salary_period','levels'}
 
 def approved(h):
@@ -109,3 +109,45 @@ def test_preserves_legacy_application_and_removed_admin_creation(harness):
     applied=h.client.post(f"/candidate/vacancies/{vacancy['id']}/apply",headers=head,json={})
     assert applied.status_code==200 and applied.json()['application_id']==existing.id
     assert h.client.post('/admin/applications',headers=head,json={'candidate_user_id':h.users['bob'].id,'vacancy_id':vacancy['id']}).status_code==405
+
+
+def test_close_intake_keeps_existing_internal_application_usable(harness, monkeypatch):
+    h = harness
+    vacancy, version, _ = approved(h)
+    url = f"/candidate/vacancies/{vacancy['id']}"
+    intake = f"{BASE}/{vacancy['id']}/intake"
+    applied = h.client.post(url + "/apply", headers=candidate(h))
+    assert applied.status_code == 201
+    application_id = applied.json()["application_id"]
+    assert h.client.put(intake, headers=candidate(h), json={"closed": True}).status_code == 403
+    assert h.client.put(intake, headers=headers(h, "manager"), json={"closed": True}).status_code == 404
+
+    staff = headers(h)
+    assert h.client.put(intake, json={"closed": True}).status_code == 403
+    closed = h.client.put(intake, headers=staff, json={"closed": True})
+    assert closed.status_code == 200, closed.text
+    record = closed.json()
+    assert record["status"] == "approved" and record["approved_version_id"] == version["id"]
+    assert record["intake_closed_at"]
+    repeated = h.client.put(intake, headers=staff, json={"closed": True})
+    assert repeated.json()["intake_closed_at"] == record["intake_closed_at"]
+
+    incoming = candidate(h, "carol")
+    assert h.client.get("/candidate/vacancies").json()["total"] == 0
+    assert h.client.get(url).json()["intake_closed"] is True
+    assert h.client.post(url + "/apply", headers=incoming).status_code == 404
+
+    existing = candidate(h)
+    monkeypatch.setattr(documents, "get_settings", lambda: h.settings)
+    monkeypatch.setattr(route, "get_settings", lambda: h.settings)
+    uploaded = upload(h, f"/applications/{application_id}/resumes",
+                      {**existing, "Idempotency-Key": "closed-intake-upload"}, text_pdf())
+    assert uploaded.status_code == 201, uploaded.text
+    assert h.db.get(Application, application_id).deleted_at is None
+
+    reopened = h.client.put(intake, headers=headers(h), json={"closed": False})
+    assert reopened.status_code == 200 and reopened.json()["intake_closed_at"] is None
+    incoming = candidate(h, "carol")
+    assert h.client.get("/candidate/vacancies").json()["total"] == 1
+    assert h.client.get(url).json()["intake_closed"] is False
+    assert h.client.post(url + "/apply", headers=incoming).status_code == 201

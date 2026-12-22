@@ -21,7 +21,7 @@ from app.models import ProcessingJob
 from app.services.llm_calls import Recorder, response_metadata
 
 PIPELINE = ("resume.extract", "resume.match", "resume.recommend", "resume.validate")
-LABELS = {"resume.extract": "Extracting evidence", "resume.match": "Scoring against scorecard",
+LABELS = {"resume.extract": "Extracting evidence", "resume.match": "Scoring against scorecard", "resume.compare": "Scoring against another level",
     "resume.recommend": "Writing recommendation", "resume.validate": "Quality check",
     "candidate.index": "Indexing for search"}
 # String values shown even in summary mode: enums, codes and identifiers, never free text.

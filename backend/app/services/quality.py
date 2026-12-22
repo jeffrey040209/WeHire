@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import quality as store, review as review_store, jobs as job_store, documents as document_store, vacancies as vacancy_store
 from app.schemas.quality import QualitySnapshot, QualityResult, QualityIssue, validate_quality, verdict, rerun_target, contradicted  # noqa: F401
+from pydantic import ValidationError
 from app.schemas.review import RecommendationSnapshot
 from app.services import audit, documents, jobs, recruitment_pipeline, review, vacancies
 
@@ -95,6 +96,36 @@ def finish(db, job, data):
             configuration_id=frozen.configuration_id, job_id=job.id, worker_id=job.worker_id, attempt=job.attempts)
     elif row.data["issues"] != issues: raise ValueError("Conflicting validation")
     return result.model_dump(mode="json")
+
+
+REUSE_IGNORED = frozenset({"recommendation_id", "screening_result_id", "level_source", "today"})
+
+
+def reuse_validation(db, auth, app_id, earlier, row, key):
+    """The quality check of an earlier recommendation, saved again for the same recommendation reused at its level,
+    with no model call. Only a check that asked for no rerun, and only when a snapshot built now matches the one it
+    reviewed apart from record ids, the date and the model that wrote it. Returns the job, or None and then the pipeline checks again."""
+    checked = latest(db, earlier.id)
+    if checked is None or checked.rerun_target: return None
+    earlier_job = job_store.get(db, checked.job_id); stored = job_store.result(db, checked.job_id)
+    if earlier_job is None or earlier_job.status != "succeeded" or stored is None: return None
+    try:
+        before = QualitySnapshot.model_validate(earlier_job.payload)
+        result = QualityResult.model_validate(stored.data)
+        _, current = snapshot(db, auth, app_id, row.id, round=before.round, allow_rerun=before.allow_rerun)
+    except (jobs.JobError, ValidationError, ValueError): return None
+    if not review.matching.same_inputs(before.model_dump(mode="json"), current.model_dump(mode="json"), REUSE_IGNORED | review.matching.PROVIDER_SETTINGS): return None
+    source = job_store.get(db, row.job_id)
+    # The copy names the model that wrote the check, not the one configured now.
+    payload = {**current.model_dump(mode="json"), **{k: v for k, v in before.model_dump(mode="json").items() if k in review.matching.PROVIDER_SETTINGS}}
+    job = review.matching.completed_job(db, auth, source, "resume.validate", payload,
+        {"task": "resume.validate", "application_id": app_id, "recommendation_id": row.id, "reused_validation": checked.id}, f"{key}:validation")
+    job_store.add_result(db, job.id, result.model_dump(mode="json"))
+    store.add(db, job_id=job.id, application_id=app_id, recommendation_id=row.id, round=checked.round,
+        verdict=checked.verdict, rerun_target=checked.rerun_target, data=checked.data)
+    audit.record(db, "review.validation_reused", actor_id=auth.user.id, vacancy_id=job.vacancy_id, application_id=app_id,
+        configuration_id=current.configuration_id, job_id=job.id)
+    return job
 
 
 def latest(db, recommendation_id):

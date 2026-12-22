@@ -2,7 +2,8 @@
 import { EmailLink } from "@/components/ui/email-link";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, FileText, Inbox, Layers, Minus, PauseCircle, RefreshCw, ScanSearch, Trash2, UploadCloud, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Check, FileText, Inbox, Layers, Link2, Minus, PauseCircle, RefreshCw, RotateCcw, ScanSearch, Trash2, UploadCloud, X } from "lucide-react";
 import { LEVELS, levelLabel } from "@/lib/vacancies";
 import { experienceText } from "@/components/level-tag";
 import { API_URL } from "@/lib/api";
@@ -12,25 +13,36 @@ import { Alert } from "@/components/ui/feedback";
 import { AssessmentInviteLink } from "@/components/assessment-invite-link";
 import { useConfirm } from "@/components/ui/dialog";
 import { scorePillClass, scoreText } from "@/components/ui/tones";
-import { SCREENING_STEPS, ScreeningStepper, timeline, type ScreeningStep } from "@/components/screening-stepper";
+import { SCREENING_STEPS, ScreeningStepper, comparisonSteps, timeline, type ScreeningStep } from "@/components/screening-stepper";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 
-type Intake = { application_id: number; name: string; email?: string | null; level?: string | null; level_source?: "experience" | "staff" | null; experience_years?: number | null; document: { original_filename: string; created_at: string } | null; screening_score: string | null; screened_at?: string | null; version?: number | null; decided?: boolean; progress: { id: number; status: string; stage: string | null; failure_code?: string | null; started_at?: string | null; steps?: ScreeningStep[] } | null };
+type Intake = { application_id: number; name: string; email?: string | null; level?: string | null; level_source?: "experience" | "staff" | null; experience_years?: number | null; field_years?: number | null; document: { original_filename: string; created_at: string } | null; screening_score: string | null; screened_at?: string | null; version?: number | null; decided?: boolean; progress: { id: number; status: string; stage: string | null; failure_code?: string | null; started_at?: string | null; steps?: ScreeningStep[] } | null; comparison?: { job_id: number; level: string; status: string; started_at: string | null; steps: ScreeningStep[] } | null };
 
 const LIMIT = 20;
 const ACCEPT = [".pdf", ".docx"];
-const RESUME_COLUMNS = "@2xl:grid-cols-[1rem_minmax(0,1fr)_8.75rem_6.25rem_6rem_6rem_11.5rem] @2xl:gap-x-3";
-const STAGES: Record<string, string> = {
-  "resume.extract": "Reading the resume", "resume.match": "Scoring against the scorecard",
-  "resume.recommend": "Preparing the recommendation", "resume.validate": "Checking quality",
-};
+const RESUME_COLUMNS = "@2xl:grid-cols-[1rem_minmax(0,1fr)_8.75rem_6.25rem_6rem_6rem_13rem] @2xl:gap-x-3";
 const TONES = {
   idle: "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-white/75",
+  queued: "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-white/75",
   active: "bg-brand-100 text-brand-700 dark:bg-brand-500/[0.18] dark:text-brand-700",
   done: "bg-emerald-50 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-1 dark:ring-inset dark:ring-emerald-400/25",
   attention: "bg-amber-50 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-1 dark:ring-inset dark:ring-amber-400/25",
 };
-const DOTS = { idle: "bg-slate-400", active: "bg-brand-500", done: "bg-emerald-500", attention: "bg-amber-500" };
+const DOTS = { idle: "bg-slate-400", queued: "bg-slate-400", active: "bg-brand-500", done: "bg-emerald-500", attention: "bg-amber-500" };
+
+/** The row's next step: one purple pill, so it stands out in a long list. */
+const PRIMARY = "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-b from-[#8b5cf6] to-[#6d28d9] pl-2.5 pr-3.5 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_6px_16px_-8px_rgb(109_40_217/0.7)] transition hover:-translate-y-px hover:to-[#7c3aed] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_6px_16px_-8px_rgb(139_92_246/0.6)] dark:focus-visible:ring-offset-[#26222a]";
+const ROUND = "peer grid size-8 place-items-center rounded-full bg-white text-slate-500 ring-1 ring-inset ring-slate-200 transition hover:-translate-y-px hover:text-brand-700 hover:ring-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 dark:bg-white/[0.05] dark:text-white/65 dark:ring-white/10 dark:hover:text-[#ddd3ff] dark:hover:ring-brand-400/30 [&_svg]:size-3.5";
+
+/** Round icon action with its name in a tooltip on hover and keyboard focus. */
+function IconAction({ label, onClick, href, danger, disabled, children }: { label: string; onClick?: () => void; href?: string; danger?: boolean; disabled?: boolean; children: React.ReactNode }) {
+  const className = cn(ROUND, danger && "text-slate-400 hover:bg-red-50 hover:text-red-600 hover:ring-red-200 dark:text-white/50 dark:hover:bg-red-500/15 dark:hover:text-red-300 dark:hover:ring-red-400/30");
+  return <span className="relative inline-flex">
+    {href ? <Link href={href} aria-label={label} className={className}>{children}</Link>
+      : <button type="button" aria-label={label} disabled={disabled} onClick={onClick} className={className}>{children}</button>}
+    <span role="presentation" className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-lg bg-[#141417] px-2.5 py-1.5 text-[11.5px] font-medium text-white opacity-0 shadow-[0_10px_24px_-10px_rgb(0_0_0/0.55)] ring-1 ring-white/10 transition duration-150 peer-hover:translate-y-0 peer-hover:opacity-100 peer-focus-visible:translate-y-0 peer-focus-visible:opacity-100">{label}</span>
+  </span>;
+}
 
 /** True once the row's name came from the resume, so the file name is worth showing beneath it. */
 const fileOnly = (row: Intake) => !!row.document && row.name !== row.document.original_filename.replace(/\.[^.]+$/, "");
@@ -41,10 +53,14 @@ const size = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(
 function describe(progress: Intake["progress"]): { tone: keyof typeof TONES; label: string; detail: string } {
   if (!progress) return { tone: "idle", label: "Ready to screen", detail: "Uploaded, not screened yet" };
   if (progress.status === "failed" || progress.status === "blocked")
-    return { tone: "attention", label: "Needs attention", detail: progress.failure_code ? `Screening stopped: ${progress.failure_code.replaceAll("_", " ")}` : "Screening stopped" };
+    return { tone: "attention", label: "Needs attention", detail: progress.failure_code === "stalled" ? "Screening paused before the next step. Retry to continue"
+      : progress.failure_code ? `Screening stopped: ${progress.failure_code.replaceAll("_", " ")}` : "Screening stopped" };
   if (progress.status === "ready" || progress.status === "finished") return { tone: "done", label: "Screened", detail: "Results are ready in Applications" };
-  const active = progress.steps ? timeline(progress.started_at, progress.steps).findIndex(step => step.state === "active") : -1;
-  return { tone: "active", label: "Screening", detail: active >= 0 ? SCREENING_STEPS[active].detail : (progress.stage && STAGES[progress.stage]) || "Queued for screening" };
+  const steps = timeline(progress.started_at, progress.steps ?? []);
+  const active = steps.findIndex(step => step.state === "active");
+  if (active >= 0) return { tone: "active", label: "Screening", detail: SCREENING_STEPS[active].detail };
+  const waiting = steps.findIndex(step => step.state === "queued");
+  return { tone: "queued", label: "Queued", detail: waiting > 0 ? `Waiting for worker · ${SCREENING_STEPS[waiting].label}` : "Waiting for worker" };
 }
 
 /** Date over time in Malaysia time; on narrow rows the label shows inline. */
@@ -70,8 +86,19 @@ function Tick({ checked, disabled, label, onToggle }: { checked: boolean | "mixe
   </button>;
 }
 
-export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; approved: boolean }) {
+export function ExternalScreening({ vacancyId, approved, initiallyClosed = false }: { vacancyId: number; approved: boolean; initiallyClosed?: boolean }) {
   const base = `/staff/vacancies/${vacancyId}/external-screening`;
+  const router = useRouter();
+  /** A click anywhere on a screened row opens its results, like View results. Controls in the row keep their own
+   * action, a text selection is left alone, and clicks from dialogs opened by the row (rendered elsewhere) are ignored.
+   * Keyboard users have the View results link. Ctrl/Cmd-click opens a new tab. */
+  function openRow(event: React.MouseEvent<HTMLElement>, href: string | null) {
+    const target = event.target as HTMLElement;
+    if (!href || !event.currentTarget.contains(target) || target.closest("a, button, input, label, select, textarea, [role='dialog']")) return;
+    if (window.getSelection()?.toString()) return;
+    if (event.metaKey || event.ctrlKey) window.open(href, "_blank", "noopener");
+    else router.push(href);
+  }
   const [rows, setRows] = useState<Intake[]>([]), [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<number[]>([]), [files, setFiles] = useState<File[]>([]);
   // Files staff unticked in the ready-to-upload list; new files arrive ticked, so "all" is the default.
@@ -83,12 +110,15 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
   // The approved scorecard version new resumes are screened against, and a newer draft that pauses new screening.
   const [versions, setVersions] = useState<{ screening: number | null; draft: number | null }>({ screening: null, draft: null });
   const paused = versions.draft != null;
+  const [intakeClosed, setIntakeClosed] = useState(initiallyClosed);
+  const uploadsBlocked = paused || intakeClosed;
   const input = useRef<HTMLInputElement>(null), depth = useRef(0);
   const [confirm, confirmation] = useConfirm();
   const load = useCallback(async () => {
     if (!approved) return;
     try {
-      const data = await adminRequest<{ items: Intake[]; server_time?: string; screening_version?: number | null; draft_version?: number | null }>(`${base}?limit=${LIMIT}&offset=${offset}`);
+      const data = await adminRequest<{ items: Intake[]; intake_closed: boolean; server_time?: string; screening_version?: number | null; draft_version?: number | null }>(`${base}?limit=${LIMIT}&offset=${offset}`);
+      setIntakeClosed(data.intake_closed);
       setVersions({ screening: data.screening_version ?? null, draft: data.draft_version ?? null });
       const server = data.server_time ? Date.parse(data.server_time) : NaN;
       if (Number.isFinite(server)) setClockOffset(server - Date.now());
@@ -99,6 +129,7 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
   useEffect(() => { const timer = setTimeout(() => void load(), 0), poll = setInterval(() => void load(), 5000); return () => { clearTimeout(timer); clearInterval(poll); }; }, [load]);
 
   function take(list: FileList | null) {
+    if (uploadsBlocked) return;
     const picked = Array.from(list ?? []);
     const valid = picked.filter(file => ACCEPT.some(ext => file.name.toLowerCase().endsWith(ext)));
     const known = new Set(files.map(fileKey));
@@ -115,6 +146,7 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
   };
 
   async function upload() {
+    if (uploadsBlocked) return;
     setBusy(true); setError("");
     const pending: File[] = [], failures: string[] = [];
     try {
@@ -189,14 +221,15 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
 
   return <section className={cn(cardClass, "p-5 sm:p-8")}>
     <h2 className="text-2xl font-semibold tracking-tight">External screening</h2>
-    <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Upload resumes received through LinkedIn, JobStreet or any other source, then screen them against this vacancy&apos;s scorecard. Results appear in Applications. Mandatory questions, DISC and IQ are skipped for these candidates.</p>
+    <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Upload resumes received through LinkedIn, JobStreet or any other source, then screen them against this vacancy&apos;s scorecard. Results appear in Applications. Candidates can complete optional DISC and IQ assessments through their assessment link.</p>
 
     {!approved ? <div className="mt-6 rounded-2xl bg-slate-50 px-5 py-4 text-sm leading-6 text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-white/5 dark:text-white/75 dark:ring-white/10">Approve this vacancy and its scorecard first. Uploading opens once the configuration is approved.</div> : <>
+      {intakeClosed && <Alert tone="info" className="mt-6"><strong>Intake closed.</strong> You can still screen and review resumes already uploaded.</Alert>}
       {paused ? <div role="status" className="mt-6 flex gap-3.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-5 py-4 text-sm leading-6 text-slate-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-white/80">
         <PauseCircle aria-hidden className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-300" />
         <div><p className="font-semibold text-slate-900 dark:text-white">Uploads are paused while version {versions.draft} is a draft</p>
           <p className="mt-0.5">New resumes would still be scored with the approved version {versions.screening} scorecard. Approve version {versions.draft} or discard it to upload and screen again. Resumes below keep their results.</p></div>
-      </div> : <div {...dropzone} className={cn("mt-6 flex flex-col items-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors",
+      </div> : !intakeClosed && <div {...dropzone} className={cn("mt-6 flex flex-col items-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors",
         drag ? "border-brand-500 bg-brand-100/60 dark:bg-brand-500/15" : "border-brand-200 bg-brand-50/40 hover:border-brand-300 dark:border-brand-500/30 dark:bg-brand-500/5")}>
         <span aria-hidden className="grid size-12 place-items-center rounded-2xl bg-white text-brand-600 shadow-[0_6px_16px_-8px_var(--color-accent-glow)] ring-1 ring-brand-200 dark:bg-white/10 dark:text-brand-300 dark:ring-brand-500/30"><UploadCloud className="size-5" /></span>
         <p className="mt-4 text-sm font-medium text-slate-800 dark:text-white/90">Drop resumes here, or <button type="button" disabled={busy} onClick={() => input.current?.click()} className="font-semibold text-brand-700 underline-offset-4 hover:underline focus-visible:underline disabled:opacity-50 dark:text-brand-300">browse files</button></p>
@@ -204,7 +237,7 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
         <input ref={input} type="file" accept={ACCEPT.join(",")} multiple hidden aria-label="Choose resumes to upload" onChange={event => { take(event.target.files); event.target.value = ""; }} />
       </div>}
 
-      {files.length > 0 && <div className="mt-4 overflow-hidden rounded-[1.5rem] border border-slate-200/80 bg-white/80 shadow-[0_18px_40px_-30px_rgba(91,33,182,0.45)] dark:border-white/10 dark:bg-white/5">
+      {!uploadsBlocked && files.length > 0 && <div className="mt-4 overflow-hidden rounded-[1.5rem] border border-slate-200/80 bg-white/80 shadow-[0_18px_40px_-30px_rgba(91,33,182,0.45)] dark:border-white/10 dark:bg-white/5">
         <div className="flex items-center gap-3 px-5 py-3.5">
           <Tick checked={chosen.length === files.length ? true : chosen.length ? "mixed" : false} disabled={busy} label="Select all resumes ready to upload"
             onToggle={() => setUnticked(chosen.length === files.length ? new Set(files.map(fileKey)) : new Set())} />
@@ -251,17 +284,22 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
             <span>Resume</span><span className="hidden @2xl:block">Status</span><span className="hidden @2xl:block">Screening score</span><span className="hidden @2xl:block" title="Malaysia time">Uploaded at</span><span className="hidden @2xl:block" title="Malaysia time">Screened at</span>
           </div>
           <ul className="divide-y divide-slate-100 dark:divide-white/5">{shown.map(row => {
-            const state = describe(row.progress);
+            const screening = describe(row.progress);
+            // A side-by-side score against another level runs on a screened resume; its result stays as it is.
+            const screeningPending = screening.tone === "active" || screening.tone === "queued";
+            const comparing = screeningPending ? null : row.comparison;
+            const state = comparing?.status === "queued" ? { tone: "queued" as const, label: "Queued",
+              detail: `Waiting for worker · ${levelLabel(comparing.level)} comparison` }
+              : comparing ? { tone: "active" as const, label: `Scoring as ${levelLabel(comparing.level)}`,
+                detail: `Comparing with the ${levelLabel(comparing.level)} scorecard${row.level ? `. The ${levelLabel(row.level)} result stays` : ""}` } : screening;
             // Unscreened resumes can always go; screened ones only once screening has stopped and before any decision.
-            const removable = !row.progress || (state.tone !== "active" && !row.decided);
-            const removeButton = removable && <button type="button" disabled={busy} onClick={() => void remove(row)}
-                  aria-label={`Remove ${row.document?.original_filename ?? row.name}`} title="Remove resume"
-                  className="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-600 focus-visible:bg-red-50 focus-visible:text-red-600 disabled:opacity-50 dark:text-white/50 dark:hover:bg-red-500/15 dark:hover:text-red-300">
-                  <Trash2 aria-hidden className="size-4" />
-                </button>;
-            const score = state.tone === "done" ? row.screening_score : null;
+            const removable = !row.progress || (state.tone !== "active" && state.tone !== "queued" && !row.decided);
+            const removeButton = removable && <IconAction danger label="Remove resume" disabled={busy} onClick={() => void remove(row)}><Trash2 aria-hidden /></IconAction>;
+            const score = screening.tone === "done" ? row.screening_score : null;
             const uploadedAt = row.document?.created_at;
-            return <li key={row.application_id} className={cn("grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-brand-50/40 dark:hover:bg-white/5", RESUME_COLUMNS)}>
+            const resultsHref = row.progress ? `/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}` : null;
+            return <li key={row.application_id} onClick={event => openRow(event, resultsHref)}
+              className={cn("grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-brand-50/40 dark:hover:bg-white/5", resultsHref && "cursor-pointer", RESUME_COLUMNS)}>
               <input type="checkbox" aria-label={`Select ${row.document?.original_filename ?? row.name}`} checked={selected.includes(row.application_id)} disabled={busy || !selectable.includes(row.application_id)}
                 onChange={event => setSelected(values => event.target.checked ? [...values, row.application_id] : values.filter(id => id !== row.application_id))} className="size-4 accent-brand-600 disabled:opacity-30" />
               <div className="col-span-2 min-w-0 @2xl:col-span-1">
@@ -270,30 +308,31 @@ export function ExternalScreening({ vacancyId, approved }: { vacancyId: number; 
                 {row.email && <p className="mt-0.5 truncate text-xs text-slate-600 dark:text-white/70"><EmailLink email={row.email} /></p>}
                 {fileOnly(row) && <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-slate-400 dark:text-white/45" title={row.document!.original_filename}><FileText aria-hidden className="size-3 shrink-0" /><span className="truncate">{row.document!.original_filename}</span></p>}
                 <p className={cn("mt-0.5 text-xs", state.tone === "attention" ? "text-amber-700 dark:text-amber-300" : "text-slate-500")}>{state.detail}</p>
-                {row.level && <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-white/55"><span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 font-medium text-brand-800 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/15 dark:text-[#ddd3ff] dark:ring-brand-400/20"><Layers aria-hidden className="size-3" />{levelLabel(row.level)}</span>{row.level_source === "staff" ? "Set by staff" : `By experience: ${experienceText(row.experience_years ?? null)}`}</p>}
+                {row.level && <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-white/55"><span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 font-medium text-brand-800 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/15 dark:text-[#ddd3ff] dark:ring-brand-400/20"><Layers aria-hidden className="size-3" />{levelLabel(row.level)}</span>{row.level_source === "staff" ? "Set by staff" : row.field_years != null && row.experience_years != null ? `By specialist experience: ${row.experience_years} of ${experienceText(row.field_years)} in field` : `By experience: ${experienceText(row.experience_years ?? null)}`}</p>}
               </div>
               <span className="col-start-2 @2xl:col-start-auto"><span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", TONES[state.tone], state.tone === "active" && "strong-blink")}><span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOTS[state.tone])} />{state.label}</span></span>
-              <span className={cn("col-span-2 col-start-2 flex items-center whitespace-nowrap text-sm tabular-nums @2xl:col-span-1 @2xl:col-start-auto", score == null && "hidden text-slate-500 @2xl:flex")}>
+              <span className={cn("col-span-2 col-start-2 flex items-center whitespace-nowrap text-sm tabular-nums @2xl:col-span-1 @2xl:col-start-auto @2xl:flex-col @2xl:items-start @2xl:gap-1", score == null && "hidden text-slate-500 @2xl:flex")}>
                 {score == null ? "—" : <><span className="mr-2 text-xs font-medium text-slate-500 @2xl:sr-only">Screening score</span>
-                  <span title="Out of 100" aria-label={`${scoreText(Number(score))} out of 100`} className={scorePillClass(Number(score))}>{scoreText(Number(score))}</span></>}
+                  <span title="Out of 100" aria-label={`${scoreText(Number(score))} out of 100${row.level ? ` on the ${levelLabel(row.level)} scorecard` : ""}`} className={scorePillClass(Number(score))}>{scoreText(Number(score))}</span>
+                  {row.level && <span aria-hidden className="ml-2 text-[11px] leading-4 text-slate-500 @2xl:ml-0 dark:text-white/55">{levelLabel(row.level)} scorecard</span>}</>}
               </span>
               <TimeCell label="Uploaded at" value={uploadedAt} />
               <TimeCell label="Screened at" value={row.screened_at} />
-              <div className="col-span-2 col-start-2 flex flex-wrap items-center justify-end gap-2 @2xl:col-span-1 @2xl:col-start-auto">
-                <AssessmentInviteLink applicationId={row.application_id} />
-                {state.tone === "attention" && row.progress && <button type="button" disabled={busy} onClick={() => void retry(row.progress!.id)} className={buttonClass({ variant: "secondary", size: "sm" })}>Retry</button>}
-                {row.progress && <Link href={`/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}`} className="group inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full bg-white/80 pl-3 pr-2.5 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgb(28_23_29/0.06)] ring-1 ring-inset ring-slate-200 transition hover:-translate-y-px hover:text-slate-900 hover:ring-slate-300 hover:shadow-[0_6px_14px_-8px_rgb(28_23_29/0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 active:translate-y-0 dark:bg-white/[0.06] dark:text-white/85 dark:ring-white/15 dark:hover:bg-white/[0.1] dark:hover:text-white">View results<ArrowRight data-button-icon aria-hidden className="size-3.5 transition-transform group-hover:translate-x-0.5" /></Link>}
-                {row.progress && removeButton}
-                {!row.progress && <span className="flex items-center gap-1">
-                <button type="button" disabled={busy || paused} title={paused ? `Paused while version ${versions.draft} is a draft` : undefined} onClick={() => void screen(row.application_id)} aria-label={`Screen ${row.document?.original_filename ?? row.name}`}
-                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#1c171d] pl-2.5 pr-3.5 text-xs font-semibold text-white shadow-[0_6px_14px_-8px_rgb(28_23_29/0.5)] transition hover:-translate-y-px hover:bg-[#2c2530] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 dark:bg-white dark:text-[#1c171d] dark:hover:bg-white/90 dark:focus-visible:ring-offset-[#26222a]">
-                  <ScanSearch aria-hidden className="size-3.5" />Screen
-                </button>
+              {/* The next step as one purple pill, then round icon actions with tooltips. */}
+              <div className="col-span-2 col-start-2 flex items-center justify-end gap-2 @2xl:col-span-1 @2xl:col-start-auto">
+                {!row.progress && <button type="button" disabled={busy || paused} title={paused ? `Paused while version ${versions.draft} is a draft` : undefined} onClick={() => void screen(row.application_id)}
+                  aria-label={`Screen ${row.document?.original_filename ?? row.name}`} className={PRIMARY}><ScanSearch aria-hidden className="size-3.5" />Screen</button>}
+                {state.tone === "attention" && row.progress && <button type="button" disabled={busy} onClick={() => void retry(row.progress!.id)} className={PRIMARY}><RotateCcw aria-hidden className="size-3.5" />Retry</button>}
+                {row.progress && state.tone !== "attention" && <Link href={`/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}`} className="group inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full bg-white/80 pl-3 pr-2.5 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgb(28_23_29/0.06)] ring-1 ring-inset ring-slate-200 transition hover:-translate-y-px hover:text-slate-900 hover:ring-slate-300 hover:shadow-[0_6px_14px_-8px_rgb(28_23_29/0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 active:translate-y-0 dark:bg-white/[0.06] dark:text-white/85 dark:ring-white/15 dark:hover:bg-white/[0.1] dark:hover:text-white">View results<ArrowRight data-button-icon aria-hidden className="size-3.5 transition-transform group-hover:translate-x-0.5" /></Link>}
+                {state.tone === "attention" && row.progress && <IconAction label="View results" href={`/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}`}><ArrowRight aria-hidden /></IconAction>}
+                <AssessmentInviteLink applicationId={row.application_id} trigger={open => <IconAction label="Assessment link" onClick={open}><Link2 aria-hidden /></IconAction>} />
                 {removeButton}
-                </span>}
               </div>
-              {state.tone === "active" && row.progress?.steps && <div className="col-[2/-1] pb-1 pt-2">
+              {screeningPending && row.progress?.steps && <div className="col-[2/-1] pb-1 pt-2">
                 <ScreeningStepper startedAt={row.progress.started_at} steps={row.progress.steps} offset={clockOffset} />
+              </div>}
+              {comparing && <div className="col-[2/-1] pb-1 pt-2">
+                <ScreeningStepper startedAt={comparing.started_at} steps={comparing.steps} offset={clockOffset} plan={comparisonSteps(levelLabel(comparing.level))} label={`${levelLabel(comparing.level)} comparison progress`} />
               </div>}
             </li>;
           })}</ul>

@@ -1,13 +1,15 @@
 "use client";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
 import { ArrowUpRight, BriefcaseBusiness, Flag, Hourglass, TriangleAlert, UserRoundCheck, UsersRound } from "lucide-react";
 import { adminRequest } from "@/lib/admin-api";
+import { setSearchParams } from "@/lib/url-state";
 import { Item, RollingNumber, Stagger } from "@/components/ui/motion";
 import { cardClass, cn } from "@/components/ui/styles";
 import { decisionTones, recommendationTones } from "@/components/ui/tones";
-import { WorkspaceScope, type ScopeNote } from "@/components/workspace-scope";
+import { PERIODS, WorkspaceScope, daysBack, localToday, type ScopeNote } from "@/components/workspace-scope";
 
 type Metrics = {
   applications: number;
@@ -58,9 +60,20 @@ export function WorkspaceDashboard({ vacancies, name, note }: { vacancies: { id:
     [error, setError] = useState(""),
     [busy, setBusy] = useState(true),
     [refresh, setRefresh] = useState(0);
-  const [vacancy, setVacancy] = useState(""),
-    [start, setStart] = useState(""),
-    [end, setEnd] = useState("");
+  // The vacancy and period live in the address bar, so a reload keeps them. A quick period (7 or 90 days) is
+  // kept by name so it still ends today on a later visit; a custom range is kept as its dates.
+  const search = useSearchParams();
+  const day = (value: string | null) => value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
+  const linked = search.get("vacancy_id") ?? "";
+  const quick = PERIODS.find(p => p.key !== "30d" && p.key === search.get("period"));
+  const [vacancy, setVacancy] = useState(vacancies.some(item => String(item.id) === linked) ? linked : ""),
+    [start, setStart] = useState(() => quick ? daysBack(localToday(), quick.days - 1) : day(search.get("start"))),
+    [end, setEnd] = useState(() => quick ? localToday() : day(search.get("end")));
+  useEffect(() => {
+    const today = localToday();
+    const named = PERIODS.find(p => p.key !== "30d" && end === today && start === daysBack(today, p.days - 1));
+    setSearchParams({ vacancy_id: vacancy || null, period: named?.key ?? null, start: named ? null : start || null, end: named ? null : end || null });
+  }, [vacancy, start, end]);
   useEffect(() => {
     let active = true;
     const params = new URLSearchParams();

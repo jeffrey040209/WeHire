@@ -1,4 +1,6 @@
 """One active prompt per task; output structure is supplied as a Pydantic schema."""
+from app.prompts.output_shape import reply_shape, task_reminder
+from app.schemas.evidence import ExtractionOutput
 
 INSTRUCTIONS = """Extract explicitly supported professional skills, employment, projects and education.
 Return exactly one JSON object conforming to the supplied Pydantic JSON schema; it is the
@@ -69,9 +71,10 @@ messages. Descriptions may paraphrase faithfully; source quotations must match e
 """
 
 OUTPUT_CONTRACT = """
-Return one complete JSON object matching the supplied Pydantic schema. Use null for
-missing facts and empty lists for absent categories. No Markdown or extra keys.
-"""
+Use null for missing facts and empty lists for absent categories. No Markdown.
+""" + reply_shape(ExtractionOutput, {
+    "candidate_name": "null when not stated", "candidate_email": "null when not stated",
+    "candidate_phone": "null when not stated"}) + "\n"
 
 def system_prompt():
     return f"""Role: WeHire professional evidence extraction
@@ -108,3 +111,4 @@ def synthetic_example():
             "candidate_phone": None}}
 
 SYSTEM_PROMPT = system_prompt()
+PROMPT += task_reminder("the evidence extracted from these segments", ExtractionOutput) + "\n"

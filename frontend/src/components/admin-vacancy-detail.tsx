@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { setSearchParams } from "@/lib/url-state";
 import { motion } from "motion/react";
 import { ArrowLeft, BriefcaseBusiness, Check, ChevronDown, ClipboardList, Eye, LayoutDashboard, MessagesSquare, PencilLine, SlidersHorizontal, UsersRound, ShieldAlert, ShieldCheck, type LucideIcon } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
@@ -27,7 +28,7 @@ type Questionnaire = { id: number; status: "draft" | "published"; created_at: st
 type Question = { question: string; topic: string; purpose: string; criterion_ids: number[]; level?: string; expected_indicators: string[]; follow_ups: string[] };
 type InterviewSet = { id: number; application_id: number | null; saved: boolean; saved_at: string | null; created_at: string; questions: Question[]; assumptions: string[] };
 type Overview = {
-  id: number; title: string; is_external?: boolean; status: "draft" | "approved" | "archived";
+  id: number; title: string; is_external?: boolean; intake_closed_at?: string | null; status: "draft" | "approved" | "archived";
   versions: { id: number; version: number; status: "draft" | "approved" }[];
   configuration: Configuration | null; rules: Rule[]; questionnaire: Questionnaire | null;
   interview_sets: InterviewSet[]; criterion_names: Record<string, string>;
@@ -49,6 +50,8 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
   const [tab, setTab] = useState<Tab>(urlTab);
   const [seenTab, setSeenTab] = useState(urlTab);
   if (urlTab !== seenTab) { setSeenTab(urlTab); setTab(urlTab); }
+  // Keep the open tab in the address bar, so a reload stays on it.
+  useEffect(() => { setSearchParams({ tab: tab === "preview" ? null : tab }); }, [tab]);
   const load = useCallback(async () => {
     try {
       setData(await adminRequest<Overview>(`/admin/vacancies/${vacancyId}/overview`));
@@ -85,7 +88,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
       {data && <>
         <Reveal className="mt-5 flex flex-wrap items-end justify-between gap-5">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2"><RecordId value={data.id} /><Badge tone={statusTone[data.status]} dot>{data.status}</Badge><Badge tone="neutral">{data.is_external ? "External vacancy" : "Candidate portal"}</Badge></div>
+            <div className="flex flex-wrap items-center gap-2"><RecordId value={data.id} /><Badge tone={statusTone[data.status]} dot>{data.status}</Badge>{data.status === "approved" && data.intake_closed_at && <Badge tone="warning" dot>Intake closed</Badge>}<Badge tone="neutral">{data.is_external ? "External vacancy" : "Candidate portal"}</Badge></div>
             <h1 className="mt-3 break-words text-3xl font-semibold tracking-tight sm:text-4xl">{config?.title || data.title}</h1>
             <p className="mt-2 text-sm text-slate-500">{config ? `${config.status === "approved" ? "Approved" : "Draft"} configuration · version ${config.version}` : "No configuration yet"}</p>
           </div>
@@ -113,7 +116,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
             {!config ? <Empty icon={BriefcaseBusiness} title="No configuration yet" body="This vacancy has no role brief. HR or its creator can start one in the vacancy studio." />
               : tab === "preview" ? <VacancyPreview brief={editableBrief(config)} version={config} scorecard={false} />
               : tab === "scorecard" ? <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardReview version={config} /></div>
-              : tab === "external" ? <ExternalScreening vacancyId={vacancyId} approved={data.status === "approved" && config.status === "approved"} />
+              : tab === "external" ? <ExternalScreening vacancyId={vacancyId} approved={data.status === "approved" && config.status === "approved"} initiallyClosed={Boolean(data.intake_closed_at)} />
               : tab === "potential" ? <PotentialCandidates key={config.id} vacancyId={vacancyId} configurationId={config.id} approved={config.status === "approved"} />
               : tab === "questions" ? <MandatoryQuestions rules={data.rules} questionnaire={data.questionnaire} approved={config.status === "approved"} />
               : <InterviewQuestions sets={data.interview_sets} names={data.criterion_names} approved={config.status === "approved"} savedCount={savedSets} multiLevel={(config.levels?.length ?? 0) > 1} />}

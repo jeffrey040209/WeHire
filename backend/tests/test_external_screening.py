@@ -1,5 +1,6 @@
 """External intake API isolation, idempotency and existing screening integration; no live providers."""
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from sqlalchemy import func, select
 from pydantic import ValidationError, SecretStr
@@ -271,8 +272,41 @@ def test_staff_can_remove_resumes_until_a_decision_is_saved(harness, monkeypatch
     assert h.client.post(f"{url}/{keep}/archive", headers=manager).status_code == 404
 
 
+@pytest.mark.parametrize("job_status,active,removable", [
+    ("failed", False, True),      # the stage stopped (e.g. invalid model output); the run waits for Resume
+    ("succeeded", False, True),   # the run missed its next step; staff see Resume, nothing is running
+    ("running", False, False),    # the stage is still working
+    ("failed", True, False),      # a retry is already queued
+])
+def test_a_resume_whose_screening_stopped_can_be_removed(monkeypatch, job_status, active, removable):
+    app = SimpleNamespace(id=90, vacancy_id=3, candidate_user_id=None, external_name="Floyd")
+    run = SimpleNamespace(id=214, kind="screening", configuration_id=62, application_id=90, document_id=None, state={}, status="processing", stage_job_id=829)
+    monkeypatch.setattr(external_screening, "scoped", lambda *args, **kwargs: SimpleNamespace(id=3))
+    monkeypatch.setattr(external_screening.documents, "owned", lambda *args, **kwargs: app)
+    monkeypatch.setattr(external_screening.store, "latest_document", lambda db, app_id: SimpleNamespace(id=7))
+    monkeypatch.setattr(external_screening.store, "run", lambda db, document_id: run)
+    monkeypatch.setattr(external_screening.store, "has_decision", lambda db, app_id: False)
+    monkeypatch.setattr(external_screening.store, "has_active_job", lambda db, app_id: active)
+    monkeypatch.setattr(external_screening.store, "receipts", lambda db, app_id: [])
+    monkeypatch.setattr(external_screening.recruitment_pipeline.job_store, "get", lambda db, job_id: SimpleNamespace(status=job_status, task_type="resume.recommend", failure_code=None))
+    monkeypatch.setattr(external_screening.recruitment_pipeline.evidence, "superseded", lambda *args: False)
+    monkeypatch.setattr(external_screening.recruitment_pipeline._persistence, "document_for_summary", lambda *args: None)
+    removed = []
+    monkeypatch.setattr(external_screening, "soft_delete", lambda db, row: removed.append(row))
+    monkeypatch.setattr(external_screening.audit, "record", lambda *args, **kwargs: None)
+    db = SimpleNamespace(commit=lambda: None)
+    auth = SimpleNamespace(user=SimpleNamespace(id=5))
+    if removable:
+        assert external_screening.remove(db, 3, auth, 90) == {"application_id": 90, "removed": True} and removed == [app]
+    else:
+        with pytest.raises(external_screening.jobs.JobError, match="still running"):
+            external_screening.remove(db, 3, auth, 90)
+
+
 def test_timeline_keeps_only_the_current_round(monkeypatch):
-    job = lambda i, stage, status: SimpleNamespace(id=i, task_type=stage, status=status, created_at=None, started_at=None, completed_at=None)
+    created = datetime(2026, 12, 21, 7, 0, tzinfo=timezone.utc)
+    job = lambda i, stage, status: SimpleNamespace(id=i, task_type=stage, status=status, attempts=1,
+        created_at=created, started_at=created, completed_at=created if status == "succeeded" else None)
     jobs = [job(1, "resume.extract", "succeeded"), job(2, "resume.match", "failed"), job(3, "resume.match", "succeeded"),
         job(4, "resume.recommend", "succeeded"), job(5, "resume.validate", "succeeded"), job(6, "resume.match", "running")]
     monkeypatch.setattr(external_screening.store, "stage_jobs", lambda *args: jobs)
@@ -289,3 +323,53 @@ def test_new_resumes_pause_while_a_newer_version_is_a_draft(monkeypatch):
     assert paused.value.status == 409 and "Version 2 is still a draft" in paused.value.detail
     monkeypatch.setattr(service.configurations, "configurations", lambda db, vacancy_id: [approved])
     service.open_for_new_resumes(None, 46)
+
+
+def test_closed_external_intake_blocks_new_resumes_and_allows_existing_screening(harness, monkeypatch):
+    h = harness
+    vacancy, _, staff = prepare(h)
+    base = f"/staff/vacancies/{vacancy['id']}"
+    intake = f"{base}/intake"
+    screening = f"{base}/external-screening"
+    monkeypatch.setattr(documents, "validate", lambda data, name: "pdf")
+    monkeypatch.setattr(documents, "extract_text", lambda data, kind: {
+        "text": "Synthetic resume", "status": "extracted", "truncated": False,
+    })
+
+    def upload_resume(key, content):
+        return h.client.post(screening + "/uploads", files={"file": ("resume.pdf", content)},
+                             headers={**staff, "Idempotency-Key": key})
+
+    uploaded = upload_resume("original-upload", b"original resume")
+    assert uploaded.status_code == 201, uploaded.text
+    application_id = uploaded.json()["application_id"]
+    assert h.client.put(intake, headers=staff, json={"closed": True}).status_code == 200
+    blocked = upload_resume("new-upload", b"new resume")
+    assert blocked.status_code == 409 and "Intake is closed" in blocked.json()["detail"]
+    replayed = upload_resume("original-upload", b"original resume")
+    assert replayed.json()["replayed"] and replayed.json()["application_id"] == application_id
+    listing = h.client.get(screening).json()
+    assert listing["intake_closed"] is True
+    assert [row["application_id"] for row in listing["items"]] == [application_id]
+
+    calls = []
+    monkeypatch.setattr(recruitment_pipeline, "enabled", lambda: True)
+    monkeypatch.setattr(recruitment_pipeline, "advance", lambda db, run: calls.append(run.id))
+    started = h.client.post(screening + "/start", headers=staff, json={"application_ids": [application_id]})
+    assert started.status_code == 202, started.text
+    assert started.json()["accepted"] == 1 and len(calls) == 1
+
+    assert h.client.put(intake, headers=staff, json={"closed": False}).status_code == 200
+    assert h.client.get(screening).json()["intake_closed"] is False
+    assert upload_resume("new-upload", b"new resume").status_code == 201
+
+
+def test_table_gets_field_years_from_the_latest_screening(monkeypatch):
+    from types import SimpleNamespace as NS
+    from app.services import external_screening as service
+    jobs = {1: [NS(payload={"relevant_years": 1.7, "field_years": 4.4})], 2: [NS(payload={"relevant_years": None, "field_years": None})], 3: []}
+    monkeypatch.setattr(service.matching.store, "recent_jobs", lambda db, app_id, doc_id: jobs[app_id])
+    doc = NS(id=9)
+    assert service.field_years(None, 1, doc) == 4.4
+    assert service.field_years(None, 2, doc) is None          # an older screening with one judgment
+    assert service.field_years(None, 3, doc) is None and service.field_years(None, 1, None) is None

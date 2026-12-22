@@ -3,10 +3,10 @@
 import json
 import logging
 from pydantic import ValidationError
-from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
+from app.agents.model_client import AlibabaProvider, retry_once
 from app.prompts.evidence_extraction import PROMPT, system_prompt, synthetic_example
 from app.prompts.rendering import render_prompt
-from app.schemas.evidence import IDENTITY_FIELDS, Evidence, ExtractionOutput, SourceSupportError, drop_unsupported, ground_months, supported_identity, validate_support
+from app.schemas.evidence import IDENTITY_FIELDS, Evidence, ExtractionOutput, SourceSupportError, drop_unsupported, ground_months, salvage_extraction, supported_identity, validate_support
 
 logger = logging.getLogger(__name__)
 
@@ -102,29 +102,12 @@ def extract(context, snapshot, segments, *, provider=None, first_call=1):
         {"role": "system", "content": system_prompt()},
         {"role": "user", "content": content},
     ]
-    recorder = getattr(context, "llm_recorder", None)
 
-    context.check()
-    number = first_call
-    identifier = (
-        recorder.start(
-            snapshot,
-            number,
-            None,
-            agent_name="evidence_extraction",
-            purpose="extraction",
-        )
-        if recorder
-        else None
-    )
-    observed = CallContext(context, recorder, identifier)
-
-    raw = None
-    try:
-        raw = provider.generate(snapshot, messages, observed)
-        observed.record_response({})
-        context.check()
-        output = ExtractionOutput.model_validate_json(raw)
+    def parse(raw):
+        reply, salvaged = salvage_extraction(json.loads(raw))
+        if salvaged:
+            logger.info("Malformed facts dropped: document_id=%s dropped=%s", snapshot.document_id, salvaged)
+        output = ExtractionOutput.model_validate_json(json.dumps(reply))
         evidence = Evidence.model_validate(output.model_dump(exclude=IDENTITY_FIELDS))
         evidence, removed, total = drop_unsupported(evidence, segments)
         if removed:
@@ -142,27 +125,13 @@ def extract(context, snapshot, segments, *, provider=None, first_call=1):
         for field, kept in (("name", identity.name), ("email", identity.email), ("phone", identity.phone)):
             if getattr(output, f"candidate_{field}") is not None and kept is None:
                 logger.info("Candidate %s dropped: document_id=%s (not supported by its citation)", field, snapshot.document_id)
-        observed.finish("completed", "passed")
-        return (evidence, 1, identity)
-    except (ValidationError, ValueError, ProviderError) as error:
-        invalid = (
-            not isinstance(error, ProviderError) or error.code == "invalid_model_output"
-        )
-        observed.finish(
-            "completed" if invalid else "failed",
-            "failed" if invalid else "not_run",
-            "invalid_model_output" if invalid else error.code,
-        )
-        if not invalid:
-            raise
-        feedback = validation_feedback(error)
-        logger.warning(
-            "Evidence validation rejected: document_id=%s call=%s issues=%s",
-            snapshot.document_id,
-            number,
-            json.dumps(feedback),
-        )
-        raise ProviderError("invalid_model_output") from None
-    except BaseException:
-        observed.finish("interrupted", "not_run", "call_interrupted")
-        raise
+        return evidence, identity
+
+    def log(number, issues):
+        logger.warning("Evidence validation rejected: document_id=%s call=%s issues=%s",
+            snapshot.document_id, number, json.dumps(issues))
+
+    (evidence, identity), calls = retry_once(context, snapshot, messages, parse, provider=provider,
+        agent_name="evidence_extraction", purpose="extraction", feedback=validation_feedback, log=log,
+        first_call=first_call)
+    return (evidence, calls, identity)

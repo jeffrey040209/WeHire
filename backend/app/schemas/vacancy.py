@@ -143,5 +143,9 @@ class CloneInput(Input):
     source_version_id: int | None = Field(default=None, gt=0)
 
 
+class IntakeInput(Input):
+    closed: bool = Field(strict=True)
+
+
 class ChangeTypeInput(Input):
     is_external: bool = Field(strict=True)

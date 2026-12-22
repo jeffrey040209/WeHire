@@ -10,17 +10,18 @@ from app.schemas.profile import profile_complete
 class CandidateVacancyError(Exception):
     def __init__(self,status,detail):self.status,self.detail=status,detail
 
-def view(config):
-    return CandidateVacancy(id=config.vacancy_id,**{key:getattr(config,key) for key in store.SAFE_FIELDS})
+def view(config, *, intake_closed=False):
+    return CandidateVacancy(id=config.vacancy_id, intake_closed=intake_closed,**{key:getattr(config,key) for key in store.SAFE_FIELDS})
 
 def listing(db, query, limit, offset):
     rows,total=store.page(db,query.strip(),limit,offset)
     return {"items":[view(row) for row in rows],"total":total,"limit":limit,"offset":offset}
 
 def detail(db, vacancy_id):
-    record=store.open_for_applications(db,vacancy_id)
+    record=store.detail(db,vacancy_id)
     if record is None:raise CandidateVacancyError(404,"Vacancy is unavailable or not accepting applications")
-    return view(record)
+    config, closed = record
+    return view(config, intake_closed=closed)
 
 def result(record, config, created):
     return SelfApplicationResult(application_id=record.id,vacancy_id=record.vacancy_id,

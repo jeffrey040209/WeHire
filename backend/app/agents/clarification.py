@@ -3,7 +3,8 @@
 import json
 import logging
 from pydantic import ValidationError
-from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
+from app.schemas.model_output import list_reply
+from app.agents.model_client import AlibabaProvider, retry_once
 from app.prompts.clarification import SYSTEM_PROMPT, PROMPT, synthetic_example
 from app.prompts.rendering import render_prompt
 from app.schemas.questionnaire import (
@@ -80,56 +81,22 @@ def draft(context, snapshot, *, provider=None):
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": content},
     ]
-    recorder = getattr(context, "llm_recorder", None)
-    context.check()
-    identifier = (
-        recorder.start(
-            snapshot,
-            1,
-            None,
-            agent_name="clarification",
-            purpose="revision" if snapshot.parent_questionnaire_id else "generation",
-        )
-        if recorder
-        else None
-    )
-
-    observed = CallContext(context, recorder, identifier)
-    raw = None
-    try:
-        raw = provider.generate(snapshot, messages, observed)
-        observed.record_response({})
-        context.check()
-        proposal = QuestionnaireDraft.model_validate_json(raw)
+    def parse(raw):
+        proposal = QuestionnaireDraft.model_validate_json(list_reply(raw, "questions", "question", review_flags=[]))
         validate_coverage(proposal, snapshot.rules)
-        observed.finish("completed", "passed")
-        return QuestionnaireResult(
-            configuration_id=snapshot.configuration_id,
-            source_revision=snapshot.source_revision,
-            draft=proposal,
-            provider=snapshot.provider,
-            model=snapshot.model,
-            model_calls=1,
-        ).model_dump(mode="json")
-    except (ValueError, ProviderError) as error:
-        invalid = (
-            not isinstance(error, ProviderError) or error.code == "invalid_model_output"
-        )
-        observed.finish(
-            "completed" if invalid else "failed",
-            "failed" if invalid else "not_run",
-            "invalid_model_output" if invalid else error.code,
-        )
-        if not invalid:
-            raise
-        feedback = safe_feedback(error)
-        logger.warning(
-            "Questionnaire validation rejected: configuration_id=%s call=%s issues=%s",
-            snapshot.configuration_id,
-            1,
-            json.dumps(feedback),
-        )
-        raise ProviderError("invalid_model_output") from None
-    except BaseException:
-        observed.finish("interrupted", "not_run", "call_interrupted")
-        raise
+        return proposal
+
+    def log(number, issues):
+        logger.warning("Questionnaire validation rejected: configuration_id=%s call=%s issues=%s",
+            snapshot.configuration_id, number, json.dumps(issues))
+
+    proposal, calls = retry_once(context, snapshot, messages, parse, provider=provider, agent_name="clarification",
+        purpose="revision" if snapshot.parent_questionnaire_id else "generation", feedback=safe_feedback, log=log)
+    return QuestionnaireResult(
+        configuration_id=snapshot.configuration_id,
+        source_revision=snapshot.source_revision,
+        draft=proposal,
+        provider=snapshot.provider,
+        model=snapshot.model,
+        model_calls=calls,
+    ).model_dump(mode="json")

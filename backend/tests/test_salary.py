@@ -330,9 +330,11 @@ def test_request_490_shape_band_rows_and_amountless_row_do_not_fail_the_proposal
     # A second comparable row from a source that already counts is still a duplicate.
     twice=result.model_copy(update={'evidence':[*result.evidence,result.evidence[1]]})
     assert {'source_id':'source-1','reason':'duplicate_source'} in calculate(twice,rows,snapshot())['excluded']
-    # An amountless row the proposal cites is kept, so it still fails strictly.
+    # An amountless row the proposal cites is kept but never counts: the research stays, the citation is flagged.
     output['proposal']['source_ids']=['source-1','source-3']
-    with pytest.raises(ProviderError):interpret(SimpleNamespace(check=lambda:None),snapshot(),rows,provider=Provider())
+    kept=interpret(SimpleNamespace(check=lambda:None),snapshot(),rows,provider=Provider())
+    flagged=calculate(kept,rows,snapshot())
+    assert 'source-3' in [e.source_id for e in kept.evidence] and flagged['proposal_issue'] is not None
 
 
 def test_request_505_shape_citing_own_excluded_row_keeps_research_without_a_range():

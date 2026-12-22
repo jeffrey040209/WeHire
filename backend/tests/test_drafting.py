@@ -47,11 +47,11 @@ def test_vacancy_prompt_separation_schema_and_sections():
     assert 'Salary' not in text
 
 
-def test_repairs_include_value_free_diagnostics_and_reject_fabricated_quotes():
+def test_unknown_source_ids_are_dropped_never_attached():
     wrong=proposal();wrong['citations']=[{'chunk_id':99}]
-    provider=Provider([wrong,proposal()])
-    with pytest.raises(ProviderError):vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)
-    assert len(provider.messages)==1
+    provider=Provider([wrong])
+    result=vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)
+    assert result['model_calls']==1 and result['proposal']['citations']==[]
 
 
 def test_interview_count_criteria_and_provider_retry_preserved():
@@ -60,11 +60,24 @@ def test_interview_count_criteria_and_provider_retry_preserved():
     valid={'questions':[q],'assumptions':[]}
     provider=Provider([valid]);result=interview_drafting.draft(SimpleNamespace(check=lambda:None),snapshot('interview'),provider=provider)
     assert len(result['proposal']['questions'])==1
+    # An unknown criterion id is dropped from the question; a reply with too few questions twice fails.
     invalid={'questions':[{**q,'criterion_ids':[99]}],'assumptions':[]}
-    with pytest.raises(ProviderError):interview_drafting.draft(SimpleNamespace(check=lambda:None),snapshot('interview'),provider=Provider([invalid,invalid]))
+    result=interview_drafting.draft(SimpleNamespace(check=lambda:None),snapshot('interview'),provider=Provider([invalid]))
+    assert result['proposal']['questions'][0]['criterion_ids']==[]
+    with pytest.raises(ProviderError):interview_drafting.draft(SimpleNamespace(check=lambda:None),snapshot('interview'),provider=Provider([{'questions':[],'assumptions':[]}]*2))
     with pytest.raises(ProviderError) as error:
         interview_drafting.draft(SimpleNamespace(check=lambda:None),snapshot('interview'),provider=Provider([ProviderError('provider_temporary',retry=True)]))
     assert error.value.retry
+
+
+def test_interview_reply_that_is_only_the_question_list_is_accepted_in_one_call():
+    # qwen4-max returned the bare question list twice and failed job 837.
+    q={'question':'How would you debug an API?','topic':'Debugging','purpose':'Explore investigation.',
+        'criterion_ids':[],'expected_indicators':['Reproduce the issue.'],'follow_ups':[]}
+    provider=Provider([[q]])
+    result=interview_drafting.draft(SimpleNamespace(check=lambda:None),snapshot('interview'),provider=provider)
+    assert result['model_calls']==1 and result['proposal']['questions'][0]['question']==q['question']
+    assert result['proposal']['assumptions']==[]
 
 
 def test_drafting_records_safe_diagnostics_for_each_rejected_call():
@@ -76,10 +89,10 @@ def test_drafting_records_safe_diagnostics_for_each_rejected_call():
     recorder = Recorder()
     ctx = SimpleNamespace(check=lambda: None, llm_recorder=recorder)
     with pytest.raises(ProviderError):
-        vacancy_drafting.draft(ctx, snapshot(), provider=Provider([{}, proposal()]))
+        vacancy_drafting.draft(ctx, snapshot(), provider=Provider([{}, {}]))
+    assert len(recorder.outcomes) == 2  # the reply and its one retry, each recorded
     first = recorder.outcomes[0][1]['validation_errors']
     assert {'type': 'missing', 'path': ['title']} in first
-    assert len(recorder.outcomes)==1
     assert safe_validation_errors(first) == first
 
 
@@ -145,11 +158,11 @@ def test_citation_diagnostics_identify_each_failure_and_original_array_position(
     assert 'PRIVATE' not in str(caught.value) + json.dumps(feedback(caught.value))
 
 
-def test_specific_citation_errors_reach_repair_message():
-    wrong=proposal();wrong['citations']=[{'chunk_id':99}]
-    provider=Provider([wrong,proposal()])
-    with pytest.raises(ProviderError):vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)
-    assert len(provider.messages)==1
+def test_retry_message_names_the_problem_without_values():
+    provider=Provider([{'title':'PRIVATE TITLE'},proposal()])
+    result=vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)
+    correction=provider.messages[1][-1]['content']
+    assert result['model_calls']==2 and 'missing' in correction and 'PRIVATE TITLE' not in correction
 
 
 def test_model_contract_uses_ids_only_backend_attaches_original_long_passage():
@@ -162,25 +175,23 @@ def test_model_contract_uses_ids_only_backend_attaches_original_long_passage():
         passages=[source], provider=provider)
     assert result['proposal']['citations'] == [{'chunk_id': 7, 'quote': source['text']}]
     assert 'quote' not in VacancyModelProposal.model_json_schema()['$defs']['SourceSelection']['properties']
-    with pytest.raises(ValidationError):
-        VacancyModelProposal.model_validate({**output, 'citations': [{'chunk_id': 7, 'quote': 'invented'}]})
+    # A quote the model writes is never read: only the sent passage is attached.
+    assert VacancyModelProposal.model_validate({**output, 'citations': [{'chunk_id': 7, 'quote': 'invented'}]}).citations[0].model_dump() == {'chunk_id': 7}
 
 
-def test_unsourced_salary_is_rejected_and_staff_range_is_preserved():
+def test_unsourced_salary_is_dropped_and_staff_range_is_preserved():
     ctx=SimpleNamespace(check=lambda:None)
     salary={'minimum':4000,'maximum':6000,'currency':'MYR','period':'month'}
     estimate={**proposal(),'salary_range':salary}
-    with pytest.raises(ProviderError):
-        vacancy_drafting.draft(ctx,snapshot(),provider=Provider([estimate,estimate]))
-    # Staff-entered pay is authoritative: a different model range is rejected, not applied.
+    assert vacancy_drafting.draft(ctx,snapshot(),provider=Provider([estimate]))['proposal']['salary_range'] is None
+    # Staff-entered pay is authoritative: a different model range is dropped, never applied.
     fixed=snapshot(brief={'title':'AI engineer','seniority':'junior','salary_min':3000,'salary_max':4500})
-    with pytest.raises(ProviderError):
-        vacancy_drafting.draft(ctx,fixed,provider=Provider([{**proposal(),'salary_range':salary}]*2))
+    assert vacancy_drafting.draft(ctx,fixed,provider=Provider([{**proposal(),'salary_range':salary}]))['proposal']['salary_range'] is None
     kept={**proposal(),'salary_range':{**salary,'minimum':3000,'maximum':4500}}
     assert vacancy_drafting.draft(ctx,fixed,provider=Provider([kept]))['proposal']['salary_range']['minimum']==3000
-    # Work mode is never guessed from nothing.
-    with pytest.raises(ProviderError):
-        vacancy_drafting.draft(ctx,snapshot(),provider=Provider([{**proposal(),'role_details':{'work_mode':'remote'}}]*2))
+    # Work mode is never guessed from nothing: a model value is ignored.
+    guessed=vacancy_drafting.draft(ctx,snapshot(),provider=Provider([{**proposal(),'role_details':{'work_mode':'remote'}}]))
+    assert guessed['proposal']['role_details']['work_mode']==''
     with pytest.raises(ValidationError):
         VacancyProposal.model_validate({**proposal(),'salary_range':{**salary,'minimum':9000}})
 
@@ -190,10 +201,10 @@ def test_unsourced_salary_is_rejected_and_staff_range_is_preserved():
 def test_staff_role_settings_are_input_only_not_model_output(field, value):
     assert 'role_details' not in VacancyModelProposal.model_json_schema()['properties']
     assert field not in VacancyModelProposal.model_json_schema()['properties']
-    with pytest.raises(ValidationError):
-        VacancyModelProposal.model_validate({**proposal(), field: value})
-    with pytest.raises(ValidationError):
-        VacancyModelProposal.model_validate({**proposal(), 'role_details': {field: value}})
+    # Model values for staff settings are ignored, never read into the proposal.
+    for reply in ({**proposal(), field: value}, {**proposal(), 'role_details': {field: value}}):
+        parsed = VacancyModelProposal.model_validate(reply).model_dump()
+        assert field not in parsed and 'role_details' not in parsed
 
 
 def test_staff_role_context_is_sent_but_legacy_model_settings_are_not_in_previous_draft():
@@ -223,14 +234,13 @@ def test_project_tech_must_be_named_in_passages_and_both_stacks_render():
     assert 'project_tech_stack' in prompt and 'common_tech_stack' in prompt
     text=render_vacancy(VacancyProposal.model_validate(result['proposal']),snapshot())
     assert 'Tech Stack\nProject stack: FastAPI, postgresql and pgvector\nCommon for this role: Git, Docker' in text
-    invented={**good,'project_tech_stack':['Kubernetes']}
-    provider=Provider([invented,invented])
-    with pytest.raises(ProviderError):
-        vacancy_drafting.draft(ctx,snapshot(),passages=[source],provider=provider)
-    assert len(provider.messages)==1
-    # Without passages there is no project stack; typical role stack alone is fine.
-    with pytest.raises(ProviderError):
-        vacancy_drafting.draft(ctx,snapshot(),provider=Provider([{**good,'citations':[]}]*2))
+    # A project technology no passage names moves to the role's common stack instead of failing the draft.
+    invented={**good,'project_tech_stack':['FastAPI','Kubernetes']}
+    moved=vacancy_drafting.draft(ctx,snapshot(),passages=[source],provider=Provider([invented]))['proposal']
+    assert moved['project_tech_stack']==['FastAPI'] and moved['common_tech_stack']==['Git','Docker','Kubernetes']
+    # Without passages there is no project stack; its items become common stack.
+    unsourced=vacancy_drafting.draft(ctx,snapshot(),provider=Provider([{**good,'citations':[]}]))['proposal']
+    assert unsourced['project_tech_stack']==[] and 'FastAPI' in unsourced['common_tech_stack']
     common_only={**good,'project_tech_stack':[],'citations':[]}
     assert vacancy_drafting.draft(ctx,snapshot(),provider=Provider([common_only]))['proposal']['common_tech_stack']==['Git','Docker']
 
@@ -247,13 +257,12 @@ def test_project_tech_must_be_named_in_passages_and_both_stacks_render():
 def test_cgpa_comes_only_from_staff_while_experience_years_may_be_stated(brief, lines, ok):
     snap=snapshot(brief={'title':'AI engineer','seniority':'junior',**brief})
     output={**proposal(),'essential_requirements':lines}
-    if ok:
-        assert vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snap,provider=Provider([output]))
-    else:
-        provider=Provider([output,output])
-        with pytest.raises(ProviderError):
-            vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snap,provider=provider)
-        assert len(provider.messages)==1
+    # A CGPA line is removed (CGPA comes only from the staff form); other lines stay as written. When it was the
+    # only requirement there is nothing left to show, so the one retry asks again.
+    kept=[line for line in lines if 'CGPA' not in line]
+    result=vacancy_drafting.draft(SimpleNamespace(check=lambda:None),snap,provider=Provider([output,proposal()]))
+    assert result['model_calls']==(1 if kept else 2)
+    assert result['proposal']['essential_requirements']==(kept if kept else proposal()['essential_requirements'])
 
 
 def test_retired_details_are_absent_from_model_contract_and_historical_reads():
@@ -261,10 +270,9 @@ def test_retired_details_are_absent_from_model_contract_and_historical_reads():
     assert "missing_details" not in VacancyModelProposal.model_json_schema()["properties"]
     old = {**proposal(), "missing_details": ["Confirm employment details."]}
     assert "missing_details" not in VacancyProposal.model_validate(old).model_dump()
+    assert "missing_details" not in VacancyModelProposal.model_validate(old).model_dump()  # ignored in a reply
     with pytest.raises(ValidationError):
-        VacancyModelProposal.model_validate(old)
-    with pytest.raises(ValidationError):
-        VacancyProposal.model_validate({**old, "unexpected": True})
+        VacancyProposal.model_validate({**old, "unexpected": True})  # stored proposals stay strict
     result = vacancy_drafting.draft(SimpleNamespace(check=lambda: None), snapshot(), provider=Provider([proposal()]))
     historical = DraftResult.model_validate({**result, "proposal": old})
     assert "missing_details" not in historical.model_dump()["proposal"]

@@ -50,7 +50,7 @@ def task_output(task):
 
 
 @pytest.mark.parametrize("task",["scorecard","evidence","ocr"])
-def test_real_langchain_invalid_output_is_accounted_without_repair(task,monkeypatch):
+def test_real_langchain_invalid_output_gets_one_accounted_retry(task,monkeypatch):
     requests=[];invocations=[];recorder=Recorder()
     original=model_client.AlibabaChatModel._generate
     def generate(self,*args,**kwargs):
@@ -63,17 +63,20 @@ def test_real_langchain_invalid_output_is_accounted_without_repair(task,monkeypa
             "usage":{"prompt_tokens":100,"completion_tokens":25,"total_tokens":125},
             "choices":[{"finish_reason":"stop","message":{"content":json.dumps({} if len(requests)==1 else task_output(task))}}]})
     provider=model_client.AlibabaProvider(Settings(_env_file=None,llm_api_key="synthetic-key"),transport=httpx.MockTransport(respond))
-    with pytest.raises(model_client.ProviderError):run_task(task,provider,recorder)
-    assert len(requests)==len(invocations)==len(recorder.calls)==1
-    assert [call["validation"] for call in recorder.calls]==["failed"]
-    assert recorder.calls[0]["parent"] is None
-    assert sum(call["usage"]["total_tokens"] for call in recorder.calls)==125
+    assert run_task(task,provider,recorder)
+    # The empty first reply is accounted as failed; the one retry is linked to it and answers.
+    assert len(requests)==len(invocations)==len(recorder.calls)==2
+    assert [call["validation"] for call in recorder.calls]==["failed","passed"]
+    assert [call["parent"] for call in recorder.calls]==[None,1] and recorder.calls[1]["metadata"]["purpose"]=="repair"
+    assert sum(call["usage"]["total_tokens"] for call in recorder.calls)==250
+    assert requests[1]["messages"][:2]==requests[0]["messages"][:2] and requests[1]["messages"][-1]["role"]=="user"
     for body in requests:
         assert body["model"]=="deepseek-v4.1-flash"
         assert body["response_format"]=={"type":"json_object"} and body["enable_thinking"] is False
         assert "Instructions:" in body["messages"][0]["content"]
     if task=="ocr":
         assert requests[0]["messages"][1]["content"][1]["image_url"]["url"].startswith("data:image/png;")
+        assert "Python developer" not in requests[1]["messages"][-1]["content"]
         assert recorder.calls[0]["metadata"]["agent_name"]=="resume_ocr"
 
 
@@ -124,12 +127,10 @@ def test_transport_failures_do_not_trigger_hidden_retries(failure):
 
 
 def test_prompt_examples_match_authoritative_contracts_and_versions():
-    Proposal.model_validate(scorecard_prompts.synthetic_example())
     example=evidence_prompts.synthetic_example()
     output=ExtractionOutput.model_validate(example["output"])
     validate_support(Evidence.model_validate(output.model_dump(exclude=IDENTITY_FIELDS)),[
         SourceSegment(key="s000001",location="synthetic",text=example["segments"][0]["text"])])
-    resume_ocr.Transcription.model_validate(ocr_prompts.synthetic_example())
     for prompt in (scorecard_prompts.system_prompt(),evidence_prompts.system_prompt(),ocr_prompts.system_prompt()):
         assert all(section in prompt for section in ("Role:","Instructions:","Constraints:","Output contract:"))
         assert "<role>" not in prompt and "<instructions>" not in prompt

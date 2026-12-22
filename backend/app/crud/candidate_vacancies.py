@@ -31,13 +31,20 @@ def page(db, query, limit, offset):
 def approved(db, vacancy_id):
     return db.scalar(published().where(VacancyConfiguration.vacancy_id==vacancy_id))
 
-def accepting():
-    """Approved versions candidates may see and apply to: mandatory rules need their published questionnaire,
-    otherwise applicants would have no eligibility questions to answer."""
+def visible_for_intake():
+    """Approved roles are visible only when any mandatory questions are published."""
     rules = exists().where(EligibilityRule.configuration_id==VacancyConfiguration.id, EligibilityRule.deleted_at.is_(None))
     questions = exists().where(Questionnaire.configuration_id==VacancyConfiguration.id,
         Questionnaire.status=="published", Questionnaire.deleted_at.is_(None))
     return published().where(or_(~rules, questions))
+
+def detail(db, vacancy_id):
+    statement = visible_for_intake().add_columns(VacancyLifecycle.intake_closed_at.is_not(None)).where(
+        VacancyConfiguration.vacancy_id == vacancy_id)
+    return db.execute(statement).one_or_none()
+
+def accepting():
+    return visible_for_intake().where(VacancyLifecycle.intake_closed_at.is_(None))
 
 def open_for_applications(db, vacancy_id):
     return db.scalar(accepting().where(VacancyConfiguration.vacancy_id==vacancy_id))

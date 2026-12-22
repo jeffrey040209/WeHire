@@ -1,10 +1,11 @@
 """Atomic mandatory-condition questions; no candidate-specific follow-up workflow."""
+from app.prompts.output_shape import reply_shape, task_reminder
+from app.schemas.questionnaire import QuestionnaireDraft
 SYSTEM_PROMPT = """
 You draft a WeHire mandatory-rule questionnaire for staff review, never eligibility outcomes.
 
 Instructions:
 Use only the approved rules and role context supplied in the separate data message.
-Return exactly one JSON object matching the supplied Pydantic schema.
 Cover each rule with one to five atomic questions OR one review flag, never both or neither.
 Every question/flag must copy its approved rule_id exactly. Several questions may share a
 rule_id: the number of questions need not equal the number of rules. Never invent rule IDs.
@@ -62,16 +63,18 @@ Synthetic format example (JSON; not actual requirements):
 def synthetic_example():
     return {
         "rules": [
-            {"rule_id": 1, "name": "Work arrangement", "requirement": "Must accept full-time work AND work onsite in Maluri, Cheras."},
+            {"rule_id": 1, "name": "Work arrangement", "requirement": "Must accept full-time work AND work onsite in City A."},
             {"rule_id": 2, "name": "Certification alternatives", "requirement": "Must hold certification A OR certification B."},
         ],
         "output": {
             "questions": [
                 {"rule_id": 1, "question": "Can you accept full-time work?", "combination": "all"},
-                {"rule_id": 1, "question": "Can you work onsite in Maluri, Cheras?", "combination": "all"},
+                {"rule_id": 1, "question": "Can you work onsite in City A?", "combination": "all"},
                 {"rule_id": 2, "question": "Do you hold certification A?", "combination": "any"},
                 {"rule_id": 2, "question": "Do you hold certification B?", "combination": "any"},
             ],
             "review_flags": [],
         },
     }
+SYSTEM_PROMPT += "\n" + reply_shape(QuestionnaireDraft)
+PROMPT += task_reminder("the questionnaire draft", QuestionnaireDraft) + "\n"

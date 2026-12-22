@@ -100,9 +100,11 @@ def test_repair_prompt_names_failing_path_and_call_records_it():
     class Provider:
         def generate(self,snap,messages,context):
             seen.append(messages);return json.dumps(next(responses))
-    with pytest.raises(ProviderError):interpret(SimpleNamespace(check=lambda:None,llm_recorder=Recorder()),snapshot(),['data:image/png;base64,x'],'123test',provider=Provider())
-    assert len(seen)==2
-    assert finished[1]==('failed',[{'type':'too_short','path':['summary_sentences']}])
+    # The explanation's empty summary is recorded with its path, then its one retry answers.
+    result=interpret(SimpleNamespace(check=lambda:None,llm_recorder=Recorder()),snapshot(),['data:image/png;base64,x'],'123test',provider=Provider())
+    assert len(seen)==3 and result['explanation']
+    assert finished[1]==('failed',[{'type':'too_short','path':['summary_sentences']}]) and finished[2][0]=='passed'
+    assert 'summary_sentences' in seen[2][-1]['content']
 
 
 def legacy(db,app_id,user_id,kind='iq',provider='mensa',count=1,key=None,interpret=True):

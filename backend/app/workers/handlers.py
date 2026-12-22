@@ -104,6 +104,8 @@ TASKS = {
         for name in ("questionnaire.generate", "questionnaire.revise")
     },
     "resume.match": TaskDefinition(MatchingSnapshot, MatchingResult, matching.run),
+    # The same scoring against another level, kept as a comparison only (services/matching.finish_comparison).
+    "resume.compare": TaskDefinition(MatchingSnapshot, MatchingResult, matching.run),
     "resume.recommend": TaskDefinition(RecommendationSnapshot, RecommendationResult, recommendation.run),
     "resume.validate": TaskDefinition(QualitySnapshot, QualityResult, quality_validation.run),
     "library.index": TaskDefinition(IndexSnapshot, IndexResult, index_document),

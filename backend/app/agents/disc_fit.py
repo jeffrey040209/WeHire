@@ -2,15 +2,15 @@
 import re
 from app.agents.assessment_common import request
 from app.agents.model_client import AlibabaProvider
+from app.schemas.model_output import scrub
 from app.prompts.disc_fit import SYSTEM_PROMPT, USER_PROMPT
 from app.prompts.rendering import render_prompt
 from app.schemas.disc_fit import DiscFitResult, DiscRoleFit
 
 
 def validate_fit(fit):
-    if re.search(r"https?://|www\.|<[^>]+>|\d+(?:\.\d+)?\s*%", fit.model_dump_json(), re.I):
-        raise ValueError("invalid_model_output")
-    return fit
+    # Links, HTML and percentages are removed rather than failing the reply; a text left too short still fails.
+    return scrub(fit)
 
 
 def run(context, snapshot, *, provider=None):

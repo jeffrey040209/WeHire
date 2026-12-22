@@ -59,6 +59,10 @@ class Vacancy(SoftDeleteMixin, Base):
         return bool(self.lifecycle and self.lifecycle.is_external)
 
     @property
+    def intake_closed_at(self) -> datetime | None:
+        return self.lifecycle.intake_closed_at if self.lifecycle is not None else None
+
+    @property
     def status(self) -> str:
         return self.lifecycle.status if self.lifecycle is not None else "draft"
 

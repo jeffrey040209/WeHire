@@ -1,7 +1,8 @@
 """Structured vacancy and interview proposals; no model-owned approval fields."""
 from app.schemas.stored_ai import RetiredRepairCompatibility
 from typing import Annotated, Literal
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, StringConstraints, field_validator, model_validator
+from app.schemas.model_output import MODEL_REPLY, ModelId
 from app.schemas.vacancy import Input, RoleBriefInput, AnchorInput, RevisionInput, LEVELS
 from app.schemas.vacancy_context import ContextSnapshot
 
@@ -98,12 +99,37 @@ class VacancyProposal(VacancyContent):
 
 
 class SourceSelection(Input):
-    chunk_id: int = Field(gt=0, strict=True)
+    model_config = MODEL_REPLY
+    chunk_id: Annotated[int, ModelId] = Field(gt=0, strict=True)
+
+
+_VACANCY_LISTS = {"responsibilities": 15, "essential_requirements": 15, "desirable_requirements": 15, "skill_tags": 20,
+    "project_tech_stack": 20, "common_tech_stack": 20, "assumptions": 20, "citations": 30}
 
 
 class VacancyModelProposal(VacancyContent):
-    """Provider contract: select source IDs; never ask the LLM to copy text."""
+    """Provider contract: select source IDs; never ask the LLM to copy text. Extra keys are ignored, lists over
+    their limit are cut, highlights that cannot be shown are dropped and an unreadable salary is dropped (a readable
+    one must still equal the staff range, see drafting_common.settle)."""
+    model_config = MODEL_REPLY
     citations: list[SourceSelection] = Field(max_length=30)
+
+    @model_validator(mode="before")
+    @classmethod
+    def tidy(cls, value):
+        if not isinstance(value, dict):
+            return value
+        if value.get("salary_range") is not None:
+            try:
+                SalaryRange.model_validate(value["salary_range"])
+            except ValueError:
+                value = {**value, "salary_range": None}  # unreadable pay is dropped: staff own the salary
+        for name, limit in _VACANCY_LISTS.items():
+            if isinstance(value.get(name), list):
+                value[name] = [item for item in value[name] if not isinstance(item, str) or item.strip()][:limit]
+        if isinstance(value.get("highlights"), list):
+            value["highlights"] = [h for h in value["highlights"] if not isinstance(h, str) or 2 <= len(h.strip()) <= 160][:24]
+        return value
 
 
 class InterviewCriterion(Input):
@@ -117,17 +143,27 @@ class InterviewCriterion(Input):
 
 
 class InterviewQuestion(Input):
+    model_config = MODEL_REPLY
     question: Text
     topic: str = Field(min_length=1, max_length=200)
     purpose: Text
-    criterion_ids: list[Annotated[int, Field(gt=0, strict=True)]] = Field(max_length=30)
+    criterion_ids: list[Annotated[int, ModelId, Field(gt=0, strict=True)]] = Field(max_length=30)
     # Multi-level vacancies: the level this question is for; empty for a single-level vacancy.
     level: str = Field(default="", max_length=16)
     expected_indicators: list[Text] = Field(min_length=1, max_length=8)
     follow_ups: list[Text] = Field(max_length=4)
 
+    @field_validator("expected_indicators", "follow_ups", mode="before")
+    @classmethod
+    def bounded(cls, value, info):
+        """Lists over their limit are cut and blank items dropped, instead of failing the draft."""
+        if not isinstance(value, list):
+            return value
+        return [item for item in value if not isinstance(item, str) or item.strip()][:8 if info.field_name == "expected_indicators" else 4]
+
 
 class InterviewProposal(Input):
+    model_config = MODEL_REPLY
     questions: list[InterviewQuestion] = Field(min_length=1, max_length=MAX_INTERVIEW_TOTAL)
     assumptions: list[Text] = Field(max_length=20)
 

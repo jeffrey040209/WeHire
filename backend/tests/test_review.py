@@ -39,13 +39,16 @@ def test_zero_ratings_can_be_omitted_from_gaps_and_can_support_lower_match():
     p=proposal();p['gaps']=[{'criterion_id':999,'significance':'minor','explanation':'unknown'}]
     with pytest.raises(ValueError):validate_recommendation(Recommendation.model_validate(p),snapshot())
 
-def test_agent_single_attempt_and_technical_no_calls():
+def test_agent_one_retry_and_technical_no_calls():
     class Provider:
         def generate(self,*args):return json.dumps(next(values))
     values=iter([proposal()]);result=recommendation.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())
     assert result['model_calls']==1
     assert recommendation.run(SimpleNamespace(),snapshot(technical=True),provider=object())['model_calls']==0
+    # An unusable reply gets one retry; a second unusable reply fails, with no third call.
     values=iter([{},proposal()])
+    assert recommendation.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())['model_calls']==2
+    values=iter([{},[{"id":"criterion-1"}],proposal()])
     with pytest.raises(Exception, match='invalid_model_output'):
         recommendation.run(SimpleNamespace(check=lambda:None),snapshot(),provider=Provider())
     assert next(values)==proposal()
@@ -83,9 +86,10 @@ def test_agent_drops_unsupported_lower_match_basis():
 
     result = recommendation.run(SimpleNamespace(check=lambda:None),s,provider=Provider())
     assert result['output']['lower_match_basis'] == [2]
+    # No low-rated criterion supports a lower match: it becomes a standard review instead of failing.
     output['lower_match_basis'] = [1]
-    with pytest.raises(Exception, match='invalid_model_output'):
-        recommendation.run(SimpleNamespace(check=lambda:None),s,provider=Provider())
+    result = recommendation.run(SimpleNamespace(check=lambda:None),s,provider=Provider())
+    assert result['model_calls'] == 1 and result['output']['category'] == 'standard_review' and result['output']['lower_match_basis'] == []
 
 
 def test_supported_basis_edge_cases():
@@ -108,9 +112,10 @@ def test_unrequested_keys_on_strengths_and_gaps_are_dropped():
     assert "score" not in strength.model_dump()
     schema = Recommendation.model_json_schema()["$defs"]
     assert schema["Gap"]["additionalProperties"] is False and schema["Strength"]["additionalProperties"] is False
-    with pytest.raises(ValidationError):
-        Recommendation.model_validate({"category": "standard_review", "rationale": "x", "strengths": [], "gaps": [],
-            "human_review_required": True, "confidence": 0.9})
+    reply = Recommendation.model_validate({"category": "Standard Review", "rationale": "x", "strengths": [], "gaps": [],
+        "human_review_required": False, "confidence": 0.9})
+    assert reply.category == "standard_review" and reply.human_review_required is True and "confidence" not in reply.model_dump()
+    assert Recommendation.model_json_schema()["additionalProperties"] is False  # the model is still told not to add keys
 
 
 def test_misquoted_strength_keeps_the_strength_with_the_fact_s_real_quote():

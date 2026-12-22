@@ -1,5 +1,6 @@
 """Private recommendation snapshots, deterministic precedence and human decisions."""
 import json
+from pydantic import ValidationError
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.agents.model_client import configured
@@ -122,9 +123,12 @@ def view(db,auth,app_id):
     if results and (source:=job_store.get(db,results[0].job_id)):
         screened=MatchingSnapshot.model_validate(source.payload)
         level=matching.level_view(screened);checks=screened.resume_checks
-        # Each job judged relevant or not, with its months: how the years behind the level and checks were counted.
+        # Each job judged in the field and in the specialisation, with its months: how the years behind the
+        # minimum check (field years) and the level (relevant years) were counted.
         if screened.experience_jobs:
-            counted={'total_years':screened.experience_years,'relevant_years':screened.relevant_years,'jobs':screened.experience_jobs}
+            counted={'total_years':screened.experience_years,'relevant_years':screened.relevant_years,
+                'field_years':screened.field_years,'jobs':screened.experience_jobs}
+        if level:level={**level,'comparisons':comparisons(db,app_id,results[0],screened.level)}
         if level and app.level and app.level!=level['level']:
             level={**level,'pending':app.level}
     validation=quality.latest(db,current.id) if current else None
@@ -174,6 +178,48 @@ def decide(db,auth,app_id,payload,key):
     db.commit();return view(db,auth,app_id)
 
 
+def comparisons(db,app_id,result,scored):
+    """The latest score per other level for the screened resume and extraction: side-by-side comparisons and
+    earlier screenings at a level staff moved away from, so every level scored stays visible. A failed
+    comparison does not hide an older score at that level."""
+    found={}
+    for job in matching.store.level_jobs(db,app_id,result.document_id):
+        level=job.payload.get('level')
+        if not level or job.payload.get('extraction_id')!=result.extraction_id or level==scored:continue
+        if job.task_type=='resume.match' and job.status!='succeeded':continue
+        if level in found and not (found[level]['status']=='failed' and job.status=='succeeded'):continue
+        if job.task_type=='resume.match':
+            screened=matching.store.result(db,job.id);calculation=screened.calculation if screened else None
+        else:
+            stored=job_store.result(db,job.id) if job.status=='succeeded' else None
+            calculation=(stored.data or {}).get('calculation') if stored else None
+        found[level]={'level':level,'job_id':job.id,'status':job.status,'kind':'screening' if job.task_type=='resume.match' else 'comparison',
+            'final_total':calculation.get('final_total') if calculation else None,
+            'earned_points':calculation.get('earned_points') if calculation else None,
+            **(matching.comparison_progress(db, job) if job.status in {'queued','running'} else {})}
+    return list(found.values())
+
+
+def compare_level(db,auth,app_id,payload,key):
+    """Score the screened resume against another level as well, without replacing its result or level, so
+    HR can compare the two scores before deciding. Changing the level stays a separate, explicit action."""
+    app=documents.owned(db,app_id,auth.user.id,staff=True)
+    vacancy=vacancies.scoped(db,app.vacancy_id,auth.user.id,lock=True);document_store.application(db,app_id,lock=True)
+    if vacancy.status=='archived':raise jobs.JobError(409,'Archived vacancy is read-only')
+    files=document_store.versions(db,app_id);latest=files[0] if files else None
+    config=vacancy_store.configuration(db,app.vacancy_id,latest.configuration_id) if latest else None
+    if config is None or payload.level not in vacancies.level_names(config.levels):
+        raise jobs.JobError(422,'Choose one of the levels this vacancy hires for')
+    if payload.level==app.level:raise jobs.JobError(409,'The resume is already scored at this level')
+    if is_screening_in_progress(db,app_id,latest.id):
+        raise jobs.JobError(409,'Wait for screening to finish before comparing levels')
+    runs=matching.evidence_store.runs(db,latest.id)
+    if not runs:raise jobs.JobError(409,'Screen the resume before comparing levels')
+    audit.record(db,'review.level_compared',actor_id=auth.user.id,vacancy_id=app.vacancy_id,application_id=app_id,configuration_id=config.id)
+    matching.enqueue(db,auth,app_id,latest.id,MatchingRequest(extraction_id=runs[0].id),key,compare_level=payload.level)
+    return view(db,auth,app_id)
+
+
 def change_level(db,auth,app_id,payload,key):
     """Staff move an application to another level of its vacancy: it is scored again against that level's
     scorecard, then recommended and checked as usual. The staff choice sticks for later screenings."""
@@ -190,8 +236,64 @@ def change_level(db,auth,app_id,payload,key):
     if not runs:raise jobs.JobError(409,'Screen the resume before choosing a level')
     matching.store.place(app,payload.level,'staff',app.experience_years)
     audit.record(db,'review.level_changed',actor_id=auth.user.id,vacancy_id=app.vacancy_id,application_id=app_id,configuration_id=config.id)
-    matching.enqueue(db,auth,app_id,latest.id,MatchingRequest(extraction_id=runs[0].id),key)
+    # A finished comparison at this level that still matches the resume and scorecard becomes the result as
+    # is, so only the recommendation and quality check run; otherwise the resume is scored again.
+    comparison=matching.reusable_comparison(db,auth,app_id,latest.id,runs[0].id,payload.level)
+    if comparison is None:
+        matching.enqueue(db,auth,app_id,latest.id,MatchingRequest(extraction_id=runs[0].id),key)
+        return view(db,auth,app_id)
+    job,screened,created=matching.reuse_comparison(db,auth,comparison,key)
+    if created:
+        # A level screened before also gets its recommendation and quality check back when nothing they read
+        # changed; whatever is not reused runs next, exactly as after a fresh screening.
+        last=job
+        reused=reuse_recommendation(db,auth,app_id,comparison,screened,key)
+        if reused:
+            last=reused[0]
+            last=quality.reuse_validation(db,auth,app_id,reused[2],reused[1],key) or last
+        # The session does not autoflush: the run must point at this job in the database before it is looked up.
+        recruitment_pipeline.on_manual(db,last);db.flush();recruitment_pipeline.on_job(db,last)
+    db.commit()
     return view(db,auth,app_id)
+
+
+REUSE_IGNORED=frozenset({'screening_result_id','level_source'})|matching.PROVIDER_SETTINGS
+
+
+def reuse_recommendation(db,auth,app_id,source,screened,key):
+    """A recommendation made earlier for this application, saved again for the screening result that reused a
+    score, with no model call. Only when a snapshot built now matches the one it was written from: same evidence,
+    score, level, role brief and mandatory answers; the model that wrote it may differ. Every earlier
+    recommendation is tried, newest first, so a failed attempt at this level does not hide an older good one.
+    Returns (job, recommendation, earlier recommendation) or None, and then the pipeline writes a new one."""
+    if screened is None:return None
+    built={}
+    for earlier in store.recommendations(db,app_id)[:20]:
+        if earlier.category=='processing_issue':continue
+        earlier_job=job_store.get(db,earlier.job_id);stored=job_store.result(db,earlier.job_id)
+        if earlier_job is None or earlier_job.status!='succeeded' or stored is None:continue
+        try:
+            before=RecommendationSnapshot.model_validate(earlier_job.payload)
+            result=RecommendationResult.model_validate(stored.data)
+            feedback=tuple(before.quality_feedback)
+            if feedback not in built:built[feedback]=snapshot(db,auth,app_id,screened.id,before.quality_feedback)[2]
+            current=built[feedback]
+            if current.technical_issue:return None
+            if not matching.same_inputs(before.model_dump(mode='json'),current.model_dump(mode='json'),REUSE_IGNORED):continue
+            validate_recommendation(result.output,current)
+        except jobs.JobError:return None
+        except (ValidationError,ValueError):continue
+        # The copy names the model that wrote the recommendation, not the one configured now.
+        payload={**current.model_dump(mode='json'),**{k:v for k,v in before.model_dump(mode='json').items() if k in matching.PROVIDER_SETTINGS}}
+        job=matching.completed_job(db,auth,source,'resume.recommend',payload,
+            {'task':'resume.recommend','application_id':app_id,'screening_result_id':screened.id,'reused_recommendation':earlier.id},f'{key}:recommendation')
+        job_store.add_result(db,job.id,result.model_dump(mode='json'))
+        row=store.add_recommendation(db,job_id=job.id,application_id=app_id,screening_result_id=screened.id,
+            eligibility_submission_id=current.eligibility_submission_id,category=result.output.category,data=result.output.model_dump(mode='json'))
+        audit.record(db,'review.recommendation_reused',actor_id=auth.user.id,vacancy_id=job.vacancy_id,application_id=app_id,
+            configuration_id=current.configuration_id,job_id=job.id)
+        return job,row,earlier
+    return None
 
 
 def queue(db,auth,vacancy_id,limit=25,offset=0):

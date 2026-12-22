@@ -1,12 +1,13 @@
 """Salary Research Agent uses an allowlisted research tool before interpreting its evidence."""
 
 import json
+import re
 from pydantic import ValidationError
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import StructuredTool
 from langsmith import tracing_context
 from app.tools.tavily_search import SearchArguments
-from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
+from app.agents.model_client import AlibabaProvider, CallContext, ProviderError, retry_once
 from app.prompts import salary_research as prompts
 from app.prompts.rendering import render_prompt
 from app.services import salary as salary_service
@@ -16,6 +17,7 @@ from app.schemas.salary import (
     MarketSnapshot,
     ResearchResult,
     PublicSource,
+    SalaryEvidence,
     SalaryProposal,
 )
 from app.services.salary_scoring import CITATION_REASONS, validate_evidence, calculate
@@ -195,28 +197,85 @@ def run(context, snapshot, *, search=None, provider=None):
     ).model_dump(mode="json")
 
 
-def without_amountless_rows(raw):
-    """Parse model JSON, dropping uncited evidence rows that state no salary (empty quote, no positive
-    amount). The prompt says to omit such sources; they never shape the range, so they must not fail
-    an otherwise valid interpretation. Cited rows are kept and still validated strictly."""
+_PERIODS = {"month": "month", "monthly": "month", "per_month": "month", "mo": "month", "year": "year", "yearly": "year",
+    "annual": "year", "annually": "year", "per_year": "year", "per_annum": "year", "pa": "year"}
+_BASES = {"base": "base", "basic": "base", "base_salary": "base", "total": "total", "total_compensation": "total"}
+
+
+def _amount(value):
+    """4000, "4000", "RM4,000" or "4,000.50" as a number; None when no single amount can be read."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return value
+    if isinstance(value, str):
+        digits = re.sub(r"[^0-9.]", "", value.replace(",", ""))
+        try:
+            return float(digits) if digits.count(".") <= 1 and digits not in ("", ".") else None
+        except ValueError:
+            return None
+    return None
+
+
+def _clip(value, limit=2000):
+    return value.strip()[: limit - 1] + "…" if isinstance(value, str) and len(value.strip()) > limit else value
+
+
+def tidy_interpretation(raw, snapshot=None):
+    """Read a salary interpretation row by row instead of failing it whole. Uncited rows that state no salary
+    are dropped (the prompt says to omit them); amounts written as text are read as numbers; a period, basis or
+    currency in another spelling is normalised, and an unknown one is "unspecified" (excluded, never guessed);
+    a row that still does not fit is dropped. The proposal keeps its sources once; a proposal without a usable
+    range, in another currency or period than asked, or missing, becomes insufficient evidence. calculate()
+    still checks every quote, amount and publisher before any figure shapes a range."""
     try:
         data = json.loads(raw)
     except ValueError:
-        return raw  # Let schema validation report the malformed JSON as before.
-    if not isinstance(data, dict) or not isinstance(data.get("evidence"), list):
+        return raw  # Let schema validation report the malformed JSON.
+    if not isinstance(data, dict):
         return raw
-    proposal = data.get("proposal") if isinstance(data.get("proposal"), dict) else {}
-    cited = set(proposal.get("source_ids") or []) if isinstance(proposal.get("source_ids"), list) else set()
+    proposal = data.get("proposal") if isinstance(data.get("proposal"), dict) else None
+    cited = set(proposal.get("source_ids") or []) if proposal and isinstance(proposal.get("source_ids"), list) else set()
+    rows = []
+    for row in data.get("evidence") if isinstance(data.get("evidence"), list) else []:
+        if not isinstance(row, dict):
+            continue
+        amounts = [_amount(row.get("minimum")), _amount(row.get("maximum"))]
+        quote = str(row.get("quote") or "").strip()
+        if row.get("source_id") not in cited and not quote and all(a is None or a <= 0 for a in amounts):
+            continue
+        period = re.sub(r"[\s\-/]+", "_", str(row.get("period") or "").strip().lower())
+        basis = re.sub(r"[\s\-/]+", "_", str(row.get("basis") or "").strip().lower())
+        tidy = {"source_id": str(row.get("source_id") or ""), "minimum": amounts[0], "maximum": amounts[1],
+            "currency": str(row.get("currency") or "").strip().upper(), "period": _PERIODS.get(period, "unspecified"),
+            "basis": _BASES.get(basis, "unspecified"), "comparable": bool(row.get("comparable")),
+            "reason": _clip(row.get("reason")) or "Not stated.", "quote": _clip(quote) or "Not stated."}
+        try:
+            SalaryEvidence.model_validate(tidy)
+        except ValueError:
+            continue
+        rows.append(tidy)
+    data["evidence"] = rows[:15]
+    data["limitations"] = [_clip(item) for item in data.get("limitations") or [] if isinstance(item, str) and item.strip()][:15]
+    data["summary"] = _clip(data.get("summary")) if isinstance(data.get("summary"), str) and data["summary"].strip() else "No summary was given."
+    if snapshot is not None:
+        proposal = proposal or {}
+        ids = [i for i in dict.fromkeys(proposal.get("source_ids") or []) if isinstance(i, str)][:15]
+        low, high = _amount(proposal.get("minimum")), _amount(proposal.get("maximum"))
+        currency = str(proposal.get("currency") or "").strip().upper()
+        period = _PERIODS.get(re.sub(r"[\s\-/]+", "_", str(proposal.get("period") or "").strip().lower()), "")
+        usable = (proposal.get("status") == "proposal" and low is not None and high is not None and 0 < low <= high
+            and ids and currency == snapshot.currency and period == snapshot.period)
+        data["proposal"] = {"status": "proposal" if usable else "insufficient_evidence",
+            "minimum": low if usable else None, "maximum": high if usable else None,
+            "currency": snapshot.currency, "period": snapshot.period, "source_ids": ids,
+            "rationale": _clip(proposal.get("rationale")) or "The sources do not support a range for this role."}
+    return json.dumps(data)
 
-    def empty(row):
-        if not isinstance(row, dict) or row.get("source_id") in cited:
-            return False
-        amounts = [row.get("minimum"), row.get("maximum")]
-        no_amount = all(isinstance(v, (int, float)) and not isinstance(v, bool) and v <= 0 for v in amounts)
-        return not str(row.get("quote") or "").strip() and no_amount
 
-    kept = [row for row in data["evidence"] if not empty(row)]
-    return raw if len(kept) == len(data["evidence"]) else json.dumps({**data, "evidence": kept})
+# Older name kept for callers and tests.
+def without_amountless_rows(raw):
+    return tidy_interpretation(raw)
 
 
 def interpret(context, snapshot, sources, *, provider=None, tool_history=None):
@@ -239,63 +298,15 @@ def interpret(context, snapshot, sources, *, provider=None, tool_history=None):
                 as_of=snapshot.as_of,
                 sources=[s.model_dump() for s in sources],
                 schema=Interpretation.model_json_schema(),
-                example={
-                    "proposal": {
-                        "status": "insufficient_evidence",
-                        "minimum": None,
-                        "maximum": None,
-                        "currency": snapshot.currency,
-                        "period": snapshot.period,
-                        "source_ids": [],
-                        "rationale": "The excerpts provide **no supported comparable salary samples**.",
-                    },
-                    "evidence": [],
-                    "summary": "**Insufficient evidence** to propose a salary range. The supplied excerpts contain **no comparable base-pay figures**.",
-                    "limitations": [
-                        "The available excerpts do not establish comparable base pay."
-                    ],
-                },
             ),
         },
     ]
     # Complete the native assistant tool-call / ToolMessage exchange before interpretation.
     if tool_history:
         messages = [messages[0], *tool_history[1:], messages[1]]
-    recorder = getattr(context, "llm_recorder", None)
-    context.check()
-    identifier = (
-        recorder.start(
-            snapshot, 2, None, agent_name="salary_research", purpose="generation"
-        )
-        if recorder
-        else None
-    )
+    def parse(raw):
+        return validate_evidence(Interpretation.model_validate_json(tidy_interpretation(raw, snapshot)), sources, snapshot)
 
-    observed = CallContext(context, recorder, identifier)
-    raw = ""
-    try:
-        raw = provider.generate(snapshot, messages, observed)
-        observed.record_response({})
-        context.check()
-        result = validate_evidence(
-            Interpretation.model_validate_json(without_amountless_rows(raw)), sources, snapshot
-        )
-        observed.finish("completed", "passed")
-        return result
-    except (ValidationError, ValueError, ProviderError) as error:
-        invalid = (
-            not isinstance(error, ProviderError) or error.code == "invalid_model_output"
-        )
-        details = feedback(error)
-        observed.finish(
-            "completed" if invalid else "failed",
-            "failed" if invalid else "not_run",
-            "invalid_model_output" if invalid else error.code,
-            validation_errors=details if invalid else None,
-        )
-        if not invalid:
-            raise
-        raise ProviderError("invalid_model_output") from None
-    except BaseException:
-        observed.finish("interrupted", "not_run", "call_interrupted")
-        raise
+    result, _ = retry_once(context, snapshot, messages, parse, provider=provider, agent_name="salary_research",
+        purpose="generation", feedback=feedback, log=lambda number, issues: None, first_call=2)
+    return result

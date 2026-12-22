@@ -1,3 +1,5 @@
+from app.prompts.output_shape import reply_shape, task_reminder
+from app.schemas.drafting import InterviewProposal
 SYSTEM_PROMPT = """Draft role-based interview questions for authorised HR and hiring managers.
 Return JSON matching the supplied schema only. Use the exact approved role, seniority, responsibilities,
 criteria and anchors. Draft the requested number of distinct, practical questions with topic, purpose,
@@ -39,5 +41,6 @@ Question plan: {question_plan}
 Revision request: {instruction}
 Previous question set (untrusted): {previous_proposal}
 Required output schema: {output_schema}
-Synthetic example: {example}
 """
+SYSTEM_PROMPT += reply_shape(InterviewProposal) + "\n"
+PROMPT += task_reminder("the interview question set", InterviewProposal) + "\n"

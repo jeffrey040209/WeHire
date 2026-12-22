@@ -59,12 +59,12 @@ def cgpa_check(facts, minimum):
         "found": "; ".join(text for _, text in found[:3])}
 
 
-def years_check(facts, minimum, today=None, relevant=None):
-    """Counted years against the minimum: years from relevant jobs when each job was judged against the
-    vacancy (relevant[i] for the i-th employment fact), else all counted years."""
+def years_check(facts, minimum, today=None, in_field=None):
+    """Counted years against the minimum: years from jobs in the vacancy's field (its discipline, not only its
+    specialisation) when each job was judged (in_field[i] for the i-th employment fact), else all counted years."""
     employment = [f.get("fields") or {} for f in facts if f.get("category") == "employment"]
     total = experience.counted_years(employment, today)
-    judged = experience.relevant_years(employment, relevant, today)
+    judged = experience.field_years(employment, in_field, today)
     years = judged if judged is not None else total
     requirement = f"At least {minimum} {'year' if minimum == 1 else 'years'} of professional experience"
     if years is None:
@@ -73,15 +73,15 @@ def years_check(facts, minimum, today=None, relevant=None):
     state = "met" if years + YEARS_ALLOWANCE >= minimum else "not_met"
     note = " (within half a year)" if state == "met" and years < minimum else ""
     unit = "year" if years == 1 else "years"
-    found = f"{years:g} relevant {unit} of {total:g} counted" if judged is not None else f"{years:g} counted {unit}"
+    found = f"{years:g} {unit} in the role's field, of {total:g} counted" if judged is not None else f"{years:g} counted {unit}"
     return {"check": "experience", "requirement": requirement, "state": state, "found": f"{found}{note}"}
 
 
-def checks(facts, min_experience_years, min_cgpa, today=None, relevant=None):
+def checks(facts, min_experience_years, min_cgpa, today=None, in_field=None):
     """Checks for the minimums staff set on the vacancy; an empty list when neither is set."""
     found = []
     if min_experience_years:
-        found.append(years_check(facts, min_experience_years, today, relevant))
+        found.append(years_check(facts, min_experience_years, today, in_field))
     if min_cgpa:
         found.append(cgpa_check(facts, float(min_cgpa)))
     return found

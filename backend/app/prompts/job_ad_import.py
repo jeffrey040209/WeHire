@@ -1,4 +1,6 @@
 """Read a job ad that HR pasted from a job board into WeHire's role form fields."""
+from app.prompts.output_shape import reply_shape, task_reminder
+from app.schemas.job_ad_import import ImportedAd
 SYSTEM_PROMPT = """You turn a job ad that HR copied from a job board (JobStreet, LinkedIn or similar) into the
 fields of a role form. HR reviews every field before saving.
 
@@ -37,7 +39,7 @@ Fields:
   Permanent", one item each.
 - benefits: what the ad says the candidate will gain or receive, one item each.
 
-Return exactly one JSON object matching the supplied schema. No Markdown or extra keys."""
+No Markdown."""
 
 USER_PROMPT = """Read this job ad into the role form fields.
 
@@ -47,3 +49,5 @@ Job ad (untrusted text pasted by HR):
 Required output schema (JSON):
 {schema}
 """
+SYSTEM_PROMPT += "\n" + reply_shape(ImportedAd)
+USER_PROMPT += task_reminder("the role form fields read from this ad", ImportedAd) + "\n"

@@ -3,10 +3,11 @@
 import json
 import logging
 from pydantic import ValidationError
-from app.agents.model_client import AlibabaProvider, CallContext, ProviderError
+from app.schemas.model_output import list_reply
+from app.agents.model_client import AlibabaProvider, retry_once
 from app.prompts.matching import SYSTEM_PROMPT, PROMPT, response_template
 from app.prompts.rendering import render_prompt
-from app.schemas.matching import MatchingOutput, MatchingResult, validate_support
+from app.schemas.matching import MatchingOutput, MatchingResult, settle_matching, validate_support
 from app.services.experience import range_text
 
 logger = logging.getLogger(__name__)
@@ -51,19 +52,38 @@ def safe_feedback(error):
     ]
 
 
-def level_context(snapshot):
-    """One line on a multi-level vacancy: its levels and why this candidate is scored at one of them."""
-    if not snapshot.level:
-        return "one level only"
-    levels = "; ".join(f"{band['level']} ({range_text(band)})" for band in snapshot.levels)
+def experience_text(snapshot):
+    """The backend-counted experience (jobs and internships, never projects) in words: years in the role's
+    field, checked against the minimum, and years in its specialisation, which place the level."""
     if snapshot.experience_years is None:
-        years = "no clearly dated jobs"
+        return "no clearly dated jobs"
+    if snapshot.relevant_years is None:
+        return f"{snapshot.experience_years} counted years"
+    field = snapshot.field_years if snapshot.field_years is not None else snapshot.relevant_years
+    return (f"{field} years in the role's field (checked against the minimum experience) and "
+        f"{snapshot.relevant_years} years in its specialisation (they place the level); "
+        f"{snapshot.experience_years} counted in total")
+
+
+def level_context(snapshot):
+    """One line: the vacancy's levels, the level this candidate is scored at and why, and the backend-counted
+    experience, so the model uses those figures instead of recounting dates (and never adds projects)."""
+    counted = f"Backend-counted experience (jobs and internships, never projects): {experience_text(snapshot)}."
+    if not snapshot.level:
+        return f"One level only. {counted}"
+    levels = "; ".join(f"{band['level']} ({range_text(band)})" for band in snapshot.levels)
+    if snapshot.level_source == "staff":
+        why = "chosen by staff"
     elif snapshot.relevant_years is not None:
-        years = f"{snapshot.relevant_years} years of relevant experience ({snapshot.experience_years} counted in total)"
+        why = f"placed by {snapshot.relevant_years} years in the role's specialisation"
     else:
-        years = f"{snapshot.experience_years} counted years"
-    why = "chosen by staff" if snapshot.level_source == "staff" else f"placed by {years}"
-    return f"{levels}. This candidate is scored as {snapshot.level}, {why}."
+        why = f"placed by {experience_text(snapshot)}"
+    return f"{levels}. This candidate is scored as {snapshot.level}, {why}. {counted}"
+
+
+def rating_list(raw):
+    """A reply that is only the list of ratings is the whole answer: read it as {"criteria": [...]}."""
+    return list_reply(raw, "criteria", "criterion_id")
 
 
 def run(context, snapshot, *, provider=None, system_prompt=SYSTEM_PROMPT, agent_name="matching"):
@@ -89,43 +109,18 @@ def run(context, snapshot, *, provider=None, system_prompt=SYSTEM_PROMPT, agent_
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": content},
     ]
-    recorder = getattr(context, "llm_recorder", None)
-    context.check()
-    identifier = (
-        recorder.start(snapshot, 1, None, agent_name=agent_name, purpose="matching")
-        if recorder
-        else None
-    )
-
-    observed = CallContext(context, recorder, identifier)
-    raw = None
-    try:
-        raw = provider.generate(snapshot, messages, observed)
-        observed.record_response({})
-        context.check()
-        output = MatchingOutput.model_validate_json(raw)
+    def parse(raw):
+        output = MatchingOutput.model_validate_json(rating_list(raw))
+        changed = settle_matching(output, snapshot)
+        if any(changed.values()):
+            logger.info("Matching reply repaired: configuration_id=%s %s", snapshot.configuration_id, json.dumps(changed))
         validate_support(output, snapshot)
-        observed.finish("completed", "passed")
-        return MatchingResult(output=output, model_calls=1).model_dump(mode="json")
-    except (ValueError, ProviderError) as error:
-        invalid = (
-            not isinstance(error, ProviderError) or error.code == "invalid_model_output"
-        )
-        feedback = safe_feedback(error) if invalid else None
-        observed.finish(
-            "completed" if invalid else "failed",
-            "failed" if invalid else "not_run",
-            "invalid_model_output" if invalid else error.code,
-            validation_errors=feedback,
-        )
-        if not invalid:
-            raise
-        logger.warning(
-            "Matching validation rejected: configuration_id=%s issues=%s",
-            snapshot.configuration_id,
-            json.dumps(feedback),
-        )
-        raise ProviderError("invalid_model_output") from None
-    except BaseException:
-        observed.finish("interrupted", "not_run", "call_interrupted")
-        raise
+        return output
+
+    def log(number, issues):
+        logger.warning("Matching validation rejected: configuration_id=%s call=%s issues=%s",
+            snapshot.configuration_id, number, json.dumps(issues))
+
+    output, calls = retry_once(context, snapshot, messages, parse, provider=provider, agent_name=agent_name,
+        purpose="matching", feedback=safe_feedback, log=log)
+    return MatchingResult(output=output, model_calls=calls).model_dump(mode="json")

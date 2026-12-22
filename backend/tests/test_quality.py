@@ -6,7 +6,7 @@ from test_review import snapshot as recommendation_snapshot, proposal
 from app.agents import quality_validation
 from app.agents.model_client import ProviderError
 from app.prompts.quality_validation import feedback
-from app.schemas.quality import QualitySnapshot, QualityOutput, QualityIssue, validate_quality, verdict, rerun_target, contradicted
+from app.schemas.quality import QualitySnapshot, QualityOutput, QualityIssue, validate_quality, settle_quality, verdict, rerun_target, contradicted
 
 RULES = {"current": {"state": "met", "rules": [{"rule_id": 7, "name": "Minimum experience", "requirement": "At least 3 years.",
     "state": "met", "reason": "all_conditions_confirmed",
@@ -42,8 +42,20 @@ def test_valid_issues_pass_and_derive_verdict():
     ({"kind": "unsupported_claim", "rule_id": None, "criterion_id": 99}, "unknown_criterion_id"),
 ])
 def test_rejects_unsupported_issues(change, error):
+    """The final gate is unchanged: anything settle_quality did not repair still fails here."""
     with pytest.raises(ValueError, match=error):
-        validate_quality(QualityOutput.model_validate({"issues": [{**issue(), **change}]}), snapshot())
+        validate_quality(QualityOutput(issues=[QualityIssue.model_validate({**issue(), **change})]), snapshot())
+
+
+def test_unsupported_issues_are_settled_before_the_gate():
+    """Unknown ids are cleared and an issue left without what its kind needs is dropped, never the whole check."""
+    issues = [{**issue(), "rule_id": 99}, {**issue(), "citations": []}, {**issue("unsupported_claim"), "criterion_id": 99},
+        {**issue("rating_inconsistency"), "rule_id": None}, issue(), {**issue(), "kind": "version_mismatch"}, {"kind": "nope"}]
+    out = QualityOutput.model_validate({"issues": issues})
+    assert len(out.issues) == 5  # version_mismatch is backend-only and "nope" is no kind: both dropped at once
+    assert settle_quality(out, snapshot()) == 3
+    assert [(i.kind, i.rule_id, i.criterion_id) for i in out.issues] == [("unsupported_claim", None, None), ("answer_contradiction", 7, None)]
+    validate_quality(out, snapshot())
 
 
 def test_rerun_is_bounded_and_never_for_candidate_contradictions():
@@ -78,17 +90,14 @@ def test_agent_accepts_a_single_extra_comma_in_known_severity(raw_severity, expe
     assert [row["severity"] for row in result["output"]["issues"]] == ["warning", expected]
 
 
-@pytest.mark.parametrize("change", [
-    {"severity": "major,"},
-    {"citations": [{**CITE, "quote": "invented"}]},
-])
-def test_agent_still_rejects_unknown_severity_and_unsupported_citations(change):
-    finding = issue("unsupported_claim", "warning,", criterion_id=1)
-    provider = SimpleNamespace(generate=lambda *args: json.dumps({"issues": [{**finding, **change}]}))
-
-    with pytest.raises(ProviderError) as failure:
-        quality_validation.run(SimpleNamespace(check=lambda: None), snapshot(), provider=provider)
-    assert failure.value.code == "invalid_model_output"
+def test_agent_reads_an_unknown_severity_as_a_warning_and_never_keeps_an_invented_quote():
+    finding = issue("unsupported_claim", "major,", criterion_id=1)
+    finding["citations"] = [{**CITE, "quote": "invented"}]
+    provider = SimpleNamespace(generate=lambda *args: json.dumps({"issues": [finding]}))
+    result = quality_validation.run(SimpleNamespace(check=lambda: None), snapshot(), provider=provider)
+    kept = result["output"]["issues"][0]
+    assert result["model_calls"] == 1 and kept["severity"] == "warning"
+    assert all(c["quote"] != "invented" for c in kept["citations"])
 
 
 def test_agent_prompt_and_drift_skip():
@@ -105,6 +114,12 @@ def test_agent_prompt_and_drift_skip():
     drift = QualityIssue(kind="version_mismatch", severity="critical", summary="Configuration changed.")
     skipped = quality_validation.run(SimpleNamespace(check=lambda: None), snapshot(checks=[drift]), provider=None)
     assert skipped == {"output": {"issues": []}, "model_calls": 0}
-    values = iter([{"issues": [{"kind": "nope"}]}] * 3)
-    with pytest.raises(ProviderError):
+    # An issue of no known kind is dropped, not a reason to fail the check.
+    values = iter([{"issues": [{"kind": "nope"}]}])
+    assert quality_validation.run(SimpleNamespace(check=lambda: None), snapshot(), provider=Provider()) == {"output": {"issues": []}, "model_calls": 1}
+    # An unreadable reply twice fails after its one retry.
+    values = iter(["not json"] * 3)
+    Provider.generate = lambda self, snap, messages, context: (seen.append(messages), next(values))[1]
+    with pytest.raises(ProviderError) as failure:
         quality_validation.run(SimpleNamespace(check=lambda: None), snapshot(), provider=Provider())
+    assert failure.value.calls == 2

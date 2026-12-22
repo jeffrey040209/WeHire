@@ -191,6 +191,7 @@ def vacancy_view(db, vacancy, *, full=True):
     result = {"id": vacancy.id, "title": vacancy.title, "status": vacancy.status, "is_external": vacancy.is_external,
         "draft_id": draft.id if draft else None, "approved_version_id": approved.id if approved else None,
         "approved_version": approved.version if approved else None,
+        "intake_closed_at": display_datetime(vacancy.intake_closed_at),
         "created_at": display_datetime(vacancy.created_at), "updated_at": display_datetime(vacancy.updated_at),
         "deleted_at": display_datetime(vacancy.deleted_at), "timezone": "Asia/Kuala_Lumpur",
         "details": card_details(approved or draft)}
@@ -374,6 +375,18 @@ def discard(db, vacancy, record, revision, *, actor_id=None):
     view = vacancy_view(db, vacancy)
     commit(db)
     return {**view, "discarded": discarded}
+
+
+def set_intake(db, vacancy, actor_id, closed):
+    editable(vacancy)
+    if vacancy.status != "approved":
+        raise VacancyError(409, "Approve this vacancy before changing its intake")
+    if (vacancy.intake_closed_at is not None) != closed:
+        store.set_intake_closed_at(vacancy, now() if closed else None)
+        action = "vacancy.intake_closed" if closed else "vacancy.intake_reopened"
+        audit.record(db, action, actor_id=actor_id, vacancy_id=vacancy.id)
+    commit(db)
+    return vacancy_view(db, vacancy)
 
 
 def archive(db, vacancy, *, actor_id=None):

@@ -61,7 +61,7 @@ def test_agents_send_rendered_user_context_and_fixed_system_policy(task):
         data=prompt_data(content)
         value=data["brief"]["jd"] if task=="scorecard" else data["role_context"]["jd"] if task=="clarification" else data["segments"][0]["text"]
         assert ATTACK in value
-    assert data["schema"]["type"]=="object" and data["synthetic_example"] is not None
+    assert data["schema"]["type"]=="object" and ("synthetic_example" in data)==(task in {"evidence","clarification"})
 
 
 @pytest.mark.parametrize("factory", [card_snapshot, evidence_snapshot, clarification_snapshot])

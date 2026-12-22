@@ -110,7 +110,7 @@ def test_classic_profiles_random_answers_and_invalid_keys():
     with pytest.raises(ValueError,match="norm table"):disc_scoring.calculate(payload()["answers"],disc_questionnaire.definition(),changed)
 
 
-def test_agent_one_call_no_repairs_or_private_context():
+def test_agent_one_call_one_retry_and_no_private_context():
     seen=[]
     class Provider:
         def generate(self,snap,messages,context):
@@ -124,7 +124,7 @@ def test_agent_one_call_no_repairs_or_private_context():
         def generate(self,*args):self.calls+=1;return "invalid JSON"
     provider=BadProvider()
     with pytest.raises(ProviderError):disc_profile.run(SimpleNamespace(check=lambda:None),snapshot(),provider=provider)
-    assert provider.calls==1
+    assert provider.calls==2  # one retry, never a third call
 
 
 def test_legacy_reads_never_queue_or_write_and_manual_request_is_scoped(harness,monkeypatch):

@@ -1,5 +1,5 @@
 import { WorkspaceDashboard } from "@/components/workspace-dashboard";
-import { BriefcaseBusiness, CloudOff, FileSearch, LayoutDashboard, ShieldCheck } from "lucide-react";
+import { BriefcaseBusiness, CalendarClock, CloudOff, FileSearch, LayoutDashboard, ShieldCheck } from "lucide-react";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -36,6 +36,7 @@ async function StaffWorkspace() {
     { href: "/staff", label: "Workspace", icon: <LayoutDashboard />, current: true },
     { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness /> },
     { href: "/staff/resumes", label: "Applications", icon: <FileSearch /> },
+    { href: "/staff/interviews", label: "Interviews", icon: <CalendarClock /> },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
   ];
   return <div className="min-h-dvh text-slate-900">

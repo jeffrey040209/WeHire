@@ -1,7 +1,7 @@
 """Tolerant reading of model replies.
 
-A reply is repaired only where the repair cannot add or change a fact: an object wrapped in a one-item array or a
-Markdown fence is unwrapped, an extra key is ignored, an id written as "359" is read as 359, a rating between half
+A reply is repaired only where the repair cannot add or change a fact: an object wrapped in a one-item array, a
+Markdown fence or a chat message is unwrapped, an extra key is ignored, an id written as "359" is read as 359, a rating between half
 steps is rounded down, an over-long text is shortened and a label's case or spacing is normalised. Whatever the
 reply claims about the resume is still checked by each agent's own validation afterwards.
 """
@@ -18,9 +18,17 @@ MODEL_REPLY = ConfigDict(extra="ignore", str_strip_whitespace=True, json_schema_
 _FENCE = re.compile(r"^```[A-Za-z]*\s*(.*?)\s*```$", re.S)
 
 
+def _message_content(data):
+    """The answer text when the reply is a chat message, {"role": "assistant", "content": "<the JSON answer>"}."""
+    if isinstance(data, dict) and "role" in data and set(data) <= {"role", "content", "name"} and isinstance(data.get("content"), str):
+        return data["content"]
+    return None
+
+
 def object_reply(raw):
-    """The JSON object a model was asked for, when it came wrapped in a one-item array or a Markdown code fence.
-    Anything else is returned unchanged, for the caller's validation to judge."""
+    """The JSON object a model was asked for, when it came wrapped in a one-item array, a Markdown code fence or a
+    chat message whose content is the JSON answer (qwen4-max, job 876). Anything else is returned unchanged, for
+    the caller's validation to judge."""
     if not isinstance(raw, str):
         return raw
     text = raw.strip()
@@ -31,8 +39,17 @@ def object_reply(raw):
         data = json.loads(text)
     except ValueError:
         return raw
-    if isinstance(data, list) and len(data) == 1 and isinstance(data[0], dict):
-        return json.dumps(data[0])
+    item = data[0] if isinstance(data, list) and len(data) == 1 and isinstance(data[0], dict) else data
+    content = _message_content(item)
+    if content is not None:
+        inner = object_reply(content)
+        try:
+            json.loads(inner)
+        except (TypeError, ValueError):
+            return raw
+        return inner
+    if item is not data:
+        return json.dumps(item)
     return text if fenced else raw
 
 

@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type K
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
-import { ArrowUpRight, BriefcaseBusiness, Flag, Hourglass, TriangleAlert, UserRoundCheck, UsersRound } from "lucide-react";
+import { ArrowUpRight, BriefcaseBusiness, Hourglass, TriangleAlert, UserRoundCheck, UsersRound } from "lucide-react";
 import { adminRequest } from "@/lib/admin-api";
 import { setSearchParams } from "@/lib/url-state";
 import { Item, RollingNumber, Stagger } from "@/components/ui/motion";
@@ -151,12 +151,11 @@ function Kpis({ data, link }: { data: Metrics; link: Linker }) {
     { label: "Applications", value: data.applications, icon: UsersRound, hex: "#6d5ce8", href: link(), note: "In the selected period" },
     { label: "Awaiting review", value: data.awaiting_review, icon: Hourglass, hex: "#d97706", href: link({ decision: "not_reviewed" }), note: share(data.awaiting_review) },
     { label: "Shortlisted", value: data.shortlisted, icon: UserRoundCheck, hex: "#059669", href: link({ decision: "shortlist" }), note: share(data.shortlisted) },
-    { label: "Priority review", value: data.priority_review, icon: Flag, hex: "#0284c7", href: link({ recommendation: "priority_review" }), note: share(data.priority_review) },
     { label: "Active vacancies", value: data.active_vacancies, icon: BriefcaseBusiness, hex: "#a21caf", href: "/staff/vacancies", note: `${data.pending_approvals} draft${data.pending_approvals === 1 ? "" : "s"} awaiting approval` },
-    { label: "Failed jobs", value: data.failed_jobs, icon: TriangleAlert, hex: "#dc2626", href: link({ recommendation: "processing_issue" }), note: `${data.processing_jobs} queued or running` },
+    { label: "Failed jobs", value: data.failed_jobs, icon: TriangleAlert, hex: "#dc2626", href: link({ recommendation: "processing_issue" }), note: `Still open · ${data.processing_jobs} queued or running` },
   ];
   return (
-    <Stagger className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-6" gap={0.05}>
+    <Stagger className="grid grid-cols-2 gap-3 xl:grid-cols-5 [&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1" gap={0.05}>
       {tiles.map(t => (
         <Item key={t.label} lift className={cn(cardClass, "relative overflow-hidden")}><div style={tint(t.hex)} className="group relative h-full p-4">
           <span aria-hidden className="pointer-events-none absolute -right-8 -top-10 size-28 rounded-full bg-[color-mix(in_oklab,var(--c)_14%,transparent)] blur-2xl transition-opacity duration-500 group-hover:opacity-100 sm:opacity-60" />

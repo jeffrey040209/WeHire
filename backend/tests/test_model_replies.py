@@ -18,12 +18,16 @@ from test_review import proposal, snapshot as recommendation_snapshot
     ('[{"a": 1}]', {"a": 1}),                      # one object wrapped in an array (qwen4-max, job 830)
     ('```json\n{"a": 1}\n```', {"a": 1}),          # a Markdown code fence
     ('```\n[{"a": 1}]\n```', {"a": 1}),            # both
+    # The answer sent as a chat message inside an array, its content the JSON object (qwen4-max, job 876).
+    ('[{"role": "assistant", "content": "{\\"a\\": 1}"}]', {"a": 1}),
+    ('{"role": "assistant", "content": "```json\\n{\\"a\\": 1}\\n```"}', {"a": 1}),
 ])
 def test_a_wrapped_object_is_unwrapped(raw, expected):
     assert json.loads(object_reply(raw)) == expected
 
 
-@pytest.mark.parametrize("raw", ['{"a": 1}', '[{"a": 1}, {"b": 2}]', '[{"id": "criterion-1"}]x', "not json", ""])
+@pytest.mark.parametrize("raw", ['{"a": 1}', '[{"a": 1}, {"b": 2}]', '[{"id": "criterion-1"}]x', "not json", "",
+    '[{"role": "assistant", "content": "not json"}]', '{"role": "assistant", "content": "x", "extra": 1}'])
 def test_anything_else_is_left_for_validation(raw):
     assert object_reply(raw) == raw
 

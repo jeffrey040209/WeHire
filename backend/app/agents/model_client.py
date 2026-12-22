@@ -1,5 +1,6 @@
 """LangChain chat-model adapter with bounded OpenAI-compatible transport and call accounting."""
 import json
+import logging
 import re
 import sys
 import time
@@ -18,11 +19,13 @@ from app.prompts.correction import ARRAY_REPLY, CORRECTION
 from app.schemas.model_output import object_reply
 from app.workers import diagnostics
 
+logger = logging.getLogger(__name__)
+
 # Which check failed (value-free); persisted in llm_calls.error_detail and job attempt diagnostics.
 DETAILS = frozenset({"missing_api_key", "invalid_endpoint", "endpoint_changed", "invalid_request_options", "deadline_exceeded",
     "timeout", "transport_error", "response_too_large", "response_unreadable", "output_truncated",
     "content_filtered", "unexpected_tool_call", "missing_tool_call", "unexpected_finish_reason",
-    "content_not_text", "text_with_tool_calls", "invalid_tool_calls", "tool_arguments_invalid"})
+    "content_not_text", "text_with_tool_calls", "invalid_tool_calls", "tool_arguments_invalid", "model_not_served"})
 
 
 class ProviderError(Exception):
@@ -53,6 +56,56 @@ def valid_endpoint(value):
 def configured(settings):
     return bool(settings.llm_api_key and settings.llm_api_key.get_secret_value() and
                 settings.llm_model and valid_endpoint(settings.llm_base_url))
+
+
+# Models the configured endpoint serves (GET /models), per base URL: (read at, ids). Read only for LLM_MODEL=auto or
+# after the endpoint rejected the configured model, so a working setup sends no extra request.
+_SERVED = {}
+_SERVED_TTL = 300
+# Endpoints whose configured model turned out not to be served: their requests resolve the model first.
+_CHECKED = set()
+
+
+def served_models(settings, transport=None, *, fresh=False):
+    """Model ids the configured endpoint lists, cached for five minutes; None when the list cannot be read."""
+    base = settings.llm_base_url.rstrip("/")
+    cached = _SERVED.get(base)
+    if cached and not fresh and time.monotonic() - cached[0] < _SERVED_TTL:
+        return cached[1]
+    key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else ""
+    if not key or not valid_endpoint(base):
+        return None
+    try:
+        with httpx.Client(timeout=10, transport=transport, trust_env=False) as client:
+            response = client.get(base + "/models", headers={"Authorization": "Bearer " + key})
+        listed = response.json().get("data") if response.status_code == 200 else None
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+    ids = [item["id"] for item in listed if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]] \
+        if isinstance(listed, list) else []
+    if not ids:
+        return None
+    _SERVED[base] = (time.monotonic(), ids)
+    return ids
+
+
+def choose_model(requested, served):
+    """The configured model when it is served; with LLM_MODEL=auto, or when the endpoint serves exactly one other
+    model (a self-hosted server), that model; otherwise the configured one, for the provider's own error to explain."""
+    if not served or requested in served:
+        return requested
+    if requested == "auto" or len(served) == 1:
+        return served[0]
+    return requested
+
+
+def resolve_model(settings, requested, transport=None):
+    if requested != "auto" and settings.llm_base_url.rstrip("/") not in _CHECKED:
+        return requested
+    chosen = choose_model(requested, served_models(settings, transport))
+    if chosen == "auto":
+        raise ProviderError("provider_configuration", detail="model_not_served")
+    return chosen
 
 
 class AlibabaChatModel(BaseChatModel):
@@ -133,6 +186,20 @@ class AlibabaProvider:
             return model.bind_tools(tools, tool_choice=tool_choice).invoke(
                 convert_to_messages(messages), config={"callbacks": []})
 
+    def _model_rejected(self, requested):
+        """The endpoint refused the request: read the models it lists. Returns the listed model to use instead when
+        the configured one is not among them (remembered by this process); None when the list cannot settle it."""
+        served = served_models(self.settings, self.transport, fresh=True)
+        if not served or requested in served:
+            return None
+        _CHECKED.add(self.settings.llm_base_url.rstrip("/"))
+        chosen = choose_model(requested, served)
+        logger.warning("Model %r is not served by the configured endpoint; it lists %s.%s", requested, served[:10],
+            f" Using {chosen!r} instead." if chosen != requested else " Set LLM_MODEL to one of them or to auto.")
+        if chosen == requested:
+            raise ProviderError("provider_configuration", detail="model_not_served")
+        return chosen
+
     def _request(self, messages, context, model, *, tools=None, tool_choice=None):
         if not model.api_key or not model.api_key.get_secret_value():
             raise ProviderError("provider_configuration", detail="missing_api_key")
@@ -148,8 +215,10 @@ class AlibabaProvider:
             context.check()
             raise ProviderError("provider_temporary", retry=True, detail="deadline_exceeded")
         timeout = min(model.timeout, remaining)
+        # LLM_MODEL=auto, or a configured model the endpoint turned out not to serve, becomes the model it lists.
+        model_name = resolve_model(self.settings, model.model_name, self.transport)
         # Provider-specific options (LLM_EXTRA_BODY) first; application-owned fields always win.
-        body = {**self.settings.llm_request_extras, "model": model.model_name, "messages": messages,
+        body = {**self.settings.llm_request_extras, "model": model_name, "messages": messages,
                 "response_format": {"type": "json_object"}, "max_tokens": model.max_tokens}
         if tools is not None:
             body.pop("response_format", None)
@@ -184,6 +253,10 @@ class AlibabaProvider:
                                 context.check()
                 data=_decode_response(chunks)
                 outcome["data"]=data
+                # Refused because the configured model is not served (nothing billed): send the same request once
+                # more with the model the endpoint lists, before anything is recorded for this call.
+                if status in (401, 403, 404) and model_name == model.model_name and self._model_rejected(model_name):
+                    return self._request(messages, context, model, tools=tools, tool_choice=tool_choice)
                 _capture(context,data,request_id)
                 context.check()
                 http = f"http_{status}" if type(status) is int and 100 <= status <= 599 else None

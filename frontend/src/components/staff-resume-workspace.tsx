@@ -1,7 +1,7 @@
 "use client";
 import { ReviewQueue } from "@/components/review-queue";
 import { useEffect, useRef, useState } from "react";
-import { Archive, BriefcaseBusiness, ChevronDown, FileSearch, LayoutDashboard, Lock, RefreshCw, ShieldCheck } from "lucide-react";
+import { Archive, BriefcaseBusiness, CalendarClock, ChevronDown, FileSearch, LayoutDashboard, Lock, RefreshCw, ShieldCheck } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
 import { UserMenu } from "@/components/user-menu";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
@@ -60,6 +60,7 @@ export function StaffResumeWorkspace({ user, initialVacancy, initialApplication 
       { href: "/staff", label: "Workspace", icon: <LayoutDashboard /> },
       { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness /> },
       { href: "/staff/resumes", label: "Applications", icon: <FileSearch />, current: true },
+      { href: "/staff/interviews", label: "Interviews", icon: <CalendarClock /> },
     ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
     ]} />
     <main id="main" className="mx-auto w-full max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">

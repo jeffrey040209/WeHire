@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     # Legacy names, used only when LLM_API_KEY / LLM_BASE_URL are not set.
     dashscope_api_key: SecretStr | None = None
     dashscope_base_url: str | None = None
+    # "auto" uses the model the endpoint lists (GET /models); see model_client.resolve_model.
     llm_model: str = Field(default="deepseek-v4.1-flash", min_length=1, max_length=100)
     llm_temperature: float = Field(default=0.1, ge=0, lt=2, allow_inf_nan=False)
     llm_max_tokens: int = Field(default=8000, ge=1, le=32768)

@@ -7,7 +7,7 @@ import { BellOff, History, X } from "lucide-react";
 export type DecisionOutcome = "shortlist" | "hold" | "reject";
 export type DecisionNotice = { id: number; outcome: DecisionOutcome; candidate: string; remark?: string | null };
 
-const DURATION = 6000;
+const DURATION = 3000;
 const tones: Record<DecisionOutcome, { title: string; label: string; from: string; to: string; glyph: string[]; chip: string; quote: string }> = {
   shortlist: { title: "Candidate shortlisted", label: "Shortlist", from: "#10b981", to: "#0d9488", glyph: ["M6.5 12.5l3.6 3.6L17.5 8.5"], chip: "bg-emerald-50 text-emerald-700 ring-emerald-200/80", quote: "border-emerald-400" },
   hold: { title: "Candidate placed on hold", label: "Hold", from: "#f59e0b", to: "#ea580c", glyph: ["M9.5 8v8", "M14.5 8v8"], chip: "bg-amber-50 text-amber-800 ring-amber-200/80", quote: "border-amber-400" },

@@ -92,6 +92,35 @@ def metrics(db, user_id, start, end, identifier=None):
             .group_by(ProcessingJob.status)
         ).all()
     )
+    # Open failures only: the latest job for each task, vacancy and application, when that job failed. A failure a
+    # later run fixed does not count, and repeated failed retries of the same task count once.
+    latest = (
+        select(
+            ProcessingJob.status,
+            ProcessingJob.created_at,
+            func.row_number()
+            .over(
+                partition_by=(ProcessingJob.task_type, ProcessingJob.vacancy_id, ProcessingJob.application_id),
+                order_by=ProcessingJob.id.desc(),
+            )
+            .label("position"),
+        )
+        .where(ProcessingJob.vacancy_id.in_(ids))
+        .subquery()
+    )
+    open_failures = (
+        db.scalar(
+            select(func.count())
+            .select_from(latest)
+            .where(
+                latest.c.position == 1,
+                latest.c.status == "failed",
+                latest.c.created_at >= start,
+                latest.c.created_at < end,
+            )
+        )
+        or 0
+    )
     by_vacancy = list(
         db.execute(
             select(Vacancy.id, Vacancy.title, func.count(Application.id))
@@ -136,7 +165,7 @@ def metrics(db, user_id, start, end, identifier=None):
         "awaiting_review": by_decision.get("not_reviewed", 0),
         "shortlisted": by_decision.get("shortlist", 0),
         "priority_review": by_recommendation.get("priority_review", 0),
-        "failed_jobs": jobs.get("failed", 0),
+        "failed_jobs": open_failures,
         "processing_jobs": jobs.get("queued", 0) + jobs.get("running", 0),
         "recommendations": by_recommendation,
         "decisions": by_decision,

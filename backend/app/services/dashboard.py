@@ -42,7 +42,7 @@ def metrics(db, user_id, request):
         "start_date": str(start),
         "end_date": str(end),
         "timezone": "Asia/Kuala_Lumpur",
-        "scope": "Active (approved) vacancies in current staff assignments; drafts awaiting approval exclude archived vacancies. Application charts use submission dates; job counts use job creation dates. Vacancy counts are current totals.",
+        "scope": "Active (approved) vacancies in current staff assignments; drafts awaiting approval exclude archived vacancies. Application charts use submission dates; job counts use job creation dates, and failed jobs count only when no later run of the same task succeeded. Vacancy counts are current totals.",
         "by_vacancy_limit": 12,
         "generated_at": datetime.now(UTC).isoformat(),
     }

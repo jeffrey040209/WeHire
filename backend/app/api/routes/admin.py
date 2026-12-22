@@ -110,10 +110,12 @@ def protect_last_hr(db, user):
 @router.get("/summary")
 def summary(db: Session = Depends(get_db_session)) -> dict:
     counts = {name: _persistence.record_count(db, model) for name, model in [
-        ("users", User), ("applications", Application), ("assignments", VacancyAssignment),
+        ("users", User), ("assignments", VacancyAssignment),
     ]}
-    # Match the vacancy list: staff-archived (read-only) vacancies count as archived too.
-    return {**counts, "vacancies": db.scalar(select(func.count()).select_from(not_archived(select(Vacancy)).subquery()))}
+    # Match the lists: staff-archived (read-only) vacancies count as archived, and so do their applications.
+    open_applications = select(Application).where(Application.vacancy_id.not_in(application_overview.archived_vacancy_ids()))
+    return {**counts, "vacancies": db.scalar(select(func.count()).select_from(not_archived(select(Vacancy)).subquery())),
+            "applications": db.scalar(select(func.count()).select_from(open_applications.subquery()))}
 
 
 def not_archived(statement):

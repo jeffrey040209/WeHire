@@ -5,8 +5,8 @@ import { EmailLink } from "@/components/ui/email-link";
 import { ExternalVacancySwitch } from "@/components/external-vacancy-switch";
 
 import {
-  Archive, ArrowLeftRight, PanelLeftClose, PanelLeftOpen, BriefcaseBusiness, CheckCircle2, ChevronLeft, ChevronRight, Download, FileStack, KeyRound, LayoutDashboard,
-  CalendarDays, History, Mail, PauseCircle, Pencil, Phone, PlayCircle, Plus, ShieldCheck, UserRound, RefreshCw, Search, UserCog, UserPlus, UserRoundCheck,
+  Archive, Contact, ArrowLeftRight, PanelLeftClose, PanelLeftOpen, BriefcaseBusiness, CheckCircle2, ChevronLeft, ChevronRight, Download, FileStack, KeyRound, LayoutDashboard,
+  CalendarDays, History, Mail, PauseCircle, Pencil, PlayCircle, Plus, ShieldCheck, UserRound, RefreshCw, Search, UserCog, UserPlus, UserRoundCheck,
   UserRoundX, UsersRound, X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -27,14 +27,17 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { TonePill, decisionTones, humanise, recommendationText, recommendationTones, scorePillClass, scoreText } from "@/components/ui/tones";
 import { Avatar, UserMenu } from "@/components/user-menu";
 import { CandidatePhoto } from "@/components/ui/candidate-photo";
+import { CandidatesDirectory } from "@/components/candidates-directory";
 import { adminRequest } from "@/lib/admin-api";
 import { API_URL } from "@/lib/api";
 import type { Identity } from "@/lib/api";
 import { roleLabel } from "@/lib/roles";
 import { formatDate, formatDateTime, formatTime } from "@/lib/datetime";
 import { RecordId } from "@/components/ui/record-id";
+import { GmailMark } from "@/components/ui/google-mark";
+import { WhatsAppMark } from "@/components/ui/social-mark";
 
-export type Section = "users" | "vacancies" | "applications";
+export type Section = "users" | "vacancies" | "applications" | "candidates";
 type ScreeningScore = { final_total: string | null; earned_points: string; assessed_weight: string; status: string };
 type ScoreScope = { configuration_id: number; vacancy_id: number; title: string; version: number; is_external?: boolean; vacancy_archived?: boolean };
 type Row = { intake_closed_at?: string | null; vacancy_archived?: boolean; vacancy_status?: "draft" | "approved" | "archived"; screening_score?: ScreeningScore | null; recommendation?: string; decision?: string; id: number; email?: string; title?: string; roles?: string[]; is_admin?: boolean; is_active?: boolean; user_id?: number; candidate_user_id?: number | null; is_external?: boolean; vacancy_id?: number; vacancy_title?: string; created_at?: string; updated_at?: string; deleted_at?: string | null; name?: string | null; phone?: string | null };
@@ -123,12 +126,13 @@ function ApplicationTones({ row, className }: { row: Row; className?: string }) 
 }
 type Mode = "user" | "password" | "roles" | "vacancy" | "edit-vacancy";
 type FormState = { mode: Mode; row?: Row };
-const sections: Section[] = ["users", "vacancies", "applications"];
-const labels: Record<Section, string> = { users: "Team & accounts", vacancies: "Vacancies", applications: "Applications" };
+const sections: Section[] = ["users", "vacancies", "applications", "candidates"];
+const labels: Record<Section, string> = { users: "Team & accounts", vacancies: "Vacancies", applications: "Applications", candidates: "Candidates" };
 const descriptions: Record<Section, string> = {
   users: "Create accounts and control roles and account status. HR can open everything; a hiring manager only the vacancies they create.",
   vacancies: "Every vacancy in the organisation. Use the vacancy studio for full job descriptions, scorecards and approval.",
   applications: "Review candidate-submitted applications and retain or archive their records.",
+  candidates: "Everyone from external vacancies, with the jobs, education and skills read from their resumes. Uploads with the same email are one person.",
 };
 const NAV_KEY = "wehire-admin-nav";
 const navListeners = new Set<() => void>();
@@ -138,13 +142,13 @@ function useNavExpanded(): [boolean, (next: boolean) => void] {
     () => localStorage.getItem(NAV_KEY) === "expanded", () => false);
   return [expanded, next => { localStorage.setItem(NAV_KEY, next ? "expanded" : "collapsed"); navListeners.forEach(change => change()); }];
 }
-const railLabels: Record<Section, string> = { users: "Team", vacancies: "Vacancies", applications: "Apps" };
+const railLabels: Record<Section, string> = { users: "Team", vacancies: "Vacancies", applications: "Apps", candidates: "People" };
 /** Tooltip beside an admin rail item; shown on hover or keyboard focus of the parent `group`. */
 function RailTip({ children }: { children: ReactNode }) {
   return <span aria-hidden className="pointer-events-none absolute left-full top-3 z-50 ml-3 whitespace-nowrap rounded-lg bg-[#1c171d] px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100 dark:bg-white dark:text-[#1c171d]">{children}</span>;
 }
-const icons: Record<Section, ReactNode> = { users: <UsersRound />, vacancies: <BriefcaseBusiness />, applications: <FileStack /> };
-const tones: Record<Section, string> = { users: "from-violet-400 to-purple-700", vacancies: "from-amber-400 to-orange-600", applications: "from-emerald-400 to-teal-600" };
+const icons: Record<Section, ReactNode> = { users: <UsersRound />, vacancies: <BriefcaseBusiness />, applications: <FileStack />, candidates: <Contact /> };
+const tones: Record<Section, string> = { users: "from-violet-400 to-purple-700", vacancies: "from-amber-400 to-orange-600", applications: "from-emerald-400 to-teal-600", candidates: "from-sky-400 to-indigo-600" };
 const selectClass = cn(inputClass, "h-11");
 const fieldLabel = "mb-1.5 block text-sm font-medium text-slate-700";
 
@@ -237,8 +241,8 @@ function PersonDetails({ row, onClose }: { row: Row | null; onClose: () => void 
   const missing = <span className="text-slate-400 dark:text-white/40">Not provided</span>;
   const fields: [ReactNode, string, ReactNode][] = person ? [
     [<UserRound key="i" />, "Name", person.name || missing],
-    [<Mail key="i" />, "Email", person.email ? <EmailLink email={person.email} className="break-all" /> : missing],
-    [<Phone key="i" />, "Contact number", person.phone ? <PhoneLink phone={person.phone} icon /> : missing],
+    [<GmailMark key="i" bare />, "Email", person.email ? <EmailLink email={person.email} className="break-all" /> : missing],
+    [<WhatsAppMark key="i" />, "Contact number", person.phone ? <PhoneLink phone={person.phone} /> : missing],
     [<ShieldCheck key="i" />, "Roles", person.roles?.length ? <span className="flex flex-wrap gap-1">{person.roles.map(role => <Badge key={role} tone="neutral">{roleLabel(role)}</Badge>)}</span> : missing],
     [<CalendarDays key="i" />, "Joined", person.created_at ? formatDateTime(person.created_at) : missing],
   ] : [];
@@ -353,7 +357,8 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
     setError("");
     try {
       const params = new URLSearchParams({ limit: "25", offset: String(page * 25), include_archived: String(archived), ...(["users", "vacancies"].includes(section) ? { q: query } : {}), ...(section==="applications"?{recommendation,decision,score_order:scoreOrder,...(appliedOrder?{applied_order:appliedOrder}:{}),...(scoreScope?{configuration_id:scoreScope}:{})}:{}) });
-      const [data, counts] = await Promise.all([adminRequest<Page>(`/admin/${section}?${params}`), adminRequest<Partial<Record<Section, number>>>("/admin/summary")]);
+      // Candidate profiles load their own list (CandidatesDirectory); only the counts are needed here.
+      const [data, counts] = await Promise.all([section === "candidates" ? Promise.resolve<Page>({ items: [], total: 0 }) : adminRequest<Page>(`/admin/${section}?${params}`), adminRequest<Partial<Record<Section, number>>>("/admin/summary")]);
       if (version !== loadVersion.current) return;
       setRows(data.items); setTotal(data.total); setSummary(counts);
       if (section === "applications") { setScoreScopes(data.score_scopes ?? []); setDecisionCounts(data.decision_counts ?? {}); }
@@ -541,7 +546,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
           <Alert tone="danger" className="mt-6" action={<button onClick={() => void load()} className={buttonClass({ variant: "secondary", size: "sm" })}><RefreshCw aria-hidden />Retry</button>}>{error}</Alert>
         </motion.div>}</AnimatePresence>
 
-        <section aria-label={`${labels[section]} records`} className={cn(cardClass, "relative mt-6 overflow-hidden")}>
+        {section === "candidates" ? <CandidatesDirectory scope="admin" /> : <section aria-label={`${labels[section]} records`} className={cn(cardClass, "relative mt-6 overflow-hidden")}>
           <AnimatePresence>{loading && rows.length > 0 && <motion.div aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-brand-100"><motion.div className="h-full w-1/3 rounded-full bg-gradient-to-r from-transparent via-brand-500 to-transparent" animate={{ x: ["-100%", "300%"] }} transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }} /></motion.div>}</AnimatePresence>
 
           <div className={cn("flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5", section === "applications" ? "sm:px-6 sm:pt-5 sm:pb-1" : "border-b border-slate-200/70")}>
@@ -644,7 +649,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
               <button className={buttonClass({ variant: "secondary", size: "sm", className: "flex-1 sm:flex-none" })} disabled={busy || loading || (page + 1) * 25 >= total} onClick={() => setPage(page + 1)}>Next<ChevronRight aria-hidden /></button>
             </div>
           </nav>
-        </section>
+        </section>}
         <p className="mt-4 text-xs text-slate-400">Times shown in Malaysia time (UTC+08:00). Archived records remain stored.</p>
       </main>
     </div>

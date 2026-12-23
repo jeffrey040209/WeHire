@@ -15,6 +15,7 @@ from app.api.routes.drafting import router as drafting_router
 from app.api.routes.library import router as library_router
 from app.api.routes.review import router as review_router
 from app.api.routes.interviews import router as interviews_router
+from app.api.routes.candidate_profiles import router as candidate_profiles_router
 from app.api.routes.pipeline import router as pipeline_router
 from app.api.routes.matching import router as matching_router
 from app.api.routes.eligibility import router as eligibility_router
@@ -85,6 +86,7 @@ app.include_router(matching_router)
 app.include_router(pipeline_router)
 app.include_router(review_router)
 app.include_router(interviews_router)
+app.include_router(candidate_profiles_router)
 app.include_router(library_router)
 app.include_router(assistant_router)
 app.include_router(candidate_discovery_router)

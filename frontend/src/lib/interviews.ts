@@ -47,7 +47,44 @@ export const stateLabels: Record<InterviewState, { label: string; tone: "brand" 
   cancelled: { label: "Cancelled", tone: "neutral" },
 };
 
+/** Day, month and weekday of the interview's wall-clock time ("2026-12-23T10:00"), for the date stub. */
+export function stubParts(local: string) {
+  const [y, m, d, h, min] = local.split(/[-T:]/).map(Number);
+  const date = new Date(y, m - 1, d, h, min);
+  return { month: date.toLocaleDateString("en-US", { month: "short" }).toUpperCase(), year: y, day: d,
+    weekday: date.toLocaleDateString("en-US", { weekday: "long" }), time: date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }) };
+}
+
 export const emailLabels: Record<EmailKind, string> = { invite: "invitation", reschedule: "updated time", cancel: "cancellation" };
+
+export type PrepQuestion = { question: string; look_for: string; source: "ai" | "staff" };
+export type PrepGap = {
+  criterion_id: number; name: string; description: string; rating: number; significance: string | null;
+  why: string; quotes: string[]; questions: PrepQuestion[];
+};
+export type PrepConfirm = { kind: "cgpa" | "experience" | "eligibility" | "contradiction" | "criterion"; state: string; title: string; required: string; found: string; question: string; note: string };
+export type PrepSheet = {
+  interview: Interview;
+  candidate: { name: string; application_id: number };
+  role: { title: string; level: string };
+  glance: { score: number | null; category: string | null; relevant_years: number | null; field_years: number | null;
+    iq: { iq: number | null; percentile: number | null } | null; disc: string | null };
+  gaps: PrepGap[];
+  strengths: { criterion_id: number; name: string; rating: number; quote: string }[];
+  confirm: PrepConfirm[];
+  role_questions: { question: string; topic: string; level: string; purpose: string; look_for: string[] }[];
+  disc: { alignment: string | null; considerations: string[]; questions: string[] } | null;
+  questions: { available: boolean; job: { id: number; status: string; failure_reason: string | null } | null;
+    generated_at: string | null; edited_at: string | null; outdated: boolean };
+  can_edit: boolean;
+};
+export type PrepEdit = { gaps: { criterion_id: number; questions: PrepQuestion[] }[] };
+
+export const prepApi = {
+  get: (id: number) => request<PrepSheet>(`/staff/interviews/${id}/prep`),
+  generate: (id: number) => request<PrepSheet>(`/staff/interviews/${id}/prep/questions`, "POST"),
+  save: (id: number, body: PrepEdit) => request<PrepSheet>(`/staff/interviews/${id}/prep/questions`, "PUT", body),
+};
 
 export const interviewApi = {
   overview: (applicationId: number) => request<InterviewOverview>(`/staff/applications/${applicationId}/interviews`),

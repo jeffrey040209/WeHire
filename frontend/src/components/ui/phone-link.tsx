@@ -1,6 +1,6 @@
-import { MessageCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/components/ui/styles";
+import { WhatsAppMark } from "@/components/ui/social-mark";
 
 /** wa.me wants digits only, country code first: +60 11-0000 0000 -> 601100000000. A local 0 number is Malaysian. */
 export function whatsappNumber(phone: string) {
@@ -18,7 +18,7 @@ export function PhoneLink({ phone, icon = false, className, children }: { phone:
   if (!number) return <span className={cn("tabular-nums", className)}>{children ?? phone}</span>;
   return <a href={`https://wa.me/${number}`} target="_blank" rel="noopener noreferrer" title={`Chat with ${phone} on WhatsApp`}
     className={cn("group/phone inline-flex items-center gap-1.5 whitespace-nowrap rounded tabular-nums underline-offset-4 transition-colors hover:text-emerald-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:text-emerald-300", className)}>
-    {icon && <MessageCircle aria-hidden className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />}
+    {icon && <WhatsAppMark className="size-3.5" />}
     {children ?? phone}<span className="sr-only"> (opens WhatsApp)</span>
   </a>;
 }

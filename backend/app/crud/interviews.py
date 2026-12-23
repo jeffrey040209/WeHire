@@ -1,7 +1,7 @@
 from sqlalchemy import select
 
-from app.models import (Application, GoogleConnection, Interview, Role, ScreeningDecision, StaffSignature, User, UserRole,
-    Vacancy, VacancyAssignment)
+from app.models import (Application, GoogleConnection, Interview, InterviewPrep, Role, ScreeningDecision, StaffSignature, User,
+    UserRole, Vacancy, VacancyAssignment)
 
 
 def for_application(db, app_id):
@@ -92,3 +92,18 @@ def listing(db, user_id, limit=200):
 
 def user(db, user_id):
     return db.get(User, user_id)
+
+
+def prep(db, app_id, *, lock=False):
+    """The application's prep-sheet questions (one row per application)."""
+    statement = select(InterviewPrep).where(InterviewPrep.application_id == app_id)
+    if lock:
+        statement = statement.with_for_update()
+    return db.scalar(statement)
+
+
+def add_prep(db, **values):
+    row = InterviewPrep(**values)
+    db.add(row)
+    db.flush()
+    return row

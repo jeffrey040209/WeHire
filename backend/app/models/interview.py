@@ -74,3 +74,22 @@ class StaffSignature(SoftDeleteMixin, Base):
     name: Mapped[str] = mapped_column(String(80))
     title: Mapped[str] = mapped_column(String(120), default="", server_default="")
     phone: Mapped[str] = mapped_column(String(40), default="", server_default="")
+
+
+class InterviewPrep(SoftDeleteMixin, Base):
+    """Follow-up questions for one application's weakest criteria, shown on the interview prep sheet.
+
+    One row per application: the AI writes the questions once (job_id), staff may edit or add their own, and
+    "write again" replaces the AI ones. screening_result_id is the screening the gaps were taken from, so a
+    newer screening shows the questions as out of date instead of silently mixing criteria.
+    """
+    __tablename__ = "interview_preps"
+    id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="RESTRICT"), unique=True)
+    screening_result_id: Mapped[int | None] = mapped_column(ForeignKey("screening_results.id", ondelete="RESTRICT"))
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("processing_jobs.id", ondelete="RESTRICT"))
+    # [{"criterion_id", "questions": [{"question", "look_for", "source": "ai" | "staff"}]}]
+    gaps: Mapped[list] = mapped_column(JSONType)
+    edited_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=899)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=900)

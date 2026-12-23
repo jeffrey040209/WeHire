@@ -1,5 +1,5 @@
 import { WorkspaceDashboard } from "@/components/workspace-dashboard";
-import { BriefcaseBusiness, CalendarClock, CloudOff, FileSearch, LayoutDashboard, ShieldCheck } from "lucide-react";
+import { CloudOff, ShieldCheck } from "lucide-react";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -8,6 +8,7 @@ import { SignOut } from "@/components/sign-out";
 import { UserMenu } from "@/components/user-menu";
 import type { Identity } from "@/lib/api";
 import { SERVER_API_URL } from "@/lib/server-api";
+import { staffNav } from "@/lib/staff-nav";
 
 async function StaffWorkspace() {
   const jar = await cookies();
@@ -32,13 +33,7 @@ async function StaffWorkspace() {
   const vacancies = assigned.filter(v => v.status === "approved");
   const hidden = assigned.length - vacancies.length;
 
-  const nav = [
-    { href: "/staff", label: "Workspace", icon: <LayoutDashboard />, current: true },
-    { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness /> },
-    { href: "/staff/resumes", label: "Applications", icon: <FileSearch /> },
-    { href: "/staff/interviews", label: "Interviews", icon: <CalendarClock /> },
-    ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
-  ];
+  const nav = staffNav("workspace", user.is_admin);
   return <div className="min-h-dvh text-slate-900">
     <AppHeader nav={nav} account={<UserMenu user={user} links={user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []} />} />
     {/* Full width, lined up with the top bar's side padding. */}

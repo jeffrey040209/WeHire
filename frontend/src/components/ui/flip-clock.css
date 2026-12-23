@@ -1,0 +1,76 @@
+/* Split-flap digits for the top bar clock: the old digit's top half folds down, then the new bottom half lands. */
+.flip-digit {
+  --flip-bg: #f1ecfb;
+  --flip-bg-top: #f7f3ff;
+  --flip-ink: #1c171d;
+  --flip-line: rgb(255 255 255 / 0.95);
+  --flip-h: 1.75rem;
+  position: relative;
+  display: inline-block;
+  width: 1.15rem;
+  height: var(--flip-h);
+  perspective: 110px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--flip-ink);
+}
+[data-mode="dark"] .flip-digit {
+  --flip-bg: #26232d;
+  --flip-bg-top: #2e2a37;
+  --flip-ink: #f4f2f8;
+  --flip-line: #18171c;
+}
+.flip-digit::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: 1px;
+  background: var(--flip-line);
+  z-index: 3;
+}
+.flip-half {
+  position: absolute;
+  inset-inline: 0;
+  height: 50%;
+  overflow: hidden;
+  background: var(--flip-bg);
+}
+.flip-half > span {
+  position: absolute;
+  inset-inline: 0;
+  height: var(--flip-h);
+  line-height: var(--flip-h);
+  text-align: center;
+}
+.flip-top {
+  top: 0;
+  border-radius: 6px 6px 0 0;
+  background: var(--flip-bg-top);
+  transform-origin: bottom;
+}
+.flip-top > span { top: 0; }
+.flip-bottom {
+  bottom: 0;
+  border-radius: 0 0 6px 6px;
+  transform-origin: top;
+}
+.flip-bottom > span { bottom: 0; }
+.flip-fold-top {
+  z-index: 2;
+  backface-visibility: hidden;
+  animation: flip-fold-top 0.22s ease-in forwards;
+}
+.flip-fold-bottom {
+  z-index: 2;
+  backface-visibility: hidden;
+  animation: flip-fold-bottom 0.22s ease-out 0.22s both;
+}
+@keyframes flip-fold-top { to { transform: rotateX(-90deg); } }
+@keyframes flip-fold-bottom { from { transform: rotateX(90deg); } to { transform: rotateX(0deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .flip-fold-top { display: none; }
+  .flip-fold-bottom { animation: none; }
+}

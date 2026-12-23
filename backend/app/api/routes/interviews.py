@@ -1,7 +1,7 @@
 """Interview scheduling for shortlisted applications and each staff member's Google connection."""
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
@@ -9,7 +9,8 @@ from app.core.permissions import require_staff
 from app.core.security import AuthContext, get_current_auth, require_csrf
 from app.db.session import get_db_session
 from app.schemas.interview import CancelInput, DocumentsInput, EmailKind, InterviewInput, InterviewPreview
-from app.services import interviews
+from app.schemas.interview_prep import PrepEdit
+from app.services import interview_prep, interviews
 
 router = APIRouter(tags=["Interviews"])
 
@@ -90,6 +91,26 @@ def documents(interview_id: Identifier, payload: DocumentsInput, auth: AuthConte
 def cancel(interview_id: Identifier, payload: CancelInput, auth: AuthContext = Depends(mutation),
            db: Session = Depends(get_db_session)):
     return call(interviews.cancel, db, auth, interview_id, payload.notify)
+
+
+@router.get("/staff/interviews/{interview_id}/prep")
+def prep(interview_id: Identifier, auth: AuthContext = Depends(require_staff), db: Session = Depends(get_db_session)):
+    """The interview prep sheet: score, gaps with follow-up questions, things to confirm and the role's questions."""
+    return call(interview_prep.view, db, auth, interview_id)
+
+
+@router.post("/staff/interviews/{interview_id}/prep/questions", status_code=202)
+def prep_generate(interview_id: Identifier, auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session),
+                  idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", min_length=8, max_length=128)] = None):
+    """Queue one AI call that writes follow-up questions for the weak criteria; the sheet shows them when done."""
+    return call(interview_prep.enqueue, db, auth, interview_id, idempotency_key)
+
+
+@router.put("/staff/interviews/{interview_id}/prep/questions")
+def prep_save(interview_id: Identifier, payload: PrepEdit, auth: AuthContext = Depends(mutation),
+              db: Session = Depends(get_db_session)):
+    """Save the follow-up questions as staff edited them."""
+    return call(interview_prep.save, db, auth, interview_id, payload)
 
 
 @router.get("/staff/google")

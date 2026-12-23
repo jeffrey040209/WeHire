@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, CircleAlert, ClipboardCheck, ClipboardList, ClipboardPaste, Copy, ExternalLink, Eye, FileText, History, Info, LayoutDashboard, Layers, LockKeyhole, MapPin, MessagesSquare, PauseCircle, Pencil, PlayCircle, Type, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, Laptop, type LucideIcon } from "lucide-react";
+import { Archive, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, CircleAlert, ClipboardCheck, ClipboardList, ClipboardPaste, Copy, ExternalLink, Eye, FileText, History, Info, Layers, LockKeyhole, MapPin, MessagesSquare, PauseCircle, Pencil, PlayCircle, Type, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, Laptop, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -31,6 +31,7 @@ import type { Identity } from "@/lib/api";
 import { LEVELS, SALARY_CURRENCIES, WORK_MODES, editableBrief, formatCgpa, formatExperience, formatSalary, levelErrors, levelLabel, levelRange, levelsTitle, workModeLabel, type Brief, type Configuration, type Level, type LevelBand, type Vacancy, type VacancyDetails } from "@/lib/vacancies";
 import { formatDateTime } from "@/lib/datetime";
 import { RecordId } from "@/components/ui/record-id";
+import { staffNav } from "@/lib/staff-nav";
 
 const base = "/staff/vacancies";
 const textareaClass = cn(baseTextareaClass, "py-3 leading-6");
@@ -89,13 +90,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <div className="min-h-dvh text-slate-900">
-    <AppHeader account={<UserMenu user={user} />} nav={[
-      { href: "/staff", label: "Workspace", icon: <LayoutDashboard /> },
-      { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness />, current: true },
-      { href: "/staff/resumes", label: "Applications", icon: <FileText /> },
-      { href: "/staff/interviews", label: "Interviews", icon: <CalendarClock /> },
-    ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
-    ]} />
+    <AppHeader account={<UserMenu user={user} />} nav={staffNav("vacancies", user.is_admin)} />
     <main id="main" className="mx-auto w-full max-w-[96rem] px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
       {active !== null ? <VacancyEditor key={`${active}:${focus.version}:${focus.section}`} id={active} focus={String(active) === urlId ? focus : undefined} onBack={() => open(null)} /> : <>
         <Reveal className="flex flex-wrap items-end justify-between gap-5">

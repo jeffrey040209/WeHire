@@ -1,6 +1,7 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { CalendarCheck, CalendarPlus, Check, Copy, ExternalLink, Eye, FileText, MapPin, PenLine, PenSquare, Users, Video, X } from "lucide-react";
+import { CalendarCheck, CalendarPlus, Check, Copy, ExternalLink, Eye, FileText, MapPin, NotebookPen, PenLine, PenSquare, Users, Video, X } from "lucide-react";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { useConfirm } from "@/components/ui/dialog";
@@ -9,7 +10,7 @@ import { GmailMark } from "@/components/ui/google-mark";
 import { useCenterNotice, type CenterMessage } from "@/components/ui/center-notice";
 import { buttonClass, cn } from "@/components/ui/styles";
 import { InterviewDialog } from "@/components/interview-dialog";
-import { copyFormatted, currentPath, emailLabels, interviewApi, stateLabels, type EmailContent, type GoogleStatus, type Interview, type InterviewInput, type InterviewOverview } from "@/lib/interviews";
+import { copyFormatted, currentPath, emailLabels, interviewApi, stateLabels, stubParts, type EmailContent, type GoogleStatus, type Interview, type InterviewInput, type InterviewOverview } from "@/lib/interviews";
 
 /** Open a tab inside the click, then point it at a URL fetched afterwards, so pop-up blockers allow it. */
 async function openAfter(load: () => Promise<string>) {
@@ -45,14 +46,6 @@ export function GoogleConnect({ google, compact = false }: { google: GoogleStatu
 const sentTitle = { invite: "Invitation sent", reschedule: "Updated time sent", cancel: "Cancellation sent" } as const;
 
 type Busy = "" | "send" | "draft" | "compose" | "copy" | "sent" | "preview" | "card";
-
-/** Day, month and weekday of the interview's wall-clock time ("2026-12-23T10:00"), for the date stub. */
-function stubParts(local: string) {
-  const [y, m, d, h, min] = local.split(/[-T:]/).map(Number);
-  const date = new Date(y, m - 1, d, h, min);
-  return { month: date.toLocaleDateString("en-US", { month: "short" }).toUpperCase(), year: y, day: d,
-    weekday: date.toLocaleDateString("en-US", { weekday: "long" }), time: date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }) };
-}
 
 const fact = "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-[#faf8ff] px-3 py-1.5 text-[13px] text-slate-700 ring-1 ring-inset ring-slate-200/80 dark:bg-white/5 dark:text-white/80 dark:ring-white/10 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-slate-500";
 
@@ -156,6 +149,7 @@ function InterviewCard({ interview, overview, onChange, onEdit, onNotice }: { in
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto text-base font-semibold tracking-tight text-slate-900 dark:text-white">{interview.round_name}</p>
         <Badge tone={state.tone} dot>{state.label}</Badge>
+        {live && <Link href={`/staff/interviews/${interview.id}/prep`} className={buttonClass({ variant: "lavender", size: "sm" })}><NotebookPen data-button-icon aria-hidden />Prep sheet</Link>}
         {!kind && actions.length > 0 && <ActionMenu label={`More actions for ${interview.round_name}`} actions={actions} disabled={!!busy} />}
       </div>
       <p className="sr-only">{interview.starts_display}, {interview.duration_minutes} minutes</p>

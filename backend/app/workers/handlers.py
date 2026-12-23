@@ -5,6 +5,7 @@ from typing import Callable
 from app.agents import clarification, matching, quality_validation, recommendation, scorecard_drafting
 from app.schemas.disc_report import DiscReportSnapshot, DiscReportResult
 from app.schemas.disc_fit import DiscFitSnapshot, DiscFitResult
+from app.schemas.interview_prep import PrepSnapshot, PrepResult
 from app.schemas.discovery import DiscoveryTask, DiscoveryRetrievalResult, DiscoveryEvaluationResult
 from app.schemas.candidate_discovery import CandidateIndexSnapshot, CandidateIndexResult
 from app.schemas.assistant import AssistantSnapshot, AssistantResult
@@ -21,7 +22,7 @@ from app.schemas.review import RecommendationResult, RecommendationSnapshot
 from app.schemas.salary import MarketResult, MarketSnapshot, ResearchResult, ResearchSnapshot
 from app.schemas.scorecard import GenerationResult, GenerationSnapshot
 # Module-qualified imports avoid resolving service functions during circular imports.
-from app.services import discovery, candidate_discovery, evidence, rag_indexing, drafting, salary, assessments, assistant, disc_reports, disc_fit, job_ad_import
+from app.services import discovery, candidate_discovery, evidence, rag_indexing, drafting, salary, assessments, assistant, disc_reports, disc_fit, job_ad_import, interview_prep
 
 
 class TransientTaskError(Exception):
@@ -91,6 +92,7 @@ def interpret_assessment(context, payload):
 TASKS = {
     "disc.explain": TaskDefinition(DiscReportSnapshot, DiscReportResult, lambda context, snapshot: disc_reports.process(context,snapshot)),
     "disc.fit": TaskDefinition(DiscFitSnapshot, DiscFitResult, lambda context, snapshot: disc_fit.process(context,snapshot)),
+    "interview.prep": TaskDefinition(PrepSnapshot, PrepResult, lambda context, snapshot: interview_prep.process(context,snapshot)),
     "discovery.retrieve": TaskDefinition(DiscoveryTask, DiscoveryRetrievalResult, lambda context, task: discovery.retrieve_process(context, task)),
     "discovery.evaluate": TaskDefinition(DiscoveryTask, DiscoveryEvaluationResult, lambda context, task: discovery.evaluate_process(context, task)),
     "candidate.index": TaskDefinition(CandidateIndexSnapshot, CandidateIndexResult, lambda context, snapshot: candidate_discovery.process(context, snapshot)),

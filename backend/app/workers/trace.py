@@ -221,7 +221,7 @@ class Trace:
 
     # --- AI calls (fed by TracedRecorder) ---
     def call_started(self, agent, model, number):
-        self.line(f"{violet('▸')} AI {bold(agent)} #{number} · {model} …")
+        self.line(f"{violet('▸')} AI {bold(agent)} #{number} · {_model_shown(model)} …")
 
     def call_response(self, meta):
         tokens = [f"{meta[k]:,} {n}" for k, n in (("input_tokens", "in"), ("output_tokens", "out")) if meta.get(k) is not None]
@@ -289,6 +289,19 @@ class Trace:
             rows = db.execute(select(ProcessingJob.id, ProcessingJob.task_type).where(
                 ProcessingJob.application_id == app, ProcessingJob.id > self.lease.job_id).order_by(ProcessingJob.id).limit(3)).all()
         return ", ".join(f"{t} (job {i})" for i, t in rows)
+
+
+def _model_shown(model):
+    """'auto → <model>' with LLM_MODEL=auto (or a configured model the endpoint does not serve): the model the
+    request is about to use. The endpoint's model list is cached, so this sends no extra request; when the list
+    cannot be read, the configured name is shown as it is."""
+    from app.agents.model_client import resolve_model
+    from app.core.config import get_settings
+    try:
+        chosen = resolve_model(get_settings(), model)
+    except Exception:
+        return model
+    return f"{model} → {chosen}" if chosen and chosen != model else model
 
 
 class TracedRecorder(Recorder):

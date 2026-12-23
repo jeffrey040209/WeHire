@@ -1,7 +1,7 @@
 "use client";
 import { ReviewQueue } from "@/components/review-queue";
 import { useEffect, useRef, useState } from "react";
-import { Archive, BriefcaseBusiness, CalendarClock, ChevronDown, FileSearch, LayoutDashboard, Lock, RefreshCw, ShieldCheck } from "lucide-react";
+import { Archive, ChevronDown, Lock, RefreshCw, ShieldCheck } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
 import { UserMenu } from "@/components/user-menu";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
@@ -10,6 +10,7 @@ import { type Identity } from "@/lib/api";
 import { evidenceRequest as request } from "@/lib/resume-evidence";
 import { setSearchParams } from "@/lib/url-state";
 import type { QueueFilters } from "@/components/review-queue";
+import { staffNav } from "@/lib/staff-nav";
 
 type Vacancy = { id: number; title: string; status: string; is_external?: boolean };
 /** The vacancy last reviewed on this browser, for visits whose link names none (the header link). */
@@ -56,13 +57,7 @@ export function StaffResumeWorkspace({ user, initialVacancy, initialApplication 
   }
   function reload() { setRefresh(value => value + 1); }
   return <div className="min-h-dvh text-slate-900">
-    <AppHeader account={<UserMenu user={user} />} nav={[
-      { href: "/staff", label: "Workspace", icon: <LayoutDashboard /> },
-      { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness /> },
-      { href: "/staff/resumes", label: "Applications", icon: <FileSearch />, current: true },
-      { href: "/staff/interviews", label: "Interviews", icon: <CalendarClock /> },
-    ...(user.is_admin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
-    ]} />
+    <AppHeader account={<UserMenu user={user} />} nav={staffNav("applications", user.is_admin)} />
     <main id="main" className="mx-auto w-full max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
       {/* Compact header: the page title, with the vacancy picker and refresh beside it. */}
       <div className="flex flex-wrap items-end justify-between gap-4">

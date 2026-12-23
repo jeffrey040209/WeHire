@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { CalendarClock, Check, Copy, MapPin, MessageCircle, Video } from "lucide-react";
+import { CalendarClock, Check, Copy, MapPin, NotebookPen, Video } from "lucide-react";
 import { Alert, Skeleton, Spinner } from "@/components/ui/feedback";
 import { useConfirm } from "@/components/ui/dialog";
 import { useCenterNotice, type CenterMessage } from "@/components/ui/center-notice";
@@ -12,6 +12,7 @@ import { GoogleConnect } from "@/components/interview-panel";
 import { GmailMark, GoogleMark, GoogleMeetMark } from "@/components/ui/google-mark";
 import { copyFormatted, emailLabels, interviewApi, type GoogleStatus, type Interview } from "@/lib/interviews";
 import { adminRequest as request } from "@/lib/admin-api";
+import { WhatsAppMark } from "@/components/ui/social-mark";
 
 type Row = Interview & { candidate: { name: string; email: string | null; phone: string | null }; vacancy: { id: number; title: string; status: string } };
 type Listing = { items: Row[]; google: GoogleStatus };
@@ -159,7 +160,7 @@ function TaskCard({ task, google, onDone, onNotice }: { task: Task; google: Goog
       <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
         {task.kind === "email" && <EmailAction row={row} google={google} onDone={onDone} onNotice={onNotice} />}
         {task.kind === "documents" && <>
-          {phone && <a href={`https://wa.me/${phone}`} target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: "secondary", size: "sm" })}><MessageCircle data-button-icon aria-hidden />WhatsApp</a>}
+          {phone && <a href={`https://wa.me/${phone}`} target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: "secondary", size: "sm" })}><WhatsAppMark />WhatsApp</a>}
           <DocumentsButton row={row} onDone={onDone} />
         </>}
         {task.kind === "soon" && <>
@@ -304,7 +305,10 @@ export function InterviewsBoard() {
                         {row.status === "cancelled"
                           ? <p className="text-xs text-slate-500">Cancelled{row.cancelled_at ? ` on ${row.cancelled_at.slice(0, 10).split("-").reverse().join("/")}` : ""}{row.pending_email === "cancel" ? " · cancellation email not sent" : ""}</p>
                           : <Progress row={row} />}
-                        <Link href={reviewHref(row)} className={buttonClass({ variant: "secondary", size: "sm", className: "justify-self-start md:justify-self-end" })}>Open</Link>
+                        <div className="flex gap-1.5 justify-self-start md:justify-self-end">
+                          {row.status === "scheduled" && <Link href={`/staff/interviews/${row.id}/prep`} className={buttonClass({ variant: "lavender", size: "sm" })}><NotebookPen data-button-icon aria-hidden />Prep sheet</Link>}
+                          <Link href={reviewHref(row)} className={buttonClass({ variant: "secondary", size: "sm" })}>Open</Link>
+                        </div>
                       </li>;
                     })}</ul>
                   </section>;

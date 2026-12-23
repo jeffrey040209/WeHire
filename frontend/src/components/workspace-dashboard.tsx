@@ -18,7 +18,7 @@ type Metrics = {
   awaiting_review: number;
   shortlisted: number;
   priority_review: number;
-  failed_jobs: number;
+  processing_issues: number;
   processing_jobs: number;
   recommendations: Record<string, number>;
   decisions: Record<string, number>;
@@ -152,7 +152,7 @@ function Kpis({ data, link }: { data: Metrics; link: Linker }) {
     { label: "Awaiting review", value: data.awaiting_review, icon: Hourglass, hex: "#d97706", href: link({ decision: "not_reviewed" }), note: share(data.awaiting_review) },
     { label: "Shortlisted", value: data.shortlisted, icon: UserRoundCheck, hex: "#059669", href: link({ decision: "shortlist" }), note: share(data.shortlisted) },
     { label: "Active vacancies", value: data.active_vacancies, icon: BriefcaseBusiness, hex: "#a21caf", href: "/staff/vacancies", note: `${data.pending_approvals} draft${data.pending_approvals === 1 ? "" : "s"} awaiting approval` },
-    { label: "Failed jobs", value: data.failed_jobs, icon: TriangleAlert, hex: "#dc2626", href: link({ recommendation: "processing_issue" }), note: `Still open · ${data.processing_jobs} queued or running` },
+    { label: "Processing issues", value: data.processing_issues, icon: TriangleAlert, hex: "#dc2626", href: link({ recommendation: "processing_issue" }), note: `Applications to retry · ${data.processing_jobs} queued or running` },
   ];
   return (
     <Stagger className="grid grid-cols-2 gap-3 xl:grid-cols-5 [&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1" gap={0.05}>

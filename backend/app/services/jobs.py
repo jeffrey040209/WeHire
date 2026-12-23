@@ -1,5 +1,5 @@
 from app.crud import jobs as _persistence
-from app.services import discovery, candidate_discovery, review, rag_indexing, drafting, salary, quality, assessments, disc_reports, disc_fit, job_ad_import, interview_prep
+from app.services import discovery, candidate_discovery, review, rag_indexing, drafting, salary, quality, assessments, disc_reports, disc_fit, job_ad_import, interview_prep, interview_questions
 from app.services import recruitment_pipeline
 """Idempotent enqueue and fenced state transitions. No slow work inside transactions."""
 from dataclasses import dataclass, field
@@ -39,6 +39,8 @@ def scope_valid(db, job):
         return disc_fit.scope_valid(db,job)
     if job.task_type == interview_prep.TASK:
         return interview_prep.scope_valid(db,job)
+    if job.task_type == interview_questions.TASK:
+        return interview_questions.scope_valid(db,job)
     if job.task_type == job_ad_import.TASK and not job_ad_import.scope_valid(db, job):
         return False
     user = store.user(db, job.requested_by_id)
@@ -350,6 +352,8 @@ def complete(db, lease, data):
         validated = disc_fit.finish(db,job,validated)
     if job.task_type == interview_prep.TASK:
         validated = interview_prep.finish(db,job,validated)
+    if job.task_type == interview_questions.TASK:
+        validated = interview_questions.finish(db,job,validated)
     if job.task_type == job_ad_import.TASK:
         validated = job_ad_import.finish(db, job, validated)
     if job.task_type == "assessment.interpret":

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import "./interview-prep.css";
 import { useCallback, useEffect, useState } from "react";
 import { Check, CircleHelp, ExternalLink, FileText, MapPin, PenLine, Plus, Printer, RotateCcw, Trash2, Users, Video } from "lucide-react";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
@@ -9,12 +10,13 @@ import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { autoTextareaClass, buttonClass, cn } from "@/components/ui/styles";
 import { recommendationTones } from "@/components/ui/tones";
 import { levelLabel } from "@/lib/vacancies";
+import { ANSWER_LEVELS } from "@/lib/interview-questions";
 import { prepApi, stubParts, type PrepConfirm, type PrepGap, type PrepQuestion, type PrepSheet } from "@/lib/interviews";
 
-const fact = "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-[#faf8ff] px-3 py-1.5 text-[13px] text-slate-700 ring-1 ring-inset ring-slate-200/80 dark:bg-white/5 dark:text-white/80 dark:ring-white/10 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-slate-500 print:bg-white";
+const fact = "prep-fact inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-[#faf8ff] px-3 py-1.5 text-[13px] text-slate-700 ring-1 ring-inset ring-slate-200/80 dark:bg-white/5 dark:text-white/80 dark:ring-white/10 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-slate-500 print:bg-white";
 const box = "rounded-[1.75rem] bg-white ring-1 ring-inset ring-slate-200/80 dark:bg-[#1d1b22] dark:ring-white/10 print:rounded-none print:ring-0";
 const heading = "flex flex-wrap items-center gap-x-3 gap-y-1 text-base font-semibold tracking-tight text-slate-900 dark:text-white";
-const muted = "text-slate-500 dark:text-[#a9a3b5]";
+const muted = "prep-muted text-slate-500 dark:text-[#a9a3b5]";
 
 const ALIGNMENT: Record<string, string> = { strong: "Strong alignment", partial: "Partial alignment", limited: "Limited alignment" };
 const CONFIRM_TONE: Record<string, "warning" | "danger" | "brand"> = { not_stated: "warning", unclear: "warning", no_evidence: "brand", below: "danger", declined: "danger", contradicted: "danger" };
@@ -24,7 +26,7 @@ const years = (value: number | null) => value == null ? "–" : `${Math.round(va
 
 /** Four small bars for a 0–4 rating: amber for 2, red below. */
 function Rating({ value }: { value: number }) {
-  return <span className="inline-flex gap-[3px]" role="img" aria-label={`Rated ${value} of 4`}>
+  return <span className="prep-rating inline-flex gap-[3px]" role="img" aria-label={`Rated ${value} of 4`}>
     {[1, 2, 3, 4].map(step => <i key={step} className={cn("h-1.5 w-4 rounded-full", value >= step ? value < 2 ? "bg-[#d9473b]" : "bg-[#e08a12]" : value >= step - 0.5 ? "bg-[#f0c27a]" : "bg-[#ece7f5] dark:bg-white/10")} />)}
   </span>;
 }
@@ -38,7 +40,7 @@ function Glance({ sheet }: { sheet: PrepSheet }) {
     { k: "IQ test", v: glance.iq?.iq != null ? `${glance.iq.iq}` : "–", sub: glance.iq?.percentile != null ? `${glance.iq.percentile}th percentile` : glance.iq ? null : "Not taken" },
     { k: "DISC role fit", v: glance.disc ? ALIGNMENT[glance.disc]?.replace(" alignment", "") ?? glance.disc : "–", sub: glance.disc ? "Advisory only" : "Not available" },
   ];
-  return <div className="grid grid-cols-2 border-b border-slate-200/80 md:grid-cols-[1.3fr_repeat(4,1fr)] dark:border-white/10">
+  return <div className="prep-glance grid grid-cols-2 border-b border-slate-200/80 md:grid-cols-[1.3fr_repeat(4,1fr)] dark:border-white/10">
     <div className="col-span-2 px-5 py-4 md:col-span-1 md:px-6">
       <p className={cn("text-xs", muted)}>Resume score</p>
       <p className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-white">{glance.score != null ? Math.round(glance.score) : "–"}
@@ -57,7 +59,7 @@ function ConfirmList({ items }: { items: PrepConfirm[] }) {
   return <section aria-labelledby="prep-confirm">
     <h2 id="prep-confirm" className={heading}>Confirm in the interview <span className={cn("text-xs font-medium", muted)}>From the requirement checks; ask each one</span></h2>
     <ul className="mt-3 space-y-2.5">
-      {items.map((item, index) => <li key={index} className="break-inside-avoid rounded-2xl bg-[#fffaf0] p-4 ring-1 ring-inset ring-[#f3e3c2] dark:bg-[#2a2418] dark:ring-[#4a3d22]">
+      {items.map((item, index) => <li key={index} className="prep-card break-inside-avoid rounded-2xl bg-[#fffaf0] p-4 ring-1 ring-inset ring-[#f3e3c2] dark:bg-[#2a2418] dark:ring-[#4a3d22]">
         <div className="flex flex-wrap items-center gap-2">
           <p className="mr-auto text-[14.5px] font-semibold text-slate-900 dark:text-white">{item.title}</p>
           <Badge tone={CONFIRM_TONE[item.state] ?? "warning"}>{CONFIRM_TAG[item.state] ?? "Check"}</Badge>
@@ -75,7 +77,7 @@ function ConfirmList({ items }: { items: PrepConfirm[] }) {
 type Draft = Record<number, PrepQuestion[]>;
 
 function QuestionRow({ q, index }: { q: PrepQuestion; index: number }) {
-  return <li className="grid grid-cols-[1.5rem_1fr] gap-2.5 border-t border-dashed border-slate-200 py-2.5 text-[14px] leading-6 dark:border-white/10">
+  return <li className="prep-question grid grid-cols-[1.5rem_1fr] gap-2.5 border-t border-dashed border-slate-200 py-2.5 text-[14px] leading-6 dark:border-white/10">
     <span className="mt-0.5 grid size-[22px] place-items-center rounded-full bg-[#f3efff] text-[11.5px] font-bold text-[#4c2fb8] dark:bg-[#a594ff]/15 dark:text-[#cfc6ff]">{index + 1}</span>
     <div className="min-w-0">
       <p className="text-slate-800 dark:text-[#ece8f3]">{q.question}{q.source === "staff" && <span className={cn("ml-2 text-xs", muted)}>Added by staff</span>}</p>
@@ -99,7 +101,7 @@ function QuestionEditor({ questions, onChange }: { questions: PrepQuestion[]; on
 }
 
 function GapCard({ gap, editing, draft, onDraft }: { gap: PrepGap; editing: boolean; draft: PrepQuestion[]; onDraft: (next: PrepQuestion[]) => void }) {
-  return <li className="break-inside-avoid rounded-[1.25rem] p-4 ring-1 ring-inset ring-slate-200/80 dark:ring-white/10">
+  return <li className="prep-card break-inside-avoid rounded-[1.25rem] p-4 ring-1 ring-inset ring-slate-200/80 dark:ring-white/10">
     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
       <p className="text-[14.5px] font-semibold text-slate-900 dark:text-white">{gap.name}</p>
       <Rating value={gap.rating} />
@@ -189,13 +191,18 @@ function RoleQuestions({ sheet }: { sheet: PrepSheet }) {
       </div>}
     </div>
     <ol className="mt-2">
-      {shown.map((q, index) => <li key={index} className="break-inside-avoid border-t border-slate-200/80 py-3 first:border-t-0 dark:border-white/10">
+      {shown.map((q, index) => <li key={index} className="prep-question break-inside-avoid border-t border-slate-200/80 py-3 first:border-t-0 dark:border-white/10">
         <details className="group">
           <summary className="grid cursor-pointer list-none grid-cols-[1.75rem_1fr_auto] gap-1.5 text-[14px] leading-6 text-slate-800 dark:text-[#ece8f3] [&::-webkit-details-marker]:hidden">
             <span className={cn("font-semibold tabular-nums", muted)}>{index + 1}.</span>{q.question}
             {q.topic && <span className={cn("hidden text-xs sm:inline", muted)}>{q.topic}</span>}
           </summary>
           {q.look_for.length > 0 && <ul className={cn("mt-1.5 ml-8 list-disc space-y-0.5 pl-4 text-[12.5px]", muted)}>{q.look_for.map((item, i) => <li key={i}>{item}</li>)}</ul>}
+          {q.solution && <pre className="mt-2 ml-8 overflow-x-auto rounded-xl bg-[#1d1b22] px-3 py-2 font-mono text-[12px] leading-5 text-[#e9e4f5] dark:bg-[#141218] dark:ring-1 dark:ring-white/10">{q.solution}</pre>}
+          {q.answer && <p className="mt-2 ml-8 text-[12.5px] leading-5 text-slate-700 dark:text-[#d9d4e2]"><span className="font-semibold">{q.solution ? "Why it works. " : "Model answer. "}</span>{q.answer}</p>}
+          {q.answer_levels?.length === 4 && <ol className="mt-2 ml-8 grid gap-1 text-[12px] leading-5 sm:grid-cols-2">{q.answer_levels.map((text, i) =>
+            <li key={i} className={muted}><span className="font-semibold text-[#4c2fb8] dark:text-[#d6ceff]">{i + 1} · {ANSWER_LEVELS[i]}</span> {text}</li>)}</ol>}
+          {(q.follow_ups?.length ?? 0) > 0 && <p className={cn("mt-2 ml-8 text-[12.5px] leading-5", muted)}><span className="font-semibold">Follow up: </span>{(q.follow_ups ?? []).join(" ")}</p>}
         </details>
       </li>)}
     </ol>
@@ -203,7 +210,7 @@ function RoleQuestions({ sheet }: { sheet: PrepSheet }) {
 }
 
 function Side({ sheet }: { sheet: PrepSheet }) {
-  return <aside className="space-y-7 border-t border-slate-200/80 bg-[#faf8fd] p-5 lg:border-t-0 lg:border-l dark:border-white/10 dark:bg-[#19171e] print:bg-white">
+  return <aside className="prep-side space-y-7 border-t border-slate-200/80 bg-[#faf8fd] p-5 lg:border-t-0 lg:border-l dark:border-white/10 dark:bg-[#19171e] print:bg-white">
     <section aria-labelledby="prep-strengths">
       <h2 id="prep-strengths" className={heading}>Strengths</h2>
       {sheet.strengths.length === 0
@@ -258,9 +265,9 @@ export function PrepSheetView({ sheet, interviewId, onSheet }: { sheet: PrepShee
   const cancelled = interview.status === "cancelled";
 
   return <div className="mt-6">
-    <article className={cn(box, "overflow-hidden")}>
-      <header className="grid gap-5 border-b border-slate-200/80 p-5 sm:grid-cols-[7.5rem_1fr] sm:p-6 lg:grid-cols-[7.5rem_1fr_auto] dark:border-white/10">
-        <div className={cn("flex items-center gap-3 rounded-[1.25rem] px-4 py-3 text-white sm:flex-col sm:gap-0 sm:px-2 sm:text-center print:text-slate-900 print:ring-1 print:ring-slate-300",
+    <article className={cn(box, "prep-sheet overflow-hidden")}>
+      <header className="prep-header grid gap-5 border-b border-slate-200/80 p-5 sm:grid-cols-[7.5rem_1fr] sm:p-6 lg:grid-cols-[7.5rem_1fr_auto] dark:border-white/10">
+        <div className={cn("prep-date flex items-center gap-3 rounded-[1.25rem] px-4 py-3 text-white sm:flex-col sm:gap-0 sm:px-2 sm:text-center print:text-slate-900 print:ring-1 print:ring-slate-300",
           cancelled ? "bg-linear-160 from-[#8f8697] to-[#6b6373] dark:from-[#4a4553] dark:to-[#302c37]" : "bg-linear-160 from-[#7b5cf0] to-[#4c2fb8]")}>
           <p className="text-[11px] font-bold tracking-wide opacity-80">{stub.month} {stub.year}</p>
           <p className="text-[2.4rem] leading-none font-bold tabular-nums">{stub.day}</p>
@@ -286,7 +293,7 @@ export function PrepSheetView({ sheet, interviewId, onSheet }: { sheet: PrepShee
       <Glance sheet={sheet} />
 
       <div className="grid lg:grid-cols-[minmax(0,1fr)_21rem] print:block">
-        <div className="space-y-9 p-5 sm:p-6">
+        <div className="prep-content space-y-9 p-5 sm:p-6">
           {sheet.confirm.length > 0 && <ConfirmList items={sheet.confirm} />}
           <GapsSection sheet={sheet} interviewId={interviewId} onSheet={onSheet} />
           <RoleQuestions sheet={sheet} />

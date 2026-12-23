@@ -17,7 +17,7 @@ from app.core.security import role_names
 from app.crud import documents as document_store, drafting as drafting_store, interviews as store, jobs as job_store
 from app.crud import review as review_store, vacancies as vacancy_store
 from app.schemas.interview_prep import MAX_GAPS, PrepGap, PrepResult, PrepSnapshot
-from app.services import application_policy, audit, disc_fit, documents, interviews, jobs, review
+from app.services import application_policy, audit, disc_fit, documents, interview_questions, interviews, jobs, review
 
 TASK = "interview.prep"
 WEAK_RATING = 2
@@ -118,7 +118,10 @@ def confirm_items(view):
 
 
 def _role_questions(db, application, screening):
-    """The vacancy's saved interview questions for the configuration the candidate was screened against."""
+    """The technical question bank of the vacancy; before it has questions, the vacancy's
+    saved interview questions for the configuration the candidate was screened against."""
+    if bank := interview_questions.for_prep(db, application.vacancy_id):
+        return bank
     if screening is None:
         return []
     saved = next((row for row in drafting_store.sets_for(db, screening.configuration_id) if row.saved_by and row.application_id is None), None)

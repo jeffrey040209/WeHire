@@ -96,4 +96,4 @@ from app.models.discovery import CandidateDiscoveryRun, CandidateDiscoveryResult
 
 from app.models.notifications import StaffNotificationState
 
-from app.models.interview import Interview, GoogleConnection, StaffSignature, InterviewPrep  # noqa: E402,F401
+from app.models.interview import Interview, GoogleConnection, StaffSignature, InterviewPrep, InterviewCompetencies, AppSetting, InterviewQuestionBank  # noqa: E402,F401

@@ -1,0 +1,164 @@
+/* Paper uses a fixed palette so saved PDFs are readable in either application theme. */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  html:has(.interview-prep-page),
+  body:has(.interview-prep-page),
+  .interview-prep-page {
+    color-scheme: light;
+    color: #26212c;
+    background: #fff !important;
+    min-height: 0;
+  }
+
+  .interview-prep-page main {
+    max-width: none;
+    padding: 0;
+  }
+
+  .prep-sheet,
+  .prep-sheet * {
+    color: #26212c !important;
+    border-color: #d4ced9 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  .prep-sheet,
+  .prep-header,
+  .prep-side,
+  .prep-date,
+  .prep-fact,
+  .prep-card {
+    background: #fff !important;
+  }
+
+  .prep-sheet {
+    overflow: visible;
+    border-radius: 0;
+    font-size: 10pt;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .prep-sheet p,
+  .prep-sheet blockquote {
+    orphans: 3;
+    widows: 3;
+  }
+
+  .prep-sheet h1,
+  .prep-sheet h2,
+  .prep-sheet h3 {
+    color: #17121d !important;
+    break-after: avoid;
+  }
+
+  .prep-sheet h1 {
+    font-size: 20pt;
+  }
+
+  .prep-sheet h2 {
+    font-size: 12pt;
+  }
+
+  .prep-sheet .prep-muted,
+  .prep-sheet blockquote {
+    color: #51495a !important;
+  }
+
+  .prep-header {
+    grid-template-columns: 26mm minmax(0, 1fr);
+    gap: 5mm;
+    padding: 0 0 5mm;
+    break-inside: avoid;
+  }
+
+  .prep-date {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    padding: 3mm 2mm;
+    border: 1px solid #d4ced9;
+    border-radius: 2mm;
+    text-align: center;
+  }
+
+  .prep-date p {
+    opacity: 1;
+  }
+
+  .prep-fact {
+    padding: 0;
+    border-radius: 0;
+    white-space: normal;
+  }
+
+  .prep-fact .truncate {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .prep-glance {
+    grid-template-columns: 1.4fr repeat(4, minmax(0, 1fr));
+    break-inside: avoid;
+  }
+
+  .prep-glance > div {
+    grid-column: auto;
+    padding: 4mm 2.5mm;
+    border-top: 0;
+    border-left: 1px solid #d4ced9;
+  }
+
+  .prep-glance > div:first-child {
+    border-left: 0;
+    padding-left: 0;
+  }
+
+  .prep-glance .text-xl {
+    font-size: 14pt;
+  }
+
+  .prep-glance .text-xs {
+    font-size: 8.5pt;
+  }
+
+  .prep-content,
+  .prep-side {
+    padding: 5mm 0;
+  }
+
+  .prep-side {
+    border-left: 0;
+    border-top: 1px solid #d4ced9;
+  }
+
+  .prep-content > section + section {
+    margin-top: 6mm;
+  }
+
+  .prep-card {
+    break-inside: avoid;
+    padding: 3mm;
+    border: 1px solid #d4ced9;
+    border-radius: 2mm;
+  }
+
+  .prep-question {
+    break-inside: avoid;
+  }
+
+  /* The numeric rating beside these decorative bars is printed in full. */
+  .prep-rating {
+    display: none;
+  }
+
+  .prep-sheet summary {
+    cursor: default;
+  }
+}

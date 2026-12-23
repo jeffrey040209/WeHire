@@ -72,7 +72,8 @@ export type PrepSheet = {
   gaps: PrepGap[];
   strengths: { criterion_id: number; name: string; rating: number; quote: string }[];
   confirm: PrepConfirm[];
-  role_questions: { question: string; topic: string; level: string; purpose: string; look_for: string[] }[];
+  /** From the technical question bank once it has questions (with answer and answer_levels), else the vacancy's saved questions. */
+  role_questions: { question: string; topic: string; level: string; purpose: string; look_for: string[]; answer?: string; solution?: string; answer_levels?: string[]; follow_ups?: string[] }[];
   disc: { alignment: string | null; considerations: string[]; questions: string[] } | null;
   questions: { available: boolean; job: { id: number; status: string; failure_reason: string | null } | null;
     generated_at: string | null; edited_at: string | null; outdated: boolean };

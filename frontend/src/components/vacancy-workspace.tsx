@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, 
 import { AppHeader } from "@/components/app-frame";
 import { WorkflowWatcher } from "@/components/pipeline-status";
 import { SalaryResearchPanel } from "@/components/salary-research-panel";
-import { DraftingPanel } from "@/components/drafting-panel";
+import { InterviewPanel } from "@/components/interview-competencies";
 import { DescriptionDrafting } from "@/components/description-drafting";
 import { JdText, plainText } from "@/components/jd-text";
 import { ProjectContext } from "@/components/project-context";
@@ -356,7 +356,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
 
           {tab === "external" && vacancy.is_external && <ExternalScreening key={vacancy.intake_closed_at ?? "open"} vacancyId={id}
             approved={vacancy.status === "approved" && vacancy.approved_version_id != null} initiallyClosed={Boolean(vacancy.intake_closed_at)} />}
-          {tab === "interview" && (version?.status === "approved" ? <DraftingPanel vacancyId={id} version={version} kind="interview" /> : <Alert tone="info">Approve a vacancy configuration before drafting interview questions.</Alert>)}
+          {tab === "interview" && <InterviewPanel vacancyId={id} />}
           {tab === "scorecard" && <div className="space-y-3">
             {version && <>
               <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardGenerator key={version.id} vacancyId={id} version={version} dirty={dirty} locked={locked} onApplied={record => accept(record, version.id)} /></div>
@@ -372,7 +372,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
           const briefState: Status = dirty || version?.role_brief_errors.length ? "attention" : version ? "done" : "pending";
           const scoreState: Status = dirty ? "attention" : version?.scorecard_state === "ready" ? "done" : version?.scorecard_state === "needs_review" ? "attention" : "pending";
           const [mandatoryState, mandatoryDetail] = stepStatus(readiness.mandatoryState, "publish", readiness.mandatory);
-          const [interviewState, interviewDetail] = stepStatus(readiness.interviewState, "save", readiness.interview);
+          const [interviewState, interviewDetail] = competenciesStatus(readiness.interviewState, readiness.interview);
           // External vacancies have no mandatory questions, so that step is neither listed nor counted.
           const steps = vacancy.is_external ? [briefState, scoreState, interviewState] : [briefState, scoreState, mandatoryState, interviewState];
           const doneCount = steps.filter(state => state === "done").length;
@@ -394,7 +394,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
                 </div>}
               </ReadinessItem>
               {!vacancy.is_external && <ReadinessItem icon={ClipboardList} title="Mandatory questions" state={mandatoryState} live detail={mandatoryDetail} />}
-              <ReadinessItem icon={MessagesSquare} title="Interview questions" state={interviewState} live last detail={interviewDetail} />
+              <ReadinessItem icon={MessagesSquare} title="Interview competencies" state={interviewState} live last detail={interviewDetail} />
             </ol>
             <div className="px-5 pb-5">
               {contextDirty && version?.criteria.length ? <p className="mt-4 text-xs leading-5 text-amber-700">Changing role details will retire this draft’s scorecard and require regeneration. Approved versions remain unchanged.</p> : null}
@@ -462,7 +462,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
   </>;
 }
 
-const EDITOR_TABS = [["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye], ["questions", "Mandatory questions", ClipboardList], ["interview", "Interview questions", MessagesSquare], ["external", "External screening", FileText]] as const;
+const EDITOR_TABS = [["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye], ["questions", "Mandatory questions", ClipboardList], ["interview", "Interview", MessagesSquare], ["external", "External screening", FileText]] as const;
 /** Role details on a list card, mirroring the candidate vacancy card; missing values are simply omitted. */
 function CardDetails({ details: d }: { details: VacancyDetails }) {
   const salary = formatSalary(d);
@@ -729,6 +729,16 @@ function stepStatus(state: StepState, verb: "publish" | "save", count: number | 
     case "loading": return ["pending", "Checking…"];
     case "none": return ["pending", "Not generated yet"];
     default: return ["pending", "Available after approval"];
+  }
+}
+
+/** The interview competencies step: approved once staff approve the HR / culture competencies. */
+function competenciesStatus(state: StepState, count: number | null): [Status, string] {
+  switch (state) {
+    case "done": return ["done", `Approved${count ? ` · ${count} competenc${count === 1 ? "y" : "ies"}` : ""}`];
+    case "review": return ["attention", "Draft · review and approve"];
+    case "loading": return ["pending", "Checking…"];
+    default: return ["pending", "Not set up yet"];
   }
 }
 

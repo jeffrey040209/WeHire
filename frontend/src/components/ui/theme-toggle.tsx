@@ -1,6 +1,6 @@
 "use client";
 
-import { Laptop, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useId, useSyncExternalStore, type ChangeEvent } from "react";
 import { cn } from "@/components/ui/styles";
@@ -9,7 +9,6 @@ import { getPreference, setPreference, subscribe, type ThemePreference } from "@
 const options = [
   { value: "light", label: "Light theme", Icon: Sun },
   { value: "dark", label: "Dark theme", Icon: Moon },
-  { value: "system", label: "Default theme (light)", Icon: Laptop },
 ] as const satisfies readonly { value: ThemePreference; label: string; Icon: typeof Sun }[];
 
 /** Current preference; null during server render and hydration (storage is client-only). */
@@ -23,7 +22,7 @@ export function ThemeWatcher() {
   return null;
 }
 
-/** Light / Dark / System segmented control (native radios, so arrow keys work). */
+/** Light / Dark segmented control (native radios, so arrow keys work). */
 export function ThemeToggle({ className }: { className?: string }) {
   const preference = useThemePreference();
   const name = useId();

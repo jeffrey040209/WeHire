@@ -41,7 +41,7 @@ function Drawer({ row, scope, onClose }: { row: CandidateRow; scope: CandidateSc
       onClick={onClose} className="fixed inset-0 z-40 bg-[rgb(12_8_14/0.18)]" />
     <motion.aside ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`${row.name}, profile`}
       initial={{ x: "105%" }} animate={{ x: 0 }} exit={{ x: "105%", transition: { duration: 0.18 } }} transition={{ type: "spring", stiffness: 340, damping: 36 }}
-      className="fixed inset-y-2 right-2 z-50 w-[min(62rem,calc(100vw-1rem))] overflow-hidden outline-none rounded-[1.75rem] bg-white shadow-[-24px_0_70px_-24px_rgb(40_10_90/0.45)] ring-1 ring-slate-200/70 dark:bg-[#1d1b22] dark:ring-white/10">
+      className="fixed inset-y-2 right-2 z-50 w-[min(74rem,calc(100vw-1rem))] overflow-hidden outline-none rounded-[1.75rem] bg-white shadow-[-24px_0_70px_-24px_rgb(40_10_90/0.45)] ring-1 ring-slate-200/70 dark:bg-[#1d1b22] dark:ring-white/10">
       <button type="button" onClick={onClose} aria-label="Close profile"
         className="absolute top-5 right-5 z-10 grid size-9 place-items-center rounded-full bg-white/15 text-white backdrop-blur-sm transition hover:bg-white/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95"><X aria-hidden className="size-[18px]" /></button>
       <div className="h-full overflow-y-auto overscroll-contain">

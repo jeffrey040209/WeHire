@@ -15,7 +15,7 @@ const ease = [0.22, 1, 0.36, 1] as const;
 export type StepState = "locked" | "loading" | "none" | "processing" | "review" | "failed" | "done" | "not_required";
 export type Readiness = { ready: boolean; mandatory: number | null; interview: number; mandatoryState: StepState; interviewState: StepState };
 type QuestionnaireOverview = { published_id: number | null; rules: unknown[]; questionnaires: { id: number; status: string; items: { kind: string }[] }[]; jobs: { status: string }[] };
-type InterviewJobs = { items: { status: string; saved: boolean; result: null | { proposal: { questions?: unknown[] } } }[] };
+type CompetenciesState = { competency_set: { status: string; competencies: unknown[] } };
 
 const LOCKED: Readiness = { ready: false, mandatory: null, interview: 0, mandatoryState: "locked", interviewState: "locked" };
 const LOADING: Readiness = { ...LOCKED, mandatoryState: "loading", interviewState: "loading" };
@@ -28,7 +28,7 @@ const showing = new Set<string>();
 
 /**
  * An approved version is fully prepared once its mandatory-rule questionnaire is published (when the
- * role has mandatory rules) and an interview question set is saved. Re-checked whenever a panel
+ * role has mandatory rules) and its interview competencies are approved. Re-checked whenever a panel
  * reports a workflow change.
  */
 export function useVacancyReadiness(vacancyId: number, approvedVersionId: number | null, isExternal = false) {
@@ -39,21 +39,20 @@ export function useVacancyReadiness(vacancyId: number, approvedVersionId: number
     try {
       const [questions, interviews] = await Promise.all([
         isExternal ? Promise.resolve<QuestionnaireOverview>({ published_id: null, rules: [], questionnaires: [], jobs: [] }) : request<QuestionnaireOverview>(`${base}/questionnaires`),
-        request<InterviewJobs>(`${base}/drafting/interview/jobs`),
+        request<CompetenciesState>(`/staff/vacancies/${vacancyId}/interview-competencies`),
       ]);
       const published = questions.questionnaires.find(item => item.id === questions.published_id);
-      const saved = interviews.items.find(job => job.saved);
-      const latest = interviews.items[0];
+      const { competency_set: competencySet } = interviews;
       const mandatoryState: StepState = !questions.rules.length ? "not_required" : published ? "done"
         : questions.jobs.some(job => active(job.status)) ? "processing"
         : questions.questionnaires.some(item => item.status === "draft") ? "review"
         : questions.jobs.some(job => job.status === "failed") ? "failed" : "none";
-      const interviewState: StepState = saved ? "done" : !latest ? "none" : active(latest.status) ? "processing"
-        : latest.status === "succeeded" ? "review" : latest.status === "failed" ? "failed" : "none";
+      // The interview competencies: approved by staff, a draft to review, or not set up.
+      const interviewState: StepState = competencySet.status === "approved" ? "done" : competencySet.status === "draft" ? "review" : "none";
       setState({ versionId: approvedVersionId, value: {
         ready: (mandatoryState === "done" || mandatoryState === "not_required") && interviewState === "done",
         mandatory: questions.rules.length ? published?.items.filter(item => item.kind === "question").length ?? 0 : null,
-        interview: saved?.result?.proposal.questions?.length ?? 0,
+        interview: competencySet.competencies.length,
         mandatoryState, interviewState,
       } });
     } catch { /* Readiness is informational; panels surface their own errors. */ }
@@ -103,7 +102,7 @@ function Surface({ vacancyId, version, title, readiness, onClose, onPreview }: {
   const rows = [
     { label: "Role configuration", icon: ShieldCheck, status: version ? `Approved · v${version}` : "Approved" },
     { label: "Mandatory questions", icon: ClipboardList, status: readiness.mandatory === null ? "Not required" : `Published · ${count(readiness.mandatory, "question")}` },
-    { label: "Interview questions", icon: MessagesSquare, status: readiness.interview ? `Saved · ${count(readiness.interview, "question")}` : "Saved" },
+    { label: "Interview competencies", icon: MessagesSquare, status: readiness.interview ? `Approved · ${count(readiness.interview, "competency").replace("competencys", "competencies")}` : "Approved" },
   ];
 
   useEffect(() => {

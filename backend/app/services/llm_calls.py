@@ -140,7 +140,7 @@ class Recorder:
         self.sessions,self.lease=sessions,lease
 
     def start(self, snapshot, number, parent_id=None, *, agent_name="scorecard_drafting", purpose=None):
-        if agent_name not in {"disc_profile", "disc_fit", "candidate_discovery", "scorecard_drafting", "evidence_extraction", "resume_ocr", "clarification", "matching", "recommendation", "quality_validation", "vacancy_drafting", "interview_drafting", "salary_research", "assessment_ocr", "disc_interpretation", "iq_interpretation", "staff_assistant", "job_ad_import", "experience_relevance", "interview_prep"}:
+        if agent_name not in {"disc_profile", "disc_fit", "candidate_discovery", "scorecard_drafting", "evidence_extraction", "resume_ocr", "clarification", "matching", "recommendation", "quality_validation", "vacancy_drafting", "interview_drafting", "salary_research", "assessment_ocr", "disc_interpretation", "iq_interpretation", "staff_assistant", "job_ad_import", "experience_relevance", "interview_prep", "interview_questions"}:
             raise CallLoggingError("llm_call_conflict")
         if purpose not in {None, "tool_selection", "recommendation", "validation", "matching", "extraction", "transcription", "generation", "revision", "relevance", "repair"}:
             raise CallLoggingError("llm_call_conflict")

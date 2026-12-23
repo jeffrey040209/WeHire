@@ -24,6 +24,7 @@ from app.services.identity import add_role
 from app.services import vacancies as vacancy_service
 from app.services import vacancy_overview
 from app.services import candidate_profiles
+from app.services import interview_competencies
 from app.schemas.vacancy import CreateVacancyInput, IntakeInput
 from app.api.errors import vacancy_call
 
@@ -117,7 +118,7 @@ def summary(db: Session = Depends(get_db_session)) -> dict:
     open_applications = select(Application).where(Application.vacancy_id.not_in(application_overview.archived_vacancy_ids()))
     return {**counts, "vacancies": db.scalar(select(func.count()).select_from(not_archived(select(Vacancy)).subquery())),
             "applications": db.scalar(select(func.count()).select_from(open_applications.subquery())),
-            "candidates": candidate_profiles.count(db)}
+            "candidates": candidate_profiles.count(db), "interview": len(interview_competencies.company_defaults(db))}
 
 
 @router.get("/candidates")

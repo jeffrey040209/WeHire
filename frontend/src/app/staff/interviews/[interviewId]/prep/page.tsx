@@ -29,7 +29,7 @@ async function Content({ params }: { params: Params }) {
   const user: Identity = await response.json();
   if (!user.roles.some(role => ["hr", "hiring_manager"].includes(role))) redirect("/access-denied");
 
-  return <div className="min-h-dvh text-slate-900">
+  return <div className="interview-prep-page min-h-dvh text-slate-900">
     <div className="print:hidden">
       <AppHeader account={<UserMenu user={user} />} nav={staffNav("interviews", user.is_admin)} />
     </div>

@@ -1,12 +1,11 @@
 /**
- * Colour-mode preference ("light" | "dark" | "system"), stored in localStorage.
- * "system" (the laptop option) is the default and always renders the light theme; only "dark" is dark.
+ * Colour-mode preference ("light" | "dark"), stored in localStorage. Light is the default.
  * The resolved mode is written to <html data-mode>, which globals.css reads.
  * Safe to import from client components only (touches window/document at call time).
  */
 
-export type ThemePreference = "light" | "dark" | "system";
 export type ColorMode = "light" | "dark";
+export type ThemePreference = ColorMode;
 
 const KEY = "wehire-theme";
 const listeners = new Set<() => void>();
@@ -17,8 +16,8 @@ export const themeScript = `(function(){try{var p=localStorage.getItem("${KEY}")
 export function getPreference(): ThemePreference {
   try {
     const value = localStorage.getItem(KEY);
-    return value === "light" || value === "dark" ? value : "system";
-  } catch { return "system"; }
+    return value === "dark" ? "dark" : "light";
+  } catch { return "light"; }
 }
 
 export function resolve(preference: ThemePreference): ColorMode {
@@ -34,8 +33,7 @@ function apply(mode: ColorMode) {
 /** Changes the preference. When supported, the new theme grows out from `origin` as a circle. */
 export function setPreference(preference: ThemePreference, origin?: { x: number; y: number }) {
   try {
-    if (preference === "system") localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, preference);
+    localStorage.setItem(KEY, preference);
   } catch { /* storage unavailable: still apply for this page view */ }
 
   const next = resolve(preference);

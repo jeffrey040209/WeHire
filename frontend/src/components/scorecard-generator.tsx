@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronDown, RefreshCw } from "lucide-react";
+import { ArrowRight, Check, RefreshCw, RotateCcw } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { HALF_STEP_RULE, levelLabel, ratingScale, type Configuration, type Criterion, type Rule, type Vacancy } from "@/lib/vacancies";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
@@ -64,78 +64,125 @@ export function ScorecardGenerator({ vacancyId, version, dirty, locked, onApplie
       onApplied(record); setReviewed(false); await load();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
+  const state = !job ? null : job.status === "failed" ? <Badge tone="warning" dot>Not written</Badge>
+    : job.status !== "succeeded" ? <Badge tone="brand" dot>{job.status === "queued" ? "Queued" : "Writing"}</Badge>
+    : approvedSource ? <Badge tone="success" dot>Approved snapshot</Badge>
+    : appliedHere ? <Badge tone="success" dot>Applied to draft</Badge>
+    : locked ? <Badge>Earlier proposal</Badge> : <Badge tone="brand" dot>Ready for review</Badge>;
   return <section aria-label="AI scorecard generation" className="space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><Badge tone="brand">AI drafting</Badge><h2 className="mt-3 text-lg font-semibold">{locked ? "Scorecard proposal" : "Let AI prepare the scorecard."}</h2><p className="mt-1 text-sm leading-6 text-slate-500">{locked ? "Historical proposals are read-only. View the saved scorecard and approval provenance in the Preview tab." : "Generate from the saved role brief, review the proposal, then apply it to your draft. HR approves separately."}</p></div>{!locked && <button type="button" disabled={unavailable} aria-busy={busy || running} onClick={() => void generate(false)} className={buttonClass({ size: "lg", className: "group gap-3 pl-6 pr-1.5" })}>
-      {busy || running ? "Generating…" : "Generate scorecard"}
-      <span aria-hidden className="grid size-9 place-items-center rounded-full bg-white/20 ring-1 ring-inset ring-white/25 transition-colors group-hover:bg-white/30">{busy || running ? <Spinner /> : <ArrowRight data-button-icon="" className="transition-transform duration-300 group-hover:translate-x-0.5" />}</span>
-    </button>}</div>
+    <div className="flex flex-wrap items-start gap-3">
+      <div className="mr-auto min-w-0">
+        <h2 className="text-[22px] font-semibold tracking-tight">{locked || proposal ? "Resume scorecards" : "Let AI prepare the scorecard"}</h2>
+        <p className={cn("mt-1 max-w-xl text-[13.5px] leading-5", muted)}>{locked
+          ? "Each level is scored on its own criteria, with weights adding up to 100%. To change them, create a new draft."
+          : "Written from the saved role brief. Review it, ask for changes in plain words, then apply it to your draft. HR approves separately."}</p>
+      </div>
+      <div className="flex items-center gap-2">
+        {state}
+        <button type="button" onClick={() => void load()} aria-label="Refresh the proposal" title="Refresh"
+          className={buttonClass({ variant: "ghost", size: "sm", className: "size-8 px-0" })}><RefreshCw aria-hidden /></button>
+        {!locked && proposal && <button type="button" disabled={unavailable} aria-busy={busy || running} onClick={() => void generate(false)} className={buttonClass({ variant: "secondary", size: "sm" })}>
+          {busy || running ? <Spinner /> : <RotateCcw data-button-icon aria-hidden />}{busy || running ? "Writing…" : "Write again"}</button>}
+        {!locked && !proposal && <button type="button" disabled={unavailable} aria-busy={busy || running} onClick={() => void generate(false)} className={buttonClass({ size: "lg", className: "group gap-3 pl-6 pr-1.5" })}>
+          {busy || running ? "Writing…" : "Generate scorecard"}
+          <span aria-hidden className="grid size-9 place-items-center rounded-full bg-white/20 ring-1 ring-inset ring-white/25 transition-colors group-hover:bg-white/30">{busy || running ? <Spinner /> : <ArrowRight data-button-icon="" className="transition-transform duration-300 group-hover:translate-x-0.5" />}</span>
+        </button>}
+      </div>
+    </div>
     {dirty && <Alert tone="warning">Save your role brief before generating or applying a proposal.</Alert>}
     {error && <Alert>{error}</Alert>}
-    <div className="flex flex-wrap items-center gap-3"><button type="button" onClick={() => void load()} className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden />Refresh proposal</button></div>
-    {job && <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3 text-sm"><Badge tone={job.status === "failed" ? "warning" : job.status === "succeeded" ? "success" : "brand"}>{job.status === "queued" ? "Scorecard queued" : job.status === "running" ? "Generating scorecard" : job.status === "succeeded" ? "Scorecard ready" : "Scorecard failed"}</Badge>{["queued", "running"].includes(job.status) && <Spinner />}<span className="text-slate-500">Attempt {job.attempts}/{job.max_attempts}</span>{job.status === "failed" && <span>{job.failure_reason || "Generation failed. Try a new generation request."}</span>}</div>}
+    {job && job.status !== "succeeded" && <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-2 text-sm">
+      {job.status !== "failed" && <Spinner />}
+      <span className={muted}>{job.status === "failed" ? job.failure_reason || "The scorecard could not be written. Generate it again." : "The AI is writing the scorecard."} Attempt {job.attempts} of {job.max_attempts}.</span></div>}
     {job?.status === "failed" && <FailureReasons calls={job.llm_calls ?? []} />}
-    {job?.stale && !appliedHere && <Alert tone="warning">{locked ? "This historical proposal cannot be applied to the current snapshot. Create a new draft for changes." : "This proposal is stale because its source draft changed. Generate a fresh proposal."}</Alert>}
+    {job?.stale && !appliedHere && <Alert tone="warning">{locked ? "This earlier proposal cannot be applied to the current snapshot. Create a new draft for changes." : "This proposal is out of date because the role brief changed. Generate a fresh one."}</Alert>}
     {proposal && job?.result && <>
-      <div className="text-xs leading-5 text-slate-500">{approvedSource ? "Applied to this approved snapshot." : "Proposal history; view the saved configuration in the Preview tab."}</div>
+      {!approvedSource && locked && <p className={cn("text-xs", muted)}>An earlier proposal. The saved scorecard is in the Preview tab.</p>}
       <ReviewNotes proposal={proposal} />
-      <h3 className="text-sm font-semibold">Proposed mandatory rules</h3>{proposal.mandatory_rules.length ? proposal.mandatory_rules.map(r => <div key={r.name} className="rounded-xl border border-slate-200/70 bg-slate-50 p-3.5 text-sm"><strong>{r.name}</strong><p className="mt-1 text-slate-500">{r.requirement}</p></div>) : <p className="text-sm text-slate-500">No explicit mandatory rules proposed.</p>}
       <ProposedCriteria key={job.id} criteria={proposal.criteria} />
       {!locked && <>
-        {!job.applied_revision && !job.stale && <><label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} className="mt-1" />I reviewed the criteria and unsupported requirements for job relevance.</label><button type="button" disabled={unavailable || !reviewed} onClick={() => void apply()} className={buttonClass()}><Check aria-hidden />Apply proposal to draft</button></>}
-        {appliedHere && <Badge tone="success" dot>Applied to draft</Badge>}
-        {canRevise && <div className="space-y-3 border-t border-brand-100 pt-5"><label className="block text-sm font-medium" htmlFor="scorecard-revision">Request changes in plain language</label><textarea id="scorecard-revision" rows={3} maxLength={4000} value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="e.g. For this junior role, emphasise Python fundamentals and supervised project work." className={autoTextareaClass} /><button type="button" disabled={unavailable || !instruction.trim()} onClick={() => void generate(true)} className={buttonClass({ variant: "secondary", className: "group" })}>Revise proposal<ArrowRight aria-hidden className="transition-transform duration-300 group-hover:translate-x-0.5" /></button></div>}
+        {!job.applied_revision && !job.stale && <div className="flex flex-wrap items-center gap-3 rounded-[1.75rem] border border-[#e7e1f3] bg-[#faf8fd] p-2 pl-5 dark:border-white/10 dark:bg-white/[0.04]">
+          <label className="mr-auto flex items-center gap-2.5 text-sm"><input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} className="size-4 accent-[#6d4ae0]" />I reviewed the criteria and the requirements the AI can&apos;t check.</label>
+          <button type="button" disabled={unavailable || !reviewed} onClick={() => void apply()} className={buttonClass()}><Check data-button-icon aria-hidden />Apply to draft</button></div>}
+        {canRevise && <div className="space-y-3 border-t border-[#e7e1f3] pt-5 dark:border-white/10"><label className="block text-sm font-semibold" htmlFor="scorecard-revision">Ask for changes in plain words</label><textarea id="scorecard-revision" rows={2} maxLength={4000} value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="e.g. For Junior, weigh Python fundamentals and supervised project work more." className={autoTextareaClass} /><button type="button" disabled={unavailable || !instruction.trim()} onClick={() => void generate(true)} className={buttonClass({ variant: "secondary", className: "group" })}>Revise proposal<ArrowRight aria-hidden className="transition-transform duration-300 group-hover:translate-x-0.5" /></button></div>}
       </>}
     </>}
-    <p className="text-xs leading-5 text-slate-500">Missing evidence remains unknown. AI cannot approve a vacancy. DISC stays separate from screening scores.</p>
+    <p className={cn("text-xs leading-5", muted)}>Missing evidence stays unknown. AI cannot approve a vacancy. DISC stays separate from screening scores.</p>
   </section>;
 }
 
+const muted = "text-slate-500 dark:text-[#a9a3b5]";
 const weightText = (weight: string | number) => `${Number(weight)}%`;
 
-// Multi-level proposals hold one scorecard per level; show them as tabs, one level at a time.
+/** Each level's scorecard as a column, at most three in a row (a fourth and fifth level wrap to a second row), with
+ * the picked criterion's 0 to 4 ladder underneath. */
 function ProposedCriteria({ criteria }: { criteria: Criterion[] }) {
   const levels = [...new Set(criteria.map(c => c.level ?? ""))];
-  const [picked, setPicked] = useState(levels[0] ?? "");
-  const level = levels.includes(picked) ? picked : levels[0] ?? "";
-  const shown = criteria.filter(c => (c.level ?? "") === level);
-  const total = shown.reduce((sum, c) => sum + Number(c.weight), 0);
-  const tabbed = levels.length > 1 || Boolean(level);
+  const [picked, setPicked] = useState<{ level: string; name: string } | null>(null);
+  const chosen = (picked && criteria.find(c => (c.level ?? "") === picked.level && c.name === picked.name)) || criteria[0];
+  const heaviest = Math.max(1, ...criteria.map(c => Number(c.weight)));
+  if (!chosen) return null;
+  const chosenLevel = chosen.level ?? "";
+  // With four or five levels the ladder sits below a second row: bring it into view.
+  const reveal = () => requestAnimationFrame(() => document.getElementById("criterion-ladder")?.scrollIntoView({ block: "nearest",
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h3 className="text-sm font-semibold">{tabbed ? "Proposed scorecards" : "Proposed weighted criteria"}</h3>
-        <p className="mt-1 text-xs leading-5 text-slate-500">{tabbed ? "Each level is scored on its own criteria. Weights add up to 100% per level." : "Weights add up to 100%."}</p>
-      </div>
-      {tabbed && <div role="tablist" aria-label="Proposed scorecard level" className="inline-flex flex-wrap rounded-full bg-slate-100 p-1 ring-1 ring-slate-200/70 dark:bg-white/5 dark:ring-white/10">
-        {levels.map(item => <button key={item} type="button" role="tab" id={`proposal-tab-${item}`} aria-controls="proposal-panel" aria-selected={level === item} onClick={() => setPicked(item)}
-          className={cn("h-9 rounded-full px-4 text-sm font-medium transition", level === item ? "bg-[#1c171d] text-white shadow dark:bg-white dark:text-[#1c171d]" : "text-slate-600 hover:text-slate-900 dark:text-white/65 dark:hover:text-white")}>
-          {levelLabel(item)}<span className={cn("ml-2 tabular-nums", level === item ? "text-white/60 dark:text-[#1c171d]/55" : "text-slate-400 dark:text-white/40")}>{criteria.filter(c => (c.level ?? "") === item).length}</span>
-        </button>)}
-      </div>}
+    <div className={cn("grid gap-4", levels.length === 2 && "md:grid-cols-2", levels.length >= 3 && "md:grid-cols-2 lg:grid-cols-3")}>
+      {levels.map(level => {
+        const shown = criteria.filter(c => (c.level ?? "") === level);
+        const total = shown.reduce((sum, c) => sum + Number(c.weight), 0);
+        return <section key={level} aria-label={level ? `${levelLabel(level)} scorecard` : "Scorecard"}
+          className="rounded-3xl border border-[#e7e1f3] bg-white p-4 dark:border-white/10 dark:bg-white/[0.04]">
+          <div className="flex items-center gap-2 px-2 pb-2">
+            <h3 className="text-base font-semibold">{level ? levelLabel(level) : "Criteria"}</h3>
+            <span className="rounded-full bg-[#f0ebff] px-2.5 py-0.5 text-xs font-semibold text-[#4c2fb8] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">{shown.length} criteria</span>
+            <span className={cn("ml-auto text-xs tabular-nums", muted)}>Total <strong className="font-semibold text-slate-700 dark:text-[#ece8f3]">{weightText(total)}</strong></span>
+          </div>
+          <ul className="space-y-1">{shown.map(c => {
+            const on = c === chosen;
+            return <li key={c.name}><button type="button" aria-pressed={on} aria-controls="criterion-ladder" onClick={() => { setPicked({ level, name: c.name }); reveal(); }}
+              className={cn("grid w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 rounded-2xl px-3 py-2.5 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5]",
+                on ? "bg-[#f0ebff] dark:bg-[#a594ff]/15" : "hover:bg-[#faf8fd] dark:hover:bg-white/[0.04]")}>
+              <span className="min-w-0 text-[13.5px] leading-5 font-semibold text-slate-800 dark:text-[#ece8f3]">{c.name}</span>
+              <span className="text-[13px] font-bold tabular-nums text-[#4c2fb8] dark:text-[#d6ceff]">{weightText(c.weight)}</span>
+              <span aria-hidden className="col-span-2 h-1.5 overflow-hidden rounded-full bg-[#ece6f8] dark:bg-white/10">
+                <span className="block h-full rounded-full bg-[linear-gradient(90deg,#8d72f0,#5b3bd0)] dark:bg-[linear-gradient(90deg,#a594ff,#8d72f0)]" style={{ width: `${Number(c.weight) / heaviest * 100}%` }} />
+              </span>
+            </button></li>;
+          })}</ul>
+        </section>;
+      })}
     </div>
-    <div id="proposal-panel" role={tabbed ? "tabpanel" : undefined} aria-labelledby={tabbed ? `proposal-tab-${level}` : undefined} className="space-y-2.5">
-      <div className="flex items-baseline justify-between px-1 text-xs text-slate-500">
-        <span>{tabbed ? `${levelLabel(level)} scorecard` : "Criteria"} · {shown.length} criteria</span>
-        <span className="tabular-nums">Total <strong className="font-semibold text-slate-700 dark:text-white/80">{weightText(total)}</strong></span>
+    <div id="criterion-ladder" aria-live="polite" className="rounded-3xl border border-[#e7e1f3] bg-[#f6f3fd] px-5 py-5 text-slate-900 sm:px-6 dark:border-white/10 dark:bg-[#1b1922] dark:text-[#f4f1fa]">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-base font-semibold">{chosen.name}</h3>
+        <span className="rounded-full bg-[#ebe5ff] px-2.5 py-0.5 text-xs font-semibold text-[#4c2fb8] dark:bg-[#2f2945] dark:text-[#d6ceff]">{chosenLevel ? `${levelLabel(chosenLevel)} · ` : ""}{weightText(chosen.weight)}</span>
       </div>
-      {shown.map(c => <details key={`${level}-${c.name}`} className="group rounded-2xl border border-slate-200/70 bg-slate-50 transition-colors open:bg-white dark:border-white/10 dark:bg-white/[0.03] dark:open:bg-white/[0.06]">
-        <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
-          <ChevronDown aria-hidden className="size-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
-          <span className="min-w-0 flex-1 text-sm font-semibold">{c.name}</span>
-          <span className="shrink-0 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-brand-700 ring-1 ring-brand-100">{weightText(c.weight)}</span>
-        </summary>
-        <div className="border-t border-slate-200/70 px-4 pb-4 pt-3 dark:border-white/10">
-          <p className="text-sm text-slate-500">{c.description}</p>
-          <ol className="mt-3 space-y-2">{ratingScale(c.anchors).map(a => <li key={a.rating} className={cn("flex gap-3 text-sm", a.half && "text-slate-500")}><strong className="w-6 shrink-0 font-semibold tabular-nums">{a.rating}</strong><span>{a.description}</span></li>)}</ol>
-          <p className="mt-3 text-xs text-slate-500">{HALF_STEP_RULE}</p>
-        </div>
-      </details>)}
+      {chosen.description && <p className="mt-1.5 max-w-3xl text-[13.5px] leading-5 text-[#4b445e] dark:text-[#d4cde2]">{chosen.description}</p>}
+      <ol className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">{ratingScale(chosen.anchors).filter(a => !a.half).map(a =>
+        <li key={a.rating} className="rounded-2xl border border-[#ece6f8] bg-white p-3 text-[13px] leading-5 text-[#2a2438] dark:border-white/[0.06] dark:bg-[#26232e] dark:text-[#ece8f3]">
+          <span className="mb-1 block text-lg font-bold text-[#5b3bd0] tabular-nums dark:text-[#c9b8ff]">{a.rating}</span>{a.description}</li>)}</ol>
+      <p className="mt-3 text-xs text-[#5f5873] dark:text-[#bdb5cf]">{HALF_STEP_RULE}</p>
     </div>
   </div>;
 }
 
-function ReviewNotes({ proposal }: { proposal: Pick<Proposal, "unsupported_requirements"> }) {
-  return <div className="grid gap-3">{[["Unsupported requirements · not enforced", proposal.unsupported_requirements]].map(([title, notes]) => <div key={title as string} className="rounded-xl border border-amber-200 bg-amber-50/60 p-4"><h3 className="text-sm font-semibold">{title as string}</h3>{(notes as string[]).length ? <ul className="mt-2 list-disc space-y-1 pl-4 text-sm">{(notes as string[]).map((note, i) => <li key={i}>{note}</li>)}</ul> : <p className="mt-2 text-sm text-slate-500">None flagged. Human review is still required.</p>}</div>)}</div>;
+/** Mandatory rules and the requirements the AI can't check: one chip each when there are none. */
+function ReviewNotes({ proposal }: { proposal: Pick<Proposal, "unsupported_requirements" | "mandatory_rules"> }) {
+  const rules = proposal.mandatory_rules, unsupported = proposal.unsupported_requirements;
+  const chip = "rounded-full bg-[#f1eef6] px-3 py-1 text-xs font-semibold text-[#4b445e] dark:bg-white/[0.06] dark:text-[#d9d3e6]";
+  return <div className="space-y-3">
+    {(!rules.length || !unsupported.length) && <div className="flex flex-wrap gap-2">
+      {!rules.length && <span className={chip}>Mandatory rules · none</span>}
+      {!unsupported.length && <span className={chip} title="A person still reviews every shortlist.">Requirements the AI can&apos;t check · none</span>}
+    </div>}
+    {rules.length > 0 && <div><h3 className="text-sm font-semibold">Mandatory rules</h3>
+      <div className="mt-2 grid gap-2 md:grid-cols-2">{rules.map(r => <div key={r.name} className="rounded-2xl border border-[#e7e1f3] bg-white p-3.5 text-sm dark:border-white/10 dark:bg-white/[0.04]">
+        <strong>{r.name}</strong><p className={cn("mt-1", muted)}>{r.requirement}</p></div>)}</div></div>}
+    {unsupported.length > 0 && <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 dark:border-[#f5c96a]/25 dark:bg-[#f5c96a]/10">
+      <h3 className="text-sm font-semibold">Requirements the AI can&apos;t check · not enforced</h3>
+      <ul className="mt-2 list-disc space-y-1 pl-4 text-sm">{unsupported.map((note, i) => <li key={i}>{note}</li>)}</ul></div>}
+  </div>;
 }
 
 /** Why the AI's scorecard was rejected, in plain words, from the last call that recorded its findings. */

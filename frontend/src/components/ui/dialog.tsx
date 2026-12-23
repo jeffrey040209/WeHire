@@ -20,10 +20,13 @@ type DialogProps = {
   title: string;
   description?: ReactNode;
   icon?: ReactNode;
+  /** Show the icon as it is (e.g. a full-colour brand logo) instead of on the purple accent tile. */
+  plainIcon?: boolean;
   /** When false, Escape, the close button and backdrop clicks are ignored (e.g. while saving). */
   dismissible?: boolean;
-  /** lg: wide viewer whose body scrolls inside the dialog (header stays visible). */
-  size?: "sm" | "md" | "lg";
+  /** lg: wide viewer whose body scrolls inside the dialog (header stays visible).
+   * xl: extra wide; the body has no padding and lays out and scrolls its own columns. */
+  size?: "sm" | "md" | "lg" | "xl";
   children: ReactNode;
 };
 
@@ -35,7 +38,7 @@ export function Dialog(props: DialogProps) {
   return <AnimatePresence>{props.open && <DialogSurface {...props} />}</AnimatePresence>;
 }
 
-function DialogSurface({ onClose, title, description, icon, dismissible = true, size = "md", children }: DialogProps) {
+function DialogSurface({ onClose, title, description, icon, plainIcon = false, dismissible = true, size = "md", children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -72,10 +75,10 @@ function DialogSurface({ onClose, title, description, icon, dismissible = true, 
         animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
         exit={{ opacity: 0, y: 12, scale: 0.98, transition: { duration: 0.16 } }}
         transition={{ type: "spring", stiffness: 380, damping: 32 }}
-        className={cn("glass-solid pointer-events-auto relative w-full rounded-[1.75rem]", size === "sm" ? "max-w-md" : size === "lg" ? "flex max-h-[calc(100dvh-1.5rem)] max-w-3xl flex-col overflow-hidden pb-3 sm:max-h-[min(88dvh,60rem)]" : "max-w-lg")}
+        className={cn("glass-solid pointer-events-auto relative w-full rounded-[1.75rem]", size === "sm" ? "max-w-md" : size === "lg" ? "flex max-h-[calc(100dvh-1.5rem)] max-w-3xl flex-col overflow-hidden pb-3 sm:max-h-[min(88dvh,60rem)]" : size === "xl" ? "flex h-[calc(100dvh-1.5rem)] max-w-[92rem] flex-col overflow-hidden sm:h-[min(92dvh,62rem)]" : "max-w-lg")}
       >
-        <div className={cn("flex items-start gap-4 px-6 pb-2 pt-6 sm:px-7 sm:pt-7", size === "lg" && "shrink-0 border-b border-slate-200/70 pb-4")}>
-          {icon && <span aria-hidden className={iconTile}>{icon}</span>}
+        <div className={cn("flex items-start gap-4 px-6 pb-2 pt-6 sm:px-7 sm:pt-7", (size === "lg" || size === "xl") && "shrink-0 border-b border-slate-200/70 pb-4")}>
+          {icon && <span aria-hidden className={plainIcon ? "grid size-11 shrink-0 place-items-center" : iconTile}>{icon}</span>}
           <div className="min-w-0 flex-1 pt-0.5">
             <h2 id={titleId} className="text-lg font-semibold tracking-tight text-slate-900">{title}</h2>
             {description && <div id={descriptionId} className="mt-1 break-words text-sm leading-6 text-slate-500">{description}</div>}
@@ -84,13 +87,13 @@ function DialogSurface({ onClose, title, description, icon, dismissible = true, 
             <X aria-hidden className="size-5" />
           </button>
         </div>
-        <div className={cn("px-6 pb-6 pt-3 sm:px-7 sm:pb-7", size === "lg" && "relative min-h-0 flex-1 overflow-y-auto overscroll-contain pt-5 pb-3 sm:pb-4 [scrollbar-color:rgb(124_92_220/0.35)_transparent] [scrollbar-width:thin]")}>{children}</div>
+        <div className={size === "xl" ? "flex min-h-0 flex-1 flex-col" : cn("px-6 pb-6 pt-3 sm:px-7 sm:pb-7", size === "lg" && "relative min-h-0 flex-1 overflow-y-auto overscroll-contain pt-5 pb-3 sm:pb-4 [scrollbar-color:rgb(124_92_220/0.35)_transparent] [scrollbar-width:thin]")}>{children}</div>
       </motion.div>
     </div>
   </dialog>;
 }
 
-type ConfirmOptions = { title: string; message: string; confirmLabel?: string; tone?: "danger" | "default"; icon?: ReactNode };
+type ConfirmOptions = { title: string; message: string; confirmLabel?: string; tone?: "danger" | "default"; icon?: ReactNode; plainIcon?: boolean };
 
 /**
  * Promise-based confirmation dialog: `if (!(await confirm({...}))) return;`
@@ -106,7 +109,7 @@ export function useConfirm() {
     setState(current => ({ ...current, open: false }));
   };
   const request = state.request;
-  const element = <Dialog open={state.open} onClose={() => settle(false)} title={request?.title ?? ""} description={request?.message} icon={request?.icon} size="sm">
+  const element = <Dialog open={state.open} onClose={() => settle(false)} title={request?.title ?? ""} description={request?.message} icon={request?.icon} plainIcon={request?.plainIcon} size="sm">
     <div className="mt-2 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
       <button type="button" autoFocus onClick={() => settle(false)} className={buttonClass({ variant: "secondary" })}>Cancel</button>
       <button type="button" onClick={() => settle(true)} className={buttonClass({ variant: request?.tone === "danger" ? "danger" : "primary" })}>{request?.confirmLabel ?? "Confirm"}</button>

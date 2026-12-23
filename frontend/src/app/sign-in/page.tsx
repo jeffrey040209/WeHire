@@ -3,7 +3,7 @@
 import { ArrowRight, BriefcaseBusiness, KeyRound, LockKeyhole, Mail, ScanSearch, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useState, type SubmitEvent } from "react";
-import { AuthShell } from "@/components/auth-shell";
+import { AccountShell } from "@/components/auth-shell";
 import { FormMessage, PasswordField, SubmitButton, TextField } from "@/components/ui/form";
 import { Badge } from "@/components/ui/feedback";
 import { API_URL, type Identity } from "@/lib/api";
@@ -37,7 +37,8 @@ export default function SignIn() {
     }
   }
 
-  return <AuthShell
+  return <AccountShell
+    page="sign-in"
     caption="WeHire access"
     eyebrow="People. Evidence. Clarity."
     headline="A clearer view of your next great hire."
@@ -49,15 +50,15 @@ export default function SignIn() {
       { icon: <LockKeyhole />, title: "Protected sessions", text: "HTTP-only session cookies and verified requests." },
     ]}
   >
-    <Badge tone="brand">Staff & candidates</Badge>
-    <h2 className="mt-5 text-[1.75rem] font-semibold leading-tight tracking-tight text-slate-900">Welcome back</h2>
-    <p className="mt-1.5 text-sm leading-6 text-slate-500">Sign in with your WeHire account.</p>
+    <div className="text-center"><Badge tone="brand">Staff &amp; candidates</Badge></div>
+    <h1 className="mt-3 text-center text-3xl font-semibold leading-tight tracking-tight text-slate-900">Welcome back</h1>
+    <p className="mt-1.5 text-center text-sm leading-6 text-slate-500">Sign in with your WeHire account.</p>
 
     <form method="post" onSubmit={submit} className="mt-7 space-y-5" aria-busy={pending}>
       <TextField id="email" name="email" type="email" label="Email" icon={<Mail />} autoComplete="username" required maxLength={254} placeholder="you@example.com" disabled={pending} />
       <PasswordField id="password" name="password" label="Password" icon={<KeyRound />} autoComplete="current-password" required maxLength={1024} disabled={pending} />
       <FormMessage message={error} />
-      <SubmitButton pending={pending} pendingLabel="Signing in…">Sign in to WeHire<ArrowRight aria-hidden /></SubmitButton>
+      <SubmitButton pending={pending} pendingLabel="Signing in…">Sign in to WeHire<ArrowRight data-button-icon aria-hidden /></SubmitButton>
     </form>
 
     <p className="mt-6 text-sm leading-6 text-slate-500">Staff accounts are created by your company administrator.</p>
@@ -65,5 +66,5 @@ export default function SignIn() {
       <p className="text-sm text-slate-600">New candidate? <Link href="/sign-up" className="inline-flex items-center gap-1 rounded font-semibold text-brand-700 underline-offset-4 hover:underline"><UserPlus aria-hidden className="size-4" />Create an account</Link></p>
       <Link href="/setup" className="w-fit rounded text-xs font-medium text-slate-500 underline-offset-4 transition hover:text-brand-700 hover:underline">First-time administrator setup</Link>
     </div>
-  </AuthShell>;
+  </AccountShell>;
 }

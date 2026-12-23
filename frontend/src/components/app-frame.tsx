@@ -22,7 +22,7 @@ export function AppHeader({ nav = [], account }: { nav?: NavItem[]; account: Rea
   return <header className="glass glass-bar sticky top-0 z-30 rounded-none border-x-0 border-t-0">
     <div className={cn("grid h-[4.75rem] grid-cols-[1fr_auto] items-center gap-3 px-4 sm:px-6 lg:px-8", nav.length > 0 && "lg:grid-cols-[1fr_auto_1fr]")}>
       <div className="ml-2 w-fit sm:ml-3">
-        {nav[0] ? <ReloadLink href={nav[0].href} aria-label={`WeHire, ${nav[0].label}`} className="block w-fit rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500"><Brand /></ReloadLink> : <Brand />}
+        {nav[0] ? <ReloadLink href={nav[0].href} aria-label={`WeHire, ${nav[0].label}`} className="block w-fit rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500"><Brand largeWordmark /></ReloadLink> : <Brand largeWordmark />}
       </div>
       {/* Icon-only tabs; the name shows as a tooltip on hover or keyboard focus and is the link's accessible name. */}
       {nav.length > 0 && <nav aria-label="Primary" className="hidden items-center gap-1 rounded-full bg-slate-100 p-1 ring-1 ring-inset ring-slate-200/60 lg:flex dark:ring-white/[0.06]">

@@ -1,0 +1,113 @@
+.folio-shell {
+  display: none;
+  min-width: 0;
+  padding: .75rem;
+}
+@media (min-width: 64rem) { .folio-shell { display: flex; } }
+
+.folio-panel {
+  --folio-accent: #ead2a9;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.5rem;
+  overflow: hidden;
+  padding: clamp(2rem, 3.7vw, 4.25rem);
+  border: 1px solid rgb(239 220 255 / 14%);
+  border-radius: 2rem;
+  color: #faf4ec;
+  background: radial-gradient(ellipse at 80% 18%, #544073 0%, transparent 61%), linear-gradient(155deg, #372944, #231c30 58%, #30233e);
+}
+[data-mode="dark"] .folio-panel {
+  background: radial-gradient(ellipse at 76% 31%, rgb(145 106 180 / 17%), transparent 61%), transparent;
+}
+.folio-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(circle, rgb(229 207 250 / 21%) .7px, transparent 1px);
+  background-size: 14px 14px;
+  mask-image: radial-gradient(ellipse at 74% 32%, #000, transparent 75%);
+}
+.folio-header, .folio-controls { display: flex; align-items: center; }
+.folio-stage { width: 100%; max-width: 54rem; margin: auto; }
+.folio-art {
+  display: block;
+  width: 118%;
+  max-width: none;
+  margin: 0 -9% clamp(1.25rem, 4vh, 3rem);
+  height: auto;
+  max-height: min(39vh, 28rem);
+}
+.folio-imprint { font: 600 7px monospace; letter-spacing: 1.2px; fill: #776374; }
+.folio-print-title { font: italic 32px Georgia, serif; fill: #483549; }
+.folio-stage h1 {
+  margin: 0 0 .75rem;
+  font-size: clamp(2.8rem, 4.5vw, 5.75rem);
+  line-height: 1.04;
+  letter-spacing: -.055em;
+  font-weight: 540;
+  text-wrap: balance;
+}
+.folio-stage h1 em { color: var(--folio-accent); font-family: Georgia, serif; font-weight: 400; }
+.folio-stage figcaption p { color: #d7ccde; max-width: 42ch; font-size: clamp(1rem, 1.2vw, 1.22rem); line-height: 1.55; min-height: 3.1em; }
+.folio-controls { width: 100%; max-width: 54rem; margin-inline: auto; gap: .4rem; }
+.folio-controls button { cursor: pointer; }
+.folio-marker { flex: 1; position: relative; height: 2.4rem; border-radius: .4rem; }
+.folio-marker span { display: block; height: 3px; border-radius: 3px; background: #786d83; overflow: hidden; }
+.folio-marker[aria-current] span { background: #a58da9; }
+.folio-marker[aria-current] span::before { content: ""; display: block; height: 100%; background: var(--folio-accent); transform-origin: left; }
+.folio-marker:hover span { background: #c4b4cb; }
+.folio-controls button:focus-visible, .folio-header a:focus-visible { outline: 2px solid var(--folio-accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .folio-panel { --chapter-time: 6.8s; }
+  .folio-scene { animation: folio-scene var(--chapter-time) both; }
+  .folio-marker[aria-current] span::before { animation: folio-progress var(--chapter-time) linear both; }
+  .folio-write, .folio-sign { stroke-dasharray: 1; animation: folio-ink 2.8s .7s ease-in-out both; }
+  .folio-pencil { animation: folio-draft 4.5s ease-in-out both; }
+  .folio-deliver { animation: folio-deliver 3.9s cubic-bezier(.4,0,.22,1) both; transform-origin: 70px 38px; }
+  .folio-arrival { animation: folio-arrival .6s 3.3s ease-out both; }
+  .folio-scanner { animation: folio-scan 3s .45s ease-in-out both; }
+  .folio-evidence { animation: folio-highlight 1.2s 2.4s ease-out both; }
+  .folio-left-card { animation: folio-fan-left 2.2s .2s ease-in-out both; }
+  .folio-right-card { animation: folio-fan-right 2.2s .2s ease-in-out both; }
+  .folio-picked { animation: folio-pick 1.4s 1.7s ease-in-out both; }
+  .folio-speak { animation: folio-turn 2.2s .4s both; }
+  .folio-respond { animation: folio-turn 2.4s 2.9s both; }
+  .folio-seal { animation: folio-seal .7s 3.4s ease-out both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .folio-scanner { display: none; }
+}
+@keyframes folio-scene {
+  0% { opacity: .15; transform: translateY(6px); }
+  9%, 93% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-5px); }
+}
+@keyframes folio-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes folio-ink { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes folio-draft {
+  0%, 12% { transform: translate(-82px,-18px); }
+  46% { transform: translate(36px,-18px); }
+  59% { transform: translate(-82px,0); }
+  83% { transform: none; }
+  100% { transform: translate(12px,-8px); }
+}
+@keyframes folio-deliver {
+  0%, 8% { transform: translate(-171px,-7px) rotate(-18deg) scale(.67); }
+  52% { transform: translate(-65px,-32px) rotate(-5deg) scale(.95); }
+  100% { transform: translateY(12px); }
+}
+@keyframes folio-arrival { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes folio-scan { from { transform: translateY(-53px); opacity: 0; } 20%, 75% { opacity: 1; } to { transform: translateY(47px); opacity: 0; } }
+@keyframes folio-highlight { from { opacity: 0; } to { opacity: .55; } }
+@keyframes folio-fan-left { from { transform: translateX(73px) rotate(10deg); } to { transform: none; } }
+@keyframes folio-fan-right { from { transform: translateX(-73px) rotate(-10deg); } to { transform: none; } }
+@keyframes folio-pick { to { transform: translateY(-10px) scale(1.05); } }
+@keyframes folio-turn { 0%,100% { opacity: .12; } 15%,80% { opacity: 1; } }
+@keyframes folio-seal { from { opacity: 0; transform: scale(1.6) rotate(-20deg); } 72% { opacity: 1; transform: scale(.93); } to { opacity: 1; transform: none; } }

@@ -14,7 +14,7 @@ export type MenuAction = { label: string; icon?: ReactNode; onSelect: () => void
  * Accessible row-actions menu (WAI-ARIA menu button pattern).
  * Rendered in a portal with fixed positioning so table scroll containers never clip it.
  */
-export function ActionMenu({ label, actions, disabled = false }: { label: string; actions: MenuAction[]; disabled?: boolean }) {
+export function ActionMenu({ label, actions, disabled = false, triggerClassName }: { label: string; actions: MenuAction[]; disabled?: boolean; triggerClassName?: string }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -75,7 +75,8 @@ export function ActionMenu({ label, actions, disabled = false }: { label: string
       aria-controls={open ? menuId : undefined}
       onClick={() => (open ? close() : setOpen(true))}
       onKeyDown={event => { if (event.key === "ArrowDown" && !open) { event.preventDefault(); setOpen(true); } }}
-      className={cn("grid size-9 place-items-center rounded-xl border border-transparent text-slate-500 transition hover:border-slate-200 hover:bg-slate-100 hover:text-slate-900 active:scale-95 disabled:pointer-events-none disabled:opacity-40", open && "border-slate-200 bg-slate-100 text-slate-900")}
+      className={cn("grid size-9 place-items-center transition active:scale-95 disabled:pointer-events-none disabled:opacity-40",
+        triggerClassName ?? cn("rounded-xl border border-transparent text-slate-500 hover:border-slate-200 hover:bg-slate-100 hover:text-slate-900", open && "border-slate-200 bg-slate-100 text-slate-900"))}
     >
       <MoreHorizontal aria-hidden className="size-[18px]" />
     </button>

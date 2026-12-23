@@ -23,11 +23,11 @@ export function LogoMark({ className, inverted = false }: { className?: string; 
   </span>;
 }
 
-export function Brand({ inverted = false, caption, className }: { inverted?: boolean; caption?: string; className?: string }) {
+export function Brand({ inverted = false, caption, className, largeWordmark = false }: { inverted?: boolean; caption?: string; className?: string; largeWordmark?: boolean }) {
   return <span className={cn("flex items-center gap-3", className)}>
     <LogoMark inverted={inverted} />
     <span className="leading-none">
-      <span className={cn("block text-[1.15rem] font-semibold tracking-[-0.03em]", inverted ? "text-white" : "text-slate-900")}>We<span className={inverted ? "text-[#C4B5FD]" : "text-brand-600"}>Hire</span></span>
+      <span className={cn("block tracking-[-0.03em]", largeWordmark ? "text-[1.6445rem] font-bold" : "text-[1.15rem] font-semibold", inverted ? "text-white" : "text-slate-900")}>We<span className={inverted ? "text-[#C4B5FD]" : "text-brand-600"}>Hire</span></span>
       {caption && <span className={cn("mt-1 block text-[0.62rem] font-medium uppercase tracking-[0.18em]", inverted ? "text-white/55" : "text-slate-500")}>{caption}</span>}
     </span>
   </span>;

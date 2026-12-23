@@ -14,6 +14,7 @@ from app.api.routes.assistant import router as assistant_router
 from app.api.routes.drafting import router as drafting_router
 from app.api.routes.library import router as library_router
 from app.api.routes.review import router as review_router
+from app.api.routes.interviews import router as interviews_router
 from app.api.routes.pipeline import router as pipeline_router
 from app.api.routes.matching import router as matching_router
 from app.api.routes.eligibility import router as eligibility_router
@@ -83,6 +84,7 @@ app.include_router(eligibility_router)
 app.include_router(matching_router)
 app.include_router(pipeline_router)
 app.include_router(review_router)
+app.include_router(interviews_router)
 app.include_router(library_router)
 app.include_router(assistant_router)
 app.include_router(candidate_discovery_router)
@@ -94,6 +96,10 @@ app.include_router(photo_router)
 
 @app.exception_handler(RequestValidationError)
 async def safe_validation_error(request: Request, exc: RequestValidationError):
+    if "/interviews" in request.url.path:
+        # Interview forms: say which rule failed (our own messages, never the typed value).
+        reasons = [e["msg"].removeprefix("Value error, ") for e in exc.errors() if e.get("type") == "value_error"]
+        return JSONResponse({"detail": reasons[0] if reasons else "Check the interview details and try again."}, status_code=422)
     if request.url.path.startswith(("/auth/", "/admin/", "/setup/", "/staff/vacancies", "/staff/jobs", "/applications/", "/candidate/", "/staff/applications/", "/staff/documents", "/staff/candidate-evidence", "/staff/assistant", "/staff/dashboard", "/assessment-invite")):
         return JSONResponse({"detail": "Invalid request data"}, status_code=422)
     return await request_validation_exception_handler(request, exc)

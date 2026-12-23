@@ -4,7 +4,7 @@ import { ArrowRight, Check, FileUp, KeyRound, Mail, ShieldCheck, UserRound } fro
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useState, type SubmitEvent } from "react";
-import { AuthShell } from "@/components/auth-shell";
+import { AccountShell } from "@/components/auth-shell";
 import { Badge } from "@/components/ui/feedback";
 import { FormMessage, PasswordField, SubmitButton, TextField } from "@/components/ui/form";
 import { ease } from "@/components/ui/motion";
@@ -48,8 +48,8 @@ export default function CandidateSignUp() {
 
   const matches = confirm.length > 0 && password === confirm;
 
-  return <AuthShell
-    theme="candidate"
+  return <AccountShell
+    page="sign-up"
     caption="Candidate access"
     eyebrow="Candidate access"
     headline="Your next chapter starts with you."
@@ -61,20 +61,20 @@ export default function CandidateSignUp() {
       { icon: <ShieldCheck />, title: "Private to you", text: "Your account does not provide access to other candidates’ information." },
     ]}
   >
-    <Badge tone="brand">For candidates</Badge>
+    <div className="text-center"><Badge tone="brand">For candidates</Badge></div>
     <AnimatePresence mode="wait" initial={false}>
       {complete ? <motion.div key="complete" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease }}>
         <motion.span aria-hidden initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 380, damping: 18, delay: 0.1 }} className="mt-6 grid size-14 place-items-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
           <Check className="size-7" strokeWidth={2.5} />
         </motion.span>
         <div role="status">
-          <h2 className="mt-5 text-[1.75rem] font-semibold leading-tight tracking-tight text-slate-900">Registration request received</h2>
+          <h1 className="mt-3 text-center text-3xl font-semibold leading-tight tracking-tight text-slate-900">Registration request received</h1>
           <p className="mt-3 text-sm leading-7 text-slate-600">Try signing in with your details. If you already have an account, use its existing password or contact your WeHire administrator for help.</p>
         </div>
-        <Link href="/sign-in" className={buttonClass({ size: "lg", className: "mt-7 w-full" })}>Continue to sign in<ArrowRight aria-hidden /></Link>
+        <Link href="/sign-in" className={buttonClass({ size: "lg", className: "mt-7 w-full" })}>Continue to sign in<ArrowRight data-button-icon aria-hidden /></Link>
       </motion.div> : <motion.div key="form" exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
-        <h2 className="mt-5 text-[1.75rem] font-semibold leading-tight tracking-tight text-slate-900">Create your candidate account</h2>
-        <p className="mt-1.5 text-sm leading-6 text-slate-500">Already registered? <Link href="/sign-in" className="rounded font-semibold text-brand-700 underline-offset-4 hover:underline">Sign in</Link></p>
+        <h1 className="mt-3 text-center text-3xl font-semibold leading-tight tracking-tight text-slate-900">Create your candidate account</h1>
+        <p className="mt-1.5 text-center text-sm leading-6 text-slate-500">Already registered? <Link href="/sign-in" className="rounded font-semibold text-brand-700 underline-offset-4 hover:underline">Sign in</Link></p>
         <form method="post" onSubmit={submit} className="mt-7 space-y-5" aria-busy={pending}>
           <ProfileFields disabled={pending} />
           <TextField name="email" type="email" label="Email" icon={<Mail />} required maxLength={254} autoComplete="username" placeholder="you@example.com" disabled={pending} />
@@ -92,10 +92,10 @@ export default function CandidateSignUp() {
             hint={confirm.length > 0 && <span aria-live="polite" className={cn("inline-flex items-center gap-1.5", matches ? "text-emerald-700" : "text-slate-500")}>{matches ? <><Check aria-hidden className="size-3.5" />Passwords match</> : "Passwords do not match yet"}</span>}
           />
           <FormMessage message={error} />
-          <SubmitButton pending={pending} pendingLabel="Submitting…">Create candidate account<ArrowRight aria-hidden /></SubmitButton>
+          <SubmitButton pending={pending} pendingLabel="Submitting…">Create candidate account<ArrowRight data-button-icon aria-hidden /></SubmitButton>
         </form>
         <p className="mt-6 border-t border-slate-100 pt-5 text-xs leading-6 text-slate-500">This registration is for candidates. Staff accounts and permissions are managed by your company administrator.</p>
       </motion.div>}
     </AnimatePresence>
-  </AuthShell>;
+  </AccountShell>;
 }

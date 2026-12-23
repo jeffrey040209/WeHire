@@ -95,3 +95,5 @@ __all__ = [
 from app.models.discovery import CandidateDiscoveryRun, CandidateDiscoveryResult
 
 from app.models.notifications import StaffNotificationState
+
+from app.models.interview import Interview, GoogleConnection, StaffSignature  # noqa: E402,F401

@@ -1,0 +1,133 @@
+.account-access-layout {
+  --surface: #f5f2f5;
+  --account-access-background: radial-gradient(ellipse at 20% 8%, rgb(153 123 225 / 10%), transparent 52%), var(--surface);
+}
+
+.account-access-page {
+  --light-edge: #fff;
+  --shade: rgb(53 34 74 / 15%);
+  --well: #eeebef;
+  --inset: inset 2px 3px 6px var(--shade), inset -2px -3px 5px var(--light-edge);
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  color: var(--color-slate-900);
+  background: var(--account-access-background);
+}
+
+[data-mode="dark"] .account-access-layout {
+  --surface: #25232a;
+  background: var(--account-access-background);
+}
+
+[data-mode="dark"] .account-access-layout .feature-panel,
+[data-mode="dark"] .account-access-page {
+  background: transparent;
+}
+
+[data-mode="dark"] .account-access-layout .story-warm-glow {
+  display: none;
+}
+
+[data-mode="dark"] .account-access-page {
+  --light-edge: rgb(255 255 255 / 6%);
+  --shade: rgb(0 0 0 / 42%);
+  --well: #211f25;
+}
+
+@media (min-width: 64rem) {
+  [data-mode="dark"] .account-access-layout {
+    --account-access-background: radial-gradient(ellipse at 50% 8%, rgb(153 123 225 / 10%), transparent 65%), var(--surface);
+  }
+}
+
+.account-access-card, .account-access-about {
+  width: min(29rem, calc(100% - 2rem));
+  margin-inline: auto;
+}
+
+.account-access-card {
+  margin-top: auto;
+  padding: clamp(1.25rem, 5vw, 2.25rem);
+  border: 1px solid var(--light-edge);
+  border-radius: 2.25rem;
+  background: var(--surface);
+  box-shadow: 12px 17px 36px var(--shade), -7px -7px 22px var(--light-edge);
+}
+
+@media (min-width: 64rem) {
+  .account-access-card { margin-bottom: auto; }
+  .account-access-page { padding-bottom: 2rem; }
+}
+
+.account-access-switcher {
+  display: flex;
+  width: min(100%, 15rem);
+  margin-inline: auto;
+  padding: 4px;
+  border-radius: 2rem;
+  background: var(--well);
+  box-shadow: var(--inset);
+}
+
+.account-access-switcher a {
+  flex: 1;
+  padding: .65rem .5rem;
+  border-radius: inherit;
+  text-align: center;
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--color-slate-600);
+}
+
+.account-access-switcher a:hover { color: var(--color-brand-700); }
+
+.account-access-switcher a[aria-current="page"] {
+  color: var(--color-brand-700);
+  background: var(--surface);
+  box-shadow: 2px 3px 6px var(--shade), inset 0 1px 1px var(--light-edge);
+}
+
+.account-access-seal, .account-access-seal span {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.account-access-seal {
+  width: 5rem;
+  height: 5rem;
+  margin: 1.5rem auto 1rem;
+  background: var(--well);
+  box-shadow: var(--inset);
+}
+
+.account-access-seal span {
+  width: 3.75rem;
+  height: 3.75rem;
+  background: linear-gradient(145deg, #9b78f2, #653cc3 70%, #4d279b);
+  box-shadow: 2px 4px 8px var(--shade), inset 0 2px 2px rgb(255 255 255 / 35%);
+}
+
+.account-access-card form input {
+  background-color: var(--well);
+  box-shadow: var(--inset);
+}
+
+.account-access-card form input:focus-visible {
+  outline: 2px solid var(--color-brand-600);
+  outline-offset: 2px;
+}
+
+.account-access-about {
+  margin-block: 1.5rem auto;
+  padding: 0 1rem 2rem;
+  color: var(--color-slate-600);
+}
+
+.account-access-about summary {
+  width: fit-content;
+  margin-inline: auto;
+  cursor: pointer;
+  font-size: .8rem;
+}

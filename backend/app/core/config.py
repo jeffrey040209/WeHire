@@ -70,6 +70,21 @@ class Settings(BaseSettings):
     salary_min_sources: int = Field(default=2, ge=2, le=5)
     salary_research_fresh_days: int = Field(default=30, ge=1, le=90)
 
+    # Google Workspace connection for interview emails and calendar events (an Internal OAuth app).
+    # GOOGLE_REDIRECT_URI is the callback the browser returns to, e.g. http://localhost:3012/api/staff/google/callback.
+    # GOOGLE_TOKEN_KEY encrypts the stored refresh tokens: any long random string (openssl rand -base64 32).
+    google_client_id: str = Field(default="", max_length=300)
+    google_client_secret: SecretStr | None = None
+    google_redirect_uri: str = Field(default="", max_length=500)
+    google_token_key: SecretStr | None = None
+    # Optional company name in interview email subjects.
+    interview_company_name: str = Field(default="", max_length=120)
+
+    @property
+    def google_configured(self) -> bool:
+        return bool(self.google_client_id and self.google_redirect_uri and self.google_client_secret
+            and self.google_client_secret.get_secret_value() and self.google_token_key and self.google_token_key.get_secret_value())
+
     local_model_base_url: str = "http://127.0.0.1:8020"
     local_model_api_key: SecretStr | None = None
     local_model_timeout_seconds: int = Field(default=90, ge=1, le=300)

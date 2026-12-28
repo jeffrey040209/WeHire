@@ -4,7 +4,10 @@ from datetime import datetime, time, timedelta, UTC
 from zoneinfo import ZoneInfo
 from app.core.security import role_names
 from app.crud import dashboard as store, jobs as job_store
-from app.services import jobs
+from app.crud.interviews import candidate
+from app.services import interview_feedback, jobs
+
+UPCOMING_DAYS = 7
 
 ZONE = ZoneInfo("Asia/Kuala_Lumpur")
 
@@ -37,8 +40,11 @@ def metrics(db, user_id, request):
     low = datetime.combine(start, time.min, ZONE).astimezone(UTC)
     high = datetime.combine(end + timedelta(days=1), time.min, ZONE).astimezone(UTC)
     result = store.metrics(db, user_id, low, high, request.vacancy_id)
+    now = datetime.now(UTC)
     return {
         **result,
+        "funnel": funnel(db, user_id, low, high, request.vacancy_id, result["applications"], now),
+        "upcoming": upcoming(db, user_id, request.vacancy_id, now),
         "start_date": str(start),
         "end_date": str(end),
         "timezone": "Asia/Kuala_Lumpur",
@@ -46,3 +52,52 @@ def metrics(db, user_id, request):
         "by_vacancy_limit": 12,
         "generated_at": datetime.now(UTC).isoformat(),
     }
+
+
+def _aware(value):
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def _ends(row):
+    return _aware(row.starts_at) + timedelta(minutes=row.duration_minutes)
+
+
+def funnel(db, user_id, low, high, identifier, applications, now):
+    """How far the period's applications got. Each step counts applications that reached it, so a candidate rejected
+    after an interview still counts as shortlisted and interviewed. Feedback is complete when everyone on the panel
+    of every held interview has submitted."""
+    shortlisted, rows = store.funnel_rows(db, user_id, low, high, identifier)
+    scheduled = {row.application_id for row in rows}
+    held_rows = [row for row in rows if _ends(row) <= now]
+    progress = interview_feedback.progress(db, held_rows)
+    held, outstanding = set(), set()
+    for row in held_rows:
+        held.add(row.application_id)
+        done = progress.get(row.id, {})
+        if not done.get("total") or done.get("submitted", 0) < done["total"]:
+            outstanding.add(row.application_id)
+    return [
+        {"key": "applications", "label": "Applications", "count": applications},
+        {"key": "shortlisted", "label": "Shortlisted", "count": len(shortlisted | scheduled)},
+        {"key": "scheduled", "label": "Interview scheduled", "count": len(scheduled)},
+        {"key": "held", "label": "Interview held", "count": len(held)},
+        {"key": "feedback", "label": "Feedback complete", "count": len(held - outstanding)},
+    ]
+
+
+def upcoming(db, user_id, identifier, now):
+    """Interviews still to come, or under way, in the next week, for the dashboard's Next interview card."""
+    # The longest interview is 8 hours, so one that started earlier than that has ended.
+    rows = store.upcoming(db, user_id, now - timedelta(hours=8), now + timedelta(days=UPCOMING_DAYS), identifier)
+    items = []
+    for row, application, vacancy in rows:
+        if _ends(row) <= now:
+            continue
+        name, _, _ = candidate(db, application)
+        items.append({"id": row.id, "application_id": row.application_id, "vacancy_id": vacancy.id,
+            "vacancy_title": vacancy.title, "candidate_name": name, "round_name": row.round_name,
+            "starts_at": _aware(row.starts_at).isoformat(), "duration_minutes": row.duration_minutes,
+            "mode": row.mode, "meeting_link": row.meeting_link, "location": row.location,
+            "invite_sent": row.pending_email != "invite",
+            "documents": {"needed": len(row.documents or []), "received": row.documents_received_at is not None}})
+    return items

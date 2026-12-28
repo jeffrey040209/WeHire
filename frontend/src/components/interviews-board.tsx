@@ -2,10 +2,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { CalendarClock, Check, Copy, MapPin, NotebookPen, Video } from "lucide-react";
+import { CalendarClock, Check, Copy, MapPin, Video } from "lucide-react";
 import { Alert, Skeleton, Spinner } from "@/components/ui/feedback";
 import { useConfirm } from "@/components/ui/dialog";
 import { useCenterNotice, type CenterMessage } from "@/components/ui/center-notice";
+import { FormMark, SheetMark } from "@/components/ui/form-mark";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 import { whatsappNumber } from "@/components/ui/phone-link";
 import { GoogleConnect } from "@/components/interview-panel";
@@ -14,11 +15,12 @@ import { copyFormatted, emailLabels, interviewApi, type GoogleStatus, type Inter
 import { adminRequest as request } from "@/lib/admin-api";
 import { WhatsAppMark } from "@/components/ui/social-mark";
 
-type Row = Interview & { candidate: { name: string; email: string | null; phone: string | null }; vacancy: { id: number; title: string; status: string } };
+type Row = Interview & { candidate: { name: string; email: string | null; phone: string | null }; vacancy: { id: number; title: string; status: string };
+  feedback?: { form: boolean; submitted: number; total: number } | null };
 type Listing = { items: Row[]; google: GoogleStatus };
 type Tone = "brand" | "amber" | "red";
 /** stub: the three lines on the coloured date stub, e.g. ["TOMORROW", "23", "10:00"]. */
-type Task = { row: Row; tone: Tone; title: string; detail: string; kind: "email" | "documents" | "soon"; rank: number; stub: [string, string, string] };
+type Task = { row: Row; tone: Tone; title: string; detail: string; kind: "email" | "documents" | "soon" | "feedback"; rank: number; stub: [string, string, string] };
 
 const flags: Record<string, { tone: "success" | "warning" | "info" | "danger"; text: string }> = {
   connected: { tone: "success", text: "Google connected. Interview emails can now be sent from your Gmail, with calendar events and Meet links." },
@@ -50,7 +52,8 @@ const reviewHref = (row: Row) => `/staff/resumes?vacancy_id=${row.vacancy_id}&ap
 const isMeet = (link: string) => /^https:\/\/meet\.google\.com\//i.test(link);
 const nameOf = (row: Row) => row.candidate.name || `Application ${row.application_id}`;
 
-/** What HR has to do next, most urgent first: emails to send, overdue documents, interviews today or tomorrow. */
+/** What HR has to do next, most urgent first: emails to send, overdue documents, interviews today or tomorrow, then
+ * held interviews whose feedback is not all in (until the hiring decision, which comes later). */
 function tasksFor(rows: Row[]): Task[] {
   const today = malaysiaToday(), tomorrow = addDays(today, 1);
   const tasks: Task[] = [];
@@ -68,6 +71,12 @@ function tasksFor(rows: Row[]): Task[] {
       tasks.push({ row, tone: "amber", kind: "soon", rank: 2, title: day === today ? "Interview today" : "Interview tomorrow",
         stub: stubFor(row.starts_local, day === today ? "TODAY" : "TOMORROW"),
         detail: `${row.vacancy.title} · ${docsOpen ? "documents not received" : row.round_name}` });
+    } else if (row.status === "scheduled" && row.state === "held" && row.vacancy.status !== "archived" && row.feedback && row.feedback.total > 0
+      && row.feedback.submitted < row.feedback.total) {
+      const fb = row.feedback;
+      tasks.push({ row, tone: "brand", kind: "feedback", rank: 3, title: fb.form ? "Feedback to collect" : "Choose the feedback form",
+        stub: stubFor(row.starts_local, "HELD", MONTHS[Number(day.slice(5, 7)) - 1].toUpperCase()),
+        detail: `${row.round_name} · ${row.vacancy.title} · ${fb.form ? `${fb.submitted} of ${fb.total} submitted` : "not started"}` });
     }
   }
   return tasks.sort((a, b) => a.rank - b.rank || a.row.starts_at.localeCompare(b.row.starts_at));
@@ -163,6 +172,8 @@ function TaskCard({ task, google, onDone, onNotice }: { task: Task; google: Goog
           {phone && <a href={`https://wa.me/${phone}`} target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: "secondary", size: "sm" })}><WhatsAppMark />WhatsApp</a>}
           <DocumentsButton row={row} onDone={onDone} />
         </>}
+        {task.kind === "feedback" && <Link href={`/staff/interviews/${row.id}/feedback`} className={buttonClass({ variant: "secondary", size: "sm" })}>
+          <FormMark />{row.feedback?.form ? "Open feedback" : "Choose form"}</Link>}
         {task.kind === "soon" && <>
           {row.mode === "online" && row.meeting_link
             ? <a href={row.meeting_link} target="_blank" rel="noreferrer" className={buttonClass({ variant: "secondary", size: "sm" })}>{isMeet(row.meeting_link) ? <><GoogleMeetMark />Join Meet</> : <><Video data-button-icon aria-hidden />Join meeting</>}</a>
@@ -174,18 +185,32 @@ function TaskCard({ task, google, onDone, onNotice }: { task: Task; google: Goog
   </li>;
 }
 
+function feedbackLabel(row: Row) {
+  const fb = row.feedback;
+  return fb && fb.submitted > 0 && fb.submitted < fb.total ? `Feedback ${fb.submitted}/${fb.total}` : "Feedback";
+}
+
+function feedbackTitle(row: Row) {
+  const fb = row.feedback;
+  if (!fb || !fb.total) return "No interviewers on this interview";
+  if (!fb.form) return "Feedback form not chosen yet";
+  return `${fb.submitted} of ${fb.total} interviewer${fb.total === 1 ? "" : "s"} submitted feedback`;
+}
+
 /** Invite → Documents → Interview → Feedback, with the step the interview is waiting on highlighted. */
 function Progress({ row }: { row: Row }) {
   const held = row.state === "held";
+  const feedbackDone = !!row.feedback && row.feedback.total > 0 && row.feedback.submitted >= row.feedback.total;
   const steps = [
     { label: "Invite", done: !!row.invite_sent_at && row.pending_email !== "reschedule", title: row.pending_email === "reschedule" ? "Updated time not sent yet" : undefined },
     { label: "Documents", done: !row.documents.length || !!row.documents_received_at, title: row.documents.length ? undefined : "No documents requested" },
     { label: "Interview", done: held },
-    { label: "Feedback", done: false },
+    { label: feedbackLabel(row), done: feedbackDone, title: feedbackTitle(row) },
   ];
   const current = steps.findIndex(s => !s.done);
   return <ol aria-label="Progress" className="flex min-w-0 items-center">{steps.map((step, i) => {
-    const now = i === current && i < 3;
+    // Feedback is only waited on once the interview is over.
+    const now = i === current && (i < 3 || held);
     return <li key={step.label} title={step.title} className="flex min-w-0 flex-1 items-center last:flex-none">
       <span className={cn("flex shrink-0 items-center gap-1.5 text-[11.5px] font-semibold", step.done ? "text-emerald-700 dark:text-emerald-300" : now ? "text-brand-700 dark:text-[#cfc6ff]" : "text-slate-400 dark:text-white/35")}>
         <span aria-hidden className={cn("grid size-[18px] place-items-center rounded-full text-[10px]", step.done ? "bg-emerald-600 text-white" : now ? "bg-brand-600 text-white ring-4 ring-brand-100 dark:bg-[#a594ff] dark:text-[#1c1b21] dark:ring-[#a594ff]/20" : "bg-slate-100 text-slate-400 dark:bg-white/10")}>
@@ -274,7 +299,7 @@ export function InterviewsBoard() {
                 {tasks.length > SHOWN && <button type="button" aria-expanded={allTasks} onClick={() => setAllTasks(v => !v)} className={buttonClass({ variant: "ghost", size: "sm", className: "mt-2" })}>
                   {allTasks ? "Show fewer" : `Show all ${tasks.length}`}</button>}
               </>
-              : <p className="rounded-2xl bg-white/50 px-4 py-3 text-sm text-slate-500 ring-1 ring-inset ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">Nothing needs your attention. Emails are sent and documents are in.</p>}
+              : <p className="rounded-2xl bg-white/50 px-4 py-3 text-sm text-slate-500 ring-1 ring-inset ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">Nothing needs your attention. Emails are sent, documents are in and feedback is collected.</p>}
           </div>
           <div>
             <div role="tablist" aria-label="Interview list" className="mb-1 flex flex-wrap gap-1.5">
@@ -306,7 +331,8 @@ export function InterviewsBoard() {
                           ? <p className="text-xs text-slate-500">Cancelled{row.cancelled_at ? ` on ${row.cancelled_at.slice(0, 10).split("-").reverse().join("/")}` : ""}{row.pending_email === "cancel" ? " · cancellation email not sent" : ""}</p>
                           : <Progress row={row} />}
                         <div className="flex gap-1.5 justify-self-start md:justify-self-end">
-                          {row.status === "scheduled" && <Link href={`/staff/interviews/${row.id}/prep`} className={buttonClass({ variant: "lavender", size: "sm" })}><NotebookPen data-button-icon aria-hidden />Prep sheet</Link>}
+                          {row.status === "scheduled" && <Link href={`/staff/interviews/${row.id}/prep`} className={buttonClass({ variant: "lavender", size: "sm" })}><SheetMark />Prep sheet</Link>}
+                          {row.status === "scheduled" && <Link href={`/staff/interviews/${row.id}/feedback`} className={buttonClass({ variant: "lavender", size: "sm" })}><FormMark />Feedback</Link>}
                           <Link href={reviewHref(row)} className={buttonClass({ variant: "secondary", size: "sm" })}>Open</Link>
                         </div>
                       </li>;

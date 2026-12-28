@@ -96,10 +96,10 @@ class InterviewPrep(SoftDeleteMixin, Base):
 
 
 class InterviewCompetencies(SoftDeleteMixin, Base):
-    """What the HR / culture interview rates for one vacancy, kept apart from the resume scorecard.
+    """What the behavioural interview rates for one vacancy, kept apart from the resume scorecard.
 
     competencies: [{"key", "name", "description", "question"}]: copied from the company defaults, edited per
-    vacancy; the HR / culture feedback form rates these. Keys stay the same when a competency is renamed, so
+    vacancy; the behavioural feedback form rates these. Keys stay the same when a competency is renamed, so
     feedback keeps pointing at it. Any edit sets status back to draft until staff approve it again. technical held
     AI-drafted technical criteria, which the question bank replaced; old values are kept only to label questions
     written from them.
@@ -147,3 +147,61 @@ class InterviewQuestionBank(SoftDeleteMixin, Base):
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     # The language of this level's coding question ("" lets the AI choose one the role uses).
     coding_language: Mapped[str] = mapped_column(Text, default="", server_default="")
+
+
+class InterviewFeedbackForm(SoftDeleteMixin, Base):
+    """What one interview's feedback rates, fixed when staff choose it so every interviewer rates the same list.
+
+    kind: technical (the question bank of the candidate's level), hr (the approved behavioural competencies) or
+    both. items: [{"section": "technical" | "hr", "key", "title", "question", "type", "description", "answer",
+    "solution", "points": [...], "levels": [4 texts, or none], "red_flags": [...], "follow_ups": [...]}], copied from
+    the bank and the competencies so later edits there leave the form as rated. level is the candidate's level
+    ("" on a one-level role).
+    """
+    __tablename__ = "interview_feedback_forms"
+    __table_args__ = (CheckConstraint("kind IN ('technical', 'hr', 'both')", name="feedback_form_kind"),)
+    id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
+    interview_id: Mapped[int] = mapped_column(ForeignKey("interviews.id", ondelete="RESTRICT"), unique=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    level: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    items: Mapped[list] = mapped_column(JSONType)
+    chosen_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+
+
+class InterviewFeedback(SoftDeleteMixin, Base):
+    """One interviewer's feedback on one interview, and the personal link that lets them fill it in without a login.
+
+    interviewer_key is the interviewer's email in lower case, or "name:" and their name when the interview has no
+    email for them; name, role and email are copied so the row still reads if the panel changes. answers: {item key:
+    {"rating": 1-4 or null, "skipped": bool, "heard": [key point indexes], "note"}}; skipped means the question was
+    not asked. via says who filled it in: the interviewer signed in (self), through the link (link), or staff for
+    them (hr, with entered_by_id). Only the link's SHA-256 is kept, so a lost link is replaced, never shown again.
+    """
+    __tablename__ = "interview_feedback"
+    __table_args__ = (
+        UniqueConstraint("interview_id", "interviewer_key", name="uq_interview_feedback_interviewer"),
+        CheckConstraint("status IN ('draft', 'submitted')", name="feedback_status"),
+        CheckConstraint("recommendation IS NULL OR recommendation IN ('strong_no', 'no', 'yes', 'strong_yes')",
+                        name="feedback_recommendation"),
+        CheckConstraint("via IS NULL OR via IN ('self', 'link', 'hr')", name="feedback_via"),
+    )
+    id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
+    interview_id: Mapped[int] = mapped_column(ForeignKey("interviews.id", ondelete="RESTRICT"), index=True)
+    interviewer_key: Mapped[str] = mapped_column(String(320))
+    interviewer_name: Mapped[str] = mapped_column(String(80))
+    interviewer_role: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    interviewer_email: Mapped[str | None] = mapped_column(String(254))
+    answers: Mapped[dict] = mapped_column(JSONType)
+    recommendation: Mapped[str | None] = mapped_column(String(16))
+    summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
+    revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    via: Mapped[str | None] = mapped_column(String(8))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    entered_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    link_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    link_created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    link_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=899)
+    link_revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=900)
+    link_emailed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=901)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=902)

@@ -1,0 +1,90 @@
+import { adminRequest as request } from "@/lib/admin-api";
+import { API_URL } from "@/lib/api";
+import type { GoogleStatus, Interview } from "@/lib/interviews";
+
+export type FormKind = "technical" | "hr" | "both";
+export type Recommendation = "strong_no" | "no" | "yes" | "strong_yes";
+
+/** One row of the score sheet: a technical question (key starts with t) or a behavioural competency (h). levels is
+ * four texts for ratings 1 to 4, or empty. */
+export type FeedbackItem = {
+  section: "technical" | "hr"; key: string; title: string; question: string; type: string; description: string;
+  answer: string; solution: string; points: string[]; levels: string[]; red_flags: string[]; follow_ups: string[];
+};
+export type FeedbackForm = { kind: FormKind; level: string; items: FeedbackItem[] };
+
+/** skipped: the question was not asked. heard: indexes of the key points the candidate covered. */
+export type Answer = { rating: number | null; skipped: boolean; heard: number[]; note: string };
+export type Feedback = {
+  answers: Record<string, Answer>; recommendation: Recommendation | null; summary: string; revision: number;
+  status: "draft" | "submitted";
+};
+
+export type LinkState = { state: "none" | "active" | "expired" | "revoked"; expires: string | null; emailed: string | null };
+export type PanelMember = {
+  key: string; name: string; role: string; email: string | null; removed: boolean; is_me: boolean;
+  status: "not_started" | "draft" | "submitted"; via: "self" | "link" | "hr" | null; entered_by: string | null;
+  submitted_at: string | null; updated_at: string | null; link: LinkState;
+  /** visible: the signed-in user may see this feedback; feedback is null when they may not. */
+  visible: boolean; can_edit: boolean; feedback: Feedback | null;
+};
+type Choice = { count: number; reason: string | null };
+export type FeedbackView = {
+  interview: Interview;
+  candidate: { name: string; application_id: number };
+  role: { title: string };
+  form: FeedbackForm | null;
+  choices: { suggested: FormKind | null; level: string; technical: Choice; hr: Choice } | null;
+  can_change_form: boolean;
+  open: boolean; opens_at: string;
+  panel: PanelMember[]; me: string | null; hidden: number; can_manage: boolean;
+  google: GoogleStatus;
+};
+
+export type FeedbackEdit = { revision: number; answers: Record<string, Answer>; recommendation: Recommendation | null; summary: string; submit: boolean };
+
+const base = (interviewId: number) => `/staff/interviews/${interviewId}/feedback`;
+
+export const feedbackApi = {
+  get: (interviewId: number) => request<FeedbackView>(base(interviewId)),
+  chooseForm: (interviewId: number, kind: FormKind) => request<FeedbackView>(`${base(interviewId)}/form`, "PUT", { kind }),
+  save: (interviewId: number, interviewer: string, body: FeedbackEdit) => request<FeedbackView>(base(interviewId), "PUT", { interviewer, ...body }),
+  createLink: (interviewId: number, interviewer: string) =>
+    request<{ path: string; expires: string; feedback: FeedbackView }>(`${base(interviewId)}/link`, "POST", { interviewer }),
+  emailLink: (interviewId: number, interviewer: string) =>
+    request<{ sent_to: string; sent_from: string; feedback: FeedbackView }>(`${base(interviewId)}/link/email`, "POST", { interviewer }),
+  revokeLink: (interviewId: number, interviewer: string) => request<FeedbackView>(`${base(interviewId)}/link/revoke`, "POST", { interviewer }),
+};
+
+/** What an interviewer without a login sees through their personal link: no contact details, no one else's feedback. */
+export type PublicFeedbackView = {
+  interviewer: { name: string; role: string };
+  candidate: { name: string };
+  role: { title: string };
+  interview: { round_name: string; starts_display: string; duration_minutes: number };
+  open: boolean; form: FeedbackForm | null; feedback: Feedback; submitted_at: string | null; expires: string | null; can_edit: boolean;
+};
+
+/** Calls made with the personal link: the token travels in a header, never a cookie, and scopes every call. */
+export async function linkRequest<T>(token: string, method: "GET" | "PUT" = "GET", body?: unknown): Promise<T> {
+  const headers = new Headers({ "X-Feedback-Link": token, Accept: "application/json" });
+  if (body !== undefined) headers.set("Content-Type", "application/json");
+  const response = await fetch(`${API_URL}/interview-feedback`, {
+    method, headers, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data === null) {
+    throw new Error(typeof data?.detail === "string" ? data.detail : "The feedback form could not be loaded. Try again shortly.");
+  }
+  return data as T;
+}
+
+export const RECOMMENDATIONS: { value: Recommendation; label: string }[] = [
+  { value: "strong_no", label: "Strong no" }, { value: "no", label: "No" }, { value: "yes", label: "Yes" }, { value: "strong_yes", label: "Strong yes" },
+];
+
+/** What a rating means for a competency, which has no answer levels of its own. */
+export const COMPETENCY_LEVELS = ["Not shown", "Partly shown", "Shown well", "Strong, clear examples"];
+
+export const emptyAnswer = (): Answer => ({ rating: null, skipped: false, heard: [], note: "" });

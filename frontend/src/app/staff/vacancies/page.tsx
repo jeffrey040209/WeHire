@@ -21,9 +21,9 @@ async function ProtectedVacancies({ searchParams }: { searchParams: Promise<{ id
   const user: Identity = await response.json();
   if (!user.roles.some(r => ["hr", "hiring_manager"].includes(r))) redirect("/access-denied");
   const { id } = await searchParams;
-  return <VacancyWorkspace user={user} initialId={id && /^\d+$/.test(id) ? Number(id) : null} />;
+  return <VacancyWorkspace initialId={id && /^\d+$/.test(id) ? Number(id) : null} />;
 }
 
 export default function VacanciesPage(props: { searchParams: Promise<{ id?: string }> }) {
-  return <Suspense fallback={<PageSkeleton label="Loading vacancies…" />}><ProtectedVacancies {...props} /></Suspense>;
+  return <Suspense fallback={<PageSkeleton label="Loading vacancies…" variant="staff" />}><ProtectedVacancies {...props} /></Suspense>;
 }

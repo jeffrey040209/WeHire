@@ -19,7 +19,6 @@ from app.crud import jobs as job_store, vacancies as vacancy_store
 from app.models import InterviewQuestionBank
 from app.schemas.interview_questions import MAX_LANGUAGE, MAX_QUESTIONS, Question, QuestionsResult, QuestionsSnapshot, SnapshotCriterion
 from app.services import audit, interview_competencies as setup, jobs
-from app.services.interview_competencies import InterviewSetupError
 
 TASK = "interview.questions"
 RUNNING = {"queued", "running"}
@@ -108,6 +107,19 @@ def for_prep(db, vacancy_id):
     return out
 
 
+def for_feedback(db, vacancy_id, level):
+    """(level, questions) for an interview feedback form: the questions of the candidate's level, or of the only
+    level when the role has one; (None, []) when the level is unknown on a role with several."""
+    levels, card = _levels(db, vacancy_id)
+    chosen = level if level in levels else levels[0] if len(levels) == 1 else None
+    if chosen is None:
+        return None, []
+    bank = _bank(db, vacancy_id, chosen)
+    legacy = setup.legacy_names(card)
+    return chosen, [_question(q, legacy) for q in (bank.questions if bank and bank.deleted_at is None else None) or []
+                    if q.get("question") and q.get("key")]
+
+
 # ---------- staff edits ----------
 
 def save(db, auth, vacancy_id, payload):
@@ -115,16 +127,16 @@ def save(db, auth, vacancy_id, payload):
     setup._writable(vacancy)
     levels, _ = _levels(db, vacancy.id)
     if payload.level not in levels:
-        raise InterviewSetupError(422, "This role does not have that level. Reload the page.")
+        raise setup.InterviewSetupError(422, "This role does not have that level. Reload the page.")
     bank = _bank(db, vacancy.id, payload.level, lock=True)
     if (bank.revision if bank else 0) != payload.revision:
-        raise InterviewSetupError(409, "Someone changed these questions since you opened them. Reload the page and try again.")
+        raise setup.InterviewSetupError(409, "Someone changed these questions since you opened them. Reload the page and try again.")
     if _running(db, bank):
-        raise InterviewSetupError(409, "Wait for the AI questions to finish, then edit them.")
+        raise setup.InterviewSetupError(409, "Wait for the AI questions to finish, then edit them.")
     questions = setup._keyed([q.model_dump(mode="json") for q in payload.questions])
     texts = [" ".join(q["question"].casefold().split()) for q in questions]
     if len(texts) != len(set(texts)):
-        raise InterviewSetupError(422, "The same question is in the list twice. Remove one of them.")
+        raise setup.InterviewSetupError(422, "The same question is in the list twice. Remove one of them.")
     if bank is None:
         bank = InterviewQuestionBank(vacancy_id=vacancy.id, level=payload.level, revision=0)
         db.add(bank)
@@ -145,12 +157,12 @@ def enqueue(db, auth, vacancy_id, payload, key=None):
     levels, _ = _levels(db, vacancy.id)
     config = setup._approved_configuration(db, vacancy.id)
     if config is None:
-        raise InterviewSetupError(409, "Approve the role configuration before writing questions.")
+        raise setup.InterviewSetupError(409, "Approve the role configuration before writing questions.")
     settings = get_settings()
     if not configured(settings):
-        raise InterviewSetupError(503, "AI is unavailable until the model is configured.")
+        raise setup.InterviewSetupError(503, "AI is unavailable until the model is configured.")
     if payload.level not in levels:
-        raise InterviewSetupError(422, "This role does not have that level. Reload the page.")
+        raise setup.InterviewSetupError(422, "This role does not have that level. Reload the page.")
     bank = _bank(db, vacancy.id, payload.level, lock=True)
     if _running(db, bank):
         return _view(db, vacancy)
@@ -174,7 +186,7 @@ def enqueue(db, auth, vacancy_id, payload, key=None):
         idempotency_hash=jobs.digest(f"interview-questions:{vacancy.id}:{payload.level}:{key or uuid4().hex}"),
         status="queued", attempts=0, max_attempts=min(settings.job_max_attempts, 2), available_at=job_store.clock(db)))
     if job.deleted_at is not None or job.task_type != TASK or job.payload != body:
-        raise InterviewSetupError(409, "That request key belongs to different work.")
+        raise setup.InterviewSetupError(409, "That request key belongs to different work.")
     bank.job_id = job.id
     if created:
         audit.job_event(db, job, "job.enqueued")

@@ -161,4 +161,12 @@
   .prep-sheet summary {
     cursor: default;
   }
+
+  /* Code samples print dark on light, like the rest of the page. */
+  .prep-sheet pre {
+    background: #f4f1fa !important;
+    border: 1px solid #d4ced9;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }

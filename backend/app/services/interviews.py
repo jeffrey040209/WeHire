@@ -13,6 +13,7 @@ from app.core.datetime_display import display_datetime
 from app.crud import documents as document_store, interviews as store
 from app.db.soft_delete import soft_delete
 from app.services import audit, documents, google_workspace as google, interview_email as mail, vacancies
+from app.services import interview_feedback  # imports this module back; used only inside functions
 
 ROLE_LABELS = {"hr": "HR", "hiring_manager": "Hiring Manager"}
 PLACE_FIELDS = ("starts_at", "duration_minutes", "mode", "meeting_link", "location")
@@ -387,11 +388,13 @@ def cancel(db, auth, interview_id, notify):
 def listing(db, auth):
     """Every interview on the user's vacancies, for the Interviews tab."""
     now = _now()
+    rows = store.listing(db, auth.user.id)
+    feedback = interview_feedback.progress(db, [row for row, _, _ in rows])
     items = []
-    for row, application, vacancy in store.listing(db, auth.user.id):
+    for row, application, vacancy in rows:
         name, email, phone = store.candidate(db, application)
         items.append({**view(db, row, auth, now), "candidate": {"name": name, "email": email, "phone": phone},
-            "vacancy": {"id": vacancy.id, "title": vacancy.title, "status": vacancy.status}})
+            "vacancy": {"id": vacancy.id, "title": vacancy.title, "status": vacancy.status}, "feedback": feedback.get(row.id)})
     return {"items": items, "google": google_status(db, auth), "timezone": str(mail.TIMEZONE)}
 
 

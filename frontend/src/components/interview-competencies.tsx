@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { CircleCheck, Plus, Save, Trash2 } from "lucide-react";
+import { Check, CircleCheck, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { autoTextareaClass, buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 import { levelLabel } from "@/lib/vacancies";
@@ -35,11 +35,11 @@ function problem(edit: CompetenciesEdit) {
   return "";
 }
 
-/** The vacancy's Interview tab: the technical interview questions per level, and the HR / culture competencies. */
+/** The vacancy's Interview tab: the technical interview questions per level, and the behavioural competencies. */
 export function InterviewPanel({ vacancyId }: { vacancyId: number }) {
   const [view, setView] = useState<CompetenciesView | null>(null);
   const [edit, setEdit] = useState<CompetenciesEdit | null>(null);
-  const [tab, setTab] = useState<"technical" | "culture">("technical");
+  const [tab, setTab] = useState<"technical" | "behavioural">("technical");
   const [picked, setPicked] = useState("");
   const [busy, setBusy] = useState<"" | "save" | "approve">("");
   const [error, setError] = useState("");
@@ -95,10 +95,10 @@ export function InterviewPanel({ vacancyId }: { vacancyId: number }) {
         <h2 className="text-[22px] font-semibold tracking-tight">Interview</h2>
         <p className={cn("mt-1 max-w-xl text-[13.5px] leading-5", muted)}>{tab === "technical"
           ? "Technical rounds use these questions. The AI writes them for each level from the job and the role's approved scorecard criteria."
-          : "HR and culture rounds rate these competencies. They are separate from the resume scorecard."}</p>
+          : "Behavioural rounds rate these competencies. They are separate from the resume scorecard."}</p>
       </div>
       <div role="tablist" aria-label="Interview type" className="inline-flex rounded-full bg-[#f1eef6] p-1 dark:bg-white/5">
-        {([["technical", "Technical", null], ["culture", "HR & culture", edit.competencies.length]] as const).map(([value, text, count]) =>
+        {([["technical", "Technical", null], ["behavioural", "Behavioural", edit.competencies.length]] as const).map(([value, text, count]) =>
           <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)} className={segment(tab === value)}>
             {text}{count !== null && <span className="rounded-full bg-[#f0ebff] px-1.5 text-[11px] text-[#4c2fb8] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">{count}</span>}</button>)}
       </div>
@@ -107,10 +107,10 @@ export function InterviewPanel({ vacancyId }: { vacancyId: number }) {
     {error && <Alert className="mt-4">{error}</Alert>}
 
     {tab === "technical" && <QuestionBankPanel key={level} vacancyId={vacancyId} level={level} lead={lead} />}
-    {tab === "culture" && <div className="mt-6 border-t border-[#e7e1f3] pt-6 dark:border-white/10" aria-label="HR and culture competencies">
+    {tab === "behavioural" && <div className="mt-6 border-t border-[#e7e1f3] pt-6 dark:border-white/10" aria-label="Behavioural competencies">
       <div className="flex flex-wrap items-start gap-3">
         <div className="mr-auto min-w-0">
-          <h3 className="flex flex-wrap items-center gap-2.5 text-base font-semibold tracking-tight">HR & culture competencies {statusBadge}</h3>
+          <h3 className="flex flex-wrap items-center gap-2.5 text-base font-semibold tracking-tight">Behavioural competencies {statusBadge}</h3>
           <p className={cn("mt-1 max-w-2xl text-[13px] leading-5", muted)}>Started from your company&apos;s default list in Administration. Changes here apply to this vacancy only. Each has what it means and a suggested question asking for a real past example. When you add one, start typing to pick from suggestions or write your own.</p>
           {competencySet.status === "approved" && <p className={cn("mt-1 text-xs", muted)}>Approved{competencySet.approved_by ? ` by ${competencySet.approved_by}` : ""}{competencySet.approved_at ? ` · ${competencySet.approved_at}` : ""}</p>}
         </div>
@@ -120,7 +120,7 @@ export function InterviewPanel({ vacancyId }: { vacancyId: number }) {
             {busy === "approve" ? <Spinner /> : <CircleCheck data-button-icon aria-hidden />}Approve competencies</button>}
         </div>}
       </div>
-      {competencySet.status === "draft" && !dirty && view.can_edit && <p className={cn("mt-3 text-xs", muted)}>Review the list, then approve. HR and culture interviews use it once it is approved; editing it later sets it back to draft.</p>}
+      {competencySet.status === "draft" && !dirty && view.can_edit && <p className={cn("mt-3 text-xs", muted)}>Review the list, then approve. Behavioural interviews use it once it is approved; editing it later sets it back to draft.</p>}
       {competenciesDirty && <p className="mt-3 text-xs font-medium text-amber-700 dark:text-[#f5c96a]" role="status">Unsaved changes. Save them before approving{competencySet.status === "approved" ? "; saving sets the list back to draft until it is approved again" : ""}.</p>}
       <CompetencyEditor items={edit.competencies} library={view.library} disabled={locked} editable={view.can_edit}
         onChange={competencies => change({ competencies })} />
@@ -128,36 +128,92 @@ export function InterviewPanel({ vacancyId }: { vacancyId: number }) {
   </section>;
 }
 
-/** Editable list of HR / culture competencies; also used for the company defaults in Administration. Typing a
- * name suggests competencies from the library, which fill in the meaning and question. */
+const ink = "text-[#17122b] dark:text-[#f4f1fa]";
+const iconButton = "grid size-9 place-items-center rounded-full text-[#5d5772] outline-none hover:bg-[#f3effe] hover:text-[#17122b] focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:opacity-50 dark:text-[#b9b2c8] dark:hover:bg-white/[0.06] dark:hover:text-white";
+
+/** Behavioural competencies as cards: name, what it means and the question to ask, read first and edited one card at a
+ * time. Also used for the company defaults in Administration. Typing a name suggests competencies from the library,
+ * and the suggestion chips add one in a tap. Edits change the list straight away; Done closes the card, Cancel puts it back. */
 export function CompetencyEditor({ items, library, disabled, editable = true, onChange, footer }: {
   items: Competency[]; library: LibraryCompetency[]; disabled: boolean; editable?: boolean; onChange: (next: Competency[]) => void; footer?: ReactNode;
 }) {
+  // Cards open for editing, with what each held when opened (null: added just now, so Cancel removes it).
+  const [open, setOpen] = useState<Record<string, Competency | null>>({});
   const [fresh, setFresh] = useState<string | null>(null);
+  const keyOf = (item: Competency, index: number) => item.key ?? `i${index}`;
   const set = (index: number, next: Competency) => onChange(items.map((c, i) => i === index ? next : c));
+  const close = (key: string) => setOpen(current => { const next = { ...current }; delete next[key]; return next; });
+  const used = new Set(items.map(c => c.name.trim().toLowerCase()));
+  const suggestions = library.filter(c => !used.has(c.name.toLowerCase())).slice(0, 6);
+  const room = editable && items.length < MAX_COMPETENCIES;
+
+  function add(from?: LibraryCompetency) {
+    const key = newKey();
+    onChange([...items, { key, name: from?.name ?? "", description: from?.description ?? "", question: from?.question ?? "" }]);
+    if (!from) { setOpen(current => ({ ...current, [key]: null })); setFresh(key); }
+  }
+  function cancel(index: number, key: string) {
+    const before = open[key];
+    onChange(before ? items.map((c, i) => i === index ? before : c) : items.filter((_, i) => i !== index));
+    close(key);
+  }
+
   return <>
-    <ol className="mt-5 space-y-3">{items.map((item, index) => <li key={item.key ?? index}
-      className="rounded-2xl border border-slate-200/80 p-4 dark:border-white/10">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1 space-y-2">
-          <NameField value={item.name} disabled={disabled} index={index} autoFocus={item.key === fresh}
-            options={library.filter(c => !items.some((other, i) => i !== index && other.name.trim().toLowerCase() === c.name.toLowerCase()))}
-            onChange={name => set(index, { ...item, name })}
-            onPick={picked => set(index, { ...item, name: picked.name, description: picked.description, question: picked.question })} />
-          <input aria-label={`Competency ${index + 1} meaning`} value={item.description} disabled={disabled} maxLength={600}
-            placeholder="What it means, in one line" onChange={e => set(index, { ...item, description: e.target.value })} className={field} />
+    <ol className="mt-5 grid gap-3.5 md:grid-cols-2">{items.map((item, index) => {
+      const key = keyOf(item, index);
+      // A card without a name stays open: there is nothing to show yet.
+      const editing = editable && (key in open || !item.name.trim());
+      return <li key={key} className={cn("min-w-0 rounded-[1.4rem] bg-white p-5 dark:bg-[#1d1b22]",
+        editing ? "shadow-[inset_0_0_0_2px_#5b3bd0] dark:shadow-[inset_0_0_0_2px_#a594ff]" : "ring-1 ring-inset ring-[#e7e1f3] dark:ring-white/10")}>
+        <div className="flex items-start gap-3">
+          <span aria-hidden className="grid size-[30px] shrink-0 place-items-center rounded-full bg-[#5b3bd0] text-[13px] font-bold text-white dark:bg-[#7b5cf0]">{index + 1}</span>
+          {editing
+            ? <div className="min-w-0 flex-1 space-y-3">
+                <div><span className={label}>Name</span>
+                  <NameField value={item.name} disabled={disabled} index={index} autoFocus={key === fresh}
+                    options={library.filter(c => !items.some((other, i) => i !== index && other.name.trim().toLowerCase() === c.name.toLowerCase()))}
+                    onChange={name => set(index, { ...item, name })}
+                    onPick={picked => set(index, { ...item, name: picked.name, description: picked.description, question: picked.question })} /></div>
+                <label className="block"><span className={label}>What it means</span>
+                  <textarea value={item.description} disabled={disabled} maxLength={600} rows={1} placeholder="What it means, in one line"
+                    onChange={e => set(index, { ...item, description: e.target.value })} className={autoTextareaClass} /></label>
+                <label className="block"><span className={label}>Suggested question</span>
+                  <textarea value={item.question} disabled={disabled} maxLength={400} rows={1} placeholder="Ask for a real past example: Tell me about a time…"
+                    onChange={e => set(index, { ...item, question: e.target.value })} className={autoTextareaClass} /></label>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button type="button" disabled={disabled || item.name.trim().length < 2} onClick={() => close(key)} className={buttonClass({ size: "sm" })}>
+                    <Check data-button-icon aria-hidden />Done</button>
+                  <button type="button" disabled={disabled} onClick={() => cancel(index, key)} className={buttonClass({ variant: "ghost", size: "sm" })}>Cancel</button>
+                </div>
+              </div>
+            : <div className="min-w-0 flex-1">
+                <p className={cn("text-[17px] font-semibold tracking-tight", ink)}>{item.name}</p>
+                {item.description && <p className="mt-1 text-[14.5px] leading-6 text-[#2b2540] dark:text-[#ddd7e8]">{item.description}</p>}
+              </div>}
+          {editable && !editing && <div className="-mt-1 -mr-1 flex shrink-0">
+            <button type="button" disabled={disabled} onClick={() => setOpen(current => ({ ...current, [key]: { ...item } }))}
+              aria-label={`Edit ${item.name}`} title="Edit" className={iconButton}><Pencil aria-hidden className="size-4" /></button>
+            <button type="button" disabled={disabled} onClick={() => onChange(items.filter((_, i) => i !== index))}
+              aria-label={`Remove ${item.name}`} title="Remove" className={iconButton}><Trash2 aria-hidden className="size-4" /></button>
+          </div>}
         </div>
-        {editable && <button type="button" disabled={disabled} onClick={() => onChange(items.filter((_, i) => i !== index))} aria-label={`Remove competency ${index + 1}`}
-          className={buttonClass({ variant: "ghost", size: "sm", className: "mt-1 size-9 px-0" })}><Trash2 aria-hidden /></button>}
-      </div>
-      <label className={cn(label, "mt-3")} htmlFor={`question-${item.key ?? index}`}>Suggested question</label>
-      <textarea id={`question-${item.key ?? index}`} value={item.question} disabled={disabled} maxLength={400} rows={1}
-        placeholder="Ask for a real past example: Tell me about a time…" onChange={e => set(index, { ...item, question: e.target.value })} className={autoTextareaClass} />
-    </li>)}</ol>
-    {editable && <div className="mt-3 flex flex-wrap items-center gap-2">
-      {items.length < MAX_COMPETENCIES && <button type="button" disabled={disabled}
-        onClick={() => { const key = newKey(); setFresh(key); onChange([...items, { key, name: "", description: "", question: "" }]); }}
-        className={buttonClass({ variant: "ghost", size: "sm" })}><Plus data-button-icon aria-hidden />Add a competency</button>}
+        {!editing && (item.question
+          ? <p className="mt-3.5 rounded-[1rem_1rem_1rem_0.35rem] bg-[#f3effe] px-4 py-3 text-[14.5px] leading-6 text-[#17122b] dark:bg-[#a594ff]/12 dark:text-[#ece8f3]">
+              <span className="block text-[12px] font-bold text-[#4527b0] dark:text-[#c9bcff]">Ask</span>{item.question}</p>
+          : <p className={cn("mt-3 text-[13.5px]", muted)}>No suggested question yet.</p>)}
+      </li>;
+    })}
+      {room && <li><button type="button" disabled={disabled} onClick={() => add()}
+        className="flex size-full min-h-32 items-center justify-center gap-2 rounded-[1.4rem] border-[1.5px] border-dashed border-[#cfc4ee] text-[14.5px] font-semibold text-[#4527b0] outline-none hover:bg-white/60 focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:opacity-50 dark:border-[#a594ff]/35 dark:text-[#c9bcff] dark:hover:bg-white/[0.03]">
+        <Plus aria-hidden className="size-4" />Add a competency</button></li>}
+    </ol>
+    {(room && suggestions.length > 0 || footer) && <div className="mt-4 flex flex-wrap items-center gap-2">
+      {room && suggestions.length > 0 && <>
+        <span className={cn("mr-1 text-[13px] font-semibold", muted)}>Suggestions</span>
+        {suggestions.map(c => <button key={c.name} type="button" disabled={disabled} onClick={() => add(c)} title={c.description}
+          className="rounded-full border border-dashed border-[#cfc4ee] bg-white px-3 py-1.5 text-[13px] font-medium text-[#4527b0] outline-none hover:border-[#5b3bd0] focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:opacity-50 dark:border-[#a594ff]/35 dark:bg-white/[0.03] dark:text-[#c9bcff]">+ {c.name}</button>)}
+        <button type="button" disabled={disabled} onClick={() => add()} className={cn("px-2 py-1.5 text-[13px] font-semibold text-[#4527b0] hover:underline disabled:opacity-50 dark:text-[#c9bcff]")}>More…</button>
+      </>}
       {footer}
     </div>}
   </>;
@@ -213,7 +269,7 @@ function NameField({ value, options, disabled, index, autoFocus, onChange, onPic
   </div>;
 }
 
-/** Administration: the company's default HR / culture competencies, copied into each new vacancy's interview competencies. */
+/** Administration: the company's default behavioural competencies, copied into each new vacancy's behavioural competencies. */
 export function CompetencyDefaults() {
   const [items, setItems] = useState<Competency[] | null>(null);
   const [library, setLibrary] = useState<LibraryCompetency[]>([]);
@@ -245,11 +301,11 @@ export function CompetencyDefaults() {
     catch (e) { setError(e instanceof Error ? e.message : "Not saved. Try again."); }
     finally { setBusy(false); }
   }
-  return <section className={cn(cardClass, "mt-6 p-5 sm:p-7")} aria-label="Default interview competencies">
+  return <section className={cn(cardClass, "mt-6 p-5 sm:p-7")} aria-label="Default behavioural competencies">
     <div className="flex flex-wrap items-start gap-3">
       <div className="mr-auto min-w-0">
-        <h2 className="text-lg font-semibold tracking-tight">Default HR & culture competencies</h2>
-        <p className={cn("mt-1 max-w-2xl text-sm leading-6", muted)}>{builtIn ? "WeHire's starting list. Edit it to match your company's values; " : ""}Each vacancy copies this list into its interview competencies, where it can still be changed for that role.</p>
+        <h2 className="text-lg font-semibold tracking-tight">Default behavioural competencies</h2>
+        <p className={cn("mt-1 max-w-2xl text-sm leading-6", muted)}>{builtIn ? "Your company's core values. " : ""}Each new vacancy starts from this list and can still change it for that role.</p>
       </div>
       <button type="button" disabled={busy || !dirty} onClick={() => void save()} className={buttonClass({ size: "sm" })}>
         {busy ? <Spinner /> : <Save data-button-icon aria-hidden />}Save defaults</button>

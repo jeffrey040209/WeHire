@@ -1,15 +1,30 @@
-import { BriefcaseBusiness, CalendarClock, Contact, FileSearch, LayoutDashboard, ShieldCheck } from "lucide-react";
+import { BookOpenText, BriefcaseBusiness, CalendarClock, ChartColumn, Contact, FileSearch, House, ShieldUser, type LucideIcon } from "lucide-react";
 
-type Section = "workspace" | "vacancies" | "applications" | "candidates" | "interviews";
+export type Section = "workspace" | "vacancies" | "applications" | "candidates" | "interviews" | "knowledge" | "analytics";
+export type StaffLink = { href: string; label: string; icon: LucideIcon; current: boolean };
+export type StaffGroup = { name: string | null; items: StaffLink[] };
 
-/** The staff top bar, in one place so every page shows the same icons. */
-export function staffNav(current: Section | null, isAdmin: boolean) {
+/** The staff sidebar's sections, in one place so every page shows the same tabs and icons. */
+export function staffGroups(current: Section | null): StaffGroup[] {
+  const link = (section: Section, href: string, label: string, icon: LucideIcon): StaffLink => ({ href, label, icon, current: current === section });
   return [
-    { href: "/staff", label: "Workspace", icon: <LayoutDashboard />, current: current === "workspace" },
-    { href: "/staff/vacancies", label: "Vacancies", icon: <BriefcaseBusiness />, current: current === "vacancies" },
-    { href: "/staff/resumes", label: "Applications", icon: <FileSearch />, current: current === "applications" },
-    { href: "/staff/candidates", label: "Candidates", icon: <Contact />, current: current === "candidates" },
-    { href: "/staff/interviews", label: "Interviews", icon: <CalendarClock />, current: current === "interviews" },
-    ...(isAdmin ? [{ href: "/admin", label: "Administration", icon: <ShieldCheck /> }] : []),
+    { name: null, items: [link("workspace", "/staff", "Home", House)] },
+    { name: "Hiring", items: [link("vacancies", "/staff/vacancies", "Vacancies", BriefcaseBusiness), link("applications", "/staff/resumes", "Applications", FileSearch),
+      link("candidates", "/staff/candidates", "Candidates", Contact)] },
+    { name: "Interviews", items: [link("interviews", "/staff/interviews", "Interviews", CalendarClock)] },
+    { name: "Resources", items: [link("knowledge", "/staff/knowledge", "Knowledge base", BookOpenText)] },
+    { name: "Tools", items: [link("analytics", "/staff/analytics", "Analytics", ChartColumn)] },
   ];
 }
+
+/** The sidebar section a staff path belongs to, so the shell can mark the open tab from the address bar. */
+export function sectionFor(pathname: string): Section | null {
+  if (pathname === "/staff") return "workspace";
+  const segment = pathname.split("/")[2];
+  const sections: Record<string, Section> = { vacancies: "vacancies", resumes: "applications", candidates: "candidates",
+    interviews: "interviews", knowledge: "knowledge", analytics: "analytics" };
+  return sections[segment] ?? null;
+}
+
+/** Administration, shown to admins at the foot of the sidebar; it opens the separate admin console. */
+export const ADMIN_LINK = { href: "/admin", label: "Administration", icon: ShieldUser } as const;

@@ -1,4 +1,4 @@
-"""Interview competencies per vacancy (HR / culture) and the company defaults."""
+"""Interview competencies per vacancy (behavioural) and the company defaults."""
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path
@@ -46,7 +46,7 @@ def approve(vacancy_id: Identifier, payload: CompetenciesApprove, auth: AuthCont
 
 @router.get("/admin/interview-competencies", dependencies=[Depends(require_admin)])
 def defaults(db: Session = Depends(get_db_session)):
-    """The default HR / culture competencies new vacancies start from."""
+    """The default behavioural competencies new vacancies start from."""
     return service.defaults_view(db)
 
 

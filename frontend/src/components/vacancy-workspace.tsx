@@ -5,7 +5,6 @@ import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AppHeader } from "@/components/app-frame";
 import { WorkflowWatcher } from "@/components/pipeline-status";
 import { SalaryResearchPanel } from "@/components/salary-research-panel";
 import { InterviewPanel } from "@/components/interview-competencies";
@@ -15,7 +14,7 @@ import { ProjectContext } from "@/components/project-context";
 import { QuestionnairePanel } from "@/components/questionnaire-panel";
 import { ScorecardReview } from "@/components/scorecard-review";
 import { ScorecardGenerator } from "@/components/scorecard-generator";
-import { UserMenu } from "@/components/user-menu";
+import { StaffFrame } from "@/components/staff-frame";
 import { setSearchParams } from "@/lib/url-state";
 import { ExternalScreening } from "@/components/external-screening";
 import { ExternalVacancySwitch } from "@/components/external-vacancy-switch";
@@ -27,11 +26,9 @@ import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { Reveal, RollingNumber, popHidden, popShown, popSpring, popTransition } from "@/components/ui/motion";
 import { buttonClass, cardClass, cn, inputClass, interactiveCardClass, textareaClass as baseTextareaClass } from "@/components/ui/styles";
 import { adminRequest as request } from "@/lib/admin-api";
-import type { Identity } from "@/lib/api";
 import { LEVELS, SALARY_CURRENCIES, WORK_MODES, editableBrief, formatCgpa, formatExperience, formatSalary, levelErrors, levelLabel, levelRange, levelsTitle, workModeLabel, type Brief, type Configuration, type Level, type LevelBand, type Vacancy, type VacancyDetails } from "@/lib/vacancies";
 import { formatDateTime } from "@/lib/datetime";
 import { RecordId } from "@/components/ui/record-id";
-import { staffNav } from "@/lib/staff-nav";
 
 const base = "/staff/vacancies";
 const textareaClass = cn(baseTextareaClass, "py-3 leading-6");
@@ -45,7 +42,7 @@ function archiveMessage(open: number) {
   return open > 0 ? `${open} ${open === 1 ? "application is" : "applications are"} still open (not reviewed, on hold or shortlisted). ${base}` : base;
 }
 
-export function VacancyWorkspace({ user, initialId }: { user: Identity; initialId: number | null }) {
+export function VacancyWorkspace({ initialId }: { initialId: number | null }) {
   const [rows, setRows] = useState<Vacancy[]>([]);
   const [total, setTotal] = useState(0);
   // The list's search and status live in the address bar, so a reload or Back from a vacancy keeps them.
@@ -89,18 +86,20 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
       setCreateOpen(false); setTitle(""); open(record.id);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  return <div className="min-h-dvh text-slate-900">
-    <AppHeader account={<UserMenu user={user} />} nav={staffNav("vacancies", user.is_admin)} />
-    <main id="main" className="mx-auto w-full max-w-[96rem] px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
+  return <StaffFrame stamp={active === null ? "inline" : "row"}>
+    <main id="main" className="mx-auto w-full max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
       {active !== null ? <VacancyEditor key={`${active}:${focus.version}:${focus.section}`} id={active} focus={String(active) === urlId ? focus : undefined} onBack={() => open(null)} /> : <>
         <Reveal className="flex flex-wrap items-end justify-between gap-5">
-          <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-600">Vacancy setup</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Build a clearer hiring brief.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Save the role brief now. Generate an AI scorecard, review it and route the draft to HR for approval.</p></div>
-          <button onClick={() => { setIsExternal(true); setCreateOpen(true); }} className={buttonClass()}><Plus aria-hidden />New vacancy</button>
+          <div className="min-w-0">
+            <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-[2.1rem]">Vacancies</h1>
+            <p className="mt-1.5 text-[0.95rem] text-slate-500">Draft, approve and manage the roles you&apos;re hiring for.</p>
+          </div>
         </Reveal>
         <div className="mt-7 flex flex-wrap items-center gap-3">
           <div className="relative min-w-48 flex-1"><Search aria-hidden className="absolute left-3 top-3.5 size-4 text-slate-400" /><input aria-label="Search vacancies" placeholder="Search assigned vacancies…" value={query} onChange={e => { setQuery(e.target.value); setOffset(0); }} className={cn(inputClass, "h-11 rounded-full pl-10")} /></div>
           <div className="w-44 shrink-0"><select aria-label="Vacancy status" value={filter} onChange={e => { setFilter(e.target.value); setOffset(0); }} className={cn(selectClass, "rounded-full")}><option value="">All statuses</option>{["draft", "approved", "archived"].map(s => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}</select></div>
           <span className="text-xs tabular-nums text-slate-500"><span className="sr-only" aria-live="polite">{total} assigned</span><span aria-hidden><RollingNumber value={total} delay={0} /> assigned</span></span>
+          <button onClick={() => { setIsExternal(true); setCreateOpen(true); }} className={buttonClass({ className: "ml-auto" })}><Plus aria-hidden />New vacancy</button>
         </div>
         {error && <Alert className="mt-4" action={<button className="underline" onClick={() => void reload()}>Retry</button>}>{error}</Alert>}
         {loading ? <div role="status" className="flex items-center justify-center gap-3 py-20 text-sm text-slate-500"><Spinner />Loading vacancies…</div> : rows.length ? <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{rows.map((v, index) => <motion.button key={v.id} initial={{ opacity: 0, y: 32, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...popSpring, delay: Math.min(index, 8) * 0.08, opacity: { duration: 0.6, delay: Math.min(index, 8) * 0.08 } }} onClick={() => open(v.id)} className={cn(interactiveCardClass, "group flex flex-col overflow-hidden p-5 text-left")}>
@@ -127,7 +126,7 @@ export function VacancyWorkspace({ user, initialId }: { user: Identity; initialI
         <button disabled={busy || !title.trim()} className={buttonClass({ className: "w-full" })}>{busy ? <Spinner /> : <Plus aria-hidden />}Create draft</button>
       </form>
     </Dialog>
-  </div>;
+  </StaffFrame>;
 }
 
 type Focus = { tab: string | null; version: number | null; section: string | null };
@@ -367,7 +366,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
         </motion.div>
         </section> : <div className={cn(cardClass, "p-8 text-center text-sm text-slate-500")}>No active configuration. Start a new draft to continue.</div>}
       </div>
-      <aside className="space-y-4 lg:sticky lg:top-24">
+      <aside className="space-y-4 lg:sticky lg:top-6">
         {(() => {
           const briefState: Status = dirty || version?.role_brief_errors.length ? "attention" : version ? "done" : "pending";
           const scoreState: Status = dirty ? "attention" : version?.scorecard_state === "ready" ? "done" : version?.scorecard_state === "needs_review" ? "attention" : "pending";
@@ -394,7 +393,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
                 </div>}
               </ReadinessItem>
               {!vacancy.is_external && <ReadinessItem icon={ClipboardList} title="Mandatory questions" state={mandatoryState} live detail={mandatoryDetail} />}
-              <ReadinessItem icon={MessagesSquare} title="Interview competencies" state={interviewState} live last detail={interviewDetail} />
+              <ReadinessItem icon={MessagesSquare} title="Behavioural competencies" state={interviewState} live last detail={interviewDetail} />
             </ol>
             <div className="px-5 pb-5">
               {contextDirty && version?.criteria.length ? <p className="mt-4 text-xs leading-5 text-amber-700">Changing role details will retire this draft’s scorecard and require regeneration. Approved versions remain unchanged.</p> : null}
@@ -732,7 +731,7 @@ function stepStatus(state: StepState, verb: "publish" | "save", count: number | 
   }
 }
 
-/** The interview competencies step: approved once staff approve the HR / culture competencies. */
+/** The behavioural competencies step: approved once staff approve the behavioural competencies. */
 function competenciesStatus(state: StepState, count: number | null): [Status, string] {
   switch (state) {
     case "done": return ["done", `Approved${count ? ` · ${count} competenc${count === 1 ? "y" : "ies"}` : ""}`];

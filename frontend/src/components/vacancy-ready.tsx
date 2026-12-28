@@ -28,7 +28,7 @@ const showing = new Set<string>();
 
 /**
  * An approved version is fully prepared once its mandatory-rule questionnaire is published (when the
- * role has mandatory rules) and its interview competencies are approved. Re-checked whenever a panel
+ * role has mandatory rules) and its behavioural competencies are approved. Re-checked whenever a panel
  * reports a workflow change.
  */
 export function useVacancyReadiness(vacancyId: number, approvedVersionId: number | null, isExternal = false) {
@@ -47,7 +47,7 @@ export function useVacancyReadiness(vacancyId: number, approvedVersionId: number
         : questions.jobs.some(job => active(job.status)) ? "processing"
         : questions.questionnaires.some(item => item.status === "draft") ? "review"
         : questions.jobs.some(job => job.status === "failed") ? "failed" : "none";
-      // The interview competencies: approved by staff, a draft to review, or not set up.
+      // The behavioural competencies: approved by staff, a draft to review, or not set up.
       const interviewState: StepState = competencySet.status === "approved" ? "done" : competencySet.status === "draft" ? "review" : "none";
       setState({ versionId: approvedVersionId, value: {
         ready: (mandatoryState === "done" || mandatoryState === "not_required") && interviewState === "done",
@@ -102,7 +102,7 @@ function Surface({ vacancyId, version, title, readiness, onClose, onPreview }: {
   const rows = [
     { label: "Role configuration", icon: ShieldCheck, status: version ? `Approved · v${version}` : "Approved" },
     { label: "Mandatory questions", icon: ClipboardList, status: readiness.mandatory === null ? "Not required" : `Published · ${count(readiness.mandatory, "question")}` },
-    { label: "Interview competencies", icon: MessagesSquare, status: readiness.interview ? `Approved · ${count(readiness.interview, "competency").replace("competencys", "competencies")}` : "Approved" },
+    { label: "Behavioural competencies", icon: MessagesSquare, status: readiness.interview ? `Approved · ${count(readiness.interview, "competency").replace("competencys", "competencies")}` : "Approved" },
   ];
 
   useEffect(() => {

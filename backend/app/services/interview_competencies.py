@@ -1,4 +1,4 @@
-"""Interview competencies: what the HR / culture round rates for a vacancy, kept apart from the resume scorecard.
+"""Interview competencies: what the behavioural round rates for a vacancy, kept apart from the resume scorecard.
 One interview_competencies row per vacancy.
 
 The competencies start from the company defaults HR keeps in Administration and are edited per vacancy; staff pick
@@ -21,17 +21,16 @@ from app.services.competency_library import LIBRARY
 
 DEFAULTS_KEY = "interview.competencies"
 
+# The company's four core values: integrity, teamwork spirit, efficiency, and continuous learning and growth.
 DEFAULT_COMPETENCIES = [
-    {"name": "Communication", "description": "Explains clearly, listens, and adjusts to the listener.",
-     "question": "Tell me about a time you explained a technical idea to someone non-technical. How did you know they understood?"},
-    {"name": "Ownership", "description": "Takes responsibility for results, including mistakes.",
-     "question": "Describe a project that went wrong. What was your part, and what did you do about it?"},
-    {"name": "Teamwork", "description": "Works well with others and handles disagreement.",
-     "question": "Tell me about a disagreement with a teammate. How was it resolved?"},
-    {"name": "Motivation and role fit", "description": "Why this role and company, and what they want next.",
-     "question": "What made you apply for this role, and what do you want to be doing in two years?"},
-    {"name": "Learning ability", "description": "Picks up new things quickly and seeks feedback.",
-     "question": "What is something you had to learn quickly for work or study? How did you go about it?"},
+    {"name": "Integrity", "description": "Is honest and does the right thing, even when it is harder.",
+     "question": "Tell me about a time you made a mistake that no one else noticed. What did you do?"},
+    {"name": "Teamwork spirit", "description": "Works well with others, shares credit and helps the team succeed.",
+     "question": "Tell me about a time you helped a teammate succeed on something that wasn't your task. What did you do?"},
+    {"name": "Efficiency", "description": "Gets good results with the time and resources available, and looks for faster ways to work.",
+     "question": "Tell me about a time you made a task or process faster. What did you change, and what was the result?"},
+    {"name": "Continuous learning and growth", "description": "Keeps learning, asks for feedback and improves over time.",
+     "question": "What is something you taught yourself in the last year? How did you learn it, and how have you used it since?"},
 ]
 
 
@@ -131,7 +130,7 @@ def _competencies(items):
 
 
 def company_defaults(db):
-    """The default HR / culture competencies: HR's own list from Administration, else the built-in one."""
+    """The default behavioural competencies: HR's own list from Administration, else the built-in one."""
     setting = _setting(db)
     items = setting.value if setting and isinstance(setting.value, list) and setting.value else DEFAULT_COMPETENCIES
     return [Competency.model_validate({k: v for k, v in item.items() if k != "key"}).model_dump(mode="json", exclude={"key"})
@@ -182,7 +181,7 @@ def _view(db, vacancy):
 
 
 def approved(db, vacancy_id):
-    """The approved competencies of a vacancy, for the HR / culture feedback form; None until approved."""
+    """The approved competencies of a vacancy, for the behavioural feedback form; None until approved."""
     row = _row(db, vacancy_id)
     if row is None or row.status != "approved":
         return None

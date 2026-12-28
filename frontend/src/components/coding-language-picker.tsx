@@ -66,7 +66,6 @@ export function CodingLanguagePicker({ value, onChange, disabled, label }: {
       aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? panelId : undefined} aria-label={`${label}: ${chosen?.name ?? (typed || "any language")}`}
       className="flex h-9 max-w-[13rem] items-center gap-2 rounded-full border border-[#e7e1f3] bg-white pr-2.5 pl-1.5 text-[13px] text-slate-500 outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-[#26232e] dark:text-[#a9a3b5]">
       <Logo option={chosen} size="sm" />
-      <span className="shrink-0">in</span>
       <span className={cn("truncate font-semibold", typed ? "text-slate-900 dark:text-[#ece8f3]" : "font-normal")}>{chosen?.name ?? (typed || "any language")}</span>
       <ChevronDown aria-hidden className={cn("size-4 shrink-0 transition", open && "rotate-180")} />
     </button>

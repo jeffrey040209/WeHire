@@ -32,7 +32,9 @@ const Pair = ({ value }: { value: string }) => <span className="flex gap-[3px]">
 const Colon = () => <span className="px-[3px] pb-0.5 text-sm font-semibold text-slate-400 dark:text-white/40">:</span>;
 
 /** Today's date for the top bar (a large day number with weekday and month), then a split-flap clock with seconds. */
-export function TodayStamp({ className }: { className?: string }) {
+export function TodayStamp({ className, clock = "wide" }: { className?: string;
+  /** "wide": the flip clock from 1400px; "always": the flip clock at every width; "plain": the time as text ("11:38 PM"). */
+  clock?: "wide" | "always" | "plain" }) {
   const stamp = useSyncExternalStore(subscribe, now, () => null);
   if (!stamp) return null;
   const [day, time] = stamp.split("T");
@@ -48,14 +50,19 @@ export function TodayStamp({ className }: { className?: string }) {
         {date.toLocaleDateString("en-GB", { month: "long" })}
       </span>
     </time>
+    {clock === "plain" ? <>
+      <span aria-hidden className="h-7 w-px bg-slate-200 dark:bg-white/10" />
+      <time dateTime={time.slice(0, 5)} className="text-[1.05rem] font-semibold tracking-tight tabular-nums">{Number(hours)}:{minutes} {meridiem}</time>
+    </> : <>
     {/* The clock needs ~200px more, so it joins the date only on wider screens, where the centred tabs leave room. */}
-    <span aria-hidden className="hidden h-7 w-px bg-slate-200 min-[1400px]:block dark:bg-white/10" />
-    <time dateTime={time} className="hidden items-center min-[1400px]:flex">
+    <span aria-hidden className={cn("h-7 w-px bg-slate-200 dark:bg-white/10", clock === "wide" && "hidden min-[1400px]:block")} />
+    <time dateTime={time} className={cn("items-center", clock === "wide" ? "hidden min-[1400px]:flex" : "flex")}>
       <span className="sr-only">{Number(hours)}:{minutes} {meridiem}</span>
       <span aria-hidden className="flex items-center">
         <Pair value={hours} /><Colon /><Pair value={minutes} /><Colon /><Pair value={seconds} />
         <span className="ml-1.5 text-[11px] font-semibold text-slate-500">{meridiem}</span>
       </span>
     </time>
+    </>}
   </div>;
 }

@@ -31,9 +31,9 @@ async function Content({ searchParams }: { searchParams: Search }) {
   // cacheComponents keeps a visited page mounted and reuses it on the next visit, so its state would
   // ignore new links (e.g. a dashboard filter). A new key per link starts a fresh workspace.
   return <StaffResumeWorkspace key={[initialVacancy, initialApplication, recommendation, decision].join("|")}
-    user={user} initialVacancy={initialVacancy} initialApplication={initialApplication}
+    initialVacancy={initialVacancy} initialApplication={initialApplication}
     initialRecommendation={recommendation} initialDecision={decision} initialFilters={{ level, below: below === "1", query: q?.slice(0, 200), compare: initialVacancy ? compared(compare) : undefined }} />;
 }
 export default function StaffResumesPage(props: { searchParams: Search }) {
-  return <Suspense fallback={<PageSkeleton label="Loading application review…" />}><Content {...props} /></Suspense>;
+  return <Suspense fallback={<PageSkeleton label="Loading application review…" variant="staff" />}><Content {...props} /></Suspense>;
 }

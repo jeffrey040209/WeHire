@@ -3,11 +3,14 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type K
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
-import { ArrowUpRight, BriefcaseBusiness, Hourglass, TriangleAlert, UserRoundCheck, UsersRound } from "lucide-react";
+import { ArrowUpRight, BriefcaseBusiness, CalendarClock, Hourglass, MapPin, TriangleAlert, UserRoundCheck, UsersRound, Video } from "lucide-react";
 import { adminRequest } from "@/lib/admin-api";
 import { setSearchParams } from "@/lib/url-state";
 import { Item, RollingNumber, Stagger } from "@/components/ui/motion";
-import { cardClass, cn } from "@/components/ui/styles";
+import { buttonClass, cardClass, cn } from "@/components/ui/styles";
+import { CandidatePhoto } from "@/components/ui/candidate-photo";
+import { SheetMark } from "@/components/ui/form-mark";
+import { GoogleMeetMark } from "@/components/ui/google-mark";
 import { decisionTones, recommendationTones } from "@/components/ui/tones";
 import { PERIODS, WorkspaceScope, daysBack, localToday, type ScopeNote } from "@/components/workspace-scope";
 
@@ -26,9 +29,18 @@ type Metrics = {
   trend: { date: string; count: number }[];
   /** Per category, the vacancy holding most matching applications; links open that vacancy's review queue. */
   link_vacancy?: { recommendation: Record<string, number>; decision: Record<string, number> };
+  /** How far the period's applications got: each step counts applications that reached it. */
+  funnel?: { key: string; label: string; count: number }[];
+  /** Interviews under way or starting in the next 7 days, soonest first. */
+  upcoming?: Upcoming[];
   start_date: string;
   end_date: string;
   timezone: string;
+};
+type Upcoming = {
+  id: number; application_id: number; vacancy_id: number; vacancy_title: string; candidate_name: string; round_name: string;
+  starts_at: string; duration_minutes: number; mode: string; meeting_link: string | null; location: string | null;
+  invite_sent: boolean; documents: { needed: number; received: boolean };
 };
 type Slice = { key: string; label: string; color: string; value: number; href: string };
 
@@ -52,10 +64,12 @@ function linker(data: Metrics, vacancy: string): Linker {
 }
 
 /**
- * Staff workspace body: filters (and any `aside`, such as the vacancy list) in a left sidebar; the greeting,
- * headline numbers and charts on the right, all following the selected vacancy and date range.
+ * Staff dashboard. "home": the greeting, headline numbers, the next interview and the funnel for the last 30 days
+ * across every active vacancy. "analytics": the full set of charts, with the period and vacancy as a filter row
+ * kept in the address bar.
  */
-export function WorkspaceDashboard({ vacancies, name, note }: { vacancies: { id: number; title: string; is_external?: boolean }[]; name: string; note: ScopeNote }) {
+export function WorkspaceDashboard({ vacancies, name, note, view = "analytics" }: { vacancies: { id: number; title: string; is_external?: boolean }[]; name: string; note: ScopeNote; view?: "home" | "analytics" }) {
+  const home = view === "home";
   const [data, setData] = useState<Metrics | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(true),
@@ -66,14 +80,15 @@ export function WorkspaceDashboard({ vacancies, name, note }: { vacancies: { id:
   const day = (value: string | null) => value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
   const linked = search.get("vacancy_id") ?? "";
   const quick = PERIODS.find(p => p.key !== "30d" && p.key === search.get("period"));
-  const [vacancy, setVacancy] = useState(vacancies.some(item => String(item.id) === linked) ? linked : ""),
-    [start, setStart] = useState(() => quick ? daysBack(localToday(), quick.days - 1) : day(search.get("start"))),
-    [end, setEnd] = useState(() => quick ? localToday() : day(search.get("end")));
+  const [vacancy, setVacancy] = useState(!home && vacancies.some(item => String(item.id) === linked) ? linked : ""),
+    [start, setStart] = useState(() => home ? "" : quick ? daysBack(localToday(), quick.days - 1) : day(search.get("start"))),
+    [end, setEnd] = useState(() => home ? "" : quick ? localToday() : day(search.get("end")));
   useEffect(() => {
+    if (home) return;
     const today = localToday();
     const named = PERIODS.find(p => p.key !== "30d" && end === today && start === daysBack(today, p.days - 1));
     setSearchParams({ vacancy_id: vacancy || null, period: named?.key ?? null, start: named ? null : start || null, end: named ? null : end || null });
-  }, [vacancy, start, end]);
+  }, [home, vacancy, start, end]);
   useEffect(() => {
     let active = true;
     const params = new URLSearchParams();
@@ -102,43 +117,59 @@ export function WorkspaceDashboard({ vacancies, name, note }: { vacancies: { id:
   const counts = overall ? Object.fromEntries(overall.by_vacancy.map(v => [v.vacancy_id, v.count])) : null;
   const link = data ? linker(data, vacancy) : null;
 
+  const status = <>
+    {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/30">{error}</p>}
+    {!data && !error && <p role="status" className="p-8 text-center text-slate-500">Loading workload…</p>}
+  </>;
+
+  if (home) return (
+    <div className="space-y-5">
+      <Greeting title={`Hi, ${name}!`} data={data} />
+      {status}
+      {data && link && <section aria-label="Hiring at a glance" className="space-y-5">
+        <Kpis data={data} link={link} />
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <NextInterview items={data.upcoming ?? []} zone={data.timezone} />
+          <Funnel data={data} link={link} />
+        </div>
+        <p className="px-1 text-sm text-slate-500">Last 30 days across every active vacancy. <Link href="/staff/analytics" className="font-medium text-brand-700 hover:underline dark:text-[#c4b8ff]">Open Analytics</Link> to change the period, pick a vacancy or see every chart.</p>
+      </section>}
+    </div>
+  );
+
   return (
-    // Phones read greeting, then filters, then charts; from lg the sidebar spans both rows on the left.
-    <div className="grid gap-5 lg:grid-cols-[18.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start">
-      <div className="min-w-0 lg:col-start-2 lg:row-start-1"><Greeting name={name} data={data} /></div>
-      {/* Own layer above the charts (below the z-30 top bar) so the date picker's calendar can open over them. */}
-      <aside aria-label="Period and vacancies" className="relative z-20 lg:sticky lg:top-24 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-        <WorkspaceScope vacancies={vacancies} vacancy={vacancy} onVacancy={id => { if (id === vacancy) return; setBusy(true); setVacancy(id); }}
+    <div className="space-y-5">
+      <Greeting title="Analytics" data={data} />
+      {/* Own layer above the charts so the date picker's calendar and the vacancy list can open over them. */}
+      <div className="relative z-20">
+        <WorkspaceScope layout="row" vacancies={vacancies} vacancy={vacancy} onVacancy={id => { if (id === vacancy) return; setBusy(true); setVacancy(id); }}
           start={start} end={end} onRange={(from, through) => { if (from === start && through === end) return; setBusy(true); setStart(from); setEnd(through); }}
           counts={counts} total={overall?.applications ?? null} timezone={data?.timezone} busy={busy} onRefresh={() => { setBusy(true); setRefresh(n => n + 1); }} note={note} />
-      </aside>
-
-      <section aria-label="Recruitment dashboard" className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-2">
-        {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/30">{error}</p>}
-        {!data && !error && <p role="status" className="p-8 text-center text-slate-500">Loading workload…</p>}
-        {data && link && (
-          <div aria-busy={busy} className={cn("space-y-5 transition-opacity", busy && "opacity-60")}>
-            <Kpis data={data} link={link} />
-            <Activity data={data} />
-            <div className="grid gap-5 xl:grid-cols-2">
-              <Recommendations data={data} link={link} />
-              <Outcomes data={data} link={link} />
-            </div>
-            <ByVacancy data={data} />
+      </div>
+      {status}
+      {data && link && (
+        <section aria-label="Recruitment analytics" aria-busy={busy} className={cn("space-y-5 transition-opacity", busy && "opacity-60")}>
+          <Kpis data={data} link={link} />
+          <Funnel data={data} link={link} />
+          <Activity data={data} />
+          <div className="grid gap-5 xl:grid-cols-2">
+            <Recommendations data={data} link={link} />
+            <Outcomes data={data} link={link} />
           </div>
-        )}
-      </section>
+          <ByVacancy data={data} />
+        </section>
+      )}
     </div>
   );
 }
 
 /* ---------------------------------------------------------------- greeting */
 
-/** "Hi, name!" with the period in words, directly on the page background like a page heading. */
-function Greeting({ name, data }: { name: string; data: Metrics | null }) {
+/** The page heading ("Hi, name!" or "Analytics") with the period in words, directly on the page background. */
+function Greeting({ title, data }: { title: string; data: Metrics | null }) {
   const period = data ? `${dayLabel(data.start_date)} – ${dayLabel(data.end_date, true)}` : null;
-  return <div className="px-1 pb-5 pt-6 lg:pb-7 lg:pt-9">
-    <h1 id="workspace-heading" className="text-[1.95rem] font-semibold leading-tight tracking-tight text-slate-900 sm:text-[2.4rem]">Hi, {name}!</h1>
+  return <div className="px-1 pb-2">
+    <h1 id="workspace-heading" className="text-[1.95rem] font-semibold leading-tight tracking-tight text-slate-900 sm:text-[2.4rem]">{title}</h1>
     <p className="mt-2.5 text-[1rem] text-slate-500 sm:text-[1.05rem]">{period ? <>Here&apos;s where hiring stands for {period}.</> : "Gathering your latest numbers…"}</p>
   </div>;
 }
@@ -199,6 +230,142 @@ function Panel({ title, subtitle, aside, children, className }: { title: string;
 
 function Empty({ children = "No applications in this period." }: { children?: ReactNode }) {
   return <p className="grid min-h-40 place-items-center text-sm text-slate-500">{children}</p>;
+}
+
+/* ---------------------------------------------------------------- next interview */
+
+const isMeet = (link: string) => /^https:\/\/meet\.google\.com\//i.test(link);
+const localDay = (date: Date, zone: string) => date.toLocaleDateString("en-CA", { timeZone: zone });
+
+/** "today", "tomorrow" or "Mon 28 Dec", in the workspace's time zone. */
+function dayWord(date: Date, now: Date, zone: string) {
+  const day = localDay(date, zone);
+  if (day === localDay(now, zone)) return "today";
+  if (day === localDay(new Date(now.getTime() + 864e5), zone)) return "tomorrow";
+  return date.toLocaleDateString("en-GB", { timeZone: zone, weekday: "short", day: "numeric", month: "short" });
+}
+const clock = (date: Date, zone: string) => date.toLocaleTimeString("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" });
+
+function countdown(date: Date, now: Date, zone: string) {
+  const minutes = Math.round((date.getTime() - now.getTime()) / 6e4);
+  if (minutes <= 0) return "under way now";
+  if (minutes < 60) return `in ${minutes} min`;
+  if (minutes < 24 * 60) { const h = Math.floor(minutes / 60), m = minutes % 60; return `in ${h} h${m ? ` ${m} min` : ""}`; }
+  const word = dayWord(date, now, zone);
+  return word === "tomorrow" ? "tomorrow" : `on ${word}`;
+}
+
+/** The time now, refreshed every 30 seconds so the countdown keeps up. */
+function useNow() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 30_000); return () => window.clearInterval(timer); }, []);
+  return now;
+}
+
+/** The very next interview in a purple spotlight (join, prep sheet), then the rest of the week as a short list. */
+function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
+  const now = useNow();
+  const [next, ...later] = items;
+  if (!next) return (
+    <Panel title="Upcoming interviews" subtitle="Next 7 days">
+      <div className="grid min-h-40 place-items-center text-center">
+        <div><CalendarClock aria-hidden className="mx-auto size-6 text-slate-400" /><p className="mt-2 text-sm text-slate-500">No interviews in the next 7 days.</p>
+          <Link href="/staff/interviews" className={buttonClass({ variant: "secondary", size: "sm", className: "mt-3" })}>Open Interviews</Link></div>
+      </div>
+    </Panel>
+  );
+  const starts = new Date(next.starts_at);
+  const name = next.candidate_name || `Application ${next.application_id}`;
+  return (
+    <motion.section aria-label="Upcoming interviews" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease }}
+      className={cn(cardClass, "flex flex-col overflow-hidden")}>
+      <div className="bg-[linear-gradient(135deg,#4a2bc0,#7b55ea)] px-5 py-5 text-white sm:px-6 sm:py-6">
+        <p className="text-[13px] font-semibold text-white/85">Next interview · {countdown(starts, now, zone)}</p>
+        <div className="mt-3.5 flex items-center gap-3.5">
+          <CandidatePhoto applicationId={next.application_id} email={name} size="lg" className="ring-[3px] ring-white/35" />
+          <div className="min-w-0">
+            <Link href={`/staff/resumes?vacancy_id=${next.vacancy_id}&application_id=${next.application_id}`} className="block truncate text-[1.3rem] font-semibold tracking-tight hover:underline">{name}</Link>
+            <p className="mt-0.5 truncate text-sm text-white/80">{next.vacancy_title} · {next.round_name}</p>
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-3">
+          <p className="flex items-baseline gap-2 whitespace-nowrap"><span className="text-[1.85rem] font-semibold leading-none tracking-tight tabular-nums">{clock(starts, zone)}</span>
+            <span className="text-sm text-white/75">{dayWord(starts, now, zone)} · {next.duration_minutes} min</span></p>
+          <div className="ml-auto flex flex-wrap gap-2">
+            {next.meeting_link
+              ? <a href={next.meeting_link} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full bg-white px-3.5 text-xs font-semibold text-[#2a1870] transition hover:bg-white/90 [&_svg]:size-4">
+                  {isMeet(next.meeting_link) ? <><GoogleMeetMark />Join Meet</> : <><Video aria-hidden />Join meeting</>}</a>
+              : next.location && <span className="inline-flex h-8 max-w-56 items-center gap-1.5 truncate rounded-full bg-white/15 px-3 text-xs font-semibold"><MapPin aria-hidden className="size-3.5 shrink-0" />{next.location}</span>}
+            <Link href={`/staff/interviews/${next.id}/prep`} className="inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full bg-white/15 px-3.5 text-xs font-semibold ring-1 ring-inset ring-white/30 transition hover:bg-white/25"><SheetMark />Prep sheet</Link>
+          </div>
+        </div>
+        {!next.invite_sent && <p className="mt-3 text-xs font-medium text-amber-100">The invite email hasn&apos;t been sent yet.</p>}
+      </div>
+      <div className="flex flex-1 flex-col px-5 pb-5 pt-4 sm:px-6">
+        <div className="flex items-center justify-between">
+          <p className="text-[13px] font-semibold text-slate-500">{later.length ? "Later this week" : "Nothing else this week"}</p>
+          <Link href="/staff/interviews" className="text-[13px] font-semibold text-brand-700 hover:underline dark:text-[#c4b8ff]">All interviews</Link>
+        </div>
+        <ul className="mt-1.5 divide-y divide-slate-200/70">
+          {later.slice(0, 4).map(item => {
+            const at = new Date(item.starts_at), who = item.candidate_name || `Application ${item.application_id}`;
+            const word = dayWord(at, now, zone);
+            return <li key={item.id}>
+              <Link href={`/staff/interviews/${item.id}/prep`} className="group flex items-center gap-3 py-2.5">
+                <span className="w-[6.4rem] shrink-0 whitespace-nowrap text-[13.5px] font-semibold text-slate-900">
+                  {word === "today" ? "Today" : at.toLocaleDateString("en-GB", { timeZone: zone, weekday: "short" })} {clock(at, zone)}</span>
+                <CandidatePhoto applicationId={item.application_id} email={who} size="sm" />
+                <span className="min-w-0 flex-1 truncate text-[13.5px]"><b className="font-semibold text-slate-900 group-hover:underline">{who}</b>
+                  <span className="text-slate-500"> · {item.vacancy_title}</span></span>
+                {item.documents.needed > 0 && !item.documents.received && <span className="shrink-0 rounded-full bg-[#fdf1dc] px-2.5 py-0.5 text-xs font-semibold text-[#9a5c06] dark:bg-[#f5a524]/15 dark:text-[#f8cf86]">Docs pending</span>}
+                {!item.invite_sent && <span className="shrink-0 rounded-full bg-[#f0ebff] px-2.5 py-0.5 text-xs font-semibold text-[#4c2fb8] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">Invite not sent</span>}
+              </Link>
+            </li>;
+          })}
+        </ul>
+        {later.length > 4 && <p className="mt-1 text-xs text-slate-500">+{later.length - 4} more this week</p>}
+      </div>
+    </motion.section>
+  );
+}
+
+/* ---------------------------------------------------------------- hiring funnel */
+
+// One purple, light to dark down the steps; dark mode steps run from a muted to a bright violet on the dark card.
+const FUNNEL_TONES = [
+  "bg-[#d9cdfb] dark:bg-[#4a3d8f]", "bg-[#b9a5f5] dark:bg-[#5b46b8]", "bg-[#9479ee] dark:bg-[#6d55d6]",
+  "bg-[#7253e0] dark:bg-[#8467ec]", "bg-[#4f2fc2] dark:bg-[#a28bff]",
+];
+
+/** How far the period's applications got, as one bar per step with the share that moved on from the step before. */
+function Funnel({ data, link }: { data: Metrics; link: Linker }) {
+  const steps = data.funnel ?? [];
+  const top = steps[0]?.count ?? 0;
+  const href = (key: string) => key === "applications" ? link() : key === "shortlisted" ? link({ decision: "shortlist" }) : "/staff/interviews";
+  return (
+    <Panel title="Hiring funnel" subtitle="Applications in the selected period, and how far each one got">
+      {top ? (
+        <ol className="mt-5 grid flex-1 content-around gap-3">
+          {steps.map((step, index) => {
+            const before = index ? steps[index - 1].count : 0;
+            const width = top ? (step.count / top) * 100 : 0;
+            return <li key={step.key}>
+              <Link href={href(step.key)} title={`${step.count} of ${top} applications (${pct(step.count, top)}%)`}
+                className="group grid grid-cols-[9.75rem_minmax(0,1fr)_1.5rem] items-center gap-3 rounded-xl sm:grid-cols-[10rem_minmax(0,1fr)_2rem_7.5rem]">
+                <span className="truncate text-sm font-medium text-slate-800 group-hover:text-slate-950">{step.label}</span>
+                <span className="h-6 rounded-lg bg-slate-100/70">
+                  <motion.span initial={{ width: 0 }} animate={{ width: `${step.count ? Math.max(width, 2) : 0}%` }} transition={{ duration: 0.7, delay: index * 0.06, ease }}
+                    className={cn("block h-full rounded-lg transition-[filter] group-hover:brightness-105", FUNNEL_TONES[index] ?? FUNNEL_TONES.at(-1))} />
+                </span>
+                <span className="text-right text-[15px] font-semibold tabular-nums text-slate-900">{step.count}</span>
+                <span className="hidden text-[13px] text-slate-500 sm:block">{index ? `${pct(step.count, before)}% moved on` : ""}</span>
+              </Link>
+            </li>;
+          })}
+        </ol>
+      ) : <Empty />}
+    </Panel>
+  );
 }
 
 /* ---------------------------------------------------------------- activity line chart */

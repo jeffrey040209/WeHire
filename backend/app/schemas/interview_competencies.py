@@ -1,4 +1,4 @@
-"""Interview competencies: what the HR / culture round rates per vacancy, kept apart from the resume scorecard."""
+"""Interview competencies: what the behavioural round rates per vacancy, kept apart from the resume scorecard."""
 from typing import Annotated, Literal
 
 from pydantic import BeforeValidator, Field

@@ -1,8 +1,18 @@
-"""Suggested HR / culture competencies staff can pick when adding one to a vacancy's interview competencies or
+"""Suggested behavioural competencies staff can pick when adding one to a vacancy's interview competencies or
 the company defaults, each with what it means and a behavioural question asking for a real past example. Suggestions only:
 staff can still type their own."""
 
 LIBRARY = [
+    {"name": "Communication", "description": "Explains clearly, listens, and adjusts to the listener.",
+     "question": "Tell me about a time you explained a technical idea to someone non-technical. How did you know they understood?"},
+    {"name": "Ownership", "description": "Takes responsibility for results, including mistakes.",
+     "question": "Describe a project that went wrong. What was your part, and what did you do about it?"},
+    {"name": "Teamwork", "description": "Works well with others and handles disagreement.",
+     "question": "Tell me about a disagreement with a teammate. How was it resolved?"},
+    {"name": "Motivation and role fit", "description": "Why this role and company, and what they want next.",
+     "question": "What made you apply for this role, and what do you want to be doing in two years?"},
+    {"name": "Learning ability", "description": "Picks up new things quickly and seeks feedback.",
+     "question": "What is something you had to learn quickly for work or study? How did you go about it?"},
     {"name": "Problem solving", "description": "Breaks a problem down, finds the cause and works out a practical fix.",
      "question": "Tell me about a difficult problem you solved at work or in a project. How did you find the cause, and what did you do?"},
     {"name": "Adaptability", "description": "Adjusts quickly when plans, priorities or tools change.",

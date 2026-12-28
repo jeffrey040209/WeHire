@@ -2,15 +2,12 @@
 import { ReviewQueue } from "@/components/review-queue";
 import { useEffect, useRef, useState } from "react";
 import { Archive, ChevronDown, Lock, RefreshCw, ShieldCheck } from "lucide-react";
-import { AppHeader } from "@/components/app-frame";
-import { UserMenu } from "@/components/user-menu";
+import { StaffFrame } from "@/components/staff-frame";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
-import { type Identity } from "@/lib/api";
 import { evidenceRequest as request } from "@/lib/resume-evidence";
 import { setSearchParams } from "@/lib/url-state";
 import type { QueueFilters } from "@/components/review-queue";
-import { staffNav } from "@/lib/staff-nav";
 
 type Vacancy = { id: number; title: string; status: string; is_external?: boolean };
 /** The vacancy last reviewed on this browser, for visits whose link names none (the header link). */
@@ -19,7 +16,7 @@ function remembered() { try { return Number(localStorage.getItem(LAST_VACANCY)) 
 function remember(id: number) { try { localStorage.setItem(LAST_VACANCY, String(id)); } catch { /* private mode: the address bar still keeps it */ } }
 
 /** Application review: pick a vacancy, then one list of its applications and one review per application. */
-export function StaffResumeWorkspace({ user, initialVacancy, initialApplication = null, initialRecommendation, initialDecision, initialFilters }: { user: Identity; initialVacancy: number | null; initialApplication?: number | null; initialRecommendation?:string; initialDecision?:string; initialFilters?: QueueFilters }) {
+export function StaffResumeWorkspace({ initialVacancy, initialApplication = null, initialRecommendation, initialDecision, initialFilters }: { initialVacancy: number | null; initialApplication?: number | null; initialRecommendation?:string; initialDecision?:string; initialFilters?: QueueFilters }) {
   const [vacancies, setVacancies] = useState<Vacancy[]>([]);
   const [vacancy, setVacancy] = useState<number | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -56,11 +53,10 @@ export function StaffResumeWorkspace({ user, initialVacancy, initialApplication 
     setSearchParams({ vacancy_id: value, application_id: null, recommendation: null, decision: null, level: null, below: null, q: null });
   }
   function reload() { setRefresh(value => value + 1); }
-  return <div className="min-h-dvh text-slate-900">
-    <AppHeader account={<UserMenu user={user} />} nav={staffNav("applications", user.is_admin)} />
+  return <StaffFrame stamp="inline">
     <main id="main" className="mx-auto w-full max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
-      {/* Compact header: the page title, with the vacancy picker and refresh beside it. */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      {/* Compact header: the page title, with the vacancy picker and refresh beside it (clear of the date and bell). */}
+      <div className="flex flex-wrap items-end justify-between gap-4 lg:pr-[23rem]">
         <div className="min-w-0">
           <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-[2.1rem]">Applications</h1>
           <p className="mt-1.5 text-[0.95rem] text-slate-500">Review screening evidence and recommendations, then record a human decision.</p>
@@ -107,5 +103,5 @@ export function StaffResumeWorkspace({ user, initialVacancy, initialApplication 
       {chosen && <ReviewQueue key={`reviews-${chosen.id}`} vacancy={chosen} refreshSignal={refresh}
         {...(chosen.id === initialVacancy ? { initialCategory: initialRecommendation, initialDecision, initialApplication, initialFilters } : {})} />}
     </main>
-  </div>;
+  </StaffFrame>;
 }

@@ -2,12 +2,11 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { CloudOff } from "lucide-react";
-import { AppHeader, PageSkeleton, StatePanel } from "@/components/app-frame";
-import { UserMenu } from "@/components/user-menu";
+import { PageSkeleton, StatePanel } from "@/components/app-frame";
+import { StaffFrame } from "@/components/staff-frame";
 import { InterviewsBoard } from "@/components/interviews-board";
 import { SERVER_API_URL } from "@/lib/server-api";
 import type { Identity } from "@/lib/api";
-import { staffNav } from "@/lib/staff-nav";
 
 async function Content() {
   const token = (await cookies()).get("wehire_session")?.value;
@@ -23,8 +22,7 @@ async function Content() {
   const user: Identity = await response.json();
   if (!user.roles.some(role => ["hr", "hiring_manager"].includes(role))) redirect("/access-denied");
 
-  return <div className="min-h-dvh text-slate-900">
-    <AppHeader account={<UserMenu user={user} />} nav={staffNav("interviews", user.is_admin)} />
+  return <StaffFrame stamp="inline">
     <main id="main" className="mx-auto w-full max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
@@ -35,9 +33,9 @@ async function Content() {
 
       <Suspense fallback={null}><InterviewsBoard /></Suspense>
     </main>
-  </div>;
+  </StaffFrame>;
 }
 
 export default function StaffInterviewsPage() {
-  return <Suspense fallback={<PageSkeleton label="Loading interviews…" />}><Content /></Suspense>;
+  return <Suspense fallback={<PageSkeleton label="Loading interviews…" variant="staff" />}><Content /></Suspense>;
 }

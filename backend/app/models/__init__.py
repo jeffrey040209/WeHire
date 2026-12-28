@@ -20,7 +20,7 @@ from app.db import soft_delete as _soft_delete  # noqa: F401 -- register Session
 
 
 from app.models.library import (LibraryDocument, LibraryVersion, LibraryContent, LibraryReceipt, LibraryIndex, LibraryChunk, LibraryEmbedding, LibraryModelCall)
-from app.models.vacancy_context import VacancyContextDocument  # noqa: E402,F401 -- after library models it references
+from app.models.vacancy_context import VacancyContextDocument, VacancyKnowledgeDocument  # noqa: E402,F401 -- after library models it references
 
 from app.models.drafting import VacancyDraftApplication, InterviewQuestionSet
 
@@ -96,4 +96,4 @@ from app.models.discovery import CandidateDiscoveryRun, CandidateDiscoveryResult
 
 from app.models.notifications import StaffNotificationState
 
-from app.models.interview import Interview, GoogleConnection, StaffSignature, InterviewPrep, InterviewCompetencies, AppSetting, InterviewQuestionBank  # noqa: E402,F401
+from app.models.interview import Interview, GoogleConnection, StaffSignature, InterviewPrep, InterviewCompetencies, AppSetting, InterviewQuestionBank, InterviewFeedbackForm, InterviewFeedback  # noqa: E402,F401

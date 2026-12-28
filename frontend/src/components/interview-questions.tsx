@@ -13,9 +13,9 @@ import { ANSWER_LEVELS, MAX_QUESTIONS, MAX_WRITE, QUESTION_TYPES, jobRunning, qu
 const muted = "text-slate-500 dark:text-[#a9a3b5]";
 const label = "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-[#d9d3e6]";
 const field = cn(inputClass, "h-11");
-const subhead = "text-[12px] font-semibold text-slate-700 dark:text-[#d9d3e6]";
+const subhead = "text-[13px] font-bold text-[#17122b] dark:text-[#f4f1fa]";
 const chip = "rounded-full bg-[#f0ebff] px-2.5 py-0.5 text-[12px] font-semibold text-[#4c2fb8] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]";
-const body = "text-[13px] leading-6 text-slate-700 dark:text-[#d9d4e2]";
+const body = "text-[14.5px] leading-7 text-[#2b2540] dark:text-[#ddd7e8]";
 
 const blank = (): BankQuestion => ({ skill: "", type: "scenario", question: "", answer: "", solution: "", key_points: [],
   answer_levels: [], red_flags: [], follow_ups: [], source: "staff" });
@@ -128,19 +128,35 @@ export function QuestionBankPanel({ vacancyId, level, lead }: { vacancyId: numbe
   </div>;
 }
 
+/** Weak → Excellent: red, amber, green, purple, the same order as the feedback score sheet. */
+const LEVEL_TONES = [
+  { row: "bg-[#fdecea] dark:bg-[#d9473b]/15", label: "text-[#b3261e] dark:text-[#ff9b90]" },
+  { row: "bg-[#fff4e0] dark:bg-[#e2a03a]/15", label: "text-[#9a5b00] dark:text-[#f3c47a]" },
+  { row: "bg-[#e7f7ef] dark:bg-[#2fb37a]/15", label: "text-[#0f7a55] dark:text-[#7fd9ad]" },
+  { row: "bg-[#efeafe] dark:bg-[#a594ff]/15", label: "text-[#4527b0] dark:text-[#cfc6ff]" },
+];
+
+function Box({ title, dot, children }: { title: string; dot: string; children: ReactNode }) {
+  return <div className="min-w-0 rounded-[1.25rem] border border-[#e7e1f3] p-4 dark:border-white/10">
+    <p className="mb-2.5 flex items-center gap-2 text-[13px] font-bold text-[#17122b] dark:text-[#f4f1fa]"><span aria-hidden className={cn("size-2 rounded-full", dot)} />{title}</p>
+    {children}
+  </div>;
+}
+
 function QuestionView({ q, number, editable, disabled, onEdit, onRemove }: {
   q: BankQuestion; number: number; editable: boolean; disabled: boolean; onEdit: () => void; onRemove: () => void;
 }) {
   const code = q.type === "coding";
   const guide = q.answer_levels.length === 4;
   const solution = code ? q.solution ?? "" : "";
-  const left = Boolean(q.answer || solution) || q.key_points.length > 0;
-  const pre = "mt-1.5 overflow-x-auto rounded-2xl bg-[#1d1b22] px-4 py-3 font-mono text-[12.5px] leading-6 text-[#e9e4f5] dark:bg-[#141218] dark:ring-1 dark:ring-white/10";
+  const left = Boolean(q.answer || solution);
+  const boxes = [q.key_points, q.red_flags, q.follow_ups].filter(list => list.length > 0);
+  const pre = "mt-1.5 overflow-x-auto rounded-2xl bg-[#1d1b22] px-4 py-3 font-mono text-[13px] leading-6 text-[#e9e4f5] [color-scheme:dark] dark:bg-[#141218] dark:ring-1 dark:ring-white/10";
   return <details className="group">
     <summary className="grid cursor-pointer list-none grid-cols-[2rem_1fr_auto] items-start gap-3.5 rounded-2xl px-1 py-4 outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] [&::-webkit-details-marker]:hidden">
       <span className="grid size-8 place-items-center rounded-full bg-[#f0ebff] text-sm font-bold text-[#4c2fb8] tabular-nums dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">{number}</span>
       <span className="min-w-0">
-        <span className="block text-[15px] leading-6 whitespace-pre-line text-slate-800 dark:text-[#ece8f3]">{q.question}</span>
+        <span className="block text-[15.5px] leading-7 whitespace-pre-line text-[#17122b] dark:text-[#f4f1fa]">{q.question}</span>
         <span className="mt-2 flex flex-wrap gap-1.5">
           {q.skill && <span className={chip}>{q.skill}</span>}
           <Badge tone={code ? "info" : "neutral"}>{QUESTION_TYPES[q.type]}</Badge>
@@ -148,27 +164,30 @@ function QuestionView({ q, number, editable, disabled, onEdit, onRemove }: {
       <ChevronDown aria-hidden className={cn("mt-1.5 size-4 transition group-open:rotate-180", muted)} />
     </summary>
     <div className="space-y-5 pr-1 pb-5 pl-[3.25rem]">
-      {(left || guide) && <div className={cn("grid gap-5", left && guide && "lg:grid-cols-[1.2fr_1fr]")}>
+      {(left || guide) && <div className={cn("grid gap-6", left && guide && "lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]")}>
         {left && <div className="min-w-0 space-y-4">
           {solution && <div><p className={subhead}>Model solution</p><pre className={pre}>{solution}</pre></div>}
           {q.answer && <div><p className={subhead}>{solution ? "Why it works" : code ? "Model solution" : "Model answer"}</p>
             {/* Older coding questions kept code and explanation together in answer, often on one line: wrap it. */}
             {code && !solution
               ? <pre className={cn(pre, "whitespace-pre-wrap break-words")}>{q.answer}</pre>
-              : <p className={cn("mt-1 whitespace-pre-wrap", body)}>{q.answer}</p>}</div>}
-          {q.key_points.length > 0 && <div><p className={subhead}>Key points to listen for</p>
-            <ul className={cn("mt-1 list-disc space-y-0.5 pl-4", body)}>{q.key_points.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
+              : <p className={cn("mt-1.5 whitespace-pre-wrap", body)}>{q.answer}</p>}</div>}
         </div>}
-        {guide && <div><p className={subhead}>What each rating sounds like</p>
-          <ol className={cn("mt-1.5 grid gap-2 sm:grid-cols-2", !left && "xl:grid-cols-4")}>{q.answer_levels.map((text, i) => <li key={i} className="rounded-2xl border border-[#e7e1f3] bg-white px-3 py-2 dark:border-white/10 dark:bg-[#1d1b22]">
-            <p className="text-[12px] font-semibold text-[#4c2fb8] dark:text-[#d6ceff]">{i + 1} · {ANSWER_LEVELS[i]}</p>
-            <p className="mt-0.5 text-[12.5px] leading-5 text-slate-700 dark:text-[#d9d4e2]">{text}</p></li>)}</ol></div>}
+        {guide && <div className="min-w-0"><p className={subhead}>What each rating sounds like</p>
+          <ol className={cn("mt-1.5 grid gap-2", !left && "lg:grid-cols-2")}>{q.answer_levels.map((text, i) => <li key={i}
+            className={cn("grid grid-cols-[6.25rem_1fr] items-start gap-3 rounded-2xl px-3.5 py-2.5", LEVEL_TONES[i].row)}>
+            <span className={cn("text-[13.5px] font-bold", LEVEL_TONES[i].label)}>{i + 1} · {ANSWER_LEVELS[i]}</span>
+            <span className="text-[14px] leading-6 text-[#17122b] dark:text-[#ece8f3]">{text}</span></li>)}</ol></div>}
       </div>}
-      {(q.red_flags.length > 0 || q.follow_ups.length > 0) && <div className="grid gap-5 sm:grid-cols-2">
-        {q.red_flags.length > 0 && <div><p className={subhead}>Red flags</p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[13px] leading-6 text-[#a32020] dark:text-[#f5a3a3]">{q.red_flags.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
-        {q.follow_ups.length > 0 && <div><p className={subhead}>Follow-up questions</p>
-          <ul className={cn("mt-1 list-disc space-y-0.5 pl-4", body)}>{q.follow_ups.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
+      {boxes.length > 0 && <div className={cn("grid gap-3.5", boxes.length === 2 ? "md:grid-cols-2" : boxes.length === 3 && "md:grid-cols-3")}>
+        {q.key_points.length > 0 && <Box title="Key points" dot="bg-[#0f8a5f] dark:bg-[#4fc995]">
+          <ul className="space-y-2">{q.key_points.map((p, i) => <li key={i} className="flex gap-2.5 text-[14px] leading-6 text-[#17122b] dark:text-[#ece8f3]">
+            <span aria-hidden className="mt-1 size-4 shrink-0 rounded-[5px] border-[1.5px] border-[#9fd9bf] bg-[#e7f7ef] dark:border-[#4fc995]/50 dark:bg-[#4fc995]/10" />{p}</li>)}</ul></Box>}
+        {q.red_flags.length > 0 && <Box title="Red flags" dot="bg-[#c2352b] dark:bg-[#ff8a7f]">
+          <ul className="space-y-2">{q.red_flags.map((p, i) => <li key={i} className="flex gap-2.5 text-[14px] leading-6 text-[#a32020] dark:text-[#ffaaa2]">
+            <span aria-hidden className="mt-1 grid size-4 shrink-0 place-items-center rounded-full bg-[#fdecea] text-[10.5px] font-extrabold dark:bg-[#d9473b]/20">!</span>{p}</li>)}</ul></Box>}
+        {q.follow_ups.length > 0 && <Box title="Follow-ups" dot="bg-[#5b3bd0] dark:bg-[#a594ff]">
+          <ul className="space-y-2">{q.follow_ups.map((p, i) => <li key={i} className="rounded-[1rem_1rem_1rem_0.3rem] bg-[#f3effe] px-3.5 py-2.5 text-[14px] leading-6 text-[#17122b] dark:bg-[#a594ff]/12 dark:text-[#ece8f3]">{p}</li>)}</ul></Box>}
       </div>}
       {editable && <div className="flex gap-2">
         <button type="button" disabled={disabled} onClick={onEdit} className={buttonClass({ variant: "secondary", size: "sm" })}><Pencil data-button-icon aria-hidden />Edit</button>

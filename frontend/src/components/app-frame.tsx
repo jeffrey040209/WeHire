@@ -64,10 +64,14 @@ export function StatePanel({ icon, title, message, retryHref, children, theme }:
 }
 
 /** Skeleton for server-rendered pages while identity/access loads (Suspense fallback). */
-export function PageSkeleton({ label, theme, variant = "workspace" }: { label: string; theme?: "candidate"; variant?: "workspace" | "admin" }) {
+export function PageSkeleton({ label, theme, variant = "workspace" }: { label: string; theme?: "candidate"; variant?: "workspace" | "admin" | "staff" }) {
   return <div data-theme={theme} className="min-h-dvh" role="status" aria-live="polite">
     <span className="sr-only">{label}</span>
-    {variant === "admin" ? <div aria-hidden className="lg:grid lg:min-h-dvh lg:grid-cols-[284px_1fr]">
+    {/* staff: the page body only, beside the sidebar the /staff layout keeps. */}
+    {variant === "staff" ? <div aria-hidden className="mx-auto max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
+      <Skeleton className="h-9 w-64 max-w-full" /><Skeleton className="mt-3 h-4 w-96 max-w-full" />
+      <div className="mt-8 grid gap-4 sm:grid-cols-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-28 rounded-3xl" />)}</div><Skeleton className="mt-6 h-80 rounded-3xl" />
+    </div> : variant === "admin" ? <div aria-hidden className="lg:grid lg:min-h-dvh lg:grid-cols-[284px_1fr]">
       <div className="hidden p-4 lg:block"><div className={cn(cardClass, "h-full p-6")}><Skeleton className="h-9 w-32" /><div className="mt-10 space-y-3">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-10 w-full rounded-xl" />)}</div></div></div>
       <div className="p-5 sm:p-8 lg:p-10"><Skeleton className="h-4 w-28" /><Skeleton className="mt-4 h-9 w-72 max-w-full" /><div className="mt-8 grid grid-cols-2 gap-4 xl:grid-cols-4">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-28 rounded-3xl" />)}</div><Skeleton className="mt-6 h-96 rounded-3xl" /></div>
     </div> : <div aria-hidden>

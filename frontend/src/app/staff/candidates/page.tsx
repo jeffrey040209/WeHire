@@ -2,11 +2,10 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { CloudOff } from "lucide-react";
-import { AppHeader, PageSkeleton, StatePanel } from "@/components/app-frame";
-import { UserMenu } from "@/components/user-menu";
+import { PageSkeleton, StatePanel } from "@/components/app-frame";
+import { StaffFrame } from "@/components/staff-frame";
 import { CandidatesDirectory } from "@/components/candidates-directory";
 import { SERVER_API_URL } from "@/lib/server-api";
-import { staffNav } from "@/lib/staff-nav";
 import type { Identity } from "@/lib/api";
 
 async function Content() {
@@ -23,16 +22,15 @@ async function Content() {
   const user: Identity = await response.json();
   if (!user.roles.some(role => ["hr", "hiring_manager"].includes(role))) redirect("/access-denied");
 
-  return <div className="min-h-dvh text-slate-900">
-    <AppHeader account={<UserMenu user={user} />} nav={staffNav("candidates", user.is_admin)} />
+  return <StaffFrame stamp="inline">
     <main id="main" className="mx-auto w-full max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
       <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-[2.1rem]">Candidates</h1>
       <p className="mt-1.5 text-[0.95rem] text-slate-500">People from external vacancies, with the jobs, education and skills read from their resumes.</p>
       <CandidatesDirectory />
     </main>
-  </div>;
+  </StaffFrame>;
 }
 
 export default function StaffCandidatesPage() {
-  return <Suspense fallback={<PageSkeleton label="Loading candidates…" />}><Content /></Suspense>;
+  return <Suspense fallback={<PageSkeleton label="Loading candidates…" variant="staff" />}><Content /></Suspense>;
 }

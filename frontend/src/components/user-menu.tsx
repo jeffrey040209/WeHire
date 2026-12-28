@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronsUpDown } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/feedback";
 import { cn } from "@/components/ui/styles";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import type { Identity } from "@/lib/api";
+import { displayName } from "@/lib/display-name";
 import { roleLabel } from "@/lib/roles";
 
 /** Gradient pairs for avatars; the darker stop keeps white initials readable. */
@@ -51,7 +52,13 @@ export function Avatar({ email, size = "md", className }: { email: string; size?
  * Account disclosure popover: identity, roles, quick links and sign out.
  * A disclosure (not role="menu") because it contains status text as well as actions.
  */
-export function UserMenu({ user, links = [], align = "right" }: { user: Identity; links?: { href: string; label: string; icon?: ReactNode }[]; align?: "left" | "right" }) {
+export function UserMenu({ user, links = [], align = "right", variant = "pill", bell = true }: {
+  user: Identity; links?: { href: string; label: string; icon?: ReactNode }[]; align?: "left" | "right";
+  /** "card": a full-width account card for the foot of a sidebar, opening upwards. */
+  variant?: "pill" | "card";
+  /** Staff see the notification bell beside the button unless the page shows it elsewhere. */
+  bell?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -68,21 +75,31 @@ export function UserMenu({ user, links = [], align = "right" }: { user: Identity
 
   // Staff (HR, hiring managers) get the new-application bell beside their account button.
   const staff = user.roles.some(role => role === "hr" || role === "hiring_manager");
-  return <>{staff && <NotificationBell />}<div ref={root} className="relative">
-    <button ref={button} type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)} className="glass flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 text-left transition hover:shadow-lift active:scale-[0.98]">
+  const card = variant === "card";
+  return <>{staff && bell && <NotificationBell />}<div ref={root} className="relative">
+    {card ? <button ref={button} type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}
+      className="flex w-full items-center gap-2.5 rounded-[1.25rem] bg-white/80 p-2 pr-3 text-left [[data-sidebar=rail]_&]:justify-center [[data-sidebar=rail]_&]:p-1.5 ring-1 ring-inset ring-slate-200/70 transition hover:bg-white hover:shadow-lift active:scale-[0.99] dark:bg-white/[0.05] dark:ring-white/10 dark:hover:bg-white/[0.08]">
+      <Avatar email={user.email} size="sm" />
+      <span className="min-w-0 flex-1 [[data-sidebar=rail]_&]:hidden">
+        <span className="block truncate text-sm font-semibold text-slate-900">{displayName(user)}</span>
+        <span className="block truncate text-xs text-slate-500">{user.roles.map(roleLabel).join(" · ")}{user.is_admin ? " · Admin" : ""}</span>
+      </span>
+      <span className="sr-only">Account menu for {user.email}</span>
+      <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-slate-400 [[data-sidebar=rail]_&]:hidden" />
+    </button> : <button ref={button} type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)} className="glass flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 text-left transition hover:shadow-lift active:scale-[0.98]">
       <Avatar email={user.email} size="sm" />
       <span className="hidden max-w-44 truncate text-sm font-medium text-slate-700 sm:block">{user.email}</span>
       <span className="sr-only sm:hidden">Account menu for {user.email}</span>
       <ChevronDown aria-hidden className={cn("size-4 text-slate-400 transition-transform", open && "rotate-180")} />
-    </button>
+    </button>}
     <AnimatePresence>
       {open && <motion.div
         id={panelId}
-        initial={{ opacity: 0, y: -6, scale: 0.97 }}
+        initial={{ opacity: 0, y: card ? 6 : -6, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.12 } }}
+        exit={{ opacity: 0, y: card ? 4 : -4, scale: 0.98, transition: { duration: 0.12 } }}
         transition={{ duration: 0.18, ease: "easeOut" }}
-        className={cn("glass-solid absolute z-40 mt-2 w-72 rounded-2xl p-2", align === "right" ? "right-0 origin-top-right" : "left-0 origin-top-left")}
+        className={cn("glass-solid absolute z-40 w-72 rounded-2xl p-2", card ? "bottom-full left-0 mb-2 origin-bottom-left" : cn("mt-2", align === "right" ? "right-0 origin-top-right" : "left-0 origin-top-left"))}
       >
         <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-3">
           <Avatar email={user.email} size="md" />

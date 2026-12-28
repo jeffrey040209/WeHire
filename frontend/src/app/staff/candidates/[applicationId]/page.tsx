@@ -2,11 +2,10 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { CloudOff } from "lucide-react";
-import { AppHeader, PageSkeleton, StatePanel } from "@/components/app-frame";
-import { UserMenu } from "@/components/user-menu";
+import { PageSkeleton, StatePanel } from "@/components/app-frame";
+import { StaffFrame } from "@/components/staff-frame";
 import { CandidateProfilePage } from "@/components/candidate-profile";
 import { SERVER_API_URL } from "@/lib/server-api";
-import { staffNav } from "@/lib/staff-nav";
 import type { Identity } from "@/lib/api";
 
 type Params = Promise<{ applicationId: string }>;
@@ -28,14 +27,13 @@ async function Content({ params }: { params: Params }) {
   const user: Identity = await response.json();
   if (!user.roles.some(role => ["hr", "hiring_manager"].includes(role))) redirect("/access-denied");
 
-  return <div className="min-h-dvh text-slate-900">
-    <AppHeader account={<UserMenu user={user} />} nav={staffNav("candidates", user.is_admin)} />
+  return <StaffFrame>
     <main id="main" className="mx-auto w-full max-w-[84rem] px-4 pb-16 pt-6 sm:px-6 lg:px-10">
       <CandidateProfilePage id={Number(applicationId)} />
     </main>
-  </div>;
+  </StaffFrame>;
 }
 
 export default function CandidateProfileRoute({ params }: { params: Params }) {
-  return <Suspense fallback={<PageSkeleton label="Loading the profile…" />}><Content params={params} /></Suspense>;
+  return <Suspense fallback={<PageSkeleton label="Loading the profile…" variant="staff" />}><Content params={params} /></Suspense>;
 }

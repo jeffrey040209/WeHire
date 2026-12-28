@@ -4,6 +4,7 @@ import { Geist_Mono, Instrument_Sans } from "next/font/google";
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { MotionProvider, SpotlightTracker } from "@/components/ui/motion";
 import { ThemeWatcher } from "@/components/ui/theme-toggle";
+import { sidebarScript } from "@/lib/sidebar";
 import { themeScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -29,7 +30,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // data-mode is corrected by themeScript before first paint, hence suppressHydrationWarning.
+    // data-mode (and data-sidebar) are set by the head scripts before first paint, hence suppressHydrationWarning.
     <html
       lang="en"
       data-mode="light"
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: sidebarScript }} />
       </head>
       <body className="flex min-h-full flex-col">
         <div aria-hidden className="ambient"><span className="orb orb-1" /><span className="orb orb-2" /><span className="orb orb-3" /><span className="orb orb-4" /></div>

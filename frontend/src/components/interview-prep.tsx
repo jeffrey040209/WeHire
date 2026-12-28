@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { FormMark } from "@/components/ui/form-mark";
 import "./interview-prep.css";
-import { useCallback, useEffect, useState } from "react";
-import { Check, CircleHelp, ExternalLink, FileText, MapPin, PenLine, Plus, Printer, RotateCcw, Trash2, Users, Video } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Check, ChevronDown, CircleHelp, Ear, ExternalLink, FileText, MapPin, PenLine, Plus, Printer, RotateCcw, Trash2, Users, Video } from "lucide-react";
+import { GoogleMeetMark } from "@/components/ui/google-mark";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { useConfirm } from "@/components/ui/dialog";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
@@ -116,7 +118,10 @@ function GapCard({ gap, editing, draft, onDraft }: { gap: PrepGap; editing: bool
   </li>;
 }
 
-function GapsSection({ sheet, interviewId, onSheet }: { sheet: PrepSheet; interviewId: number; onSheet: (s: PrepSheet) => void }) {
+type GapQuestions = ReturnType<typeof useGapQuestions>;
+
+/** Writing, regenerating and editing the gap questions. Lives above the topic views, so a draft survives switching topics. */
+function useGapQuestions(sheet: PrepSheet, interviewId: number, onSheet: (s: PrepSheet) => void) {
   const [confirm, confirmDialog] = useConfirm();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft>({});
@@ -144,36 +149,35 @@ function GapsSection({ sheet, interviewId, onSheet }: { sheet: PrepSheet; interv
     setBusy("save"); setError("");
     try { onSheet(await prepApi.save(interviewId, body)); setEditing(false); } catch (e) { setError(e instanceof Error ? e.message : "Not saved. Try again."); } finally { setBusy(""); }
   }
-
   const status = running ? "Writing the questions. This takes about a minute."
     : questions.edited_at ? `Edited ${questions.edited_at}` : questions.generated_at ? `Written by AI ${questions.generated_at}. Check them before the interview.` : "";
+  return { sheet, editing, draft, setDraft, busy, error, running, written, failed, status, generate, startEdit, save,
+    cancel: () => setEditing(false), confirmDialog };
+}
 
+/** Edit / Write again (or Save / Cancel while editing) for every gap's questions. */
+function GapControls({ g }: { g: GapQuestions }) {
+  const { sheet, editing, busy, running, written } = g;
+  if (!sheet.can_edit || sheet.gaps.length === 0) return null;
+  if (editing) return <div className="flex gap-1.5">
+    <button type="button" disabled={!!busy} onClick={g.cancel} className={buttonClass({ variant: "ghost", size: "sm" })}>Cancel</button>
+    <button type="button" disabled={!!busy} onClick={() => void g.save()} className={buttonClass({ size: "sm" })}>{busy === "save" ? <Spinner /> : <Check data-button-icon aria-hidden />}Save questions</button>
+  </div>;
+  return <div className="flex flex-wrap gap-1.5">
+    {written && <button type="button" disabled={!!busy || running} onClick={g.startEdit} className={buttonClass({ variant: "ghost", size: "sm" })}><PenLine data-button-icon aria-hidden />Edit</button>}
+    {sheet.questions.available && <button type="button" disabled={!!busy || running} onClick={() => void g.generate()} className={buttonClass({ variant: written ? "secondary" : "primary", size: "sm" })}>
+      {busy === "generate" || running ? <Spinner /> : written ? <RotateCcw data-button-icon aria-hidden /> : <PenLine data-button-icon aria-hidden />}{running ? "Writing…" : written ? "Write again" : "Write questions"}</button>}
+    {!written && !sheet.questions.available && <button type="button" disabled={!!busy} onClick={g.startEdit} className={buttonClass({ variant: "secondary", size: "sm" })}><Plus data-button-icon aria-hidden />Add questions</button>}
+  </div>;
+}
+
+/** Print only: every gap with its questions, read-only. */
+function GapsPrint({ sheet }: { sheet: PrepSheet }) {
   return <section aria-labelledby="prep-gaps">
-    {confirmDialog}
-    <div className="flex flex-wrap items-center gap-2">
-      <h2 id="prep-gaps" className={cn(heading, "mr-auto")}>Gaps to probe <span className={cn("text-xs font-medium", muted)}>The weakest areas on the resume, weakest first</span></h2>
-      {sheet.can_edit && gaps.length > 0 && !editing && <div className="flex flex-wrap gap-1.5 print:hidden">
-        {written && <button type="button" disabled={!!busy || running} onClick={startEdit} className={buttonClass({ variant: "ghost", size: "sm" })}><PenLine data-button-icon aria-hidden />Edit</button>}
-        {questions.available && <button type="button" disabled={!!busy || running} onClick={() => void generate()} className={buttonClass({ variant: written ? "secondary" : "primary", size: "sm" })}>
-          {busy === "generate" || running ? <Spinner /> : written ? <RotateCcw data-button-icon aria-hidden /> : <PenLine data-button-icon aria-hidden />}{running ? "Writing…" : written ? "Write again" : "Write questions"}</button>}
-        {!written && !questions.available && <button type="button" disabled={!!busy} onClick={startEdit} className={buttonClass({ variant: "secondary", size: "sm" })}><Plus data-button-icon aria-hidden />Add questions</button>}
-      </div>}
-      {editing && <div className="flex gap-1.5 print:hidden">
-        <button type="button" disabled={!!busy} onClick={() => setEditing(false)} className={buttonClass({ variant: "ghost", size: "sm" })}>Cancel</button>
-        <button type="button" disabled={!!busy} onClick={() => void save()} className={buttonClass({ size: "sm" })}>{busy === "save" ? <Spinner /> : <Check data-button-icon aria-hidden />}Save questions</button>
-      </div>}
-    </div>
-    {gaps.length === 0
-      ? <p className={cn("mt-3 rounded-2xl bg-[#f6fbf8] p-4 text-sm dark:bg-[#18231d]", muted)}>No weak areas: every criterion the resume covers was rated 2.5 of 4 or higher.</p>
-      : <>
-        {status && <p className={cn("mt-1.5 text-xs print:hidden", muted)} role="status">{status}</p>}
-        {questions.outdated && !running && <Alert tone="warning" className="mt-3 print:hidden">The resume was screened again after these questions were written. Write them again to match the new screening.</Alert>}
-        {failed && <Alert className="mt-3 print:hidden">{(questions.job?.failure_reason || "The questions could not be written").replace(/\.?\s*$/, ".")} Try again.</Alert>}
-        {error && <Alert className="mt-3">{error}</Alert>}
-        {!written && !running && !editing && questions.available && <p className={cn("mt-3 text-[13px] leading-5 print:hidden", muted)}>Press Write questions and the AI suggests 2–3 follow-up questions for each gap, with what a good answer shows. You can edit them afterwards.</p>}
-        <ul className="mt-3 space-y-3">{gaps.map(gap => <GapCard key={gap.criterion_id} gap={gap} editing={editing} draft={draft[gap.criterion_id] ?? []}
-          onDraft={next => setDraft(current => ({ ...current, [gap.criterion_id]: next }))} />)}</ul>
-      </>}
+    <h2 id="prep-gaps" className={heading}>Gaps to probe <span className={cn("text-xs font-medium", muted)}>The weakest areas on the resume, weakest first</span></h2>
+    {sheet.gaps.length === 0
+      ? <p className={cn("mt-3 text-sm", muted)}>No weak areas: every criterion the resume covers was rated 2.5 of 4 or higher.</p>
+      : <ul className="mt-3 space-y-3">{sheet.gaps.map(gap => <GapCard key={gap.criterion_id} gap={gap} editing={false} draft={[]} onDraft={() => {}} />)}</ul>}
   </section>;
 }
 
@@ -192,7 +196,7 @@ function RoleQuestions({ sheet }: { sheet: PrepSheet }) {
     </div>
     <ol className="mt-2">
       {shown.map((q, index) => <li key={index} className="prep-question break-inside-avoid border-t border-slate-200/80 py-3 first:border-t-0 dark:border-white/10">
-        <details className="group">
+        <details className="group" open>
           <summary className="grid cursor-pointer list-none grid-cols-[1.75rem_1fr_auto] gap-1.5 text-[14px] leading-6 text-slate-800 dark:text-[#ece8f3] [&::-webkit-details-marker]:hidden">
             <span className={cn("font-semibold tabular-nums", muted)}>{index + 1}.</span>{q.question}
             {q.topic && <span className={cn("hidden text-xs sm:inline", muted)}>{q.topic}</span>}
@@ -257,49 +261,277 @@ export function InterviewPrep({ interviewId }: { interviewId: number }) {
   </>;
 }
 
-/** The sheet itself, given its data; Gaps to probe reports new data (written or edited questions) through onSheet. */
+// ---------- on screen: a rail of topics, one topic at a time ----------
+
+type RoleQuestion = PrepSheet["role_questions"][number];
+type Topic = { key: string; label: string; meta: string };
+
+const ink = "text-[#17122b] dark:text-[#f4f1fa]";
+const body = "text-[#2b2540] dark:text-[#ddd7e8]";
+const listen = "flex items-start gap-2 text-[14px] leading-6 text-[#0f7a55] dark:text-[#7fd9ad]";
+const isMeet = (link: string) => /^https:\/\/meet\.google\.com\//i.test(link);
+const roleTopic = (q: RoleQuestion) => q.topic || "Other questions";
+
+function Num({ n, gap = false }: { n: number; gap?: boolean }) {
+  return <span aria-hidden className={cn("mt-0.5 grid size-[26px] shrink-0 place-items-center rounded-full text-[12.5px] font-bold text-white",
+    gap ? "bg-[#c2352b] dark:bg-[#d9473b]" : "bg-[#5b3bd0] dark:bg-[#7b5cf0]")}>{n}</span>;
+}
+
+function Listen({ text }: { text: string }) {
+  return <p className={listen}><Ear aria-hidden className="mt-1 size-4 shrink-0" /><span><span className="sr-only">Listen for: </span>{text}</span></p>;
+}
+
+function Evidence({ quote }: { quote: string }) {
+  return <blockquote className="mt-4 max-w-[44rem] border-l-[3px] border-[#d9cffb] py-0.5 pl-3.5 text-[14px] leading-6 text-[#5d5772] dark:border-[#a594ff]/40 dark:text-[#b9b2c8]">&ldquo;{quote}&rdquo;</blockquote>;
+}
+
+function TopicTitle({ tag, title, actions }: { tag: ReactNode; title: string; actions?: ReactNode }) {
+  return <div className="flex flex-wrap items-start gap-3">
+    <div className="mr-auto min-w-0">
+      <div className="flex flex-wrap items-center gap-2">{tag}</div>
+      <h2 className={cn("mt-2 text-2xl font-semibold tracking-tight", ink)}>{title}</h2>
+    </div>
+    {actions}
+  </div>;
+}
+
+function GapView({ gap, index, g }: { gap: PrepGap; index: number; g: GapQuestions }) {
+  const draft = g.draft[gap.criterion_id] ?? [];
+  return <article aria-labelledby={`gap-${gap.criterion_id}`}>
+    {g.confirmDialog}
+    <TopicTitle title={gap.name} actions={<GapControls g={g} />} tag={<>
+      <Badge tone="danger">{index === 0 ? "Weakest area" : "Gap to probe"} · {gap.rating} / 4</Badge>
+      {gap.significance === "significant" && <Badge tone="danger">Significant gap</Badge>}
+    </>} />
+    {gap.why && <p className={cn("mt-2 max-w-[44rem] text-[15.5px] leading-7", body)}><EmphasizedText text={gap.why} /></p>}
+    {gap.quotes[0] && <Evidence quote={gap.quotes[0]} />}
+    {g.status && <p className={cn("mt-4 text-[13px]", muted)} role="status">{g.status}</p>}
+    {g.sheet.questions.outdated && !g.running && <Alert tone="warning" className="mt-3">The resume was screened again after these questions were written. Write them again to match the new screening.</Alert>}
+    {g.failed && <Alert className="mt-3">{(g.sheet.questions.job?.failure_reason || "The questions could not be written").replace(/\.?\s*$/, ".")} Try again.</Alert>}
+    {g.error && <Alert className="mt-3">{g.error}</Alert>}
+    {g.editing
+      ? <div className="mt-4 max-w-[48rem]"><QuestionEditor questions={draft} onChange={next => g.setDraft(current => ({ ...current, [gap.criterion_id]: next }))} /></div>
+      : gap.questions.length > 0
+        ? <ol className="mt-4 max-w-[48rem]">{gap.questions.map((q, i) => <li key={i} className="grid grid-cols-[26px_1fr] gap-x-3.5 gap-y-1.5 border-t border-[#e7e1f3] py-4 dark:border-white/10">
+            <Num n={i + 1} gap />
+            <p className={cn("text-[16px] leading-7", ink)}>{q.question}{q.source === "staff" && <span className={cn("ml-2 text-xs", muted)}>Added by staff</span>}</p>
+            {q.look_for && <span className="col-start-2"><Listen text={q.look_for} /></span>}
+          </li>)}</ol>
+        : !g.running && <p className={cn("mt-5 max-w-[40rem] rounded-2xl bg-[#f6f3fc] p-4 text-[14px] leading-6 dark:bg-white/[0.04]", body)}>
+            {g.sheet.questions.available ? "Press Write questions and the AI suggests 2–3 follow-up questions for this gap, with what a good answer shows. You can edit them afterwards." : "No questions for this gap yet. Add your own with Add questions."}</p>}
+  </article>;
+}
+
+function RoleView({ topic, questions, level, levels, onLevel, offset }: {
+  topic: string; questions: RoleQuestion[]; level: string; levels: string[]; onLevel: (l: string) => void; offset: number;
+}) {
+  return <article>
+    <TopicTitle title={topic} tag={<Badge tone="brand">Question{questions.length === 1 ? "" : "s"} for this role{level ? ` · ${levelLabel(level)}` : ""}</Badge>}
+      actions={levels.length > 1 && <div role="tablist" aria-label="Level" className="inline-flex rounded-full bg-[#f1eef6] p-[3px] dark:bg-white/5">
+        {levels.map(value => <button key={value} type="button" role="tab" aria-selected={value === level} onClick={() => onLevel(value)}
+          className={cn("rounded-full px-3 py-1 text-[13px] font-semibold", value === level ? "bg-white text-[#17122b] shadow-sm dark:bg-[#3a3546] dark:text-white" : muted)}>{levelLabel(value)}</button>)}
+      </div>} />
+    <ol className="mt-4 max-w-[48rem]">{questions.map((q, i) => {
+      const more = !!(q.answer || q.solution || q.answer_levels?.length === 4 || q.follow_ups?.length);
+      return <li key={i} className="grid grid-cols-[26px_1fr] gap-x-3.5 gap-y-1.5 border-t border-[#e7e1f3] py-4 dark:border-white/10">
+        <Num n={offset + i + 1} />
+        <p className={cn("text-[16px] leading-7 whitespace-pre-line", ink)}>{q.question}</p>
+        {q.look_for.length > 0 && <span className="col-start-2"><Listen text={q.look_for.join(" · ")} /></span>}
+        {more && <details className="group col-start-2 mt-1">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-full text-[13.5px] font-semibold text-[#4527b0] outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] dark:text-[#c9bcff] [&::-webkit-details-marker]:hidden">
+            {q.solution ? "Model solution and answer levels" : "Model answer and answer levels"}<ChevronDown aria-hidden className="size-4 transition group-open:rotate-180" /></summary>
+          <div className="mt-2.5 space-y-2.5 rounded-2xl bg-[#f8f6fd] p-4 dark:bg-white/[0.04]">
+            {q.solution && <pre className="overflow-x-auto rounded-xl bg-[#1d1b22] px-3.5 py-2.5 font-mono text-[12.5px] leading-5 text-[#e9e4f5] [color-scheme:dark] dark:bg-[#141218] dark:ring-1 dark:ring-white/10">{q.solution}</pre>}
+            {q.answer && <p className={cn("text-[14px] leading-6", body)}><span className="font-semibold">{q.solution ? "Why it works. " : "Model answer. "}</span>{q.answer}</p>}
+            {q.answer_levels?.length === 4 && <ol className="grid gap-1.5 text-[13.5px] leading-5 sm:grid-cols-2">{q.answer_levels.map((text, n) =>
+              <li key={n} className={body}><span className="font-semibold text-[#4527b0] dark:text-[#d6ceff]">{n + 1} · {ANSWER_LEVELS[n]}</span> {text}</li>)}</ol>}
+            {(q.follow_ups?.length ?? 0) > 0 && <p className={cn("text-[13.5px] leading-6", body)}><span className="font-semibold">Follow up: </span>{(q.follow_ups ?? []).join(" ")}</p>}
+          </div>
+        </details>}
+      </li>;
+    })}</ol>
+  </article>;
+}
+
+function StrengthView({ strength }: { strength: PrepSheet["strengths"][number] }) {
+  return <article>
+    <TopicTitle title={strength.name} tag={<Badge tone="success">Strength · {strength.rating} / 4</Badge>} />
+    <p className={cn("mt-2 max-w-[44rem] text-[15.5px] leading-7", body)}>The resume shows this well. Ask for one concrete example to confirm it was their own work.</p>
+    {strength.quote && <Evidence quote={strength.quote} />}
+  </article>;
+}
+
+function ConfirmView({ items }: { items: PrepConfirm[] }) {
+  return <article>
+    <TopicTitle title="Requirements to confirm" tag={<Badge tone="warning">From the requirement checks</Badge>} />
+    <p className={cn("mt-2 max-w-[44rem] text-[15.5px] leading-7", body)}>The resume or answers left these unclear. Ask each one.</p>
+    <ol className="mt-4 max-w-[48rem]">{items.map((item, i) => <li key={i} className="grid grid-cols-[26px_1fr] gap-x-3.5 gap-y-1.5 border-t border-[#e7e1f3] py-4 dark:border-white/10">
+      <span aria-hidden className="mt-0.5 grid size-[26px] place-items-center rounded-full bg-[#fff1d6] text-[12.5px] font-bold text-[#8a5a00] dark:bg-[#e2b765]/20 dark:text-[#f0cf8a]">{i + 1}</span>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2"><p className={cn("text-[15px] font-semibold", ink)}>{item.title}</p><Badge tone={CONFIRM_TONE[item.state] ?? "warning"}>{CONFIRM_TAG[item.state] ?? "Check"}</Badge></div>
+        {(item.required || item.found) && <p className={cn("mt-1 text-[13.5px] leading-6", muted)}>{item.required && <>Needs: {item.required}</>}{item.required && item.found && " · "}{item.found && <>Found: {item.found}</>}</p>}
+        <p className={cn("mt-1.5 text-[16px] leading-7", ink)}>{item.question}</p>
+        {item.note && <p className={cn("mt-1 text-[13px]", muted)}>{item.note}</p>}
+      </div>
+    </li>)}</ol>
+  </article>;
+}
+
+function DiscView({ disc }: { disc: NonNullable<PrepSheet["disc"]> }) {
+  return <article>
+    <TopicTitle title="Working style" tag={<Badge tone="brand">{disc.alignment ? ALIGNMENT[disc.alignment] ?? disc.alignment : "DISC questionnaire"}</Badge>} />
+    <p className={cn("mt-2 text-[14px]", muted)}>From the DISC questionnaire. Advisory only; never a reason to reject.</p>
+    {disc.considerations.length > 0 && <ul className={cn("mt-3 max-w-[44rem] list-disc space-y-1.5 pl-5 text-[15px] leading-7", body)}>{disc.considerations.map((c, i) => <li key={i}>{c.replace(/\*\*/g, "")}</li>)}</ul>}
+    {disc.questions.length > 0 && <ol className="mt-4 max-w-[48rem]">{disc.questions.map((q, i) => <li key={i} className="grid grid-cols-[26px_1fr] gap-x-3.5 border-t border-[#e7e1f3] py-4 dark:border-white/10">
+      <Num n={i + 1} /><p className={cn("text-[16px] leading-7", ink)}>{q.replace(/\*\*/g, "")}</p></li>)}</ol>}
+  </article>;
+}
+
+function RailGroup({ title, children }: { title: string; children: ReactNode }) {
+  return <div className="contents lg:block">
+    <p className={cn("hidden px-2.5 pt-4 pb-1.5 text-[12.5px] font-semibold lg:block", muted)}>{title}</p>
+    {children}
+  </div>;
+}
+
+function RailItem({ topic, on, onPick }: { topic: Topic; on: boolean; onPick: (key: string) => void }) {
+  return <button type="button" aria-current={on ? "true" : undefined} onClick={() => onPick(topic.key)}
+    className={cn("flex shrink-0 items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left text-[14.5px] outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] lg:w-full",
+      ink, on ? "bg-white font-semibold shadow-[inset_0_0_0_1.5px_#5b3bd0] dark:bg-[#26232e] dark:shadow-[inset_0_0_0_1.5px_#a594ff]" : "font-medium hover:bg-white/70 dark:hover:bg-white/[0.05]")}>
+    <span className="min-w-0 truncate lg:whitespace-normal">{topic.label}</span>
+    {topic.meta && <span className={cn("shrink-0 text-[12.5px] font-medium tabular-nums", muted)}>{topic.meta}</span>}
+  </button>;
+}
+
+function TopBar({ sheet }: { sheet: PrepSheet }) {
+  const { interview, glance } = sheet;
+  const reviewHref = `/staff/resumes?vacancy_id=${interview.vacancy_id}&application_id=${interview.application_id}`;
+  const pill = "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[13px] font-medium ring-1 ring-inset ring-[#e7e1f3] dark:bg-white/[0.04] dark:ring-white/10 [&>svg]:size-3.5 [&>svg]:shrink-0";
+  const category = glance.category ? recommendationTones[glance.category]?.label : null;
+  const stats = [glance.score != null ? `${Math.round(glance.score)}/100${category ? ` · ${category}` : ""}` : null,
+    sheet.role.level ? levelLabel(sheet.role.level) : null, glance.relevant_years != null ? `${years(glance.relevant_years)} yrs` : null].filter(Boolean).join(" · ");
+  const link = interview.meeting_link;
+  return <div className="flex flex-wrap items-center gap-2">
+    {interview.mode === "online"
+      ? link ? <a href={link} target="_blank" rel="noreferrer" className={cn(pill, ink, "hover:ring-[#5b3bd0]")}>{isMeet(link) ? <><GoogleMeetMark />Join Meet</> : <><Video aria-hidden />Join meeting</>}</a>
+        : <span className={cn(pill, muted)}><Video aria-hidden />Meeting link to be added</span>
+      : <span className={cn(pill, ink)}><MapPin aria-hidden /><span className="truncate">{interview.location}</span></span>}
+    {interview.documents.length > 0 && (interview.documents_received_at
+      ? <span className={cn(pill, ink)}><FileText aria-hidden />Documents received</span>
+      : <span className={cn(pill, "bg-[#fff4e0] text-[#8a5a00] ring-[#f6dcaa] dark:bg-[#e2b765]/15 dark:text-[#f0cf8a] dark:ring-[#e2b765]/30")}><FileText aria-hidden />Documents not received</span>)}
+    {stats && <span className={cn(pill, ink, "tabular-nums")}>{stats}</span>}
+    {glance.iq?.iq != null && <span className={cn(pill, ink, "tabular-nums")}>IQ {glance.iq.iq}</span>}
+    {glance.disc && <span className={cn(pill, ink)}>DISC · {ALIGNMENT[glance.disc]?.replace(" alignment", "") ?? glance.disc}</span>}
+    <div className="ml-auto flex flex-wrap gap-1.5">
+      {interview.status === "scheduled" && <Link href={`/staff/interviews/${interview.id}/feedback`} className={buttonClass({ variant: "lavender", size: "sm" })}><FormMark />Feedback</Link>}
+      <button type="button" onClick={() => window.print()} className={buttonClass({ variant: "ghost", size: "sm" })}><Printer data-button-icon aria-hidden />Print</button>
+      <Link href={reviewHref} className={buttonClass({ variant: "ghost", size: "sm" })}><ExternalLink data-button-icon aria-hidden />Full review</Link>
+    </div>
+  </div>;
+}
+
+/** Print: the whole sheet on paper, every topic in order. */
+function PrintSheet({ sheet }: { sheet: PrepSheet }) {
+  const { interview } = sheet;
+  const stub = stubParts(interview.starts_local);
+  return <article className="prep-sheet hidden print:block">
+    <header className="prep-header grid gap-5 border-b border-slate-200/80">
+      <div className="prep-date flex flex-col items-center">
+        <p className="text-[11px] font-bold tracking-wide">{stub.month} {stub.year}</p>
+        <p className="text-[2.4rem] leading-none font-bold tabular-nums">{stub.day}</p>
+        <p className="text-[12.5px] font-semibold tabular-nums">{stub.time}</p>
+      </div>
+      <div className="min-w-0">
+        <h1 className="text-2xl font-semibold tracking-tight">{sheet.candidate.name}</h1>
+        <p className={cn("mt-0.5 text-[14px]", muted)}>{interview.round_name} · {sheet.role.title} · {interview.duration_minutes} min{interview.status === "cancelled" ? " · Cancelled" : ""}</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {interview.mode === "online"
+            ? <span className={fact}><Video aria-hidden /><span className="truncate">{interview.meeting_link?.replace(/^https:\/\//, "") || "Meeting link to be added"}</span></span>
+            : <span className={fact}><MapPin aria-hidden /><span className="truncate">{interview.location}</span></span>}
+          <span className={fact}><Users aria-hidden /><span className="truncate">{interview.interviewers.map(p => p.role ? `${p.name} (${p.role})` : p.name).join(", ")}</span></span>
+          {interview.documents.length > 0 && <span className={fact}><FileText aria-hidden />{interview.documents_received_at ? "Documents received" : "Documents not received yet"}</span>}
+        </div>
+      </div>
+    </header>
+    <Glance sheet={sheet} />
+    <div className="prep-content space-y-9">
+      {sheet.confirm.length > 0 && <ConfirmList items={sheet.confirm} />}
+      <GapsPrint sheet={sheet} />
+      <RoleQuestions sheet={sheet} />
+    </div>
+    <Side sheet={sheet} />
+  </article>;
+}
+
+/** The sheet itself, given its data. On screen: a rail of topics (gaps, requirements, role questions, strengths, working
+ * style) and one topic at a time; on paper, everything. Written or edited gap questions come back through onSheet. */
 export function PrepSheetView({ sheet, interviewId, onSheet }: { sheet: PrepSheet; interviewId: number; onSheet: (s: PrepSheet) => void }) {
   const { interview } = sheet;
   const stub = stubParts(interview.starts_local);
-  const reviewHref = `/staff/resumes?vacancy_id=${interview.vacancy_id}&application_id=${interview.application_id}`;
   const cancelled = interview.status === "cancelled";
+  const g = useGapQuestions(sheet, interviewId, onSheet);
+
+  const levels = [...new Set(sheet.role_questions.map(q => q.level).filter(Boolean))];
+  const [level, setLevel] = useState(() => levels.includes(sheet.role.level) ? sheet.role.level : levels[0] ?? "");
+  const roleShown = sheet.role_questions.filter(q => !level || !q.level || q.level === level);
+  const roleTopics = [...new Set(roleShown.map(roleTopic))];
+
+  const groups: { title: string; topics: Topic[] }[] = [
+    { title: "Probe first", topics: sheet.gaps.map(gap => ({ key: `gap:${gap.criterion_id}`, label: gap.name, meta: `${gap.rating} / 4` })) },
+    { title: "Confirm", topics: sheet.confirm.length ? [{ key: "confirm", label: "Requirements", meta: `${sheet.confirm.length}` }] : [] },
+    { title: `Role questions${level && levels.length ? ` · ${levelLabel(level)}` : ""}`, topics: roleTopics.map(topic => {
+      const n = roleShown.filter(q => roleTopic(q) === topic).length;
+      return { key: `role:${topic}`, label: topic, meta: `${n} q` };
+    }) },
+    { title: "Strengths to confirm", topics: sheet.strengths.map(s => ({ key: `strength:${s.criterion_id}`, label: s.name, meta: `${s.rating}` })) },
+    { title: "Working style", topics: sheet.disc ? [{ key: "disc", label: "DISC", meta: sheet.disc.alignment ? ALIGNMENT[sheet.disc.alignment]?.replace(" alignment", "") ?? "" : "" }] : [] },
+  ].filter(group => group.topics.length > 0);
+  const keys = groups.flatMap(group => group.topics.map(t => t.key));
+  const [picked, setPicked] = useState<string | null>(null);
+  // A topic can disappear (another level picked, questions rewritten): fall back to the first one.
+  const active = picked && keys.includes(picked) ? picked : keys[0] ?? null;
+
+  let view: ReactNode = <p className={cn("text-[15px]", muted)}>Nothing to prepare yet: this sheet fills in once the resume is screened.</p>;
+  if (active?.startsWith("gap:")) {
+    const index = sheet.gaps.findIndex(gap => `gap:${gap.criterion_id}` === active);
+    view = <GapView key={active} gap={sheet.gaps[index]} index={index} g={g} />;
+  } else if (active?.startsWith("role:")) {
+    const topic = active.slice(5);
+    const offset = roleShown.findIndex(q => roleTopic(q) === topic);
+    view = <RoleView key={active} topic={topic} questions={roleShown.filter(q => roleTopic(q) === topic)} level={level} levels={levels} onLevel={setLevel} offset={Math.max(0, offset)} />;
+  } else if (active?.startsWith("strength:")) {
+    const strength = sheet.strengths.find(s => `strength:${s.criterion_id}` === active);
+    if (strength) view = <StrengthView strength={strength} />;
+  } else if (active === "confirm") view = <ConfirmView items={sheet.confirm} />;
+  else if (active === "disc" && sheet.disc) view = <DiscView disc={sheet.disc} />;
 
   return <div className="mt-6">
-    <article className={cn(box, "prep-sheet overflow-hidden")}>
-      <header className="prep-header grid gap-5 border-b border-slate-200/80 p-5 sm:grid-cols-[7.5rem_1fr] sm:p-6 lg:grid-cols-[7.5rem_1fr_auto] dark:border-white/10">
-        <div className={cn("prep-date flex items-center gap-3 rounded-[1.25rem] px-4 py-3 text-white sm:flex-col sm:gap-0 sm:px-2 sm:text-center print:text-slate-900 print:ring-1 print:ring-slate-300",
-          cancelled ? "bg-linear-160 from-[#8f8697] to-[#6b6373] dark:from-[#4a4553] dark:to-[#302c37]" : "bg-linear-160 from-[#7b5cf0] to-[#4c2fb8]")}>
-          <p className="text-[11px] font-bold tracking-wide opacity-80">{stub.month} {stub.year}</p>
-          <p className="text-[2.4rem] leading-none font-bold tabular-nums">{stub.day}</p>
-          <p className="text-[12.5px] font-semibold opacity-90 tabular-nums">{stub.time}</p>
-        </div>
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">{sheet.candidate.name}</h1>
-          <p className={cn("mt-0.5 text-[14px]", muted)}>{interview.round_name} · {sheet.role.title} · {interview.duration_minutes} min{cancelled ? " · Cancelled" : ""}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {interview.mode === "online"
-              ? <span className={fact}><Video aria-hidden /><span className="truncate">{interview.meeting_link?.replace(/^https:\/\//, "") || "Meeting link to be added"}</span></span>
-              : <span className={fact}><MapPin aria-hidden /><span className="truncate">{interview.location}</span></span>}
-            <span className={fact}><Users aria-hidden /><span className="truncate">{interview.interviewers.map(p => p.role ? `${p.name} (${p.role})` : p.name).join(", ")}</span></span>
-            {interview.documents.length > 0 && <span className={fact}><FileText aria-hidden />{interview.documents_received_at ? "Documents received" : "Documents not received yet"}</span>}
+    <PrintSheet sheet={sheet} />
+    <div className={cn(box, "overflow-hidden lg:grid lg:min-h-[44rem] lg:grid-cols-[18rem_minmax(0,1fr)] print:hidden")}>
+      <aside className="border-b border-[#e7e1f3] bg-[#f6f3fc] p-4 lg:border-r lg:border-b-0 dark:border-white/10 dark:bg-[#19171e]">
+        <div className="flex items-center gap-3 px-1.5 pb-4 lg:border-b lg:border-[#e7e1f3] lg:dark:border-white/10">
+          <div className={cn("grid h-[4.1rem] w-[3.6rem] shrink-0 place-items-center rounded-2xl text-center text-white",
+            cancelled ? "bg-linear-160 from-[#8f8697] to-[#6b6373] dark:from-[#4a4553] dark:to-[#302c37]" : "bg-linear-160 from-[#7b5cf0] to-[#4c2fb8]")}>
+            <div><p className="text-[10px] font-bold tracking-wide opacity-85">{stub.month}</p><p className="text-[1.45rem] leading-none font-bold tabular-nums">{stub.day}</p>
+              <p className="mt-0.5 text-[10px] font-semibold tabular-nums opacity-90">{stub.time.replace(/^0/, "")}</p></div>
+          </div>
+          <div className="min-w-0">
+            <h1 className={cn("truncate text-lg font-semibold tracking-tight", ink)}>{sheet.candidate.name}</h1>
+            <p title={sheet.role.title} className={cn("truncate text-[13px]", muted)}>{sheet.role.title}</p>
+            <p className={cn("truncate text-[13px]", muted)}>{interview.round_name} · {interview.duration_minutes} min{cancelled ? " · Cancelled" : ""}</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-start gap-2 sm:col-span-2 lg:col-span-1 lg:flex-col lg:items-end print:hidden">
-          <button type="button" onClick={() => window.print()} className={buttonClass({ size: "sm" })}><Printer data-button-icon aria-hidden />Print or save PDF</button>
-          <Link href={reviewHref} className={buttonClass({ variant: "ghost", size: "sm" })}><ExternalLink data-button-icon aria-hidden />Open full review</Link>
-        </div>
-      </header>
-
-      <Glance sheet={sheet} />
-
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_21rem] print:block">
-        <div className="prep-content space-y-9 p-5 sm:p-6">
-          {sheet.confirm.length > 0 && <ConfirmList items={sheet.confirm} />}
-          <GapsSection sheet={sheet} interviewId={interviewId} onSheet={onSheet} />
-          <RoleQuestions sheet={sheet} />
-        </div>
-        <Side sheet={sheet} />
-      </div>
-    </article>
+        <nav aria-label="Prep sheet topics" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:mx-0 lg:block lg:overflow-visible lg:px-0 lg:pb-0">
+          {groups.map(group => <RailGroup key={group.title} title={group.title}>
+            {group.topics.map(topic => <RailItem key={topic.key} topic={topic} on={topic.key === active} onPick={setPicked} />)}
+          </RailGroup>)}
+        </nav>
+        {sheet.gaps.length === 0 && <p className={cn("mt-4 hidden px-2.5 text-[13px] leading-5 lg:block", muted)}>No weak areas: every criterion the resume covers was rated 2.5 of 4 or higher.</p>}
+      </aside>
+      <section aria-label="Topic" className="min-w-0 p-5 sm:p-7">
+        <TopBar sheet={sheet} />
+        <div className="mt-7">{view}</div>
+      </section>
+    </div>
   </div>;
 }

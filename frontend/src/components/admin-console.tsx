@@ -128,13 +128,13 @@ function ApplicationTones({ row, className }: { row: Row; className?: string }) 
 type Mode = "user" | "password" | "roles" | "vacancy" | "edit-vacancy";
 type FormState = { mode: Mode; row?: Row };
 const sections: Section[] = ["users", "vacancies", "applications", "candidates", "interview"];
-const labels: Record<Section, string> = { users: "Team & accounts", vacancies: "Vacancies", applications: "Applications", candidates: "Candidates", interview: "Interview competencies" };
+const labels: Record<Section, string> = { users: "Team & accounts", vacancies: "Vacancies", applications: "Applications", candidates: "Candidates", interview: "Behavioural competencies" };
 const descriptions: Record<Section, string> = {
   users: "Create accounts and control roles and account status. HR can open everything; a hiring manager only the vacancies they create.",
   vacancies: "Every vacancy in the organisation. Use the vacancy studio for full job descriptions, scorecards and approval.",
   applications: "Review candidate-submitted applications and retain or archive their records.",
   candidates: "Everyone from external vacancies, with the jobs, education and skills read from their resumes. Uploads with the same email are one person.",
-  interview: "The HR and culture competencies every new vacancy starts from. Vacancies that already saved their competencies keep their own list.",
+  interview: "The behavioural competencies every new vacancy starts from. Vacancies that already saved their competencies keep their own list.",
 };
 const NAV_KEY = "wehire-admin-nav";
 const navListeners = new Set<() => void>();

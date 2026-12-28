@@ -1,11 +1,11 @@
 import { adminRequest as request } from "@/lib/admin-api";
 
-/** An HR / culture competency with what it means and a suggested behavioural question. */
+/** A behavioural competency with what it means and a suggested behavioural question. */
 export type Competency = { key?: string; name: string; description: string; question: string };
 /** A competency staff can pick when adding one. */
 export type LibraryCompetency = { name: string; description: string; question: string };
 
-/** The HR / culture competencies of a vacancy. */
+/** The behavioural competencies of a vacancy. */
 export type CompetencySet = {
   competencies: Competency[];
   /** "new" until the first save. */

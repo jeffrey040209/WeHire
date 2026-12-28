@@ -1,7 +1,8 @@
 """Assignment-scoped, unpaginated database aggregates; no LLM arithmetic."""
 
 from sqlalchemy import select, func
-from app.models import Vacancy, VacancyAssignment, Application, ProcessingJob
+from app.models import Vacancy, VacancyAssignment, Application, ProcessingJob, ScreeningDecision
+from app.models.interview import Interview
 from app.models.vacancy import VacancyConfiguration, VacancyLifecycle
 from app.crud.application_overview import labels, contradicted_applications
 
@@ -36,7 +37,8 @@ def vacancies(db, user_id, identifier=None):
     return list(db.scalars(query.order_by(Vacancy.id)))
 
 
-def metrics(db, user_id, start, end, identifier=None):
+def scope(user_id, start, end, identifier=None):
+    """(vacancy ids, application ids): the live vacancies in view and their applications submitted in the period."""
     ids = (
         active_ids(user_id)
         if identifier is None
@@ -49,6 +51,32 @@ def metrics(db, user_id, start, end, identifier=None):
         Application.created_at >= start,
         Application.created_at < end,
     )
+    return ids, apps
+
+
+def funnel_rows(db, user_id, start, end, identifier=None):
+    """The period's applications ever shortlisted, and their interviews that were not cancelled."""
+    _, apps = scope(user_id, start, end, identifier)
+    shortlisted = set(db.scalars(select(ScreeningDecision.application_id).where(
+        ScreeningDecision.application_id.in_(apps), ScreeningDecision.outcome == "shortlist")))
+    interviews = list(db.scalars(select(Interview).where(
+        Interview.application_id.in_(apps), Interview.status != "cancelled")))
+    return shortlisted, interviews
+
+
+def upcoming(db, user_id, since, until, identifier=None):
+    """Interviews on the live vacancies in view starting between since and until, soonest first."""
+    ids, _ = scope(user_id, since, until, identifier)
+    return db.execute(select(Interview, Application, Vacancy)
+        .join(Application, Application.id == Interview.application_id)
+        .join(Vacancy, Vacancy.id == Interview.vacancy_id)
+        .where(Interview.vacancy_id.in_(ids), Interview.status != "cancelled",
+               Interview.starts_at >= since, Interview.starts_at < until)
+        .order_by(Interview.starts_at, Interview.id).limit(30)).all()
+
+
+def metrics(db, user_id, start, end, identifier=None):
+    ids, apps = scope(user_id, start, end, identifier)
 
     def groups(expression):
         return dict(

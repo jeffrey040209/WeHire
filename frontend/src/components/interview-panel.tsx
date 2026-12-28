@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { CalendarCheck, CalendarPlus, Check, Copy, ExternalLink, Eye, FileText, MapPin, NotebookPen, PenLine, PenSquare, Users, Video, X } from "lucide-react";
+import { CalendarCheck, CalendarPlus, Check, Copy, ExternalLink, Eye, FileText, MapPin, PenLine, PenSquare, Users, Video, X } from "lucide-react";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { useConfirm } from "@/components/ui/dialog";
 import { ActionMenu, type MenuAction } from "@/components/ui/menu";
 import { GmailMark } from "@/components/ui/google-mark";
 import { useCenterNotice, type CenterMessage } from "@/components/ui/center-notice";
+import { SheetMark } from "@/components/ui/form-mark";
 import { buttonClass, cn } from "@/components/ui/styles";
 import { InterviewDialog } from "@/components/interview-dialog";
 import { copyFormatted, currentPath, emailLabels, interviewApi, stateLabels, stubParts, type EmailContent, type GoogleStatus, type Interview, type InterviewInput, type InterviewOverview } from "@/lib/interviews";
@@ -149,7 +150,7 @@ function InterviewCard({ interview, overview, onChange, onEdit, onNotice }: { in
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto text-base font-semibold tracking-tight text-slate-900 dark:text-white">{interview.round_name}</p>
         <Badge tone={state.tone} dot>{state.label}</Badge>
-        {live && <Link href={`/staff/interviews/${interview.id}/prep`} className={buttonClass({ variant: "lavender", size: "sm" })}><NotebookPen data-button-icon aria-hidden />Prep sheet</Link>}
+        {live && <Link href={`/staff/interviews/${interview.id}/prep`} className={buttonClass({ variant: "lavender", size: "sm" })}><SheetMark />Prep sheet</Link>}
         {!kind && actions.length > 0 && <ActionMenu label={`More actions for ${interview.round_name}`} actions={actions} disabled={!!busy} />}
       </div>
       <p className="sr-only">{interview.starts_display}, {interview.duration_minutes} minutes</p>

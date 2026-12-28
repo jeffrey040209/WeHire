@@ -68,7 +68,7 @@ export function PageSkeleton({ label, theme, variant = "workspace" }: { label: s
   return <div data-theme={theme} className="min-h-dvh" role="status" aria-live="polite">
     <span className="sr-only">{label}</span>
     {/* staff: the page body only, beside the sidebar the /staff layout keeps. */}
-    {variant === "staff" ? <div aria-hidden className="mx-auto max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
+    {variant === "staff" ? <div aria-hidden className="mx-auto max-w-[120rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
       <Skeleton className="h-9 w-64 max-w-full" /><Skeleton className="mt-3 h-4 w-96 max-w-full" />
       <div className="mt-8 grid gap-4 sm:grid-cols-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-28 rounded-3xl" />)}</div><Skeleton className="mt-6 h-80 rounded-3xl" />
     </div> : variant === "admin" ? <div aria-hidden className="lg:grid lg:min-h-dvh lg:grid-cols-[284px_1fr]">

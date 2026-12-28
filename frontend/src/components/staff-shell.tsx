@@ -4,10 +4,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Suspense, createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { ReviewSubnav } from "@/components/review-subnav";
 import { UserMenu } from "@/components/user-menu";
 import { Brand, LogoMark } from "@/components/ui/brand";
 import { cn } from "@/components/ui/styles";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { ThemeButton } from "@/components/ui/theme-toggle";
 import type { Identity } from "@/lib/api";
 import { isRail, setRail, subscribeRail } from "@/lib/sidebar";
 import { ADMIN_LINK, sectionFor, staffGroups, type Section, type StaffLink } from "@/lib/staff-nav";
@@ -123,7 +124,8 @@ function Tabs({ mobile, current, go }: { mobile: boolean; current: Section | nul
       {group.name && <p className="mb-1 whitespace-nowrap px-3 text-[12.5px] font-medium text-slate-400 [[data-sidebar=rail]_&]:hidden [@media(max-height:820px)]:mb-0.5 dark:text-white/40">{group.name}</p>}
       {/* In the rail, a short rule stands in for the group's name. */}
       {group.name && <span aria-hidden className="mx-auto mb-2 hidden h-px w-6 bg-slate-200 [[data-sidebar=rail]_&]:block dark:bg-white/10" />}
-      <ul className="space-y-0.5">{group.items.map(item => <li key={item.href}><SideLink item={item} onClick={e => go(e, item.href)} /></li>)}</ul>
+      <ul className="space-y-0.5">{group.items.map(item => <li key={item.href}><SideLink item={item} onClick={e => go(e, item.href)} />
+        {item.href === "/staff/resumes" && item.current && <ReviewSubnav />}</li>)}</ul>
     </div>)}
   </nav>;
 }
@@ -165,12 +167,15 @@ function SideLink({ item, onClick }: { item: StaffLink; onClick?: (event: MouseE
   </Link>;
 }
 
-/** The sidebar's foot: Administration for admins, the colour mode and the account card. */
+/** The sidebar's foot: Administration for admins, then the account card with a one-click theme switch beside it
+ * (above it in the rail), shown at every screen height. */
 export function SideAccount({ user }: { user: Identity }) {
   return <>
     {user.is_admin && <SideLink item={{ ...ADMIN_LINK, current: false }} />}
-    <div className="flex items-center justify-between gap-2 px-3 py-1 [[data-sidebar=rail]_&]:justify-center [[data-sidebar=rail]_&]:px-0 [@media(max-height:820px)]:hidden"><span className="whitespace-nowrap text-[13px] font-medium text-slate-500 [[data-sidebar=rail]_&]:hidden">Appearance</span><ThemeToggle className="[[data-sidebar=rail]_&]:flex-col" /></div>
-    <UserMenu user={user} variant="card" bell={false} />
+    <div className="flex items-center gap-2 [[data-sidebar=rail]_&]:flex-col-reverse">
+      <div className="min-w-0 flex-1 [[data-sidebar=rail]_&]:w-full"><UserMenu user={user} variant="card" bell={false} /></div>
+      <ThemeButton />
+    </div>
   </>;
 }
 

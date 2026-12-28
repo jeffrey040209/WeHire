@@ -282,7 +282,7 @@ function Listen({ text }: { text: string }) {
 }
 
 function Evidence({ quote }: { quote: string }) {
-  return <blockquote className="mt-4 max-w-[44rem] border-l-[3px] border-[#d9cffb] py-0.5 pl-3.5 text-[14px] leading-6 text-[#5d5772] dark:border-[#a594ff]/40 dark:text-[#b9b2c8]">&ldquo;{quote}&rdquo;</blockquote>;
+  return <blockquote className="mt-4 max-w-[56rem] border-l-[3px] border-[#d9cffb] py-0.5 pl-3.5 text-[14px] leading-6 text-[#5d5772] dark:border-[#a594ff]/40 dark:text-[#b9b2c8]">&ldquo;{quote}&rdquo;</blockquote>;
 }
 
 function TopicTitle({ tag, title, actions }: { tag: ReactNode; title: string; actions?: ReactNode }) {
@@ -303,21 +303,21 @@ function GapView({ gap, index, g }: { gap: PrepGap; index: number; g: GapQuestio
       <Badge tone="danger">{index === 0 ? "Weakest area" : "Gap to probe"} · {gap.rating} / 4</Badge>
       {gap.significance === "significant" && <Badge tone="danger">Significant gap</Badge>}
     </>} />
-    {gap.why && <p className={cn("mt-2 max-w-[44rem] text-[15.5px] leading-7", body)}><EmphasizedText text={gap.why} /></p>}
+    {gap.why && <p className={cn("mt-2 max-w-[56rem] text-[15.5px] leading-7", body)}><EmphasizedText text={gap.why} /></p>}
     {gap.quotes[0] && <Evidence quote={gap.quotes[0]} />}
     {g.status && <p className={cn("mt-4 text-[13px]", muted)} role="status">{g.status}</p>}
     {g.sheet.questions.outdated && !g.running && <Alert tone="warning" className="mt-3">The resume was screened again after these questions were written. Write them again to match the new screening.</Alert>}
     {g.failed && <Alert className="mt-3">{(g.sheet.questions.job?.failure_reason || "The questions could not be written").replace(/\.?\s*$/, ".")} Try again.</Alert>}
     {g.error && <Alert className="mt-3">{g.error}</Alert>}
     {g.editing
-      ? <div className="mt-4 max-w-[48rem]"><QuestionEditor questions={draft} onChange={next => g.setDraft(current => ({ ...current, [gap.criterion_id]: next }))} /></div>
+      ? <div className="mt-4 max-w-[60rem]"><QuestionEditor questions={draft} onChange={next => g.setDraft(current => ({ ...current, [gap.criterion_id]: next }))} /></div>
       : gap.questions.length > 0
-        ? <ol className="mt-4 max-w-[48rem]">{gap.questions.map((q, i) => <li key={i} className="grid grid-cols-[26px_1fr] gap-x-3.5 gap-y-1.5 border-t border-[#e7e1f3] py-4 dark:border-white/10">
+        ? <ol className="mt-4 max-w-[60rem]">{gap.questions.map((q, i) => <li key={i} className="grid grid-cols-[26px_1fr] gap-x-3.5 gap-y-1.5 border-t border-[#e7e1f3] py-4 dark:border-white/10">
             <Num n={i + 1} gap />
             <p className={cn("text-[16px] leading-7", ink)}>{q.question}{q.source === "staff" && <span className={cn("ml-2 text-xs", muted)}>Added by staff</span>}</p>
             {q.look_for && <span className="col-start-2"><Listen text={q.look_for} /></span>}
           </li>)}</ol>
-        : !g.running && <p className={cn("mt-5 max-w-[40rem] rounded-2xl bg-[#f6f3fc] p-4 text-[14px] leading-6 dark:bg-white/[0.04]", body)}>
+        : !g.running && <p className={cn("mt-5 max-w-[52rem] rounded-2xl bg-[#f6f3fc] p-4 text-[14px] leading-6 dark:bg-white/[0.04]", body)}>
             {g.sheet.questions.available ? "Press Write questions and the AI suggests 2–3 follow-up questions for this gap, with what a good answer shows. You can edit them afterwards." : "No questions for this gap yet. Add your own with Add questions."}</p>}
   </article>;
 }
@@ -331,7 +331,7 @@ function RoleView({ topic, questions, level, levels, onLevel, offset }: {
         {levels.map(value => <button key={value} type="button" role="tab" aria-selected={value === level} onClick={() => onLevel(value)}
           className={cn("rounded-full px-3 py-1 text-[13px] font-semibold", value === level ? "bg-white text-[#17122b] shadow-sm dark:bg-[#3a3546] dark:text-white" : muted)}>{levelLabel(value)}</button>)}
       </div>} />
-    <ol className="mt-4 max-w-[48rem]">{questions.map((q, i) => {
+    <ol className="mt-4 max-w-[60rem]">{questions.map((q, i) => {
       const more = !!(q.answer || q.solution || q.answer_levels?.length === 4 || q.follow_ups?.length);
       return <li key={i} className="grid grid-cols-[26px_1fr] gap-x-3.5 gap-y-1.5 border-t border-[#e7e1f3] py-4 dark:border-white/10">
         <Num n={offset + i + 1} />
@@ -356,7 +356,7 @@ function RoleView({ topic, questions, level, levels, onLevel, offset }: {
 function StrengthView({ strength }: { strength: PrepSheet["strengths"][number] }) {
   return <article>
     <TopicTitle title={strength.name} tag={<Badge tone="success">Strength · {strength.rating} / 4</Badge>} />
-    <p className={cn("mt-2 max-w-[44rem] text-[15.5px] leading-7", body)}>The resume shows this well. Ask for one concrete example to confirm it was their own work.</p>
+    <p className={cn("mt-2 max-w-[56rem] text-[15.5px] leading-7", body)}>The resume shows this well. Ask for one concrete example to confirm it was their own work.</p>
     {strength.quote && <Evidence quote={strength.quote} />}
   </article>;
 }
@@ -364,8 +364,8 @@ function StrengthView({ strength }: { strength: PrepSheet["strengths"][number] }
 function ConfirmView({ items }: { items: PrepConfirm[] }) {
   return <article>
     <TopicTitle title="Requirements to confirm" tag={<Badge tone="warning">From the requirement checks</Badge>} />
-    <p className={cn("mt-2 max-w-[44rem] text-[15.5px] leading-7", body)}>The resume or answers left these unclear. Ask each one.</p>
-    <ol className="mt-4 max-w-[48rem]">{items.map((item, i) => <li key={i} className="grid grid-cols-[26px_1fr] gap-x-3.5 gap-y-1.5 border-t border-[#e7e1f3] py-4 dark:border-white/10">
+    <p className={cn("mt-2 max-w-[56rem] text-[15.5px] leading-7", body)}>The resume or answers left these unclear. Ask each one.</p>
+    <ol className="mt-4 max-w-[60rem]">{items.map((item, i) => <li key={i} className="grid grid-cols-[26px_1fr] gap-x-3.5 gap-y-1.5 border-t border-[#e7e1f3] py-4 dark:border-white/10">
       <span aria-hidden className="mt-0.5 grid size-[26px] place-items-center rounded-full bg-[#fff1d6] text-[12.5px] font-bold text-[#8a5a00] dark:bg-[#e2b765]/20 dark:text-[#f0cf8a]">{i + 1}</span>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2"><p className={cn("text-[15px] font-semibold", ink)}>{item.title}</p><Badge tone={CONFIRM_TONE[item.state] ?? "warning"}>{CONFIRM_TAG[item.state] ?? "Check"}</Badge></div>
@@ -381,8 +381,8 @@ function DiscView({ disc }: { disc: NonNullable<PrepSheet["disc"]> }) {
   return <article>
     <TopicTitle title="Working style" tag={<Badge tone="brand">{disc.alignment ? ALIGNMENT[disc.alignment] ?? disc.alignment : "DISC questionnaire"}</Badge>} />
     <p className={cn("mt-2 text-[14px]", muted)}>From the DISC questionnaire. Advisory only; never a reason to reject.</p>
-    {disc.considerations.length > 0 && <ul className={cn("mt-3 max-w-[44rem] list-disc space-y-1.5 pl-5 text-[15px] leading-7", body)}>{disc.considerations.map((c, i) => <li key={i}>{c.replace(/\*\*/g, "")}</li>)}</ul>}
-    {disc.questions.length > 0 && <ol className="mt-4 max-w-[48rem]">{disc.questions.map((q, i) => <li key={i} className="grid grid-cols-[26px_1fr] gap-x-3.5 border-t border-[#e7e1f3] py-4 dark:border-white/10">
+    {disc.considerations.length > 0 && <ul className={cn("mt-3 max-w-[56rem] list-disc space-y-1.5 pl-5 text-[15px] leading-7", body)}>{disc.considerations.map((c, i) => <li key={i}>{c.replace(/\*\*/g, "")}</li>)}</ul>}
+    {disc.questions.length > 0 && <ol className="mt-4 max-w-[60rem]">{disc.questions.map((q, i) => <li key={i} className="grid grid-cols-[26px_1fr] gap-x-3.5 border-t border-[#e7e1f3] py-4 dark:border-white/10">
       <Num n={i + 1} /><p className={cn("text-[16px] leading-7", ink)}>{q.replace(/\*\*/g, "")}</p></li>)}</ol>}
   </article>;
 }
@@ -411,7 +411,10 @@ function TopBar({ sheet }: { sheet: PrepSheet }) {
   const stats = [glance.score != null ? `${Math.round(glance.score)}/100${category ? ` · ${category}` : ""}` : null,
     sheet.role.level ? levelLabel(sheet.role.level) : null, glance.relevant_years != null ? `${years(glance.relevant_years)} yrs` : null].filter(Boolean).join(" · ");
   const link = interview.meeting_link;
-  return <div className="flex flex-wrap items-center gap-2">
+  // Facts on the left, actions on the right, level with the first row of facts (chips and buttons are both 2rem tall);
+  // when they do not fit on one line the actions get their own row, right-aligned.
+  return <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3.5">
+    <div className="flex min-w-0 flex-1 basis-[26rem] flex-wrap items-center gap-2">
     {interview.mode === "online"
       ? link ? <a href={link} target="_blank" rel="noreferrer" className={cn(pill, ink, "hover:ring-[#5b3bd0]")}>{isMeet(link) ? <><GoogleMeetMark />Join Meet</> : <><Video aria-hidden />Join meeting</>}</a>
         : <span className={cn(pill, muted)}><Video aria-hidden />Meeting link to be added</span>
@@ -422,7 +425,8 @@ function TopBar({ sheet }: { sheet: PrepSheet }) {
     {stats && <span className={cn(pill, ink, "tabular-nums")}>{stats}</span>}
     {glance.iq?.iq != null && <span className={cn(pill, ink, "tabular-nums")}>IQ {glance.iq.iq}</span>}
     {glance.disc && <span className={cn(pill, ink)}>DISC · {ALIGNMENT[glance.disc]?.replace(" alignment", "") ?? glance.disc}</span>}
-    <div className="ml-auto flex flex-wrap gap-1.5">
+    </div>
+    <div className="ml-auto flex shrink-0 items-center gap-1.5">
       {interview.status === "scheduled" && <Link href={`/staff/interviews/${interview.id}/feedback`} className={buttonClass({ variant: "lavender", size: "sm" })}><FormMark />Feedback</Link>}
       <button type="button" onClick={() => window.print()} className={buttonClass({ variant: "ghost", size: "sm" })}><Printer data-button-icon aria-hidden />Print</button>
       <Link href={reviewHref} className={buttonClass({ variant: "ghost", size: "sm" })}><ExternalLink data-button-icon aria-hidden />Full review</Link>
@@ -507,7 +511,7 @@ export function PrepSheetView({ sheet, interviewId, onSheet }: { sheet: PrepShee
 
   return <div className="mt-6">
     <PrintSheet sheet={sheet} />
-    <div className={cn(box, "overflow-hidden lg:grid lg:min-h-[44rem] lg:grid-cols-[18rem_minmax(0,1fr)] print:hidden")}>
+    <div className={cn(box, "overflow-hidden lg:grid lg:min-h-[44rem] lg:grid-cols-[20rem_minmax(0,1fr)] print:hidden")}>
       <aside className="border-b border-[#e7e1f3] bg-[#f6f3fc] p-4 lg:border-r lg:border-b-0 dark:border-white/10 dark:bg-[#19171e]">
         <div className="flex items-center gap-3 px-1.5 pb-4 lg:border-b lg:border-[#e7e1f3] lg:dark:border-white/10">
           <div className={cn("grid h-[4.1rem] w-[3.6rem] shrink-0 place-items-center rounded-2xl text-center text-white",
@@ -530,7 +534,7 @@ export function PrepSheetView({ sheet, interviewId, onSheet }: { sheet: PrepShee
       </aside>
       <section aria-label="Topic" className="min-w-0 p-5 sm:p-7">
         <TopBar sheet={sheet} />
-        <div className="mt-7">{view}</div>
+        <div className="mt-8">{view}</div>
       </section>
     </div>
   </div>;

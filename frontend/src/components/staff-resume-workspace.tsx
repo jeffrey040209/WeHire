@@ -54,7 +54,7 @@ export function StaffResumeWorkspace({ initialVacancy, initialApplication = null
   }
   function reload() { setRefresh(value => value + 1); }
   return <StaffFrame stamp="inline">
-    <main id="main" className="mx-auto w-full max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
+    <main id="main" className="mx-auto w-full max-w-[120rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
       {/* Compact header: the page title, with the vacancy picker and refresh beside it (clear of the date and bell). */}
       <div className="flex flex-wrap items-end justify-between gap-4 lg:pr-[23rem]">
         <div className="min-w-0">

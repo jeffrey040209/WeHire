@@ -34,7 +34,7 @@ export async function StaffDashboardPage({ view }: { view: "home" | "analytics" 
   const hidden = assigned.length - vacancies.length;
 
   return <StaffFrame stamp="inline">
-    <main id="main" className="mx-auto w-full max-w-[96rem] px-4 pb-16 pt-6 sm:px-6 lg:px-10 lg:pt-8">
+    <main id="main" className="mx-auto w-full max-w-[120rem] px-4 pb-16 pt-6 sm:px-6 lg:px-10 lg:pt-8">
       <WorkspaceDashboard view={view} name={displayName(user).split(" ")[0]} vacancies={vacancies} note={{ assigned: assigned.length, hidden, admin: user.is_admin }} />
     </main>
   </StaffFrame>;

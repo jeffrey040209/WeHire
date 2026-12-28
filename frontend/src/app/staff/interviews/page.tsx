@@ -23,7 +23,7 @@ async function Content() {
   if (!user.roles.some(role => ["hr", "hiring_manager"].includes(role))) redirect("/access-denied");
 
   return <StaffFrame stamp="inline">
-    <main id="main" className="mx-auto w-full max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
+    <main id="main" className="mx-auto w-full max-w-[120rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-[2.1rem]">Interviews</h1>

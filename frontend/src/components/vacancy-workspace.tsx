@@ -87,7 +87,7 @@ export function VacancyWorkspace({ initialId }: { initialId: number | null }) {
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <StaffFrame stamp={active === null ? "inline" : "row"}>
-    <main id="main" className="mx-auto w-full max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
+    <main id="main" className="mx-auto w-full max-w-[120rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
       {active !== null ? <VacancyEditor key={`${active}:${focus.version}:${focus.section}`} id={active} focus={String(active) === urlId ? focus : undefined} onBack={() => open(null)} /> : <>
         <Reveal className="flex flex-wrap items-end justify-between gap-5">
           <div className="min-w-0">
@@ -516,20 +516,37 @@ function CardDetails({ details: d }: { details: VacancyDetails }) {
 type EditorTab = (typeof EDITOR_TABS)[number][0];
 /** Bottom edge of the sticky app header; it wraps to two rows on narrower screens. */
 const headerOffset = () => Math.round(document.querySelector("header")?.getBoundingClientRect().bottom ?? 80);
-// The side rail (about 3.4rem wide) needs the gutter left of the 108rem page (lg:px-10); narrower screens dock it to the bottom.
-const WIDE_RAIL = "(min-width: 1860px)";
+/** The docked rail's width with its border, and the room it keeps on each side in the gutter. */
+const RAIL_WIDTH = 56, RAIL_ROOM = 8;
 
-function useWideRail() {
+/** Where the docked tabs go, as "side:<left px>" or "bottom:<centre px>". The side rail sits in the gap between the staff
+ * sidebar and the page content when it fits there (wide screens); otherwise the tabs dock to the bottom, centred under
+ * the content rather than the window, so the sidebar never covers them. */
+function railSpot() {
+  const aside = document.querySelector<HTMLElement>('aside[aria-label="Workspace"]');
+  const sidebar = aside && aside.offsetParent !== null ? aside.getBoundingClientRect().right : 0;
+  const main = document.getElementById("main");
+  if (!main) return `bottom:${Math.round(window.innerWidth / 2)}`;
+  const box = main.getBoundingClientRect(), style = getComputedStyle(main);
+  const left = box.left + (parseFloat(style.paddingLeft) || 0), right = box.right - (parseFloat(style.paddingRight) || 0);
+  const gutter = left - sidebar;
+  return gutter >= RAIL_WIDTH + 2 * RAIL_ROOM ? `side:${Math.round(sidebar + (gutter - RAIL_WIDTH) / 2)}` : `bottom:${Math.round((left + right) / 2)}`;
+}
+
+function useRailSpot() {
   return useSyncExternalStore(change => {
-    const query = window.matchMedia(WIDE_RAIL);
-    query.addEventListener("change", change);
-    return () => query.removeEventListener("change", change);
-  }, () => window.matchMedia(WIDE_RAIL).matches, () => false);
+    // The sidebar collapsing or expanding resizes the page, so watch both as well as the window.
+    const observer = new ResizeObserver(change);
+    for (const node of [document.getElementById("main"), document.querySelector('aside[aria-label="Workspace"]')]) if (node) observer.observe(node);
+    window.addEventListener("resize", change);
+    return () => { observer.disconnect(); window.removeEventListener("resize", change); };
+  }, railSpot, () => "bottom:0");
 }
 
 /** Section tabs docked to the left gutter (or the bottom edge on narrower screens) once the tab bar scrolls away. */
 function DockedTabs({ tab, onSelect, onTop, external = false }: { external?: boolean; tab: EditorTab; onSelect: (value: EditorTab) => void; onTop: () => void }) {
-  const wide = useWideRail();
+  const [where, at] = useRailSpot().split(":");
+  const wide = where === "side";
   const reduce = useReducedMotion();
   const offset = (distance: number) => reduce ? {} : wide ? { x: -distance } : { y: distance };
   const rail: Variants = {
@@ -544,9 +561,10 @@ function DockedTabs({ tab, onSelect, onTop, external = false }: { external?: boo
     wide ? "left-full top-1/2 ml-3 -translate-x-1 -translate-y-1/2 group-hover:translate-x-0 group-focus-visible:translate-x-0" : "bottom-full left-1/2 mb-3 -translate-x-1/2 translate-y-1 group-hover:translate-y-0 group-focus-visible:translate-y-0");
   const button = "group relative grid size-10 shrink-0 place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-400/60";
   return <motion.div initial="hidden" animate="shown" exit="hidden" variants={rail}
-    className={cn("pointer-events-none fixed z-30 flex", wide ? "inset-y-0 items-center" : "inset-x-0 bottom-5 justify-center")}
-    style={wide ? { left: "max(0.75rem, calc((100vw - 108rem) / 2 - 3.25rem))" } : undefined}>
-    <nav aria-label="Vacancy sections" className={cn("pointer-events-auto relative flex gap-1 rounded-full border border-slate-200 bg-white p-1.5 shadow-md dark:border-white/10 dark:bg-[#2f2f2f] dark:shadow-[0_10px_30px_-12px_rgb(0_0_0/0.8)]", wide ? "flex-col" : "flex-row")}>
+    // Bottom: a zero-width box at the content's centre; justify-center centres the wider pill on it.
+    className={cn("pointer-events-none fixed z-30 flex", wide ? "inset-y-0 items-center" : "bottom-5 w-0 justify-center")}
+    style={{ left: Number(at) || undefined }}>
+    <nav aria-label="Vacancy sections" className={cn("pointer-events-auto relative flex shrink-0 gap-1 rounded-full border border-slate-200 bg-white p-1.5 shadow-md dark:border-white/10 dark:bg-[#2f2f2f] dark:shadow-[0_10px_30px_-12px_rgb(0_0_0/0.8)]", wide ? "flex-col" : "flex-row")}>
       {EDITOR_TABS.filter(([key]) => external ? key !== "questions" : key !== "external").map(([value, label, Icon]) => {
         const active = tab === value;
         return <motion.button key={value} type="button" variants={item} onClick={() => onSelect(value)} aria-label={label} aria-current={active ? "page" : undefined}

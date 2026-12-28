@@ -116,6 +116,22 @@ function ApplicationRowActions({ row, disabled, onArchive }: { row: Row; disable
 }
 
 const decisionTabs = [["all", "All"], ["not_reviewed", "Not reviewed"], ["shortlist", "Shortlisted"], ["hold", "On hold"], ["reject", "Rejected"]] as const;
+// "All" also catches an account whose roles were all revoked.
+const accountTabs = [["all", "All"], ["staff", "Staff"], ["candidate", "Candidates"]] as const;
+type AccountKind = typeof accountTabs[number][0];
+
+function AccountTabs({ value, counts, disabled, onChange }: { value: AccountKind; counts: Partial<Record<AccountKind, number>>; disabled: boolean; onChange: (next: AccountKind) => void }) {
+  return <div role="group" aria-label="Show accounts" className="inline-flex shrink-0 items-center gap-0.5 self-start rounded-full bg-slate-100 p-1 ring-1 ring-slate-200/70 sm:self-auto dark:bg-[#1b1626] dark:ring-[#2e2640]">
+    {accountTabs.map(([kind, label]) => {
+      const active = value === kind;
+      return <button key={kind} type="button" aria-pressed={active} disabled={disabled} onClick={() => onChange(kind)} className={cn("relative inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600", active ? "font-semibold text-brand-700 dark:text-[#f1ebff]" : "font-medium text-slate-500 hover:text-slate-800 dark:text-[#a99fc0] dark:hover:text-white")}>
+        {active && <motion.span layoutId="account-tab" aria-hidden transition={{ type: "spring", stiffness: 520, damping: 38 }} className="absolute inset-0 rounded-full bg-white shadow-sm ring-1 ring-brand-200/80 dark:bg-[#3a2d5c] dark:ring-[#5b4890]" />}
+        <span className="relative">{label}</span>
+        <span className={cn("relative min-w-5 rounded-full px-1.5 text-center text-xs tabular-nums", active ? "bg-brand-100 text-brand-700 dark:bg-[#5b4890] dark:text-white" : "bg-slate-200/80 text-slate-500 dark:bg-[#2a2338] dark:text-[#a99fc0]")}>{counts[kind] ?? "–"}</span>
+      </button>;
+    })}
+  </div>;
+}
 
 /** AI category and latest human decision as colour-coded pills. */
 function ApplicationTones({ row, className }: { row: Row; className?: string }) {
@@ -336,6 +352,8 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
   const appliedOrder = sortOrder === "applied-asc" ? "asc" : sortOrder === "applied-desc" ? "desc" : undefined;
   const scoreOrder = appliedOrder ? "default" : sortOrder;
   const [archived, setArchived] = useState(false);
+  const [kind, setKind] = useState<AccountKind>("staff");
+  const [kindCounts, setKindCounts] = useState<Partial<Record<AccountKind, number>>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -358,16 +376,20 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({ limit: "25", offset: String(page * 25), include_archived: String(archived), ...(["users", "vacancies"].includes(section) ? { q: query } : {}), ...(section==="applications"?{recommendation,decision,score_order:scoreOrder,...(appliedOrder?{applied_order:appliedOrder}:{}),...(scoreScope?{configuration_id:scoreScope}:{})}:{}) });
+      const params = new URLSearchParams({ limit: "25", offset: String(page * 25), include_archived: String(archived), ...(["users", "vacancies"].includes(section) ? { q: query } : {}), ...(section === "users" ? { kind } : {}), ...(section==="applications"?{recommendation,decision,score_order:scoreOrder,...(appliedOrder?{applied_order:appliedOrder}:{}),...(scoreScope?{configuration_id:scoreScope}:{})}:{}) });
       // Candidate profiles load their own list (CandidatesDirectory); only the counts are needed here.
-      const [data, counts] = await Promise.all([section === "candidates" || section === "interview" ? Promise.resolve<Page>({ items: [], total: 0 }) : adminRequest<Page>(`/admin/${section}?${params}`), adminRequest<Partial<Record<Section, number>>>("/admin/summary")]);
+      // Tab counts for the other account kinds, under the same search and archive filter.
+      const others = section === "users" ? accountTabs.map(([value]) => value).filter(value => value !== kind) : [];
+      const tally = (value: AccountKind) => adminRequest<Page>(`/admin/users?${new URLSearchParams({ limit: "1", offset: "0", include_archived: String(archived), q: query, kind: value })}`).then(result => [value, result.total] as const);
+      const [data, counts, tallies] = await Promise.all([section === "candidates" || section === "interview" ? Promise.resolve<Page>({ items: [], total: 0 }) : adminRequest<Page>(`/admin/${section}?${params}`), adminRequest<Partial<Record<Section, number>>>("/admin/summary"), Promise.all(others.map(tally))]);
       if (version !== loadVersion.current) return;
       setRows(data.items); setTotal(data.total); setSummary(counts);
+      if (section === "users") setKindCounts(Object.fromEntries([...tallies, [kind, data.total]]));
       if (section === "applications") { setScoreScopes(data.score_scopes ?? []); setDecisionCounts(data.decision_counts ?? {}); }
       if (page > 0 && page * 25 >= data.total) setPage(Math.max(0, Math.ceil(data.total / 25) - 1));
     } catch (error) { if (version === loadVersion.current) setError(error instanceof Error ? error.message : "Unable to load records."); }
     finally { if (version === loadVersion.current) setLoading(false); }
-  }, [section, page, query, archived,recommendation,decision,scoreScope,scoreOrder,appliedOrder]);
+  }, [section, page, query, archived, kind,recommendation,decision,scoreScope,scoreOrder,appliedOrder]);
   useEffect(() => { const timer = setTimeout(() => { void load(); }, 180); return () => clearTimeout(timer); }, [load]);
 
   // Success toast dismisses itself.
@@ -552,11 +574,11 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
           <AnimatePresence>{loading && rows.length > 0 && <motion.div aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-brand-100"><motion.div className="h-full w-1/3 rounded-full bg-gradient-to-r from-transparent via-brand-500 to-transparent" animate={{ x: ["-100%", "300%"] }} transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }} /></motion.div>}</AnimatePresence>
 
           <div className={cn("flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5", section === "applications" ? "sm:px-6 sm:pt-5 sm:pb-1" : "border-b border-slate-200/70")}>
-            {searchable ? <div className="relative w-full sm:max-w-xs">
+            {searchable ? <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center">{section === "users" && <AccountTabs value={kind} counts={kindCounts} disabled={busy} onChange={next => { setKind(next); setPage(0); }} />}<div className="relative w-full sm:max-w-xs">
               <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <input type="search" disabled={busy} aria-label="Search records" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={section === "users" ? "Search name, email or phone…" : "Search vacancy title…"} className={cn(inputClass, "h-10 rounded-full pl-10 pr-9 text-sm [&::-webkit-search-cancel-button]:hidden")} />
               {query && <button type="button" onClick={() => { setQuery(""); setPage(0); }} aria-label="Clear search" className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X aria-hidden className="size-3.5" /></button>}
-            </div> : section === "applications" ? <div className="flex items-baseline gap-3"><h2 className="text-lg font-semibold tracking-tight text-slate-900">Applications</h2><span className="text-sm tabular-nums text-slate-500">{total} {decision === "all" ? "total" : "shown"}</span></div> : <p className="text-sm font-medium text-slate-700">{labels[section]}</p>}
+            </div></div> : section === "applications" ? <div className="flex items-baseline gap-3"><h2 className="text-lg font-semibold tracking-tight text-slate-900">Applications</h2><span className="text-sm tabular-nums text-slate-500">{total} {decision === "all" ? "total" : "shown"}</span></div> : <p className="text-sm font-medium text-slate-700">{labels[section]}</p>}
             <div className="flex items-center justify-between gap-4 sm:justify-end">
               <label className="inline-flex items-center gap-2.5 text-sm text-slate-600">
                 <input disabled={busy} type="checkbox" role="switch" aria-checked={archived} checked={archived} onChange={event => { setArchived(event.target.checked); setPage(0); }} className="peer sr-only" />

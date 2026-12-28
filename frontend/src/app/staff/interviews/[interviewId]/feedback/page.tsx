@@ -29,7 +29,7 @@ async function Content({ params }: { params: Params }) {
   if (!user.roles.some(role => ["hr", "hiring_manager"].includes(role))) redirect("/access-denied");
 
   return <StaffFrame>
-    <main id="main" className="mx-auto w-full max-w-[84rem] px-4 pb-16 pt-6 sm:px-6 lg:px-10">
+    <main id="main" className="mx-auto w-full max-w-[108rem] px-4 pb-16 pt-6 sm:px-6 lg:px-10">
       <Link href="/staff/interviews" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-white/70 dark:hover:text-white"><ArrowLeft aria-hidden className="size-4" />Interviews</Link>
       <InterviewFeedback interviewId={Number(interviewId)} />
     </main>

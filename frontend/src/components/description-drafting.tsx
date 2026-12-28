@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { ArrowRight, Check, CircleAlert, CircleCheck, RotateCcw, X } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { DEFAULT_INTERVIEW_QUESTION_COUNT, draftYears, type Brief, type Configuration } from "@/lib/vacancies";
@@ -13,13 +13,21 @@ import { TechStack, emphasizeDraft } from "@/components/jd-text";
 
 type Job = {
   id: number; status: string; stale: boolean; applied_revision: number | null; failure_reason: string | null;
-  inputs?: { short_brief: string };
+  inputs?: { short_brief: string; then_scorecard?: boolean };
   llm_calls?: { id: number; attempt: number; call_number: number; call_purpose: string; failure_reason?: string | null; validation_errors: { type: string; path?: (string | number)[] }[] | null }[];
   result: null | { kind?: string; proposal: Partial<VacancyProposal> };
   rendered?: ProposalFields | null;
 };
 
-const dismissedKey = (id: number) => `wehire:dismissed-draft:${id}`;
+/** "Update description and scorecard" from the Project documents card. */
+export type DescriptionDraftingHandle = {
+  /** Draft the description again; once staff save it the scorecard regenerates. `fallbackBrief` is used when
+   * this version has no short brief yet (e.g. a new draft version). Focuses the brief when there is none. */
+  update: (fallbackBrief: string) => void;
+};
+
+/** Session marker for a description draft staff discarded; approval does not warn about those. */
+export const dismissedKey = (id: number) => `wehire:dismissed-draft:${id}`;
 /** Phrases the draft emphasises: model highlights and named technologies. */
 const highlightsOf = (proposal: Partial<VacancyProposal> = {}) =>
   [...(proposal.highlights ?? []), ...(proposal.skill_tags ?? []), ...(proposal.project_tech_stack ?? []), ...(proposal.common_tech_stack ?? [])];
@@ -28,7 +36,8 @@ const highlightsOf = (proposal: Partial<VacancyProposal> = {}) =>
  * Step 2 of "Define the role": a short brief drafts the job description and responsibilities from the
  * basics above. The draft is reviewed in place; Keep puts it in the fields and Save role brief applies it.
  */
-export function DescriptionDrafting({ vacancyId, version, brief, locked, contextReady, missingBasics, filledJobId, onKeep, children }: {
+export function DescriptionDrafting({ ref, vacancyId, version, brief, locked, contextReady, missingBasics, filledJobId, onKeep, children }: {
+  ref?: Ref<DescriptionDraftingHandle>;
   vacancyId: number; version: Configuration; brief: Brief; locked: boolean; contextReady: boolean; missingBasics: string[];
   filledJobId: number | null; onKeep: (jobId: number, fields: Pick<ProposalFields, "jd" | "responsibilities">) => void;
   /** The job description and responsibilities fields, shown whenever no draft is waiting for review. */
@@ -40,6 +49,7 @@ export function DescriptionDrafting({ vacancyId, version, brief, locked, context
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [dismissed, setDismissed] = useState<number | null>(null);
   const touched = useRef(false);
+  const briefInput = useRef<HTMLTextAreaElement>(null);
   const pending = useRef<{ body: string; key: string } | null>(null);
   const current = jobs[0];
   const running = jobs.some(job => job.status === "queued" || job.status === "running");
@@ -67,20 +77,32 @@ export function DescriptionDrafting({ vacancyId, version, brief, locked, context
   const reveal = useRevealAfterWait(base, running, review ? review.id : null);
   const blocked = locked || !contextReady || missingBasics.length > 0;
 
-  async function generate(revise: boolean) {
-    if (busy || blocked) return;
+  async function generate(revise: boolean, update?: { shortBrief: string }) {
+    if (busy || running || blocked) return;
     setBusy(true); setError("");
-    const payload = { revision: version.revision, short_brief: shortBrief.trim() || (revise ? current?.inputs?.short_brief ?? "" : ""),
+    // "Draft again" over an unsaved update draft keeps regenerating the scorecard; a revision inherits it on the server.
+    const thenScorecard = Boolean(update) || (!revise && Boolean(current?.inputs?.then_scorecard && !current.applied_revision && dismissed !== current.id));
+    const payload = { revision: version.revision, short_brief: update?.shortBrief ?? (shortBrief.trim() || (revise ? current?.inputs?.short_brief ?? "" : "")),
       question_count: DEFAULT_INTERVIEW_QUESTION_COUNT, application_id: null, parent_job_id: revise ? current?.id : null,
-      instruction: revise ? instruction.trim() : "", brief };
+      instruction: revise ? instruction.trim() : "", brief, ...(thenScorecard ? { then_scorecard: true } : {}) };
     const body = JSON.stringify(payload);
     if (pending.current?.body !== body) pending.current = { body, key: crypto.randomUUID() };
     try {
       const job = await request<Job>(base, "POST", payload, { "Idempotency-Key": pending.current.key });
       pending.current = null; setJobs(previous => [job, ...previous.filter(item => item.id !== job.id)]); setInstruction("");
       await load();
+      // The Project documents card shows the draft is on its way.
+      if (thenScorecard) window.dispatchEvent(new Event("wehire:workflow-updated"));
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
+  useImperativeHandle(ref, () => ({
+    update(fallbackBrief: string) {
+      const text = shortBrief.trim() || current?.inputs?.short_brief || fallbackBrief.trim();
+      if (!text) { briefInput.current?.focus(); return; }
+      if (!shortBrief.trim()) setShortBrief(text);
+      void generate(false, { shortBrief: text });
+    },
+  }));
   function discard(id: number) { sessionStorage.setItem(dismissedKey(id), "1"); setDismissed(id); }
 
   if (locked) return <>{children}</>;
@@ -89,13 +111,13 @@ export function DescriptionDrafting({ vacancyId, version, brief, locked, context
   return <div className="space-y-5">
     <label className="block min-w-0">
       <span className="flex h-5 items-center justify-between gap-3 text-sm font-medium text-slate-700">Short role brief<span className="text-xs font-normal text-slate-400">Used only for drafting</span></span>
-      <textarea value={shortBrief} maxLength={4000} onChange={e => { touched.current = true; setShortBrief(e.target.value); }}
+      <textarea ref={briefInput} value={shortBrief} maxLength={4000} onChange={e => { touched.current = true; setShortBrief(e.target.value); }}
         placeholder="e.g. Hire engineers to build and maintain our internal HR web app." className={cn(autoTextareaClass, "mt-2 min-h-20")} />
     </label>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="min-w-0 flex-1 text-xs leading-5 text-slate-500" role="status">
         {missingBasics.length ? <span className="inline-flex items-start gap-1.5 text-amber-700 dark:text-[#fcd34d]"><CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />Fill in {missingBasics.join(", ")} before drafting. The AI writes from the basics above.</span>
-          : !contextReady ? "Selected project documents must be Ready. Retry indexing or remove them to draft without documents."
+          : !contextReady ? "Wait for the Knowledge Base files to finish reading, then draft."
           : running ? <span className="inline-flex items-center gap-2"><Spinner />Drafting from the basics above…</span>
           : "Uses the basics above and your selected project documents. Typing the description yourself works too."}
       </p>
@@ -112,7 +134,7 @@ export function DescriptionDrafting({ vacancyId, version, brief, locked, context
     {review?.rendered ? <DraftReview job={review} brief={brief} reveal={reveal} busy={busy || running} instruction={instruction} setInstruction={setInstruction}
       onRevise={() => void generate(true)} onKeep={() => { const marks = highlightsOf(review.result?.proposal); onKeep(review.id, { jd: emphasizeDraft(review.rendered!.jd, marks), responsibilities: emphasizeDraft(review.rendered!.responsibilities, marks) }); }} onDiscard={() => discard(review.id)} />
       : <>
-        {filledJobId != null && filledJobId === current?.id && <p role="status" className="flex items-center gap-2 text-xs text-slate-500"><CircleCheck aria-hidden className="size-3.5 text-emerald-600" />Draft added below. Edit anything you like, then click Save role brief.</p>}
+        {filledJobId != null && filledJobId === current?.id && <p role="status" className="flex items-center gap-2 text-xs text-slate-500"><CircleCheck aria-hidden className="size-3.5 text-emerald-600" />Draft added below. Edit anything you like, then click Save role brief{current.inputs?.then_scorecard ? "; the scorecard regenerates after that." : "."}</p>}
         {children}
       </>}
   </div>;
@@ -145,6 +167,7 @@ function DraftReview({ job, brief, reveal, busy, instruction, setInstruction, on
         <Badge tone="brand">AI draft · review before keeping</Badge>
         <button type="button" onClick={onDiscard} className={buttonClass({ variant: "ghost", size: "sm" })}><X data-button-icon="" />Discard draft</button>
       </div>
+      {job.inputs?.then_scorecard && <p className="text-xs leading-5 text-slate-500">Uses the new Knowledge Base files. After you keep it and save the role brief, the scorecard regenerates from it for you to review.</p>}
       <RevealScope active={reveal} revealKey={job.id} className="space-y-4">
         <div><p className="text-sm font-medium text-slate-700">Job description</p>
           {structured ? <div className={cn(box, "mt-2 space-y-4")}>

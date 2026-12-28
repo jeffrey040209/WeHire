@@ -34,7 +34,6 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.access import router as access_router
 from app.api.routes.admin import router as admin_router
 from app.api.routes.vacancies import router as vacancies_router
-from app.api.routes.vacancy_context import router as vacancy_context_router
 from app.api.routes.setup import router as setup_router
 from app.api.routes.salary import router as salary_router
 from app.api.routes.assessments import router as assessment_router
@@ -72,7 +71,6 @@ app.include_router(access_router)
 app.include_router(setup_router)
 app.include_router(admin_router)
 app.include_router(vacancies_router)
-app.include_router(vacancy_context_router)
 app.include_router(drafting_router)
 app.include_router(salary_router)
 app.include_router(jobs_router)

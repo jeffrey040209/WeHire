@@ -6,9 +6,10 @@ from app.agents.model_client import configured
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import drafting as store, jobs as job_store, vacancies as vacancy_store, library as library_store
+from app.schemas.scorecard import GenerationRequest
 from app.schemas.drafting import DraftSnapshot, DraftResult, VacancyProposal, InterviewProposal, interview_levels, per_level_count
 from app.schemas.vacancy import UpdateRoleBriefInput
-from app.services import jobs, vacancies, vacancy_context, application_context, recruitment_pipeline, audit
+from app.services import jobs, vacancies, vacancy_context, application_context, recruitment_pipeline, audit, scorecards
 from app.services.document_processing import ProcessingError
 from app.workers import handlers
 
@@ -31,15 +32,20 @@ def source(db, user_id, vacancy_id, config_id, kind, *, lock=False, application_
 
 
 def visible(db, job, user_id):
-    # RAG-derived draft proposals remain private to the source owner until explicitly applied.
-    return job.payload.get("kind") != "vacancy" or not (job.payload.get("context") or {}).get("sources") or job.requested_by_id == user_id
+    # Knowledge Base files are shared with everyone on the vacancy, and so are drafts built from them. Drafts
+    # from the retired private document picks stay private to the person who picked them.
+    frozen = job.payload.get("context") or {}
+    return job.payload.get("kind") != "vacancy" or not frozen.get("sources") or frozen.get("shared") or job.requested_by_id == user_id
 
 
 def lock_sources(db, job):
     """Vacancy lock precedes document locks; hold source stability through apply/completion."""
     frozen = job.payload.get("context") or {}
     for identifier in sorted({s["document_id"] for s in frozen.get("sources", [])}):
-        library_store.document(db, identifier, job.requested_by_id, lock=True)
+        if frozen.get("shared"):
+            library_store.locked(db, identifier)
+        else:
+            library_store.document(db, identifier, job.requested_by_id, lock=True)
 
 
 def current(db, job):
@@ -62,7 +68,8 @@ def view(db, auth, job):
     data = jobs.status(db, auth, job.id)
     receipt = store.receipt(db, job.id)
     question_set = store.question_set(db, job.id)
-    data["inputs"] = {key: job.payload[key] for key in ("short_brief", "facts", "question_count")}
+    data["inputs"] = {**{key: job.payload[key] for key in ("short_brief", "facts", "question_count")},
+        "then_scorecard": bool(job.payload.get("then_scorecard"))}
     data.update(stale=not current(db, job), applied_revision=receipt.applied_revision if receipt else None,
         saved=bool(question_set and question_set.saved_by),
         saved_at=display_datetime(question_set.saved_at) if question_set else None)
@@ -99,7 +106,9 @@ def missing_basics(brief):
 
 def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True):
     vacancy, config = source(db, auth.user.id, vacancy_id, config_id, kind, lock=True, application_id=request.application_id)
-    fingerprint = jobs.digest(json.dumps({"kind": kind, "config_id": config_id, **request.model_dump(exclude={"brief"} if request.brief is None else set())}, sort_keys=True))
+    # Optional fields are left out at their defaults, so request keys sent before they existed still match.
+    omit = ({"brief"} if request.brief is None else set()) | (set() if request.then_scorecard else {"then_scorecard"})
+    fingerprint = jobs.digest(json.dumps({"kind": kind, "config_id": config_id, **request.model_dump(exclude=omit)}, sort_keys=True))
     prior = job_store.by_key(db, auth.user.id, vacancy_id, jobs.digest(key))
     if prior:
         if prior.deleted_at or prior.payload_hash != fingerprint or prior.task_type not in (f"{kind}.generate", f"{kind}.revise"):
@@ -119,6 +128,8 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
     else:
         if request.brief is not None:
             raise jobs.JobError(422, "Interview drafting uses the approved role only")
+        if request.then_scorecard:
+            raise jobs.JobError(422, "Only a description draft can regenerate the scorecard")
         if commit and request.application_id is None: recruitment_pipeline.guard_manual(db, config.id, stage="interview")
         if config.revision != request.revision:
             raise jobs.JobError(409, "Configuration changed; reload")
@@ -139,6 +150,8 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
         if parent.application_id != request.application_id:
             raise jobs.JobError(409, "Revision must retain its application scope")
         previous = DraftResult.model_validate(result.data).proposal if fresh else None
+    # A revision of a draft that regenerates the scorecard keeps doing so.
+    then_scorecard = request.then_scorecard or bool(request.parent_job_id and parent.payload.get("then_scorecard"))
     criteria = [{"criterion_id": c.id, "name": c.name, "description": c.description, "weight": str(c.weight), "level": c.level,
         "anchors": [{"rating": a.rating, "description": a.description} for a in vacancy_store.anchors(db, c.id)]}
         for c in vacancy_store.criteria(db, config.id)] if kind == "interview" else []
@@ -146,7 +159,7 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
     question_count = per_level_count(request.question_count, interview_levels(c["level"] for c in criteria))
     snapshot = DraftSnapshot(kind=kind, configuration_id=config.id, source_revision=config.revision,
         brief=request.brief if request.brief is not None else {k: getattr(config, k) for k in vacancies.BRIEF_FIELDS}, short_brief=request.short_brief,
-        facts=request.facts, criteria=criteria, question_count=question_count, context=frozen,
+        facts=request.facts, criteria=criteria, question_count=question_count, context=frozen, then_scorecard=then_scorecard,
         model=settings.llm_model, base_url=settings.llm_base_url,
          timeout_seconds=settings.scorecard_timeout_seconds,
         temperature=settings.llm_temperature, max_tokens=settings.llm_max_tokens,
@@ -281,8 +294,29 @@ def apply(db, auth, vacancy_id, config_id, job_id, request):
         applied_revision=config.revision, applied_by=auth.user.id)
     audit.record(db, "draft.applied", actor_id=auth.user.id, vacancy_id=vacancy.id, configuration_id=config.id, job_id=job.id)
     recruitment_pipeline.on_reviewed_stage(db, job, "vacancy_draft", auth.user.id)
+    follow_up = scorecard_after(db, auth, vacancy.id, config, job) if snapshot.then_scorecard else None
     db.commit()
-    return vacancies.vacancy_view(db, vacancy)
+    view = vacancies.vacancy_view(db, vacancy)
+    return {**view, "scorecard_follow_up": follow_up} if follow_up else view
+
+
+def scorecard_after(db, auth, vacancy_id, config, job):
+    """Regenerate the scorecard from the description staff just saved, as if they had clicked Regenerate.
+
+    Runs in a savepoint: when it can't start (no model configured, preparation owns the scorecard step) the
+    saved role brief is kept and staff are told to regenerate it themselves. The scorecard is a proposal
+    that staff still review and apply."""
+    if scorecards.store.active(db, vacancy_id, config.id):
+        return {"status": "started"}  # already on its way, e.g. queued by a preparation plan
+    try:
+        with db.begin_nested():
+            recruitment_pipeline.guard_manual(db, config.id, stage="scorecard")
+            started = scorecards.enqueue(db, auth, vacancy_id, config.id, GenerationRequest(revision=config.revision),
+                f"kb-update-scorecard-{job.id}", commit=False)
+            recruitment_pipeline.on_manual(db, job_store.get(db, started["id"]))
+        return {"status": "started", "job_id": started["id"]}
+    except (jobs.JobError, vacancies.VacancyError, vacancy_context.ContextError) as error:
+        return {"status": "failed", "detail": error.detail}
 
 
 def _interview_inputs(db, config):
@@ -353,6 +387,15 @@ def save_interviews(db, auth, vacancy_id, config_id, job_id, request):
         recruitment_pipeline.on_reviewed_stage(db, job, "interview", auth.user.id)
         db.commit()
     return view(db, auth, job)
+
+
+def unsaved(db, auth, vacancy_id, config_id):
+    """AI drafts of this version that finished but were never saved, so approving can warn that they would be
+    left out: {"description": job id or None, "scorecard": job id or None}."""
+    vacancy = vacancies.scoped(db, vacancy_id, auth.user.id)
+    config = vacancies.get_version(db, vacancy, config_id)
+    return {part: job.id if job is not None and visible(db, job, auth.user.id) else None
+            for part, job in vacancy_context.pending(db, config).items()}
 
 
 def prepare(db, auth, vacancy_id, config_id, request):

@@ -273,11 +273,11 @@ export function KnowledgeBase({ initialVacancy }: { initialVacancy?: number }) {
     upload(event.dataTransfer.files);
   }
 
-  if (loadError) return <Alert className="mt-8" title="Knowledge base unavailable">{loadError}</Alert>;
+  if (loadError) return <Alert className="mt-8" title="Knowledge Base unavailable">{loadError}</Alert>;
   if (!overview) return <div className="mt-8 grid gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]"><Skeleton className="h-72 rounded-3xl" /><Skeleton className="h-96 rounded-3xl" /></div>;
   if (!vacancies.length) return <section className={cn(cardClass, "mt-8 px-6 py-14 text-center")}>
     <h2 className="text-lg font-semibold tracking-tight">No vacancies yet</h2>
-    <p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-slate-500">Each vacancy you work on gets its own Knowledge base. Create or join a vacancy to start adding project documents.</p>
+    <p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-slate-500">Each vacancy you work on gets its own Knowledge Base. Create or join a vacancy to start adding project documents.</p>
   </section>;
 
   return <div className="mt-8 grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
@@ -330,7 +330,7 @@ export function KnowledgeBase({ initialVacancy }: { initialVacancy?: number }) {
           ? <div className="mt-5 rounded-2xl px-4 py-10 text-center">
               <p className="font-medium text-slate-800">Nothing here yet</p>
               <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-slate-500">{editable
-                ? "Add the project overview, tech stack notes or roadmap, so everyone interviewing for this role knows what the work really is."
+                ? "Add the project overview, tech stack notes or roadmap before setting up the vacancy. AI reads them when it drafts the description and the scorecard, and everyone hiring for this role can open them."
                 : "No documents were added before this vacancy was archived."}</p>
             </div>
           : <div className="mt-5 overflow-x-auto [scrollbar-width:thin]">

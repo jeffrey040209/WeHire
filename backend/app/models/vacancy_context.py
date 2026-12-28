@@ -26,7 +26,7 @@ class VacancyContextDocument(SoftDeleteMixin, Base):
 
 
 class VacancyKnowledgeDocument(SoftDeleteMixin, Base):
-    """A vacancy's Knowledge base entry: a library file shared with every staff member on the vacancy.
+    """A vacancy's Knowledge Base entry: a library file shared with every staff member on the vacancy.
 
     Files reuse the document library's storage and reading; the entry follows the file's latest version. Removing
     an entry soft-deletes this row only (removed_by records who), never the library file.

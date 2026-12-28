@@ -19,7 +19,7 @@ from app.schemas.vacancy import RoleBriefInput, UpdateRoleBriefInput
 from app.schemas.drafting import DraftRequest, ReviewRequest, ApplyVacancyRequest
 from app.services import drafting, vacancies, jobs, vacancy_context, recruitment_pipeline
 from app.workers.process_jobs import Worker
-from test_vacancy_context_postgresql import setup as context_setup, scope, drain
+from test_vacancy_context_postgresql import setup as context_setup, drain, share
 from test_library_postgresql import upload
 from app.models import Application, RecruitmentRun
 from app.services import application_context, scorecards
@@ -152,14 +152,13 @@ def test_migration_installs_history_guards(postgres_engine):
         assert {'guard_vacancy_draft_receipts','guard_interview_history'} <= names
 
 
-def test_rag_sources_citations_privacy_and_replacement(queue,monkeypatch):
+def test_knowledge_base_sources_citations_sharing_and_replacement(queue,monkeypatch):
     q=queue;_,vid,cid=context_setup(q,monkeypatch)
     q.settings.llm_api_key=SecretStr('synthetic-key')
     monkeypatch.setattr(drafting,'get_settings',lambda:q.settings)
     selected=upload(q)
     drain(q)
-    with q.sessions() as db:
-        vacancy_context.select(db,*scope(q,db,vid,cid),selected.doc,q.user_id)
+    share(q,vid,selected.doc)
     def generate(self,snapshot,messages,ctx):
         content=messages[1]['content']
         passages=json.loads(content.split('Authorised project passages: ',1)[1].split('\nRevision request:',1)[0])
@@ -179,7 +178,8 @@ def test_rag_sources_citations_privacy_and_replacement(queue,monkeypatch):
         assert len(citations[0]['quote']) >= 25
         other=User(email='assigned-other@example.com',password_hash='synthetic');db.add(other);db.flush()
         db.add(VacancyAssignment(user_id=other.id,vacancy_id=vid));db.commit()
-        with pytest.raises(jobs.JobError):jobs.status(db,SimpleNamespace(user=other),identifier)
+        # Knowledge Base files are shared with the vacancy, so drafts built from them are too.
+        assert jobs.status(db,SimpleNamespace(user=other),identifier)['id']==identifier
     upload(q,key='rag-replacement-001',document_id=selected.doc)
     with q.sessions() as db:
         with pytest.raises(jobs.JobError):drafting.apply(db,auth(q,db),vid,cid,identifier,ReviewRequest(revision=1,review_confirmed=True))

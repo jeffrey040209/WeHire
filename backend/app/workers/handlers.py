@@ -23,7 +23,7 @@ from app.schemas.review import RecommendationResult, RecommendationSnapshot
 from app.schemas.salary import MarketResult, MarketSnapshot, ResearchResult, ResearchSnapshot
 from app.schemas.scorecard import GenerationResult, GenerationSnapshot
 # Module-qualified imports avoid resolving service functions during circular imports.
-from app.services import discovery, candidate_discovery, evidence, rag_indexing, drafting, salary, assessments, assistant, disc_reports, disc_fit, job_ad_import, interview_prep, interview_questions
+from app.services import discovery, candidate_discovery, evidence, rag_indexing, drafting, salary, assessments, assistant, disc_reports, disc_fit, job_ad_import, interview_prep, interview_questions, scorecards
 
 
 class TransientTaskError(Exception):
@@ -54,7 +54,7 @@ class TaskDefinition:
 
 
 def scorecard(context, payload):
-    return scorecard_drafting.draft(context, payload)
+    return scorecards.process(context, payload)
 
 
 def double(context, payload):

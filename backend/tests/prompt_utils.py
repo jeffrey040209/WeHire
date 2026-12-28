@@ -6,7 +6,8 @@ LABELS={"Role brief":"brief","HR revision request":"revision_request","Previous 
     "Required output schema":"schema","Synthetic format example":"synthetic_example","Document ID":"document_id",
     "Document version":"document_version","Source segments":"segments","Approved configuration ID":"configuration_id",
     "Approved mandatory rules":"mandatory_rules","Role context":"role_context","Previous draft":"previous_draft",
-    "Safe validation errors":"validation_errors","Previous rejected output":"previous_output","Original seniority":"seniority","Page number":"page"}
+    "Safe validation errors":"validation_errors","Previous rejected output":"previous_output","Original seniority":"seniority","Page number":"page",
+    "Project passages":"project_passages"}
 
 
 def prompt_data(content):

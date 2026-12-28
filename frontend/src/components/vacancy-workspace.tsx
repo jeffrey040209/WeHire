@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, 
 import { WorkflowWatcher } from "@/components/pipeline-status";
 import { SalaryResearchPanel } from "@/components/salary-research-panel";
 import { InterviewPanel } from "@/components/interview-competencies";
-import { DescriptionDrafting } from "@/components/description-drafting";
+import { DescriptionDrafting, dismissedKey, type DescriptionDraftingHandle } from "@/components/description-drafting";
 import { JdText, plainText } from "@/components/jd-text";
 import { ProjectContext } from "@/components/project-context";
 import { QuestionnairePanel } from "@/components/questionnaire-panel";
@@ -155,6 +155,9 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
   // The AI proposal placed in the form; saving the role brief applies it (one save, one scorecard run).
   const [proposalJobId, setProposalJobId] = useState<number | null>(null);
   const [importedJobId, setImportedJobId] = useState<number | null>(null);
+  const descriptionRef = useRef<DescriptionDraftingHandle>(null);
+  // After saving an "Update description and scorecard" draft: whether the scorecard started regenerating.
+  const [followUp, setFollowUp] = useState<{ versionId: number } & FollowUp | null>(null);
   const briefRef = useRef<Brief | null>(null);
   useEffect(() => { briefRef.current = brief; }, [brief]);
   const [confirm, confirmation] = useConfirm();
@@ -217,9 +220,29 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
     if (vacancy) accept(vacancy, nextId);
   }
   async function run(path: string, method: string, body?: unknown) {
-    setBusy(true); setError("");
-    try { const record = await request<Vacancy>(`${base}/${id}${path}`, method, body); accept(record); }
-    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    setBusy(true); setError(""); setFollowUp(null);
+    try { const record = await request<Vacancy & { scorecard_follow_up?: FollowUp }>(`${base}/${id}${path}`, method, body); accept(record); return record; }
+    catch (e) { setError((e as Error).message); return null; } finally { setBusy(false); }
+  }
+  async function saveDraft(configurationId: number, jobId: number) {
+    const record = await run(`/versions/${configurationId}/drafting/vacancy/jobs/${jobId}/apply`, "POST", { revision: version!.revision, review_confirmed: true, brief });
+    window.dispatchEvent(new Event("wehire:workflow-updated"));
+    if (record?.scorecard_follow_up) setFollowUp({ versionId: configurationId, ...record.scorecard_follow_up });
+  }
+  /** Approve after confirming; first warns when a finished AI description or scorecard draft of this version was
+   * never saved (and not discarded), because approving keeps the older wording. */
+  async function approveVersion(details: string) {
+    if (!version) return;
+    let unsaved: { description: number | null; scorecard: number | null } = { description: null, scorecard: null };
+    // The check only adds a warning, so approval goes ahead without it when it can't be read.
+    try { unsaved = await request(`${base}/${id}/versions/${version.id}/drafting/unsaved`); } catch { /* no warning */ }
+    const description = unsaved.description != null && !sessionStorage.getItem(dismissedKey(unsaved.description));
+    const scorecard = unsaved.scorecard != null;
+    const parts = [description && "a new AI description draft", scorecard && "a new AI scorecard"].filter(Boolean).join(" and ");
+    const warning = parts ? `This version has ${parts} that ${description && scorecard ? "were" : "was"} never saved, so approving keeps the older ${description && scorecard ? "description and scorecard" : description ? "description" : "scorecard"}. To use ${description && scorecard ? "them" : "it"}, cancel, then ${description ? "keep the draft and save the role brief" : ""}${description && scorecard ? ", and " : ""}${scorecard ? "apply the scorecard on the Scorecard tab" : ""}. ` : "";
+    if (await confirm({ title: parts ? "Approve without the new AI draft?" : "Approve this configuration?", message: warning + details,
+      confirmLabel: parts ? "Approve anyway" : "Approve version", tone: parts ? "danger" : undefined }))
+      void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision });
   }
   async function changeType() {
     if (!vacancy?.type_change) return;
@@ -311,7 +334,11 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
           {locked && tab !== "questions" && (tab !== "external" || vacancy.status === "archived") && <Alert tone="info" className="mb-6"><LockKeyhole aria-hidden className="mr-2 inline size-4" />{vacancy.status === "archived" ? "Archived vacancy. Configuration history is read-only." : "Approved snapshot. Create a new draft to make changes."}</Alert>}
           {tab === "brief" && <div className="space-y-6">
           {version && <>
-            <ProjectContext key={version.id} vacancyId={id} versionId={version.id} onReady={setContextReady} />
+            <ProjectContext vacancyId={id} versionId={version.id} revision={version.revision} locked={locked} onReady={setContextReady}
+              onGo={target => target === "scorecard" ? setTab("scorecard") : document.getElementById("description-step")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              onUpdate={shortBrief => { document.getElementById("description-step")?.scrollIntoView({ behavior: "smooth", block: "start" }); descriptionRef.current?.update(shortBrief); }}
+              newDraft={vacancy.status === "archived" ? null : vacancy.draft_id ? { label: "Open current draft", onClick: () => void switchVersion(vacancy.draft_id!) }
+                : { label: "Create new draft", onClick: () => void run("/drafts", "POST", { source_version_id: version.id }) }} />
           </>}
           <fieldset disabled={locked || busy} className={cn(cardClass, "min-w-0 space-y-6 p-5 sm:p-7")}>
             <div><h2 className="text-lg font-semibold">Define the role</h2><p className="mt-1 text-sm text-slate-500">Fill in the basics, then write the description yourself or let AI draft it from them.</p></div>
@@ -340,15 +367,18 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
               </div>
               <SalaryField brief={brief} error={salaryError} onChange={change} />
             </>}
-            <div className="border-t border-slate-200/70 pt-6 dark:border-white/10"><StepHead n={2} title="Description" note="Describe the role in a sentence or two and let AI write the job description and responsibilities, or type them yourself." /></div>
-            {version ? <DescriptionDrafting vacancyId={id} version={version} brief={brief} locked={locked} contextReady={contextReady} missingBasics={missingBasics}
+            <div id="description-step" className="scroll-mt-6 border-t border-slate-200/70 pt-6 dark:border-white/10"><StepHead n={2} title="Description" note="Describe the role in a sentence or two and let AI write the job description and responsibilities, or type them yourself." /></div>
+            {version ? <DescriptionDrafting ref={descriptionRef} vacancyId={id} version={version} brief={brief} locked={locked} contextReady={contextReady} missingBasics={missingBasics}
               filledJobId={proposalJobId} onKeep={(jobId, fields) => { change(fields); setProposalJobId(jobId); }}>{descriptionFields}</DescriptionDrafting> : descriptionFields}
             <div className="flex flex-col gap-4 border-t border-slate-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs leading-5 text-slate-500">{brief.levels.length > 1 ? "Every level shares this description. Each level gets its own scorecard, and each resume is scored against the level its years of experience fall in." : "Pick two or more levels when one ad covers several, such as Junior and Senior."}{!locked && bandErrors.length > 0 && <span className="mt-2 block" role="status">Fix the level ranges: {bandErrors.join(" ")}</span>}{!locked && missingBriefFields.length > 0 && <span className="mt-2 block" role="status">Complete before saving: {missingBriefFields.join(", ")}.</span>}{!locked && !dirty && missingBriefFields.length === 0 && <span className="mt-2 block" role="status">All changes are saved. Edit any field to save again.</span>}</p>
               {!locked && version && <button type="button" disabled={busy || !validInputs || !dirty} onClick={() => void (proposalJobId
-                ? run(`/versions/${version.id}/drafting/vacancy/jobs/${proposalJobId}/apply`, "POST", { revision: version.revision, review_confirmed: true, brief }).then(() => window.dispatchEvent(new Event("wehire:workflow-updated")))
+                ? saveDraft(version.id, proposalJobId)
                 : run(`/versions/${version.id}`, "PUT", { ...brief!, revision: version.revision }))} className={buttonClass({ className: "shrink-0 self-end sm:self-auto" })}>{busy ? <Spinner /> : dirty || missingBriefFields.length ? <Save aria-hidden /> : <Check aria-hidden />}{dirty || missingBriefFields.length ? "Save role brief" : "Role brief saved"}</button>}
             </div>
+            {followUp && followUp.versionId === version?.id && (followUp.status === "started"
+              ? <Alert tone="success" action={<button type="button" onClick={() => setTab("scorecard")} className="shrink-0 underline">Open Scorecard</button>}>Role brief saved. The scorecard is regenerating from the new description; review and apply it on the Scorecard tab.</Alert>
+              : <Alert tone="warning" action={<button type="button" onClick={() => setTab("scorecard")} className="shrink-0 underline">Open Scorecard</button>}>Role brief saved, but the scorecard couldn&apos;t regenerate{followUp.detail ? `: ${followUp.detail}` : ""}. Regenerate it on the Scorecard tab.</Alert>)}
           </fieldset>
           {version && <SalaryResearchPanel key={`salary-${version.id}`} vacancyId={id} version={version} dirty={dirty} onApplied={record => accept(record, version.id)} />}
           </div>}
@@ -403,11 +433,11 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
               {!locked && <p className="mt-4 text-xs leading-5 text-slate-500">HR or the hiring manager who created it can approve the completed configuration.{vacancy.intake_closed_at
                 ? " Intake will stay closed after approval."
                 : !vacancy.is_external && " Candidates can apply once its mandatory questions are published, or straight after approval if it has none."}</p>}
-              {!locked && version ? <button disabled={busy || !approveReady} onClick={async () => { if (await confirm({ title: "Approve this configuration?", message: `This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.${vacancy.intake_closed_at ? " Intake will stay closed after approval." : version.mandatory_rules.length && !vacancy.is_external
+              {!locked && version ? <button disabled={busy || !approveReady} onClick={() => void approveVersion(`This snapshot will become immutable. Future changes require a new draft. Approval does not run screening.${vacancy.intake_closed_at ? " Intake will stay closed after approval." : version.mandatory_rules.length && !vacancy.is_external
                 ? vacancy.approved_version_id
                   ? " Candidates will stop seeing this vacancy until the mandatory questions for this version are published."
                   : " Candidates can see and apply once its mandatory questions are published."
-                : ""}`, confirmLabel: "Approve version" })) void run(`/versions/${version.id}/approve`, "POST", { revision: version.revision }); }} className={buttonClass({ className: "mt-4 w-full" })}><ShieldCheck aria-hidden />Approve version</button> :
+                : ""}`)} className={buttonClass({ className: "mt-4 w-full" })}><ShieldCheck aria-hidden />Approve version</button> :
                 locked && <p className="mt-1 flex items-center gap-2.5 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs leading-5 text-emerald-800 ring-1 ring-inset ring-emerald-200/70"><LockKeyhole aria-hidden className="size-3.5 shrink-0" />{vacancy.status === "archived" ? "Archived · read-only" : vacancy.intake_closed_at ? "Approved · intake closed" : vacancy.is_external ? "Approved · external screening only" : readiness.mandatoryState === "done" || readiness.mandatoryState === "not_required" ? "Approved · open to candidates" : readiness.mandatoryState === "locked" ? "Approved · locked" : "Approved. Candidates can apply once the mandatory questions are published."}</p>}
             </div>
           </section>;
@@ -461,6 +491,8 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
   </>;
 }
 
+/** Returned when an "Update description and scorecard" draft is saved: the scorecard regeneration it started. */
+type FollowUp = { status: "started" | "failed"; job_id?: number; detail?: string };
 const EDITOR_TABS = [["brief", "Role brief", FileText], ["scorecard", "Scorecard", SlidersHorizontal], ["preview", "Preview", Eye], ["questions", "Mandatory questions", ClipboardList], ["interview", "Interview", MessagesSquare], ["external", "External screening", FileText]] as const;
 /** Role details on a list card, mirroring the candidate vacancy card; missing values are simply omitted. */
 function CardDetails({ details: d }: { details: VacancyDetails }) {

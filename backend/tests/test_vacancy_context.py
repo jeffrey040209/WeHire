@@ -1,140 +1,134 @@
-"""Vacancy project-context selections: privacy, persistence, removal and draft immutability.
+"""Project documents for AI drafting come from the vacancy's Knowledge Base; the private per-person picker is retired.
 
-Uploads reuse the private library pipeline (indexing stays queued here; no worker or model calls).
+Uploads reuse the library pipeline (reading stays queued here; no worker or model calls).
 """
-import pytest
-from sqlalchemy import func, select
+from types import SimpleNamespace
 
-from test_auth import harness, ORIGIN  # noqa: F401
-from test_documents import docx, pdf
+from test_auth import harness  # noqa: F401
+from test_documents import docx
 from test_library import prepare
-from test_vacancies import approve, created, headers, BASE
-from app.models import VacancyAssignment
-from app.models.library import LibraryDocument
-from app.models.vacancy_context import VacancyContextDocument
-from app.services import vacancy_context
+from prompt_utils import prompt_data
+from test_prompt_templates import Provider
+from test_scorecards import snapshot as card_snapshot, output as card_output
+from test_vacancies import created, BASE
+from app.agents import scorecard_drafting
+from app.models import VacancyConfiguration
+from app.models.drafting import VacancyDraftApplication
+from app.models.scorecard import ScorecardApplication
+from app.models.workflow import ProcessingJob
+from app.services import vacancy_context, vacancy_knowledge
 
 
-def context_url(vacancy, version):
-    return f"{BASE}/{vacancy['id']}/versions/{version['id']}/context-documents"
-
-
-def library_upload(h, head, key, name="project.docx", data=None, document_id=None):
-    path = f"/staff/documents/{document_id}/versions" if document_id else "/staff/documents"
-    response = h.client.post(path, headers={**head, "Idempotency-Key": key},
-        files={"file": (name, data or docx(), "application/octet-stream")})
-    assert response.status_code == 201, response.text
-    return response.json()
-
-
-def setup(h, monkeypatch):
+def test_the_private_document_picker_is_retired(harness, monkeypatch):
+    h = harness
     vacancy, version, _ = created(h)
-    head = prepare(h, monkeypatch)  # signs in again, so use its fresh CSRF token
-    monkeypatch.setattr(vacancy_context, "get_settings", lambda: h.settings)
-    return vacancy, version, head
-
-
-def test_selection_persists_replays_and_reports_processing(harness, monkeypatch):
-    h = harness
-    vacancy, version, head = setup(h, monkeypatch)
-    url = context_url(vacancy, version)
-    empty = h.client.get(url).json()
-    assert empty["items"] == [] and empty["editable"] is True
-    # No documents: structured drafting can use the brief alone.
-    assert empty["drafting"] == {"available": True, "inputs_ready": True, "mode": "brief_only",
-        "blocking_selection_ids": [], "dependency": None}
-    document = library_upload(h, head, "context-upload-001")
-    first = h.client.post(url, headers=head, json={"document_id": document["id"]})
-    assert first.status_code == 200, first.text
-    assert h.client.post(url, headers=head, json={"document_id": document["id"]}).status_code == 200  # replay
-    assert h.db.scalar(select(func.count()).select_from(VacancyContextDocument)) == 1
-    item = h.client.get(url).json()["items"][0]  # persisted: a fresh read returns the same selection
-    assert item["owned"] and item["filename"] == "project.docx" and item["version"] == 1
-    assert item["state"] == "processing"
-    listing = h.client.get(url).json()
-    assert listing["drafting"]["inputs_ready"] is False and listing["drafting"]["blocking_selection_ids"] == [item["id"]]
-    assert h.client.post(url, headers={"Origin": ORIGIN}, json={"document_id": document["id"]}).status_code == 403  # CSRF
-    assert h.client.post(url, headers=head, json={"document_id": "1"}).status_code == 422  # strict integer IDs
-
-
-def test_private_documents_are_not_shared_and_removal_never_archives(harness, monkeypatch):
-    h = harness
-    vacancy, version, head = setup(h, monkeypatch)
-    url = context_url(vacancy, version)
-    document = library_upload(h, head, "context-upload-002")
-    selection = h.client.post(url, headers=head, json={"document_id": document["id"]}).json()["items"][0]
-    # An unassigned staff member cannot see the vacancy context at all.
-    manager = headers(h, "manager")
-    assert h.client.get(url).status_code == 404
-    h.db.add(VacancyAssignment(user_id=h.users["manager"].id, vacancy_id=vacancy["id"])); h.db.commit()
-    seen = h.client.get(url).json()
-    # Assigned colleagues see a redacted entry only: no filename, document ID or state details.
-    assert seen["items"] == [{"id": selection["id"], "selected_at": selection["selected_at"], "owned": False,
-        "state": "private", "message": vacancy_context.STATE_MESSAGES["private"]}]
-    assert seen["drafting"]["inputs_ready"] is False
-    # Selecting someone else's private document, or reading it through the library, is refused.
-    assert h.client.post(url, headers=manager, json={"document_id": document["id"]}).status_code == 404
-    assert h.client.get(f"/staff/documents/{document['id']}").status_code == 404
-    assert h.client.post(f"{url}/{selection['id']}/use-latest", headers=manager).status_code == 404
-    # Any assigned colleague may remove the selection; replays are idempotent.
-    removed = h.client.delete(f"{url}/{selection['id']}", headers=manager)
-    assert removed.status_code == 200 and removed.json()["items"] == []
-    assert h.client.delete(f"{url}/{selection['id']}", headers=manager).status_code == 200
-    assert h.client.delete(f"{url}/999999", headers=manager).status_code == 404
-    # The library document is untouched and remains private to its owner.
-    head = headers(h)
-    assert h.client.get(f"/staff/documents/{document['id']}").status_code == 200
-    assert h.db.scalar(select(LibraryDocument.deleted_at).where(LibraryDocument.id == document["id"])) is None
-    row = h.db.scalar(select(VacancyContextDocument).execution_options(include_deleted=True))
-    assert row.deleted_at is not None and row.removed_by == h.users["manager"].id
-    headers(h, "bob")
-    assert h.client.get(url).status_code == 403  # candidates have no staff access
-
-
-def test_newer_upload_is_reported_not_substituted_and_archive_is_unavailable(harness, monkeypatch):
-    h = harness
-    vacancy, version, head = setup(h, monkeypatch)
-    url = context_url(vacancy, version)
-    document = library_upload(h, head, "context-upload-003")
-    selection = h.client.post(url, headers=head, json={"document_id": document["id"]}).json()["items"][0]
-    library_upload(h, head, "context-upload-004", "project.pdf", pdf(), document["id"])
-    outdated = h.client.get(url).json()["items"][0]
-    assert outdated["state"] == "outdated" and outdated["version"] == 1 and outdated["latest_version"] == 2
-    repinned = h.client.post(f"{url}/{selection['id']}/use-latest", headers=head).json()["items"][0]
-    assert repinned["id"] != selection["id"] and repinned["version"] == 2 and repinned["filename"] == "project.pdf"
-    assert h.db.scalar(select(func.count()).select_from(VacancyContextDocument).execution_options(include_deleted=True)) == 2
-    assert h.client.post(f"/staff/documents/{document['id']}/archive", headers=head).status_code == 200
-    gone = h.client.get(url).json()["items"][0]
-    assert gone["state"] == "unavailable" and gone["filename"] is None
-    assert h.client.post(url, headers=head, json={"document_id": document["id"]}).status_code == 404
-
-
-def test_approved_versions_and_archived_vacancies_are_read_only(harness, monkeypatch):
-    h = harness
-    vacancy, version, _ = created(h, with_scorecard=True)
     head = prepare(h, monkeypatch)
-    monkeypatch.setattr(vacancy_context, "get_settings", lambda: h.settings)
-    url = context_url(vacancy, version)
-    document = library_upload(h, head, "context-upload-005")
-    selection = h.client.post(url, headers=head, json={"document_id": document["id"]}).json()["items"][0]
-    version = h.client.get(f"{BASE}/{vacancy['id']}").json()["versions"][0]
-    assert approve(h, vacancy, version, head).status_code == 200
-    listing = h.client.get(url).json()
-    assert listing["editable"] is False and len(listing["items"]) == 1  # retained with the approved snapshot
-    assert h.client.post(url, headers=head, json={"document_id": document["id"]}).status_code == 409
-    assert h.client.delete(f"{url}/{selection['id']}", headers=head).status_code == 409
-    assert h.client.post(f"{BASE}/{vacancy['id']}/archive", headers=head).status_code == 200
-    assert h.client.delete(f"{url}/{selection['id']}", headers=head).status_code == 409
+    url = f"{BASE}/{vacancy['id']}/versions/{version['id']}/context-documents"
+    assert h.client.get(url).status_code == 404
+    assert h.client.post(url, headers=head, json={"document_id": 1}).status_code in (404, 405)
 
 
-def test_selection_limit(harness, monkeypatch):
+def test_files_still_reading_are_left_out_and_the_snapshot_is_shared(harness, monkeypatch):
     h = harness
-    vacancy, version, head = setup(h, monkeypatch)
-    monkeypatch.setattr(vacancy_context, "MAX_SELECTIONS", 1)
-    url = context_url(vacancy, version)
-    one, two = library_upload(h, head, "context-upload-006"), library_upload(h, head, "context-upload-007", "two.docx")
-    assert h.client.post(url, headers=head, json={"document_id": one["id"]}).status_code == 200
-    assert h.client.post(url, headers=head, json={"document_id": two["id"]}).status_code == 409
+    vacancy, version, _ = created(h)
+    head = prepare(h, monkeypatch)
+    monkeypatch.setattr(vacancy_knowledge, "get_settings", lambda: h.settings)
+    monkeypatch.setattr(vacancy_context, "get_settings", lambda: h.settings)
+    sent = h.client.post(f"/staff/knowledge/{vacancy['id']}/files", headers={**head, "Idempotency-Key": "kb-context-0001"},
+                         files={"file": ("Overview.docx", docx(), "application/octet-stream")})
+    assert sent.status_code == 201 and sent.json()["items"][0]["state"] == "reading"
+    record = h.db.get(VacancyConfiguration, version["id"])
+    frozen = vacancy_context.snapshot(h.db, SimpleNamespace(id=vacancy["id"]), record, h.users["hr"].id)
+    # The backend never waits on reading: such files are simply not searched (the page waits instead).
+    assert frozen.shared and frozen.sources == [] and frozen.configuration_id == record.id
+    assert vacancy_context.problems(h.db, frozen, record, h.users["hr"].id) == []
+
+
+def test_scorecard_prompt_carries_knowledge_base_passages_as_background_data():
+    provider = Provider(card_output())
+    passages = [{"filename": "Overview.docx", "text": "The platform runs on FastAPI and PostgreSQL.", "chunk_id": 7,
+                 "document_id": 3, "version_id": 4}]
+    scorecard_drafting.draft(SimpleNamespace(check=lambda: None), card_snapshot(), passages=passages, provider=provider)
+    system, user = provider.messages[0][0]["content"], provider.messages[0][1]["content"]
+    sent = prompt_data(user)["project_passages"]
+    # Only the text and its file reach the model; ids and other fields stay out of the prompt.
+    assert sent == [{"file": "Overview.docx", "text": "The platform runs on FastAPI and PostgreSQL."}]
+    assert "never create a mandatory rule from a passage" in " ".join(system.split())
+    scorecard_drafting.draft(SimpleNamespace(check=lambda: None), card_snapshot(), provider=provider)
+    assert prompt_data(provider.messages[1][1]["content"])["project_passages"] == []
+
+
+def drafted(h, version, task, sources, *, shared=True, status="succeeded", **payload):
+    """An AI draft of this version (finished by default) whose job read the given (document_id, version_id) files."""
+    job = ProcessingJob(requested_by_id=h.users["hr"].id, vacancy_id=version["vacancy_id"], task_type=task,
+        payload={"configuration_id": version["id"], **payload, "context": {"shared": shared, "sources": [
+            {"selection_id": 1, "document_id": d, "version_id": v, "index_job_id": 1} for d, v in sources]}},
+        payload_hash="x" * 64, idempotency_hash=f"{task}-{sources}-{shared}-{status}-{payload}".ljust(64, "0")[:64], status=status, max_attempts=1)
+    h.db.add(job); h.db.commit()
+    return job
+
+
+def applied(h, version, receipts, task, sources, *, shared=True, **payload):
+    """A saved AI draft of this version whose job read the given (document_id, version_id) files."""
+    job = drafted(h, version, task, sources, shared=shared, **payload)
+    h.db.add(receipts(job_id=job.id, configuration_id=version["id"], applied_revision=job.id, applied_by=h.users["hr"].id))
+    h.db.commit()
+    return job
+
+
+def test_reminds_about_files_the_saved_ai_drafts_did_not_read(harness, monkeypatch):
+    h = harness
+    vacancy, version, _ = created(h)
+    prepare(h, monkeypatch)
+    version = {**version, "vacancy_id": vacancy["id"]}
+    url = f"/staff/knowledge/{vacancy['id']}/versions/{version['id']}/unused"
+    ready = [vacancy_context.FrozenSource(selection_id=1, document_id=11, version_id=21, index_job_id=31),
+             vacancy_context.FrozenSource(selection_id=2, document_id=12, version_id=22, index_job_id=32)]
+    monkeypatch.setattr(vacancy_context, "sources", lambda db, vacancy_id: ready)
+    monkeypatch.setattr(vacancy_context.library_store, "version",
+                        lambda db, identifier: SimpleNamespace(original_filename=f"file-{identifier}.pdf"))
+    # Nothing drafted by AI yet: nothing to remind about.
+    assert h.client.get(url).json() == {"description": None, "scorecard": None}
+    # The description read the first file; the second was added afterwards.
+    applied(h, version, VacancyDraftApplication, "vacancy.generate", [(11, 21)], short_brief="Build the HR app.")
+    # The scorecard came from before the Knowledge Base, so it read none of its files.
+    applied(h, version, ScorecardApplication, "scorecard.generate", [(11, 21)], shared=False)
+    base = {"short_brief": "Build the HR app.", "then_scorecard": False, "running": False}
+    assert h.client.get(url).json() == {"description": {"unread": [{"id": 2, "title": "file-22.pdf"}], "waiting": None, **base},
+        "scorecard": {"unread": [{"id": 1, "title": "file-21.pdf"}, {"id": 2, "title": "file-22.pdf"}], "waiting": None, "running": False}}
+    # "Update description and scorecard" is drafting: the card shows it is on its way.
+    writing = drafted(h, version, "vacancy.generate", [(11, 21), (12, 22)], status="queued", then_scorecard=True)
+    assert h.client.get(url).json()["description"] == {"unread": [{"id": 2, "title": "file-22.pdf"}], "waiting": None,
+        **base, "running": True, "then_scorecard": True}
+    # It finished reading every file but was never saved: staff only need to save it, then the scorecard follows.
+    writing.status = "succeeded"; h.db.commit()
+    assert h.client.get(url).json()["description"] == {"unread": [{"id": 2, "title": "file-22.pdf"}], "waiting": writing.id,
+        **base, "then_scorecard": True}
+    # A newer version of a file counts as unread too, and the waiting draft did not read it.
+    ready[0] = ready[0].model_copy(update={"version_id": 23})
+    assert h.client.get(url).json()["description"] == {
+        "unread": [{"id": 1, "title": "file-23.pdf"}, {"id": 2, "title": "file-22.pdf"}], "waiting": None, **base}
+    assert h.client.get(f"/staff/knowledge/{vacancy['id']}/versions/999999/unused").status_code == 404
+
+
+def test_approval_warns_about_finished_drafts_that_were_never_saved(harness, monkeypatch):
+    h = harness
+    vacancy, version, _ = created(h)
+    prepare(h, monkeypatch)
+    version = {**version, "vacancy_id": vacancy["id"]}
+    url = f"{BASE}/{vacancy['id']}/versions/{version['id']}/drafting/unsaved"
+    assert h.client.get(url).json() == {"description": None, "scorecard": None}
+    description = drafted(h, version, "vacancy.generate", [])
+    card = applied(h, version, ScorecardApplication, "scorecard.generate", [])
+    # The description draft was never kept and saved; the scorecard was applied.
+    assert h.client.get(url).json() == {"description": description.id, "scorecard": None}
+    # Saving a later draft settles the earlier one too.
+    applied(h, version, VacancyDraftApplication, "vacancy.revise", [])
+    assert h.client.get(url).json() == {"description": None, "scorecard": None}
+    # A newer scorecard proposal left unapplied is reported again.
+    newer = drafted(h, version, "scorecard.revise", [])
+    assert newer.id > card.id and h.client.get(url).json()["scorecard"] == newer.id
+    assert h.client.get(f"{BASE}/{vacancy['id']}/versions/999999/drafting/unsaved").status_code == 404
 
 
 def test_retrieval_query_uses_role_details_only_and_is_bounded():
@@ -147,16 +141,3 @@ def test_retrieval_query_uses_role_details_only_and_is_bounded():
     blank = type("Record", (), {"title": "AI Engineer", "seniority": "", "employment_type": "", "location": "",
         "jd": "", "responsibilities": ""})()
     assert vacancy_context.retrieval_query(blank) == "Role: AI Engineer"
-
-
-@pytest.mark.parametrize("who", ["hr", "manager"])
-def test_both_staff_roles_can_use_their_own_documents(harness, monkeypatch, who):
-    h = harness
-    vacancy, version, _ = created(h)
-    if who == "manager":
-        h.db.add(VacancyAssignment(user_id=h.users["manager"].id, vacancy_id=vacancy["id"])); h.db.commit()
-    head = {**prepare(h, monkeypatch), **headers(h, who)}
-    monkeypatch.setattr(vacancy_context, "get_settings", lambda: h.settings)
-    document = library_upload(h, head, f"context-upload-{who}-1")
-    response = h.client.post(context_url(vacancy, version), headers=head, json={"document_id": document["id"]})
-    assert response.status_code == 200 and response.json()["items"][0]["owned"] is True

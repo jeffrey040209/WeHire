@@ -176,6 +176,9 @@ class DraftRequest(RevisionInput):
     application_id: int | None = Field(default=None, gt=0, strict=True)
     question_count: int = Field(default=DEFAULT_INTERVIEW_QUESTION_COUNT, ge=1, le=MAX_INTERVIEW_QUESTIONS, strict=True)
     facts: EmployerFacts = Field(default_factory=EmployerFacts)
+    # Vacancy drafts only: once staff save this description, regenerate the scorecard from it
+    # ("Update description and scorecard" after new Knowledge Base files).
+    then_scorecard: bool = False
 
     @model_validator(mode="after")
     def revision_pair(self):
@@ -194,6 +197,7 @@ class DraftSnapshot(Input, RetiredRepairCompatibility):
     criteria: list[InterviewCriterion] = Field(default_factory=list, max_length=50)
     question_count: int = Field(default=DEFAULT_INTERVIEW_QUESTION_COUNT, ge=1, le=15)
     context: ContextSnapshot | None = None
+    then_scorecard: bool = False
     provider: Literal["alibaba"] = "alibaba"
     model: str
     base_url: str

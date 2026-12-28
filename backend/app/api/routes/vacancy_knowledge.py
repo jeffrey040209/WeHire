@@ -1,4 +1,4 @@
-"""Knowledge base: project files shared with everyone on a vacancy."""
+"""Knowledge Base: project files shared with everyone on a vacancy."""
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request, Response
@@ -12,7 +12,7 @@ from app.core.security import AuthContext, require_csrf
 from app.db.session import get_db_session
 from app.services import documents, jobs, library, vacancy_knowledge as service
 
-router = APIRouter(prefix="/staff/knowledge", tags=["Knowledge base"])
+router = APIRouter(prefix="/staff/knowledge", tags=["Knowledge Base"])
 Identifier = Annotated[int, Path(gt=0)]
 Key = Annotated[str, Header(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")]
 
@@ -30,13 +30,20 @@ def call(operation, *args):
 
 @router.get("")
 def overview(auth: AuthContext = Depends(require_staff), db: Session = Depends(get_db_session)):
-    """The user's vacancies with how many Knowledge base items each holds."""
+    """The user's vacancies with how many Knowledge Base items each holds."""
     return call(service.overview, db, auth.user.id)
 
 
 @router.get("/{vacancy_id}")
 def listing(vacancy_id: Identifier, auth: AuthContext = Depends(require_staff), db: Session = Depends(get_db_session)):
     return call(service.listing, db, auth.user.id, vacancy_id)
+
+
+@router.get("/{vacancy_id}/versions/{version_id}/unused")
+def unused(vacancy_id: Identifier, version_id: Identifier, auth: AuthContext = Depends(require_staff),
+           db: Session = Depends(get_db_session)):
+    """Ready files the saved AI description and scorecard did not read, for the setup page's reminder."""
+    return call(service.unused, db, auth.user.id, vacancy_id, version_id)
 
 
 @router.post("/{vacancy_id}/files", status_code=201, max_body_size=get_settings().rag_upload_max_bytes + 65536,

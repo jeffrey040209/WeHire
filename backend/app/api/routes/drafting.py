@@ -39,6 +39,13 @@ def job_ad_status(vacancy_id: Identifier, version_id: Identifier, job_id: Identi
     return call(job_ad_import.view, db, auth, call(job_ad_import.record, db, auth, vacancy_id, version_id, job_id))
 
 
+@router.get("/unsaved")
+def unsaved(vacancy_id: Identifier, version_id: Identifier, auth: AuthContext = Depends(require_staff),
+            db: Session = Depends(get_db_session)):
+    """AI drafts of this version that finished but were never saved; approval warns about them."""
+    return call(drafting.unsaved, db, auth, vacancy_id, version_id)
+
+
 @router.post("/{kind}/jobs", status_code=202)
 def generate(vacancy_id: Identifier, version_id: Identifier, kind: Kind, payload: DraftRequest, idempotency_key: Key,
              auth: AuthContext = Depends(mutation), db: Session = Depends(get_db_session)):

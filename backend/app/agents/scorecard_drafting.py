@@ -121,7 +121,12 @@ def tidy_reply(raw, external):
     return json.dumps(data)
 
 
-def draft(context, snapshot, *, provider=None):
+def project_passages(passages):
+    """Knowledge Base passages as prompt data: the text and which file it came from, nothing else."""
+    return [{"file": row.get("filename") or "", "text": row["text"]} for row in passages]
+
+
+def draft(context, snapshot, *, passages=(), provider=None):
     provider = provider or AlibabaProvider()
     # Salary is advertised pay, not scorecard evidence; keep it out of the scorecard prompt.
     proposal_schema = ExternalProposal if snapshot.is_external else Proposal
@@ -132,6 +137,7 @@ def draft(context, snapshot, *, provider=None):
             exclude={**dict.fromkeys(("salary_min", "salary_max", "salary_currency", "salary_period", "posted_title", "ad_url"), True),
                      "levels": {"__all__": {"salary_min", "salary_max"}}}
         ),
+        project_passages=project_passages(passages),
         revision_request=snapshot.instruction,
         previous_proposal=(
             snapshot.previous_proposal.model_dump(mode="json")

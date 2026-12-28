@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from app.schemas.stored_ai import StoredAICompatibility
 from pydantic import Field, model_validator
 from app.schemas.vacancy import Input, RuleInput, CriterionInput, RoleBriefInput, RevisionInput
+from app.schemas.vacancy_context import ContextSnapshot
 
 
 
@@ -79,6 +80,8 @@ class GenerationSnapshot(Input, StoredAICompatibility):
     parent_job_id: int | None = None
     instruction: str = Field(default="", max_length=4000)
     previous_proposal: Proposal | None = None
+    # The vacancy's Knowledge Base files frozen for this job; None on jobs from before the Knowledge Base.
+    context: ContextSnapshot | None = None
 
 
 class GenerationResult(Input, StoredAICompatibility):

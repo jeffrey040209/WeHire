@@ -15,6 +15,12 @@ def document(db, identifier, owner, lock=False):
     return db.scalar(query.with_for_update().execution_options(populate_existing=True) if lock else query)
 
 
+def locked(db, identifier):
+    """Lock a document whose access was checked elsewhere (a vacancy's Knowledge Base)."""
+    return db.scalar(select(LibraryDocument).where(LibraryDocument.id == identifier).with_for_update()
+                     .execution_options(populate_existing=True))
+
+
 def version(db, identifier):
     return db.get(LibraryVersion, identifier)
 
@@ -85,13 +91,16 @@ def call(db, identifier):
 
 
 def search(db, owner, selected, query_vector, profile, limit):
+    """Nearest chunks of the selected documents; owner None searches documents the caller was already
+    authorised to read through a vacancy."""
     distance = LibraryEmbedding.vector.cosine_distance(query_vector)
+    owned = [LibraryDocument.owner_id == owner] if owner is not None else []
     return list(db.execute(select(LibraryChunk, LibraryVersion, distance.label("distance"))
         .join(LibraryEmbedding, LibraryEmbedding.chunk_id == LibraryChunk.id)
         .join(LibraryIndex, LibraryIndex.id == LibraryChunk.index_id)
         .join(LibraryVersion, LibraryVersion.id == LibraryIndex.version_id)
         .join(LibraryDocument, LibraryDocument.id == LibraryVersion.document_id)
-        .where(LibraryDocument.owner_id == owner, LibraryDocument.id.in_(selected),
+        .where(*owned, LibraryDocument.id.in_(selected),
             LibraryVersion.version == LibraryDocument.revision,
             LibraryVersion.active_index_job_id == LibraryIndex.job_id, LibraryVersion.status == "ready",
             LibraryIndex.profile == profile, LibraryEmbedding.dimensions == profile["dimensions"])

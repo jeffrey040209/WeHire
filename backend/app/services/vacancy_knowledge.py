@@ -1,6 +1,7 @@
-"""A vacancy's Knowledge base: project files shared with every staff member assigned to the vacancy.
+"""A vacancy's Knowledge Base: project files shared with every staff member assigned to the vacancy, and
+used by AI when it drafts the role description and the scorecard (see vacancy_context).
 
-Files are stored and read by the document library (the uploader owns the library file); the Knowledge base entry
+Files are stored and read by the document library (the uploader owns the library file); the Knowledge Base entry
 shares that file with the vacancy's staff and always follows its latest version. Reading runs locally in the
 worker's library index job, so its status here is live: reading, ready, or why it could not be read.
 """
@@ -13,12 +14,14 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
 from app.crud import jobs as job_store, library as library_store, vacancies as vacancy_store
-from app.models import LibraryChunk, LibraryDocument, User, Vacancy, VacancyAssignment, VacancyKnowledgeDocument
-from app.services import audit, library
+from app.models import (LibraryChunk, LibraryDocument, User, Vacancy, VacancyAssignment, VacancyKnowledgeDocument,
+                        VacancyLifecycle)
+from app.services import audit, library, vacancy_context
 from app.services import documents as document_service
 from app.services.interview_feedback import _stamp
 
-MAX_ITEMS = 50
+# A draft searches at most 20 documents (RetrievalRequest), so a vacancy holds at most 20.
+MAX_ITEMS = 20
 # Library reading states, in the words the page shows.
 STATES = {"uploaded": "reading", "processing": "reading", "ready": "ready", "awaiting_configuration": "ready",
           "needs_ocr": "needs_ocr", "failed": "failed"}
@@ -38,7 +41,7 @@ def _vacancy(db, user_id, vacancy_id, *, write=False):
     if vacancy is None:
         raise KnowledgeError(404, "Vacancy not found")
     if write and vacancy.status == "archived":
-        raise KnowledgeError(409, "This vacancy is archived, so its Knowledge base is read-only.")
+        raise KnowledgeError(409, "This vacancy is archived, so its Knowledge Base is read-only.")
     return vacancy
 
 
@@ -52,7 +55,7 @@ def _entry(db, vacancy_id, item_id):
     row = db.scalar(select(VacancyKnowledgeDocument).where(VacancyKnowledgeDocument.id == item_id,
                                                           VacancyKnowledgeDocument.vacancy_id == vacancy_id))
     if row is None:
-        raise KnowledgeError(404, "Knowledge base item not found")
+        raise KnowledgeError(404, "Knowledge Base item not found")
     return row
 
 
@@ -109,7 +112,8 @@ def _rows(db, vacancy_id):
 
 
 def overview(db, user_id):
-    """The vacancies the user is on, with how many Knowledge base items each has."""
+    """The open vacancies the user is on, with how many Knowledge Base items each has. Archived ones are left out:
+    nothing can be added to them, and their files stay readable from their vacancy."""
     try:
         library.staff(db, user_id)
     except library.LibraryError as error:
@@ -117,8 +121,10 @@ def overview(db, user_id):
     counts = dict(db.execute(select(VacancyKnowledgeDocument.vacancy_id, func.count())
                              .group_by(VacancyKnowledgeDocument.vacancy_id)).all())
     vacancies = db.scalars(select(Vacancy).where(Vacancy.id.in_(
-        select(VacancyAssignment.vacancy_id).where(VacancyAssignment.user_id == user_id))).order_by(Vacancy.id))
-    order = {"approved": 0, "draft": 1, "archived": 2}
+        select(VacancyAssignment.vacancy_id).where(VacancyAssignment.user_id == user_id)),
+        Vacancy.id.not_in(select(VacancyLifecycle.vacancy_id).where(VacancyLifecycle.status == "archived")))
+        .order_by(Vacancy.id))
+    order = {"approved": 0, "draft": 1}
     items = sorted(({"id": v.id, "title": v.title, "status": v.status, "count": counts.get(v.id, 0)} for v in vacancies),
                    key=lambda v: (order.get(v["status"], 1), v["title"].casefold()))
     return {"vacancies": items, "max_bytes": get_settings().rag_upload_max_bytes}
@@ -134,10 +140,19 @@ def listing(db, user_id, vacancy_id):
             "size_bytes": sum(i.get("size_bytes") or 0 for i in items)}
 
 
+def unused(db, user_id, vacancy_id, version_id):
+    """Ready files the version's saved AI description and scorecard did not read (see vacancy_context.unused)."""
+    vacancy = _vacancy(db, user_id, vacancy_id)
+    record = vacancy_store.configuration(db, vacancy.id, version_id)
+    if record is None:
+        raise KnowledgeError(404, "Vacancy version not found")
+    return vacancy_context.unused(db, record)
+
+
 def _room(db, vacancy_id):
     if db.scalar(select(func.count()).select_from(VacancyKnowledgeDocument)
                  .where(VacancyKnowledgeDocument.vacancy_id == vacancy_id)) >= MAX_ITEMS:
-        raise KnowledgeError(409, f"A vacancy can hold at most {MAX_ITEMS} Knowledge base items.")
+        raise KnowledgeError(409, f"A vacancy can hold at most {MAX_ITEMS} Knowledge Base items.")
 
 
 def _commit(db):
@@ -167,7 +182,7 @@ def upload(db, user_id, vacancy_id, name, data, kind, key):
 
 
 def remove(db, user_id, vacancy_id, item_id):
-    """Take an item out of the vacancy's Knowledge base; the uploader's library file stays."""
+    """Take an item out of the vacancy's Knowledge Base; the uploader's library file stays."""
     vacancy = _vacancy(db, user_id, vacancy_id, write=True)
     row = _entry(db, vacancy.id, item_id)
     row.removed_by = user_id

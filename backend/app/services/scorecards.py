@@ -1,11 +1,14 @@
 from app.services import recruitment_pipeline
 """Scoped generation snapshots, explicit review/application and fenced proposal completion."""
 import json
+from app.agents import scorecard_drafting
 from app.agents.scorecard_drafting import configured
 from app.core.config import get_settings
 from app.crud import jobs as job_store, vacancies as vacancy_store, scorecards as store
 from app.schemas.scorecard import GenerationResult, GenerationSnapshot
-from app.services import audit, jobs, vacancies
+from app.services import audit, jobs, vacancies, vacancy_context
+from app.services.document_processing import ProcessingError
+from app.workers import handlers
 
 
 def source(db, auth, vacancy_id, config_id, *, lock=False):
@@ -72,7 +75,8 @@ def enqueue(db, auth, vacancy_id, config_id, request, key,*,commit=True):
         model=settings.llm_model, base_url=settings.llm_base_url,
          timeout_seconds=settings.scorecard_timeout_seconds,
         temperature=settings.llm_temperature,max_tokens=settings.llm_max_tokens,
-        parent_job_id=request.parent_job_id, instruction=request.instruction, previous_proposal=previous)
+        parent_job_id=request.parent_job_id, instruction=request.instruction, previous_proposal=previous,
+        context=vacancy_context.snapshot(db, vacancy, config, auth.user.id))
     job, created = job_store.insert_once(db, {"requested_by_id": auth.user.id, "vacancy_id": vacancy_id,
         "application_id": None, "task_type": "scorecard.revise" if previous else "scorecard.generate",
         "payload": payload.model_dump(mode="json"), "payload_hash": fingerprint, "idempotency_hash": jobs.digest(key),
@@ -83,6 +87,25 @@ def enqueue(db, auth, vacancy_id, config_id, request, key,*,commit=True):
     (recruitment_pipeline.on_manual(db,job) if commit else None)
     (db.commit() if commit else db.flush())
     return view(db, auth, job)
+
+
+def process(context, snapshot):
+    """Search the frozen Knowledge Base files for project background, then draft the scorecard."""
+    passages = []
+    recorder = getattr(context, "llm_recorder", None)
+    if snapshot.context and snapshot.context.sources and recorder is not None:
+        with context.data_sessions() as db:
+            job = job_store.get(db, recorder.lease.job_id)
+            config = vacancy_store.configuration(db, job.vacancy_id, snapshot.configuration_id)
+            try:
+                # Retrieval closes transactions around model calls; records remain references only.
+                passages = vacancy_context.retrieve(db, snapshot.context, config, job.requested_by_id, context=context)["items"]
+            except vacancy_context.ContextError as error:
+                if error.status >= 500:
+                    raise handlers.TransientTaskError() from None
+                raise ProcessingError("draft_inputs_changed") from None
+        context.check()
+    return scorecard_drafting.draft(context, snapshot, passages=passages)
 
 
 def finish(db, job, validated):

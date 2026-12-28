@@ -1,4 +1,4 @@
-"""Vacancy Knowledge base: files shared with everyone on the vacancy, live reading status, read-only archive.
+"""Vacancy Knowledge Base: files shared with everyone on the vacancy, live reading status, read-only archive.
 
 Uploads reuse the library pipeline; reading stays queued here (no worker or model calls).
 """
@@ -62,6 +62,7 @@ def test_files_are_shared_with_the_vacancy_and_archive_is_read_only(harness, mon
     h.db.get(Vacancy, vacancy["id"]).status = "archived"
     h.db.commit()
     assert h.client.get(base).json()["editable"] is False
+    assert vacancy["id"] not in {v["id"] for v in h.client.get("/staff/knowledge").json()["vacancies"]}
     assert h.client.post(f"{base}/files", headers={**manager, "Idempotency-Key": "kb-upload-0002"},
                          files={"file": ("Roadmap.docx", docx(), "application/octet-stream")}).status_code == 409
     assert h.client.get("/staff/knowledge/999999").status_code == 404

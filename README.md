@@ -3761,13 +3761,13 @@ migrates it and checks schema drift. Never reuse/reset an existing database. No 
 
 Administration → Vacancies → vacancy detail now has **Potential candidates**, beside Preview,
 Mandatory questions and Interview questions. It reads saved discovery history; mounting/reloading the page
-never starts generation. New approvals queue one independent discovery run for that newly approved
-configuration and the approving staff member, in the approval transaction. Old approvals are never scanned
-or automatically backfilled. **Refresh recommendations** explicitly queues retrieval and fresh evaluation.
+never starts generation. Approving a vacancy never starts a search: staff start one with **Find matches** /
+**Refresh matches** on Candidates (matched to a vacancy) or the assistant's card, which queues retrieval and
+fresh evaluation.
 The new workflow is independent of mandatory/interview questions, existing application screening and DISC/IQ.
 It shares worker capacity and the configured local Qwen/model services, so it adds workload.
 
-`CANDIDATE_DISCOVERY_ENABLED=true` (default) enables new-approval scheduling and explicit refresh.
+`CANDIDATE_DISCOVERY_ENABLED=true` (default) enables staff-started searches.
 Set it to `false` in the existing root `.env` and recreate backend/workers to disable Part 2 generation
 for a demonstration; queued discovery jobs stop without model calls, and saved history can still be read. This does not disable Part 1 evidence indexing.
 Existing LLM/provider keys and Part 1 retrieval limits are reused; no additional credentials.

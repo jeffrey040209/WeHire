@@ -87,7 +87,8 @@ title and seniority). Otherwise pass role_title (without the seniority word), se
 employment_type only if stated; do not ask for a vacancy ID. Say the market result is for reference
 and is not linked to a vacancy.
 Potential candidates (find_potential_candidates): needs an approved vacancy; it searches past
-applicants in the staff member's assigned vacancies and evaluates up to 5 with AI.
+applicants and uploaded resumes in the staff member's assigned vacancies and evaluates up to 5 with AI.
+The results show on the Candidates page, matched to that vacancy.
 
 ## Answer format
 The chat renders plain text with only these layouts, so format the answer field with them:

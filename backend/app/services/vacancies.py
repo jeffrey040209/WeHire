@@ -11,7 +11,7 @@ from app.core.security import now
 from app.crud import vacancies as store
 from app.crud import scorecards as scorecard_store, jobs as job_store
 from app.crud.application_overview import open_application_count
-from app.services import audit, discovery, drafting, interview_competencies, interview_questions
+from app.services import audit, drafting, interview_competencies, interview_questions
 from app.schemas.vacancy import ConfigurationInput, UpdateRoleBriefInput
 
 FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode",
@@ -361,7 +361,7 @@ def approve(db, vacancy, record, revision, actor_id):
     if recruitment_pipeline.enabled():
         # The Interview tab's Technical questions, for levels that have none yet.
         interview_questions.on_approval(db, vacancy, record, actor_id)
-    discovery.on_approval(db, vacancy, record, actor_id)
+    # Potential candidates are found only when staff ask (Candidates page or the assistant), never on approval.
     commit(db)
     return vacancy_view(db, vacancy)
 

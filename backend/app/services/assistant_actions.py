@@ -338,9 +338,9 @@ def propose_discovery(db, user_id, args):
         "title": "Find potential candidates",
         "subject": f"{config.title or vacancy.title} · Version {config.version}",
         "details": [detail("Vacancy", vacancy.title), detail("Approved version", f"Version {config.version}"),
-            detail("Searches", "Past applicants in your assigned vacancies")],
-        "note": "Retrieves past applicants with similar evidence and evaluates up to 5 with AI. Results appear "
-            "under Administration > Vacancies > Potential candidates; no one is contacted.",
+            detail("Searches", "Past applicants and uploaded resumes in your assigned vacancies")],
+        "note": "Retrieves people with similar evidence and evaluates up to 5 with AI. Results appear on "
+            "Candidates, matched to this vacancy; no one is contacted.",
         "params": {"configuration_id": config.id}, "defaults": {},
         "url": potential_url(vacancy.id),
     }, {}
@@ -404,8 +404,8 @@ def expired(row):
 
 
 def potential_url(vacancy_id):
-    """Potential-candidate results live on the administration vacancy page."""
-    return f"/admin/vacancies/{vacancy_id}?tab=potential"
+    """Potential-candidate results show on the Candidates page, matched to the vacancy."""
+    return f"/staff/candidates?match={vacancy_id}"
 
 
 def link(row):
@@ -414,9 +414,11 @@ def link(row):
         return resumes_url(row.vacancy_id, row.application_id)
     if row.vacancy_id is None:
         return row.proposal.get("url")
-    # Older potential-candidate cards opened the vacancy studio; open the results tab instead.
+    # Older potential-candidate cards opened the vacancy studio or the (removed) administration results tab.
     studio = vacancy_url(row.vacancy_id)
-    if row.tool == "find_potential_candidates" and (row.proposal["url"] == studio or row.proposal["url"].startswith(studio + "&")):
+    url = row.proposal["url"]
+    if row.tool == "find_potential_candidates" and (url == studio or url.startswith(studio + "&")
+            or url == f"/admin/vacancies/{row.vacancy_id}?tab=potential"):
         return potential_url(row.vacancy_id)
     return row.proposal["url"]
 

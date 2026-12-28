@@ -202,6 +202,12 @@ def _status(db, app_ids):
     return out
 
 
+def person_key(application):
+    """The person an upload belongs to: the email read off the resume, else that one upload. Talent-pool matches
+    use the same keys (crud.candidate_discovery.person_key), so a match lands on the right row here."""
+    return f"email:{application.external_email.lower()}" if application.external_email else f"app:{application.id}"
+
+
 def _people(db, user_id):
     """(people, extractions): applications grouped by person (same resume email), newest first in each group.
     Uploads on archived vacancies whose resume was never read are left out: nothing was read from them and an
@@ -212,7 +218,7 @@ def _people(db, user_id):
     for application, vacancy in rows:
         if vacancy.status == "archived" and not extractions.get(application.id, (None, None))[1]:
             continue
-        key = f"email:{application.external_email.lower()}" if application.external_email else f"app:{application.id}"
+        key = person_key(application)
         if key not in groups:
             groups[key] = []
             order.append(key)
@@ -299,7 +305,8 @@ def listing(db, auth, everyone=False):
         summary = summarise(facts.get(run, [])) if run else None
         top = (summary or {}).get("education") or []
         items.append({
-            "id": application.id, "name": _name(application), "email": application.external_email, "phone": application.external_phone,
+            "id": application.id, "person": person_key(application), "name": _name(application),
+            "email": application.external_email, "phone": application.external_phone,
             "headline": _headline(summary) if summary else None,
             "field_years": screened.get(application.id, {}).get("field"), "years_for": vacancy.title,
             "education": {"institution": top[0]["institution"], "qualification": top[0]["qualification"]} if top else None,

@@ -41,8 +41,9 @@ def target(db, actor_id, vacancy_id, configuration_id):
 
 
 def owned(db, actor_id, vacancy_id, run_id, *, lock=False):
+    """A run any staff member on the vacancy can see; each viewer still sees only the people they may see."""
     row = store.run(db, run_id, lock=lock)
-    if row is None or row.vacancy_id != vacancy_id or row.requested_by_id != actor_id:
+    if row is None or row.vacancy_id != vacancy_id:
         raise jobs.JobError(404, "Discovery run not found")
     target(db, actor_id, vacancy_id, row.configuration_id)
     return row
@@ -56,13 +57,15 @@ def config_stale(db, run):
 
 def source_stale(db, actor_id, frozen):
     current = retrieval.store.binding(db, actor_id, frozen["extraction_id"])
-    return current is None or current["document_id"] != frozen["document_id"] or current["candidate_id"] != frozen["candidate_id"]
+    return (current is None or current["document_id"] != frozen["document_id"]
+        or current["person"] != store.frozen_person(frozen))
 
 
 def enabled(): return get_settings().candidate_discovery_enabled
 
 
-def enqueue(db, actor_id, vacancy_id, configuration_id, key, *, trigger="refresh", commit=True):
+def enqueue(db, actor_id, vacancy_id, configuration_id, key, *, commit=True):
+    """Start a search when staff ask for one. Approving a vacancy never starts one."""
     if not enabled(): raise jobs.JobError(503, "Candidate discovery is disabled")
     config = target(db, actor_id, vacancy_id, configuration_id)
     job_store.lock_job_vacancy(db, type("Scope", (), {"vacancy_id": vacancy_id})())
@@ -74,7 +77,6 @@ def enqueue(db, actor_id, vacancy_id, configuration_id, key, *, trigger="refresh
     if previous is not None:
         if previous.deleted_at is not None: raise jobs.JobError(409, "Request key is archived")
         return {"id": previous.id, "status": previous.status, "replayed": True}
-    if trigger == "approval" and store.approval_run(db, config.id) is not None: return None
     if store.active(db, config.id) is not None:
         raise jobs.JobError(409, "Discovery is already running for this configuration")
     settings = get_settings()
@@ -83,18 +85,12 @@ def enqueue(db, actor_id, vacancy_id, configuration_id, key, *, trigger="refresh
         "max_tokens": settings.llm_max_tokens, "timeout_seconds": settings.scorecard_timeout_seconds,
         "strong_min": "75.00", "potential_min": "50.00", "candidate_limit": MAX_EVALUATION_CANDIDATES}
     row = store.create_run(db, vacancy_id=vacancy_id, configuration_id=config.id, requested_by_id=actor_id,
-        trigger=trigger, request_key=hashed, snapshot=frozen, status="queued", phase="retrieval")
+        trigger="refresh", request_key=hashed, snapshot=frozen, status="queued", phase="retrieval")
     advance(db, row)
     audit.record(db, "discovery.queued", actor_id=actor_id, vacancy_id=vacancy_id, configuration_id=config.id)
     result = {"id": row.id, "status": row.status, "replayed": False}
     db.commit() if commit else db.flush()
     return result
-
-
-def on_approval(db, vacancy, config, actor_id):
-    if enabled():
-        db.flush()
-        enqueue(db, actor_id, vacancy.id, config.id, f"discovery:approval:{config.id}", trigger="approval", commit=False)
 
 
 def dispatch(db, run, task_type, result=None):
@@ -124,7 +120,7 @@ def advance(db, run):
         run.status = "running"
         return state
     def evaluate_node(state):
-        if len(rows) > MAX_EVALUATION_CANDIDATES or len({r.candidate_id for r in rows}) != len(rows): raise ValueError("Discovery candidate cap")
+        if len(rows) > MAX_EVALUATION_CANDIDATES or len({r.person_key for r in rows}) != len(rows): raise ValueError("Discovery candidate cap")
         for row in rows:
             if row.status == "pending" and row.job_id is None:
                 row.job_id = dispatch(db, run, "discovery.evaluate", row)
@@ -145,10 +141,10 @@ def freeze_candidate(db, run, person):
     # Grouped retrieval can cite several old applications. Evaluate ONE current authorized resume,
     # choosing the newest document among the returned professional evidence references.
     reference = max(person["evidence"], key=lambda part: (part["document_id"], part["extraction_id"]))
-    base = {"candidate_id": person["candidate_id"], "application_id": reference["application_id"],
+    current = retrieval.binding(db, run.requested_by_id, reference["extraction_id"])
+    base = {"candidate_id": current["candidate_id"], "person": person["person"], "application_id": reference["application_id"],
         "document_id": reference["document_id"], "extraction_id": reference["extraction_id"]}
-    current = retrieval.binding(db, run.requested_by_id, base["extraction_id"])
-    if any(current[key] != base[key] for key in ("candidate_id", "application_id", "document_id")):
+    if current["person"] != base["person"] or any(current[key] != base[key] for key in ("application_id", "document_id")):
         raise jobs.JobError(409, "Discovery source changed")
     sources = retrieval.store.sources(db, base["extraction_id"])
     facts = []
@@ -202,7 +198,7 @@ def retrieve_process(context, task):
         result = retrieval.retrieve(db, row.requested_by_id, row.vacancy_id,
             CandidatePreviewRequest(configuration_id=row.configuration_id, limit=MAX_EVALUATION_CANDIDATES), context=context)
         people = result["items"]
-        if len(people) > MAX_EVALUATION_CANDIDATES or len({p["candidate_id"] for p in people}) != len(people):
+        if len(people) > MAX_EVALUATION_CANDIDATES or len({p["person"] for p in people}) != len(people):
             raise ValueError("Discovery candidate cap")
         # Retrieval closes transactions around model calls. Recheck after it commits.
         row = owned(db, job.requested_by_id, job.vacancy_id, task.run_id)
@@ -264,11 +260,12 @@ def finish(db, job, data):
                 available = (frozen.matching is not None and store.authorized_source(db, run.requested_by_id, frozen.model_dump())
                     and not source_stale(db, run.requested_by_id, frozen.model_dump()))
                 if available:
-                    rebuilt = freeze_candidate(db, run, {"candidate_id": frozen.candidate_id, "evidence": [{
+                    rebuilt = freeze_candidate(db, run, {"person": frozen.person, "evidence": [{
                         "application_id": frozen.application_id, "document_id": frozen.document_id,
                         "extraction_id": frozen.extraction_id}]})
                     if rebuilt != frozen: raise ValueError("Frozen discovery provenance mismatch")
-                store.create_result(db, run_id=run.id, candidate_id=frozen.candidate_id, position=position,
+                store.create_result(db, run_id=run.id, candidate_id=frozen.candidate_id,
+                    person_key=store.frozen_person(frozen.model_dump()), position=position,
                     snapshot=frozen.model_dump(mode="json"), status="pending" if available else "unavailable",
                     failure_code=None if available else frozen.failure_code or "source_unavailable")
             run.phase = "evaluating"
@@ -319,8 +316,33 @@ def run_view(db, row):
 
 def listing(db, actor_id, vacancy_id, configuration_id, before_id=None):
     target(db, actor_id, vacancy_id, configuration_id)
-    rows = store.history(db, configuration_id, actor_id, before_id=before_id)
+    rows = store.history(db, configuration_id, before_id=before_id)
     return {"items": [run_view(db, row) for row in rows], "next_before": rows[-1].id if len(rows) == 20 else None}
+
+
+def person_name(db, row, application):
+    """The name staff know the person by: the resume's name for an upload, the account's name for an applicant."""
+    if application is not None and application.external_name:
+        return application.external_name
+    user = job_store.user(db, row.candidate_id) if row.candidate_id else None
+    name = " ".join(part for part in (user.first_name, user.last_name) if part) if user is not None else ""
+    return name or f"Candidate {row.snapshot['application_id']}"
+
+
+def matchable(db, actor_id):
+    """Vacancies the Candidates page can match people to, with each one's newest run (shared by its staff)."""
+    retrieval.staff(db, actor_id)
+    items = []
+    for row in store.matchable(db, actor_id):
+        latest = store.history(db, row["configuration_id"], limit=1)
+        items.append({"vacancy_id": row["vacancy_id"], "title": row["title"], "configuration_id": row["configuration_id"],
+            "version": row["version"], "external": row["is_external"], "latest_run": run_view(db, latest[0]) if latest else None})
+    return {"items": items, "enabled": enabled(), "pool": pool(db, actor_id)}
+
+
+def pool(db, actor_id):
+    """How many people a search can find for this actor now (read and indexed resumes); 0 means none are ready."""
+    return retrieval.store.pool_size(db, actor_id, retrieval.profile(get_settings()))
 
 
 def detail(db, actor_id, vacancy_id, run_id, category=None):
@@ -332,7 +354,10 @@ def detail(db, actor_id, vacancy_id, run_id, category=None):
         stale = run_stale or source_stale(db, actor_id, row.snapshot)
         frozen = row.snapshot
         snapshot = frozen.get("matching")
-        item = {"id": row.id, "candidate_id": row.candidate_id, "application_id": frozen["application_id"],
+        application = store.source_application(db, frozen["application_id"])
+        item = {"id": row.id, "candidate_id": row.candidate_id, "person": row.person_key,
+            "name": person_name(db, row, application), "uploaded": row.candidate_id is None,
+            "application_id": frozen["application_id"],
             "document_id": frozen["document_id"], "extraction_id": frozen["extraction_id"],
             "document_version": snapshot["document_version"] if snapshot else None,
             "status": row.status, "category": row.category, "category_label": CATEGORY_LABELS.get(row.category),
@@ -340,7 +365,6 @@ def detail(db, actor_id, vacancy_id, run_id, category=None):
             "failure_reason": jobs.FAILURE_MESSAGES.get(row.failure_code) or ("Source unavailable or exceeds evaluation limits" if row.failure_code else None),
             "data": row.data, "job_id": row.job_id}
         document = store.source_document(db, frozen["application_id"], frozen["document_id"])
-        application = store.source_application(db, frozen["application_id"])
         item["attachments"] = [assistant_attachments.descriptor(application, {
             "type": "attachment", "kind": "resume", "record_id": document.id, "submission_id": None,
             "version": document.version, "filename": document.original_filename, "media_type": document.media_type,
@@ -352,5 +376,5 @@ def detail(db, actor_id, vacancy_id, run_id, category=None):
     if category: items = [item for item in items if item["category"] == category]
     items.sort(key=lambda item: (item["status"] != "succeeded" or item["stale"],
         -Decimal(item["data"]["calculation"]["earned_points"]) if item["data"] else Decimal(0), item["id"]))
-    return {**run_view(db, run), "items": items, "progress": progress,
+    return {**run_view(db, run), "items": items, "progress": progress, "pool": pool(db, actor_id),
         "notice": "Provisional professional-evidence comparison only. Interest, availability and eligibility for this role are unconfirmed."}

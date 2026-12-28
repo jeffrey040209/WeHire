@@ -6,7 +6,7 @@ from test_auth import harness
 from test_vacancies import created, headers, brief
 from test_matching_api import setup as resume_setup
 from app.models import RecruitmentRun, GraphCheckpoint, ProcessingJob, Application, VacancyConfiguration, Document, ScreeningResult, ScreeningValidation
-from app.services import recruitment_pipeline as pipeline, jobs, drafting, salary, discovery, application_context, matching, review, quality, candidate_discovery, vacancies, scorecards, questionnaires
+from app.services import recruitment_pipeline as pipeline, jobs, drafting, salary, application_context, matching, review, quality, candidate_discovery, vacancies, scorecards, questionnaires
 from app.crud import jobs as job_store
 from pydantic import SecretStr
 from app.schemas.drafting import ReviewRequest, DraftRequest
@@ -49,8 +49,6 @@ from app.workers.process_jobs import Worker
 
 
 def test_upload_graph_extract_match_and_atomic_checkpoint(queue,monkeypatch):
-    # Keep this screening test independent of the separately tested discovery approval trigger.
-    monkeypatch.setattr(discovery, 'on_approval', lambda *args: None)
     q=queue;case=prepare_resume(q,monkeypatch);q.settings.recruitment_automation_enabled=True
     monkeypatch.setattr(pipeline,'get_settings',lambda:q.settings)
     monkeypatch.setattr(matching,'get_settings',lambda:q.settings)

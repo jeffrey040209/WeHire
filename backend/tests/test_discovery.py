@@ -34,9 +34,10 @@ def prepare(q, monkeypatch):
     q.settings.candidate_discovery_enabled = True
     vid, request = target(q)
     with q.sessions() as db:
-        row = db.scalar(select(CandidateDiscoveryRun).where(CandidateDiscoveryRun.configuration_id == request.configuration_id))
-        assert row is not None and row.trigger == "approval"
-        rid = row.id
+        # Approval starts nothing; staff start the search.
+        assert db.scalar(select(CandidateDiscoveryRun).where(CandidateDiscoveryRun.configuration_id == request.configuration_id)) is None
+        rid = discovery.enqueue(db, q.user_id, vid, request.configuration_id, "staff-start")["id"]
+        assert db.get(CandidateDiscoveryRun, rid).trigger == "refresh"
     return SimpleNamespace(case=case, worker=worker, vid=vid, cid=request.configuration_id, rid=rid)
 
 
@@ -60,8 +61,6 @@ def test_approval_graph_evaluation_scores_history_and_no_screening_writes(queue,
     q = queue; case = prepare(q, monkeypatch)
     with q.sessions() as db:
         applications = db.scalar(select(func.count()).select_from(Application))
-        config = db.get(VacancyConfiguration, case.cid)
-        discovery.on_approval(db, job_store.scoped_vacancy(db, q.user_id, case.vid), config, q.user_id); db.commit()
         assert db.scalar(select(func.count()).select_from(CandidateDiscoveryRun)) == 1
     assert case.worker.tick()  # Part 1 retrieval, frozen rows, dispatch evaluation
     rate(q, case, monkeypatch)
@@ -101,7 +100,7 @@ def test_hard_cap_five_unique_candidates_before_ai_evaluation(queue, monkeypatch
     assert case.worker.tick()
     with q.sessions() as db:
         rows = discovery.store.results(db, case.rid)
-        assert len(rows) == 5 and len({r.candidate_id for r in rows}) == 5
+        assert len(rows) == 5 and len({r.person_key for r in rows}) == 5
         assert db.scalar(select(func.count()).select_from(ProcessingJob).where(ProcessingJob.task_type == "discovery.evaluate")) == 5
     with pytest.raises(ValueError): DiscoveryRetrievalResult(run_id=1, candidates=[{
         "candidate_id": i+1, "application_id": 1, "document_id": 1, "extraction_id": 1,
@@ -160,8 +159,9 @@ def test_source_revocation_hides_results_and_target_access_does_not_expand_pool(
         db.add(other); db.flush()
         db.add(UserRole(user_id=other.id, role_id=db.scalar(select(Role.id).where(Role.name == "hr"))))
         db.add(VacancyAssignment(user_id=other.id, vacancy_id=case.vid)); db.commit()
-        assert discovery.listing(db, other.id, case.vid, case.cid)["items"] == []
-        with pytest.raises(jobs.JobError): discovery.detail(db, other.id, case.vid, case.rid)
+        # Runs are shared by the staff on the vacancy, but only people from vacancies a viewer is on are shown.
+        assert case.rid in [run["id"] for run in discovery.listing(db, other.id, case.vid, case.cid)["items"]]
+        assert discovery.detail(db, other.id, case.vid, case.rid)["items"] == []
 
 
 def test_evaluation_retry_lease_fencing_and_no_duplicate_result(queue, monkeypatch):
@@ -243,7 +243,7 @@ def test_exhausted_transient_evaluation_has_two_accounted_calls_and_no_fit_label
         assert len(calls) == 2 and [c.attempt for c in calls] == [1, 2]
 
 
-def test_new_approved_configuration_marks_previous_run_stale_and_queues_once(queue, monkeypatch):
+def test_new_approved_configuration_marks_previous_run_stale_and_starts_nothing(queue, monkeypatch):
     q = queue; case = prepare(q, monkeypatch); assert case.worker.tick(); rate(q, case, monkeypatch)
     with q.sessions() as db:
         vacancy = vacancies.scoped(db, case.vid, q.user_id, lock=True)
@@ -252,8 +252,9 @@ def test_new_approved_configuration_marks_previous_run_stale_and_queues_once(que
         vacancies.approve(db, vacancy, new, new.revision, q.user_id)
         assert discovery.detail(db, q.user_id, case.vid, case.rid)["stale"]
         assert discovery.detail(db, q.user_id, case.vid, case.rid)["items"][0]["stale"]
-        assert len(list(db.scalars(select(CandidateDiscoveryRun)))) == 2
+        assert len(list(db.scalars(select(CandidateDiscoveryRun)))) == 1
         with pytest.raises(jobs.JobError): discovery.enqueue(db, q.user_id, case.vid, case.cid, "stale-target-refresh")
+        assert discovery.enqueue(db, q.user_id, case.vid, new.id, "new-version-refresh")["replayed"] is False
 
 
 def test_source_change_during_provider_call_disallows_publishing_fresh_score(queue, monkeypatch):
@@ -352,7 +353,7 @@ def test_database_position_bounds_cannot_be_bypassed(queue, monkeypatch):
         row = discovery.store.results(db, case.rid)[0]
         # A second candidate cannot reuse a 0-9 slot; together with the range this enforces ten in SQL.
         with pytest.raises(IntegrityError):
-            discovery.store.create_result(db, run_id=row.run_id, candidate_id=q.user_id,
+            discovery.store.create_result(db, run_id=row.run_id, candidate_id=q.user_id, person_key=f"user:{q.user_id}",
                 position=row.position, snapshot=row.snapshot, status="pending")
         db.rollback()
 
@@ -366,3 +367,39 @@ def test_discovery_requests_five_from_reranked_shortlist(queue, monkeypatch):
     monkeypatch.setattr(discovery.retrieval, "retrieve", retrieve)
     assert case.worker.tick()
     assert captured == [5]
+
+
+def test_legacy_frozen_candidates_are_keyed_by_account_and_new_ones_need_a_person():
+    legacy = {"candidate_id": 7, "application_id": 1, "document_id": 1, "extraction_id": 1, "failure_code": "source_unavailable"}
+    assert DiscoveryRetrievalResult(run_id=1, candidates=[legacy]).candidates[0].person is None
+    assert discovery.store.frozen_person(legacy) == "user:7"
+    uploaded = {**legacy, "candidate_id": None, "person": "email:a@example.test"}
+    assert discovery.store.frozen_person(uploaded) == "email:a@example.test"
+    with pytest.raises(ValueError): DiscoveryRetrievalResult(run_id=1, candidates=[{**legacy, "candidate_id": None}])
+    # The same person twice (old account key and new key) is still one person.
+    with pytest.raises(ValueError): DiscoveryRetrievalResult(run_id=1, candidates=[legacy, {**legacy, "person": "user:7"}])
+
+
+def test_matchable_vacancies_list_the_approved_scorecard_and_latest_run(queue, monkeypatch):
+    q = queue; case = prepare(q, monkeypatch); assert case.worker.tick()
+    with q.sessions() as db:
+        item = next(i for i in discovery.matchable(db, q.user_id)["items"] if i["vacancy_id"] == case.vid)
+        assert item["configuration_id"] == case.cid and item["latest_run"]["id"] == case.rid
+        assert discovery.matchable(db, q.user_id)["pool"] == 1  # the extracted, indexed resume
+        with pytest.raises(jobs.JobError): discovery.matchable(db, case.case.candidate)
+
+
+def test_detail_names_people_and_marks_uploaded_resumes(queue, monkeypatch):
+    q = queue; case = prepare(q, monkeypatch); assert case.worker.tick(); rate(q, case, monkeypatch)
+    with q.sessions() as db:
+        item = discovery.detail(db, q.user_id, case.vid, case.rid)["items"][0]
+        assert item["person"] == f"user:{case.case.candidate}" and item["uploaded"] is False and item["name"]
+
+
+def test_approving_a_vacancy_never_starts_a_search(queue, monkeypatch):
+    q = queue; monkeypatch.setattr(discovery, "get_settings", lambda: q.settings)
+    q.settings.candidate_discovery_enabled = True
+    target(q)
+    with q.sessions() as db:
+        assert not list(db.scalars(select(CandidateDiscoveryRun)))
+        assert db.scalar(select(func.count()).select_from(ProcessingJob).where(ProcessingJob.task_type.like("discovery.%"))) == 0

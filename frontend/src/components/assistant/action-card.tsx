@@ -45,7 +45,7 @@ const OPEN: Record<ActionTool, string> = {
   draft_interview_questions: "Open interview tab",
   revise_vacancy_draft: "Open vacancy studio",
   start_salary_research: "Open vacancy studio",
-  find_potential_candidates: "Open potential candidates",
+  find_potential_candidates: "Open matches in Candidates",
 };
 type Edits = Record<string, string | number | null>;
 
@@ -133,7 +133,7 @@ const RUNNING: Partial<Record<ActionTool, string>> = {
   draft_interview_questions: "Generating questions…",
   revise_vacancy_draft: "Drafting the revision…",
   start_salary_research: "Searching public salary sources…",
-  find_potential_candidates: "Searching and evaluating past applicants…",
+  find_potential_candidates: "Searching past applicants and uploaded resumes…",
 };
 const working = (action: AssistantAction) => !!action.progress && ["queued", "running"].includes(action.progress.status);
 
@@ -358,7 +358,7 @@ export function ActionCard({ action, onChange }: { action: AssistantAction; onCh
           {running && <Spinner />}
           {action.status === "confirmed" ? outcomeSummary(action) : action.status === "expired" ? "This card expired. Ask again for a fresh one." : "Nothing was changed."}
         </p>
-        {action.status === "confirmed" && action.url && /^\/(?:staff(?:[/?]|$)|admin\/vacancies\/[1-9]\d*\?tab=potential$)/.test(action.url) && <a href={action.url}
+        {action.status === "confirmed" && action.url && /^\/staff(?:[/?]|$)/.test(action.url) && <a href={action.url}
           className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand-700 underline decoration-brand-200 underline-offset-4 hover:decoration-brand-500 dark:text-[#ddd3ff]">{OPEN[action.tool]}<ArrowUpRight aria-hidden className="size-3.5" /></a>}
         </div>
       </motion.div>}

@@ -1,4 +1,4 @@
-"""Owner-private discovery history; staff still need target AND source assignments."""
+"""Discovery runs, shared by the staff on the vacancy; each viewer still needs target AND source assignments."""
 from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query
 from sqlalchemy.orm import Session
@@ -9,6 +9,7 @@ from app.schemas.discovery import DiscoveryRequest
 from app.services import discovery, jobs
 
 router = APIRouter(prefix="/staff/vacancies/{vacancy_id}/discovery-runs", tags=["Potential candidates"])
+vacancies_router = APIRouter(prefix="/staff/discovery-vacancies", tags=["Potential candidates"])
 Identifier = Annotated[int, Path(gt=0)]
 
 
@@ -40,3 +41,8 @@ def detail(vacancy_id: Identifier, run_id: Identifier,
            category: Literal["strong_potential", "potential_fit", "limited_fit"] | None = None,
            auth: AuthContext = Depends(require_staff), db: Session = Depends(get_db_session)):
     return call(discovery.detail, db, auth.user.id, vacancy_id, run_id, category)
+
+
+@vacancies_router.get("")
+def matchable(auth: AuthContext = Depends(require_staff), db: Session = Depends(get_db_session)):
+    return call(discovery.matchable, db, auth.user.id)

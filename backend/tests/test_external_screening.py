@@ -24,7 +24,7 @@ from app.schemas.vacancy import CreateVacancyInput
 from app.schemas.scorecard import ExternalProposal
 from app.prompts.scorecard_drafting import system_prompt
 from app.schemas.external_screening import StartScreening
-from app.services import evidence, matching, review, quality, discovery, external_screening, documents, vacancies, eligibility, application_completion, recruitment_pipeline, candidate_vacancies, external_screening as service
+from app.services import evidence, matching, review, quality, external_screening, documents, vacancies, eligibility, application_completion, recruitment_pipeline, candidate_vacancies, external_screening as service
 from app.services.jobs import JobError
 
 
@@ -168,7 +168,6 @@ def test_external_worker_pipeline_and_accounting(queue, monkeypatch):
         monkeypatch.setattr(module,'get_settings',lambda:q.settings)
     # This test seeds its own scorecard and only exercises screening.
     monkeypatch.setattr(recruitment_pipeline,'on_brief',lambda *args:None)
-    monkeypatch.setattr(discovery,'on_approval',lambda *args:None)
     monkeypatch.setattr(recruitment_pipeline,'on_approval',lambda *args:None)
     with q.sessions() as db:
         auth=SimpleNamespace(user=job_store.user(db,q.user_id),roles=frozenset({'hr'}))
@@ -218,7 +217,6 @@ def test_external_worker_pipeline_and_accounting(queue, monkeypatch):
 def test_concurrent_upload_and_start_create_one_record(queue, monkeypatch):
     q=queue
     monkeypatch.setattr(recruitment_pipeline,'on_brief',lambda *args:None)
-    monkeypatch.setattr(discovery,'on_approval',lambda *args:None)
     monkeypatch.setattr(recruitment_pipeline,'on_approval',lambda *args:None)
     with q.sessions() as db:
         v=vacancies.create(db,CreateVacancyInput(**{**brief(),'is_external':True}),q.user_id)

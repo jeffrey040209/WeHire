@@ -94,7 +94,7 @@ def test_extraction_indexes_and_retrieval_is_separate_and_source_referenced(queu
     result = preview(q, vid, request)
     assert len(result["items"]) == 1
     candidate = result["items"][0]
-    assert candidate["candidate_id"] == case.candidate
+    assert candidate["person"] == f"user:{case.candidate}"
     evidence = candidate["evidence"][0]
     assert evidence["document_id"] == case.document and evidence["document_version"] == 1
     assert evidence["source_ids"] and evidence["fact_id"] and evidence["extraction_id"] == case.extraction
@@ -112,7 +112,7 @@ def test_extraction_indexes_and_retrieval_is_separate_and_source_referenced(queu
         assert len(embedding.seen) == calls
 
 
-def test_source_scope_revocation_and_archive_excluded_before_search(queue, monkeypatch):
+def test_source_scope_revocation_excluded_and_archived_vacancies_kept(queue, monkeypatch):
     q = queue; setup(q, monkeypatch); case, worker = extract(q, monkeypatch); assert worker.tick()
     vid, request = target(q)
     with q.sessions() as db:
@@ -126,7 +126,8 @@ def test_source_scope_revocation_and_archive_excluded_before_search(queue, monke
             .execution_options(include_deleted=True))
         assignment.deleted_at = None
         db.get(Vacancy, case.vacancy).status = "archived"; db.commit()
-    assert preview(q, vid, request)["items"] == []
+    # Read resumes on archived vacancies stay in the talent pool, as on the Candidates page.
+    assert len(preview(q, vid, request)["items"]) == 1
 
 
 def test_new_resume_and_embedding_profile_exclude_obsolete_vectors(queue, monkeypatch):
@@ -185,7 +186,7 @@ def test_group_deduplicates_versions_caps_chunks_and_candidate_pool():
                 candidate, 100+candidate, 1, 1, 1, 0.1))
     grouped = discovery.group(rows, 3, 30)
     assert len(grouped) == 30 and all(len(c["evidence"]) == 3 for c in grouped)
-    assert len({c["candidate_id"] for c in grouped}) == 30
+    assert len({c["person"] for c in grouped}) == 30
     with pytest.raises(ValidationError): CandidatePreviewRequest(configuration_id=1, limit=11)
 
 
@@ -200,15 +201,18 @@ def test_candidate_and_unassigned_staff_cannot_resolve_target(queue, monkeypatch
         assert error.value.status == 404
 
 
-def seed_historical(q, case, count):
+def seed_historical(q, case, count, emails=None):
+    """count portal applicants with read, indexed resumes; with emails, resumes staff uploaded instead (one per
+    email, no account) and their application ids are returned. The last one is never similar enough."""
     identifiers = []
     with q.sessions() as db:
-        for number in range(count):
-            candidate = User(email=f"historical-{number}@example.test", password_hash="unused")
-            db.add(candidate); db.flush()
-            application = Application(candidate_user_id=candidate.id, vacancy_id=case.vacancy)
+        for number in range(len(emails) if emails else count):
+            candidate = None if emails else User(email=f"historical-{number}@example.test", password_hash="unused")
+            if candidate is not None: db.add(candidate); db.flush()
+            application = (Application(candidate_user_id=None, vacancy_id=case.vacancy, external_name=f"Uploaded {number}",
+                external_email=emails[number]) if emails else Application(candidate_user_id=candidate.id, vacancy_id=case.vacancy))
             db.add(application); db.flush()
-            doc = document_store.add(db, application.id, case.config, candidate.id, "resume.pdf", "pdf",
+            doc = document_store.add(db, application.id, case.config, candidate.id if candidate else q.user_id, "resume.pdf", "pdf",
                 "application/pdf", b"synthetic", {"text": "Python", "status": "extracted", "truncated": False})
             def job(task):
                 row, _ = job_store.insert_once(db, {"requested_by_id": q.user_id, "vacancy_id": case.vacancy,
@@ -228,8 +232,8 @@ def seed_historical(q, case, count):
             db.add(fact); db.flush()
             discovery.store.create_index(db, extraction.id, job("candidate.index").id, discovery.profile(q.settings),
                 [IndexedFact(fact_id=fact.id, source_ids=[source.id], text="skills: name: Python")],
-                [[0., 1., 0.]] if number == count-1 else [[1., 0., 0.]])
-            identifiers.append(candidate.id)
+                [[0., 1., 0.]] if number == (len(emails) if emails else count)-1 else [[1., 0., 0.]])
+            identifiers.append(application.id if emails else candidate.id)
         db.commit()
     return identifiers
 
@@ -242,8 +246,8 @@ def test_real_pg_retrieval_reranks_people_and_returns_at_most_ten(queue, monkeyp
     result = preview(q, vid, request)
     assert result["reranked_candidates"] == 12  # original plus 11 relevant historical people
     assert len(result["items"]) == 10 and len(reranker.seen) == 12
-    assert len({item["candidate_id"] for item in result["items"]}) == 10
-    assert people[-1] not in {item["candidate_id"] for item in result["items"]}  # low similarity excluded
+    assert len({item["person"] for item in result["items"]}) == 10
+    assert f"user:{people[-1]}" not in {item["person"] for item in result["items"]}  # low similarity excluded
     assert len(preview(q, vid, CandidatePreviewRequest(configuration_id=request.configuration_id, limit=2))["items"]) == 2
 
 
@@ -394,3 +398,48 @@ def test_model_deadline_has_a_safe_api_error():
         call(timed_out)
     assert error.value.status_code == 502
     assert error.value.detail == "Candidate retrieval/indexing model processing failed"
+
+
+def test_uploaded_resumes_join_the_pool_as_one_person_per_email(queue, monkeypatch):
+    q = queue; setup(q, monkeypatch)
+    case, worker = extract(q, monkeypatch); assert worker.tick()
+    uploads = seed_historical(q, case, 0, emails=["Shared@example.test", "shared@example.test", None, "never@example.test"])
+    vid, request = target(q)
+    people = [item["person"] for item in preview(q, vid, request)["items"]]
+    # Two uploads with the same email (any case) are one person; an upload without one stands alone.
+    assert people.count("email:shared@example.test") == 1 and f"app:{uploads[2]}" in people
+    assert "email:never@example.test" not in people  # not similar enough
+    with q.sessions() as db:
+        source = discovery.store.binding(db, q.user_id, preview(q, vid, request)["items"][0]["evidence"][0]["extraction_id"])
+        assert source["person"] in people
+
+
+def test_people_already_in_the_target_vacancy_are_left_out(queue, monkeypatch):
+    q = queue; setup(q, monkeypatch)
+    case, worker = extract(q, monkeypatch); assert worker.tick()
+    seed_historical(q, case, 0, emails=["shared@example.test", "other@example.test", "never@example.test"])
+    vid, request = target(q)
+    with q.sessions() as db:
+        # The same person (same resume email) was already uploaded to the vacancy being matched.
+        db.add(Application(candidate_user_id=None, vacancy_id=vid, external_name="Shared", external_email="SHARED@example.test"))
+        db.commit()
+    people = [item["person"] for item in preview(q, vid, request)["items"]]
+    assert "email:shared@example.test" not in people and "email:other@example.test" in people
+
+
+def test_indexing_is_offered_only_to_staff_on_the_resume_vacancy(queue, monkeypatch):
+    q = queue; setup(q, monkeypatch)
+    case, worker = extract(q, monkeypatch)
+    with q.sessions() as db:
+        assert discovery.indexable(db, q.user_id, case.extraction)
+        assert not discovery.indexable(db, case.candidate, case.extraction)
+
+
+def test_resumes_on_archived_vacancies_can_still_be_indexed(queue, monkeypatch):
+    q = queue; setup(q, monkeypatch); case, worker = extract(q, monkeypatch)
+    with q.sessions() as db:
+        db.get(Vacancy, case.vacancy).status = "archived"; db.commit()
+    assert worker.tick()
+    with q.sessions() as db:
+        assert job_store.get(db, case.index_job).status == "succeeded"
+        assert discovery.store.pool_size(db, q.user_id, discovery.profile(q.settings)) == 1

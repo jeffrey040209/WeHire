@@ -54,7 +54,8 @@ def scope_valid(db, job):
     if job.task_type == "salary.market":
         return job.vacancy_id is None and job.application_id is None
     vacancy = store.scoped_vacancy(db, user.id, job.vacancy_id)
-    return vacancy is not None and vacancy.status != "archived" and (
+    # Indexing a read resume for the talent pool may run on an archived vacancy: its read resumes stay in the pool.
+    return vacancy is not None and (vacancy.status != "archived" or job.task_type == "candidate.index") and (
         job.application_id is None or store.application(db, job.application_id, job.vacancy_id) is not None)
 
 

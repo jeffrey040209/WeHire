@@ -1,7 +1,8 @@
 import { adminRequest as request } from "@/lib/admin-api";
 
 export type CandidateRow = {
-  id: number; name: string; email: string | null; phone: string | null;
+  /** person: who the row is, as talent-pool matches name people ("email:<address>" or "app:<upload id>"). */
+  id: number; person: string; name: string; email: string | null; phone: string | null;
   headline: { title: string | null; employer: string | null; current: boolean } | null;
   /** Years in the field of years_for (the shown resume's vacancy); null until that screening judged them. */
   field_years: number | null; years_for: string; education: { institution: string | null; qualification: string | null } | null;

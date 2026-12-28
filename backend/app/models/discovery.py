@@ -32,7 +32,10 @@ class CandidateDiscoveryRun(SoftDeleteMixin, Base):
 
 class CandidateDiscoveryResult(SoftDeleteMixin, Base):
     __tablename__ = "candidate_discovery_results"
-    __table_args__ = (UniqueConstraint("run_id", "candidate_id"),
+    __table_args__ = (UniqueConstraint("run_id", "person_key", name="uq_discovery_run_person"),
+        # An account's key is its id; an uploaded resume (no account) is keyed by its email or upload.
+        CheckConstraint("(candidate_id IS NOT NULL AND person_key = 'user:' || CAST(candidate_id AS VARCHAR)) OR "
+                        "(candidate_id IS NULL AND (person_key LIKE 'email:%' OR person_key LIKE 'app:%'))", name="discovery_person"),
         UniqueConstraint("run_id", "position", name="uq_discovery_run_position"),
         # Retain the original SQL bound for historical ten-person runs; current dispatch is capped at five.
         CheckConstraint("position >= 0 AND position < 10", name="discovery_position"),
@@ -41,7 +44,9 @@ class CandidateDiscoveryResult(SoftDeleteMixin, Base):
         CheckConstraint("(status = 'succeeded' AND category IS NOT NULL) OR (status <> 'succeeded' AND category IS NULL)", name="discovery_outcome"),)
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
     run_id: Mapped[int] = mapped_column(ForeignKey("candidate_discovery_runs.id", ondelete="RESTRICT"), index=True)
-    candidate_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    # The portal applicant's account; None for a resume uploaded to an external vacancy (see person_key).
+    candidate_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    person_key: Mapped[str] = mapped_column(String(300))
     position: Mapped[int] = mapped_column(Integer)
     snapshot: Mapped[dict] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
     job_id: Mapped[int | None] = mapped_column(ForeignKey("processing_jobs.id", ondelete="RESTRICT"), unique=True)
@@ -55,7 +60,7 @@ class CandidateDiscoveryResult(SoftDeleteMixin, Base):
 def preserve_discovery_inputs(db, *_):
     for row in list(db.dirty) + list(db.deleted):
         if isinstance(row, (CandidateDiscoveryRun, CandidateDiscoveryResult)) and inspect(row).persistent:
-            fields = ("snapshot", "configuration_id", "requested_by_id", "vacancy_id", "trigger", "request_key") if isinstance(row, CandidateDiscoveryRun) else ("snapshot", "run_id", "candidate_id", "position")
+            fields = ("snapshot", "configuration_id", "requested_by_id", "vacancy_id", "trigger", "request_key") if isinstance(row, CandidateDiscoveryRun) else ("snapshot", "run_id", "candidate_id", "person_key", "position")
             if row in db.deleted or any(inspect(row).attrs[key].history.has_changes() for key in fields):
                 raise ValueError("Frozen discovery inputs cannot be changed")
             if isinstance(row, CandidateDiscoveryResult):

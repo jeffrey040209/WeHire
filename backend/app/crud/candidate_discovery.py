@@ -1,24 +1,35 @@
 """Persistence only. Services choose the staff scope and professional-evidence policy."""
-from sqlalchemy import case, select, func
+from sqlalchemy import String, and_, case, cast, func, literal, or_, select
 from sqlalchemy.orm import aliased
-from app.models import (Application, User, Vacancy, VacancyAssignment, VacancyLifecycle,
+from app.models import (Application, User, Vacancy, VacancyAssignment,
     Document, EvidenceExtraction, EvidenceSource, CandidateEvidence, ProcessingJob, VacancyConfiguration,
     ScreeningCriterion)
 from app.models.candidate_discovery import CandidateEvidenceIndex, CandidateEvidenceChunk
 
 
+def person_key(application):
+    """One key per person, as the Candidates page groups them: a portal applicant's account ("user:<id>"), else the
+    email read off an uploaded resume ("email:<address>"), else that one upload ("app:<id>")."""
+    return case((application.candidate_user_id.is_not(None), literal("user:") + cast(application.candidate_user_id, String)),
+                (application.external_email.is_not(None), literal("email:") + func.lower(application.external_email)),
+                else_=literal("app:") + cast(application.id, String))
+
+
 def eligible(actor_id):
+    """The actor's talent pool: current, read resumes of portal applicants (active accounts) and of resumes staff
+    uploaded to external vacancies, from the vacancies the actor is assigned to. Archived vacancies count too, as
+    on the Candidates page: their read resumes stay in the pool."""
     newer_doc = Document.__table__.alias("newer_candidate_document")
     newer_run = EvidenceExtraction.__table__.alias("newer_candidate_extraction")
     return (select(EvidenceExtraction.id.label("extraction_id"), Document.id.label("document_id"),
         Document.version.label("document_version"), Application.id.label("application_id"),
-        Application.candidate_user_id.label("candidate_id"), Application.vacancy_id.label("vacancy_id"))
+        Application.candidate_user_id.label("candidate_id"), person_key(Application).label("person"),
+        Application.vacancy_id.label("vacancy_id"))
         .select_from(EvidenceExtraction).join(Document, Document.id == EvidenceExtraction.document_id)
         .join(Application, Application.id == Document.application_id)
-        .join(User, User.id == Application.candidate_user_id)
+        .outerjoin(User, User.id == Application.candidate_user_id)
         .join(Vacancy, Vacancy.id == Application.vacancy_id)
-        .join(VacancyLifecycle, VacancyLifecycle.vacancy_id == Vacancy.id)
-        .where(User.is_active.is_(True), VacancyLifecycle.status != "archived",
+        .where(or_(User.is_active.is_(True), and_(Application.candidate_user_id.is_(None), Application.external_name.is_not(None))),
             EvidenceExtraction.superseded_at_completion.is_(False),
             EvidenceExtraction.document_version == Document.version,
             Vacancy.id.in_(select(VacancyAssignment.vacancy_id).where(VacancyAssignment.user_id == actor_id)),
@@ -30,6 +41,14 @@ def eligible(actor_id):
 
 def binding(db, actor_id, extraction_id):
     return db.execute(eligible(actor_id).where(EvidenceExtraction.id == extraction_id)).mappings().first()
+
+
+def pool_size(db, actor_id, profile):
+    """People in the actor's talent pool whose current resume is indexed with this embedding profile: who a search can find."""
+    scope = eligible(actor_id).subquery()
+    indexed = select(CandidateEvidenceIndex.id).where(CandidateEvidenceIndex.extraction_id == scope.c.extraction_id,
+        CandidateEvidenceIndex.profile == profile, CandidateEvidenceIndex.deleted_at.is_(None)).exists()
+    return db.scalar(select(func.count(func.distinct(scope.c.person))).where(indexed)) or 0
 
 
 def backfill_page(db, actor_id, after, limit):
@@ -78,9 +97,10 @@ def search(db, actor_id, profile, vector, limit, min_similarity, target_vacancy_
     distance = case((CandidateEvidenceChunk.dimensions == profile["dimensions"],
         CandidateEvidenceChunk.vector.cosine_distance(vector)), else_=None)
     # Authorization, liveness, latest versions/extractions/index and profile all precede LIMIT/distance search.
-    ranked = (select(CandidateEvidenceChunk.id.label("chunk_id"), scope.c.candidate_id, scope.c.application_id,
+    applied = aliased(Application)
+    ranked = (select(CandidateEvidenceChunk.id.label("chunk_id"), scope.c.person, scope.c.application_id,
         scope.c.document_id, scope.c.document_version, scope.c.extraction_id, distance.label("distance"),
-        func.row_number().over(partition_by=scope.c.candidate_id,
+        func.row_number().over(partition_by=scope.c.person,
             order_by=(distance, CandidateEvidenceChunk.id)).label("person_position"))
         .join(CandidateEvidenceIndex, CandidateEvidenceIndex.id == CandidateEvidenceChunk.index_id)
         .join(CandidateEvidence, CandidateEvidence.id == CandidateEvidenceChunk.fact_id)
@@ -90,11 +110,12 @@ def search(db, actor_id, profile, vector, limit, min_similarity, target_vacancy_
             ~select(newer.id).where(newer.extraction_id == CandidateEvidenceIndex.extraction_id,
                 newer.profile == profile, newer.id > CandidateEvidenceIndex.id, newer.deleted_at.is_(None)).exists(),
             distance <= 1 - min_similarity,
-            ~select(Application.id).where(Application.candidate_user_id == scope.c.candidate_id,
-                Application.vacancy_id == target_vacancy_id, Application.deleted_at.is_(None)).exists())
+            # People already in the target vacancy (same account, or same resume email) are left out.
+            ~select(applied.id).where(person_key(applied) == scope.c.person,
+                applied.vacancy_id == target_vacancy_id, applied.deleted_at.is_(None)).exists())
         .subquery())
     # Apply the per-person cap BEFORE the global chunk limit, preventing one long resume crowding out others.
-    query = (select(CandidateEvidenceChunk, ranked.c.candidate_id, ranked.c.application_id,
+    query = (select(CandidateEvidenceChunk, ranked.c.person, ranked.c.application_id,
         ranked.c.document_id, ranked.c.document_version, ranked.c.extraction_id, ranked.c.distance)
         .join(ranked, ranked.c.chunk_id == CandidateEvidenceChunk.id)
         .where(ranked.c.person_position <= per_person)

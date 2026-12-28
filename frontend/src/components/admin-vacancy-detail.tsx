@@ -5,11 +5,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { setSearchParams } from "@/lib/url-state";
 import { motion } from "motion/react";
-import { ArrowLeft, BriefcaseBusiness, Check, ChevronDown, ClipboardList, Eye, LayoutDashboard, MessagesSquare, PencilLine, SlidersHorizontal, UsersRound, ShieldAlert, ShieldCheck, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BriefcaseBusiness, Check, ChevronDown, ClipboardList, Eye, LayoutDashboard, MessagesSquare, PencilLine, SlidersHorizontal, ShieldAlert, ShieldCheck, type LucideIcon } from "lucide-react";
 import { AppHeader } from "@/components/app-frame";
 import { UserMenu } from "@/components/user-menu";
 import { ExternalScreening } from "@/components/external-screening";
-import { PotentialCandidates } from "@/components/potential-candidates";
 import { ScorecardReview } from "@/components/scorecard-review";
 import { VacancyPreview } from "@/components/vacancy-workspace";
 import { Alert, Badge, Skeleton } from "@/components/ui/feedback";
@@ -33,8 +32,8 @@ type Overview = {
   configuration: Configuration | null; rules: Rule[]; questionnaire: Questionnaire | null;
   interview_sets: InterviewSet[]; criterion_names: Record<string, string>;
 };
-type Tab = "preview" | "scorecard" | "questions" | "interview" | "potential" | "external";
-const TABS: Tab[] = ["preview", "scorecard", "questions", "interview", "potential", "external"];
+type Tab = "preview" | "scorecard" | "questions" | "interview" | "external";
+const TABS: Tab[] = ["preview", "scorecard", "questions", "interview", "external"];
 
 const statusTone = { draft: "warning", approved: "success", archived: "neutral" } as const;
 const back = "/admin?section=vacancies";
@@ -43,7 +42,7 @@ const back = "/admin?section=vacancies";
 export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacancyId: number }) {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
-  // ?tab= opens a panel directly (e.g. the assistant's potential-candidates card). A visited page stays
+  // ?tab= opens a panel directly. A visited page stays
   // mounted (cacheComponents), so follow the URL whenever it changes.
   const requested = useSearchParams().get("tab");
   const urlTab = TABS.find(value => value === requested) ?? "preview";
@@ -68,7 +67,6 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
     ["scorecard", "Scorecard", SlidersHorizontal, config?.criteria.length ? String(config.criteria.length) : null],
     ["questions", "Mandatory questions", ClipboardList, data?.questionnaire ? String(questions) : null],
     ["interview", "Interview questions", MessagesSquare, data?.interview_sets.length ? String(data.interview_sets[0]?.questions.length ?? 0) : null],
-    ["potential", "Potential candidates", UsersRound, null],
     ["external", "External screening", BriefcaseBusiness, null],
   ];
 
@@ -117,7 +115,6 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
               : tab === "preview" ? <VacancyPreview brief={editableBrief(config)} version={config} scorecard={false} />
               : tab === "scorecard" ? <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardReview version={config} /></div>
               : tab === "external" ? <ExternalScreening vacancyId={vacancyId} approved={data.status === "approved" && config.status === "approved"} initiallyClosed={Boolean(data.intake_closed_at)} />
-              : tab === "potential" ? <PotentialCandidates key={config.id} vacancyId={vacancyId} configurationId={config.id} approved={config.status === "approved"} />
               : tab === "questions" ? <MandatoryQuestions rules={data.rules} questionnaire={data.questionnaire} approved={config.status === "approved"} />
               : <InterviewQuestions sets={data.interview_sets} names={data.criterion_names} approved={config.status === "approved"} savedCount={savedSets} multiLevel={(config.levels?.length ?? 0) > 1} />}
           </motion.div>

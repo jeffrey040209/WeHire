@@ -76,7 +76,8 @@ function shortQualification(q: string | null) {
 
 /** The CV-style profile: purple band, contact/skills/vacancies column, key numbers, career, education, projects.
  *  Used by the full profile page and the slide-out panel; each passes its own band line and header buttons. */
-export function ProfileView({ profile, scope, band, actions, inPanel = false }: { profile: CandidateProfile; scope: CandidateScope; band: ReactNode; actions: ReactNode; inPanel?: boolean }) {
+/** lead: shown first in the main column, such as why the person matches a vacancy. */
+export function ProfileView({ profile, scope, band, actions, lead, inPanel = false }: { profile: CandidateProfile; scope: CandidateScope; band: ReactNode; actions: ReactNode; lead?: ReactNode; inPanel?: boolean }) {
   const [allSkills, setAllSkills] = useState(false);
   const top = profile.education[0];
   const graded = profile.education.find(e => e.grade);
@@ -114,6 +115,7 @@ export function ProfileView({ profile, scope, band, actions, inPanel = false }: 
       </div>
 
       <div className="min-w-0">
+        {lead}
         {!profile.read && <Alert tone="warning" className="mb-5">This resume has not been read yet, so jobs, education and skills are not available. Open the resume review to screen it again.</Alert>}
         <div className="grid gap-3 sm:grid-cols-3">
           <Stat label="Experience in field" value={profile.field_years != null ? `${yearsText(profile.field_years)} yrs` : "–"}

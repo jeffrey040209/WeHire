@@ -47,6 +47,13 @@ def binding(db, actor_id, extraction_id):
     return dict(result)
 
 
+def indexable(db, actor_id, extraction_id):
+    """Whether the actor may index this resume now: a staff member on its vacancy, and it is the current read."""
+    if job_store.user(db, actor_id) is None or not role_names(db, actor_id).intersection({"hr", "hiring_manager"}):
+        return False
+    return store.binding(db, actor_id, extraction_id) is not None
+
+
 def fact_chunks(db, extraction_id):
     sources = store.sources(db, extraction_id)
     chunks = []
@@ -159,18 +166,18 @@ def target(db, actor_id, vacancy_id, configuration_id):
 
 def group(rows, per_person, pool):
     grouped = {}
-    for chunk, candidate_id, application_id, document_id, version, extraction_id, distance in rows:
-        if candidate_id not in grouped:
+    for chunk, person, application_id, document_id, version, extraction_id, distance in rows:
+        if person not in grouped:
             if len(grouped) >= pool:
                 continue
-            grouped[candidate_id] = []
-        parts = grouped[candidate_id]
+            grouped[person] = []
+        parts = grouped[person]
         if len(parts) >= per_person or any(p["text"].casefold() == chunk.text.casefold() for p in parts):
             continue
         parts.append({"chunk_id": chunk.id, "fact_id": chunk.fact_id, "text": chunk.text,
             "source_ids": chunk.source_ids, "application_id": application_id, "document_id": document_id,
             "document_version": version, "extraction_id": extraction_id})
-    return [{"candidate_id": identifier, "evidence": parts} for identifier, parts in grouped.items() if parts]
+    return [{"person": identifier, "evidence": parts} for identifier, parts in grouped.items() if parts]
 
 
 def retrieve(db, actor_id, vacancy_id, request, *, context=None):

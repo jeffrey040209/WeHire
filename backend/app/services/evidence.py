@@ -174,7 +174,8 @@ def finish(db,job,data):
     result.superseded_at_completion=superseded(db,document)
     extraction = store.add(db,job,result)
     label_external(db,job,result)
-    if not result.superseded_at_completion and documents.owned(db, job.application_id, job.requested_by_id, staff=True).candidate_user_id is not None:
+    # Index the resume for the talent pool: portal applicants and resumes staff uploaded to external vacancies alike.
+    if not result.superseded_at_completion and candidate_discovery.indexable(db, job.requested_by_id, extraction.id):
         candidate_discovery.enqueue(db, job.requested_by_id, extraction.id, f"candidate-index:extraction:{extraction.id}")
     audit.record(db,"resume.evidence_saved",actor_id=job.requested_by_id,vacancy_id=job.vacancy_id,
         application_id=job.application_id,configuration_id=snapshot.configuration_id,job_id=job.id,

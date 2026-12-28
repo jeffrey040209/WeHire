@@ -17,7 +17,11 @@ class DiscoveryTask(Contract):
 
 
 class FrozenCandidate(Contract):
-    candidate_id: int = Field(gt=0, strict=True)
+    # A portal applicant's account; None for a resume staff uploaded to an external vacancy.
+    candidate_id: int | None = Field(default=None, gt=0, strict=True)
+    # Who the person is, as the Candidates page groups them: "user:<id>", "email:<address>" or "app:<id>".
+    # Runs from before uploaded resumes were searched have none (their candidate_id is the person).
+    person: str | None = Field(default=None, min_length=5, max_length=300)
     matching: MatchingSnapshot | None = None
     # Retain a bounded reference even if the full professional snapshot exceeds matching limits.
     application_id: int = Field(gt=0, strict=True)
@@ -32,7 +36,9 @@ class DiscoveryRetrievalResult(Contract):
 
     @model_validator(mode="after")
     def unique_people(self):
-        if len({c.candidate_id for c in self.candidates}) != len(self.candidates):
+        if any(c.person is None and c.candidate_id is None for c in self.candidates):
+            raise ValueError("Discovery candidates need a person")
+        if len({c.person or f"user:{c.candidate_id}" for c in self.candidates}) != len(self.candidates):
             raise ValueError("Duplicate discovery candidates")
         return self
 

@@ -380,9 +380,29 @@ def test_closed_external_intake_blocks_new_resumes_and_allows_existing_screening
     assert upload_resume("new-upload", b"new resume").status_code == 201
 
 
+def test_scorecards_are_numbered_by_approval_not_by_version(monkeypatch):
+    """v1 approved, v2–v3 never approved, v4 approved, v6 a draft: staff see Scorecard 1 and 2, and approving makes 3."""
+    when = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    rows = [SimpleNamespace(id=74, version=6, status="draft", approved_at=None), SimpleNamespace(id=72, version=4, status="approved", approved_at=when),
+            SimpleNamespace(id=70, version=3, status="draft", approved_at=None), SimpleNamespace(id=67, version=1, status="approved", approved_at=when)]
+    apps = [SimpleNamespace(id=n, external_name="A", external_email=None, external_phone=None, level=None, level_source=None, experience_years=None) for n in (1, 2)]
+    docs = {1: SimpleNamespace(id=11, configuration_id=67), 2: SimpleNamespace(id=12, configuration_id=72)}
+    monkeypatch.setattr(service, "scoped", lambda db, vacancy_id, user_id: SimpleNamespace(intake_closed_at=None))
+    monkeypatch.setattr(service.configurations, "configurations", lambda db, vacancy_id: rows)
+    monkeypatch.setattr(service.store, "page", lambda db, vacancy_id, limit, offset: apps)
+    monkeypatch.setattr(service.store, "latest_document", lambda db, app_id: docs[app_id])
+    monkeypatch.setattr(service.store, "run", lambda db, doc_id: None)
+    monkeypatch.setattr(service.store, "has_decision", lambda db, app_id: False)
+    monkeypatch.setattr(service, "field_years", lambda db, app_id, doc: None)
+    monkeypatch.setattr(service, "comparison", lambda db, app_id, doc: None)
+    monkeypatch.setattr(service.documents, "view", lambda doc: {})
+    listed = service.listing(None, 56, SimpleNamespace(user=SimpleNamespace(id=1)))
+    assert [(r["version"], r["scorecard"]) for r in listed["items"]] == [(1, 1), (4, 2)]
+    assert (listed["screening_version"], listed["screening_scorecard"], listed["draft_version"], listed["next_scorecard"]) == (4, 2, 6, 3)
+
+
 def test_table_gets_field_years_from_the_latest_screening(monkeypatch):
-    from types import SimpleNamespace as NS
-    from app.services import external_screening as service
+    NS = SimpleNamespace
     jobs = {1: [NS(payload={"relevant_years": 1.7, "field_years": 4.4})], 2: [NS(payload={"relevant_years": None, "field_years": None})], 3: []}
     monkeypatch.setattr(service.matching.store, "recent_jobs", lambda db, app_id, doc_id: jobs[app_id])
     doc = NS(id=9)

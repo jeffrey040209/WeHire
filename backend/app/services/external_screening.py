@@ -111,7 +111,10 @@ def field_years(db, application_id, doc):
 def listing(db, vacancy_id, auth, limit=20, offset=0):
     vacancy = scoped(db, vacancy_id, auth.user.id)
     approved, draft = versions(db, vacancy_id)
-    version_of = {v.id: v.version for v in configurations.configurations(db, vacancy_id)}
+    every = configurations.configurations(db, vacancy_id)
+    version_of = {v.id: v.version for v in every}
+    # Staff see scorecards numbered by approval (1, 2, 3…): drafts that were never approved don't count.
+    number_of = {v.id: n for n, v in enumerate(sorted((v for v in every if v.approved_at is not None), key=lambda v: v.version), 1)}
     items = []
     for app in store.page(db, vacancy_id, limit, offset):
         doc = store.latest_document(db, app.id)
@@ -131,11 +134,15 @@ def listing(db, vacancy_id, auth, limit=20, offset=0):
             "field_years": field_years(db, app.id, doc),
             "document": documents.view(doc) if doc else None, "screened_at": screened_at,
             "version": version_of.get(doc.configuration_id) if doc else None,
+            "scorecard": number_of.get(doc.configuration_id) if doc else None,
             "progress": progress, "comparison": comparison(db, app.id, doc), "screening_score": calculation.get("final_total") if calculation else None,
             "decided": store.has_decision(db, app.id)})
     return {"items": items, "limit": limit, "offset": offset, "server_time": _iso(datetime.now(timezone.utc)),
         "intake_closed": vacancy.intake_closed_at is not None,
-        "screening_version": approved.version if approved else None, "draft_version": draft.version if draft else None}
+        "screening_version": approved.version if approved else None, "draft_version": draft.version if draft else None,
+        "screening_scorecard": number_of.get(approved.id) if approved else None,
+        # Approving the draft makes the next scorecard number.
+        "next_scorecard": len(number_of) + 1 if draft else None}
 
 
 def start(db, vacancy_id, auth, payload):

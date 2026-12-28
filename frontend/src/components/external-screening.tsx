@@ -16,7 +16,7 @@ import { scorePillClass, scoreText } from "@/components/ui/tones";
 import { SCREENING_STEPS, ScreeningStepper, comparisonSteps, timeline, type ScreeningStep } from "@/components/screening-stepper";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 
-type Intake = { application_id: number; name: string; email?: string | null; level?: string | null; level_source?: "experience" | "staff" | null; experience_years?: number | null; field_years?: number | null; document: { original_filename: string; created_at: string } | null; screening_score: string | null; screened_at?: string | null; version?: number | null; decided?: boolean; progress: { id: number; status: string; stage: string | null; failure_code?: string | null; started_at?: string | null; steps?: ScreeningStep[] } | null; comparison?: { job_id: number; level: string; status: string; started_at: string | null; steps: ScreeningStep[] } | null };
+type Intake = { application_id: number; name: string; email?: string | null; level?: string | null; level_source?: "experience" | "staff" | null; experience_years?: number | null; field_years?: number | null; document: { original_filename: string; created_at: string } | null; screening_score: string | null; screened_at?: string | null; version?: number | null; scorecard?: number | null; decided?: boolean; progress: { id: number; status: string; stage: string | null; failure_code?: string | null; started_at?: string | null; steps?: ScreeningStep[] } | null; comparison?: { job_id: number; level: string; status: string; started_at: string | null; steps: ScreeningStep[] } | null };
 
 const LIMIT = 20;
 const ACCEPT = [".pdf", ".docx"];
@@ -112,7 +112,8 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
   const [clockOffset, setClockOffset] = useState(0);
   const [levelFilter, setLevelFilter] = useState("all");
   // The approved scorecard version new resumes are screened against, and a newer draft that pauses new screening.
-  const [versions, setVersions] = useState<{ screening: number | null; draft: number | null }>({ screening: null, draft: null });
+  // Scorecards are numbered by approval (1, 2, 3…); versions count drafts too, so they are shown alongside.
+  const [versions, setVersions] = useState<{ screening: number | null; draft: number | null; scorecard: number | null; next: number | null }>({ screening: null, draft: null, scorecard: null, next: null });
   const paused = versions.draft != null;
   const [intakeClosed, setIntakeClosed] = useState(initiallyClosed);
   const uploadsBlocked = paused || intakeClosed;
@@ -121,9 +122,9 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
   const load = useCallback(async () => {
     if (!approved) return;
     try {
-      const data = await adminRequest<{ items: Intake[]; intake_closed: boolean; server_time?: string; screening_version?: number | null; draft_version?: number | null }>(`${base}?limit=${LIMIT}&offset=${offset}`);
+      const data = await adminRequest<{ items: Intake[]; intake_closed: boolean; server_time?: string; screening_version?: number | null; draft_version?: number | null; screening_scorecard?: number | null; next_scorecard?: number | null }>(`${base}?limit=${LIMIT}&offset=${offset}`);
       setIntakeClosed(data.intake_closed);
-      setVersions({ screening: data.screening_version ?? null, draft: data.draft_version ?? null });
+      setVersions({ screening: data.screening_version ?? null, draft: data.draft_version ?? null, scorecard: data.screening_scorecard ?? null, next: data.next_scorecard ?? null });
       const server = data.server_time ? Date.parse(data.server_time) : NaN;
       if (Number.isFinite(server)) setClockOffset(server - Date.now());
       setRows(data.items);
@@ -236,7 +237,7 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
       {paused ? <div role="status" className="mt-6 flex gap-3.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-5 py-4 text-sm leading-6 text-slate-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-white/80">
         <PauseCircle aria-hidden className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-300" />
         <div><p className="font-semibold text-slate-900 dark:text-white">Uploads are paused while version {versions.draft} is a draft</p>
-          <p className="mt-0.5">New resumes would still be scored with the approved version {versions.screening} scorecard. Approve version {versions.draft} or discard it to upload and screen again. Resumes below keep their results.</p></div>
+          <p className="mt-0.5">New resumes would still be scored with {versions.scorecard != null ? `Scorecard ${versions.scorecard} (version ${versions.screening})` : `the version ${versions.screening} scorecard`}. Approve version {versions.draft}{versions.next != null && ` (it becomes Scorecard ${versions.next})`} or discard it to upload and screen again. Resumes below keep their results.</p></div>
       </div> : !intakeClosed && <div {...dropzone} className={cn("mt-6 flex flex-col items-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors",
         drag ? "border-brand-500 bg-brand-100/60 dark:bg-brand-500/15" : "border-brand-200 bg-brand-50/40 hover:border-brand-300 dark:border-brand-500/30 dark:bg-brand-500/5")}>
         <span aria-hidden className="grid size-12 place-items-center rounded-2xl bg-white text-brand-600 shadow-[0_6px_16px_-8px_var(--color-accent-glow)] ring-1 ring-brand-200 dark:bg-white/10 dark:text-brand-300 dark:ring-brand-500/30"><UploadCloud className="size-5" /></span>
@@ -281,7 +282,7 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
         <div><h3 className="font-semibold tracking-tight">Uploaded resumes{rows.length > 0 && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600 dark:bg-white/10 dark:text-white/80">{rows.length}</span>}</h3>
-          {versions.screening != null && !paused && <p className="mt-0.5 text-xs text-slate-500">New resumes are scored with the approved version {versions.screening} scorecard.</p>}</div>
+          {versions.screening != null && !paused && <p className="mt-0.5 text-xs text-slate-500">New resumes are scored with {versions.scorecard != null ? `Scorecard ${versions.scorecard} (version ${versions.screening})` : `the approved version ${versions.screening} scorecard`}.</p>}</div>
         <div className="flex items-center gap-2">
           <button type="button" disabled={busy} onClick={() => void load()} aria-label="Refresh screening progress" className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden /></button>
           <button type="button" disabled={busy || !selected.length} onClick={() => void start()} className={cn(buttonClass({ variant: selected.length ? "primary" : "secondary", size: "sm" }), "dark:disabled:opacity-75")}>{selected.length ? `${retrying ? "Retry" : "Screen"} ${plural(selected.length, "resume")}` : "Select resumes to screen"}</button>
@@ -319,7 +320,7 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
                 onChange={event => setSelected(values => event.target.checked ? [...values, row.application_id] : values.filter(id => id !== row.application_id))} className="size-4 accent-brand-600 disabled:opacity-30" />
               <div className="col-span-2 min-w-0 @2xl:col-span-1">
                 <p className="flex min-w-0 items-center gap-2"><span className="truncate text-sm font-medium" title={row.name}>{row.name}</span>
-                  {row.version != null && <span title={`Pinned to the version ${row.version} scorecard`} className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-600 ring-1 ring-inset ring-slate-200/80 dark:bg-white/[0.06] dark:text-white/70 dark:ring-white/10">Scorecard v{row.version}</span>}</p>
+                  {row.version != null && <span title={`Scored with the version ${row.version} scorecard`} className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-600 ring-1 ring-inset ring-slate-200/80 dark:bg-white/[0.06] dark:text-white/70 dark:ring-white/10">Scorecard {row.scorecard ?? `v${row.version}`}</span>}</p>
                 {row.email && <p className="mt-0.5 truncate text-xs text-slate-600 dark:text-white/70"><EmailLink email={row.email} /></p>}
                 {fileOnly(row) && <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-slate-400 dark:text-white/45" title={row.document!.original_filename}><FileText aria-hidden className="size-3 shrink-0" /><span className="truncate">{row.document!.original_filename}</span></p>}
                 <p className={cn("mt-0.5 text-xs", state.tone === "attention" ? "text-amber-700 dark:text-amber-300" : "text-slate-500")}>{state.detail}</p>

@@ -11,7 +11,7 @@ from app.core.security import now
 from app.crud import vacancies as store
 from app.crud import scorecards as scorecard_store, jobs as job_store
 from app.crud.application_overview import open_application_count
-from app.services import audit, discovery, drafting
+from app.services import audit, discovery, drafting, interview_questions
 from app.schemas.vacancy import ConfigurationInput, UpdateRoleBriefInput
 
 FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode",
@@ -356,6 +356,9 @@ def approve(db, vacancy, record, revision, actor_id):
     if record.interview_source_id:
         copied = drafting.copy_interviews(db, vacancy, store.configuration(db, vacancy.id, record.interview_source_id), record, actor_id)
     recruitment_pipeline.on_approval(db,vacancy,record,actor_id,interview_job_id=copied)
+    if recruitment_pipeline.enabled():
+        # The Interview tab's Technical questions, for levels that have none yet.
+        interview_questions.on_approval(db, vacancy, record, actor_id)
     discovery.on_approval(db, vacancy, record, actor_id)
     commit(db)
     return vacancy_view(db, vacancy)

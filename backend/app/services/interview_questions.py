@@ -1,6 +1,7 @@
 """Technical interview question bank: one set of questions per level, the same for every candidate at that level.
 
-Staff press Write questions for a level once the role is approved; one AI call reads the role and the criteria of
+Approving the role writes the questions of every level that has none yet (when recruitment automation is on);
+staff can also press Write questions for a level once the role is approved. One AI call reads the role and the criteria of
 its approved scorecard at that level and writes the number of questions asked for (3 by default), one of them a
 coding question when the role writes code, in the level's coding language when staff set one. Each question is
 labelled with the skill it tests. Staff then edit,
@@ -9,6 +10,7 @@ shows the questions of the candidate's level.
 """
 from uuid import uuid4
 
+from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.agents import interview_questions as agent
@@ -17,7 +19,7 @@ from app.core.config import get_settings
 from app.core.security import role_names
 from app.crud import jobs as job_store, vacancies as vacancy_store
 from app.models import InterviewQuestionBank
-from app.schemas.interview_questions import MAX_LANGUAGE, MAX_QUESTIONS, Question, QuestionsResult, QuestionsSnapshot, SnapshotCriterion
+from app.schemas.interview_questions import DEFAULT_WRITE, MAX_LANGUAGE, MAX_QUESTIONS, Question, QuestionsResult, QuestionsSnapshot, SnapshotCriterion
 from app.services import audit, interview_competencies as setup, jobs
 
 TASK = "interview.questions"
@@ -163,35 +165,67 @@ def enqueue(db, auth, vacancy_id, payload, key=None):
         raise setup.InterviewSetupError(503, "AI is unavailable until the model is configured.")
     if payload.level not in levels:
         raise setup.InterviewSetupError(422, "This role does not have that level. Reload the page.")
-    bank = _bank(db, vacancy.id, payload.level, lock=True)
+    _queue(db, vacancy, config, payload.level, auth.user.id, settings, count=payload.count, coding=payload.coding,
+           coding_language=payload.coding_language, key=key)
+    db.commit()
+    return _view(db, vacancy)
+
+
+def _queue(db, vacancy, config, level, user_id, settings, *, count, coding, coding_language=None, key=None):
+    """Queue the AI call for one level's questions without committing; a call already running is left alone."""
+    bank = _bank(db, vacancy.id, level, lock=True)
     if _running(db, bank):
-        return _view(db, vacancy)
+        return None
     if bank is None:
-        bank = InterviewQuestionBank(vacancy_id=vacancy.id, level=payload.level, questions=[], revision=0, updated_by_id=auth.user.id)
+        bank = InterviewQuestionBank(vacancy_id=vacancy.id, level=level, questions=[], revision=0, updated_by_id=user_id)
         db.add(bank)
         db.flush()
-    if payload.coding_language is not None:
-        bank.coding_language = payload.coding_language
+    if coding_language is not None:
+        bank.coding_language = coding_language
     snapshot = QuestionsSnapshot(vacancy_id=vacancy.id, bank_id=bank.id, configuration_id=config.id, source_revision=config.revision,
-        role_title=(config.title or vacancy.title)[:200], level=payload.level or (config.seniority or "")[:16],
-        years=_years(config, payload.level), jd=(config.jd or "")[:20000], responsibilities=(config.responsibilities or "")[:20000],
+        role_title=(config.title or vacancy.title)[:200], level=level or (config.seniority or "")[:16],
+        years=_years(config, level), jd=(config.jd or "")[:20000], responsibilities=(config.responsibilities or "")[:20000],
         coding_language=(bank.coding_language or "")[:MAX_LANGUAGE],
-        criteria=_role_criteria(db, config, payload.level),
-        count=payload.count, coding=payload.coding, model=settings.llm_model, base_url=settings.llm_base_url,
+        criteria=_role_criteria(db, config, level),
+        count=count, coding=coding, model=settings.llm_model, base_url=settings.llm_base_url,
         temperature=settings.llm_temperature, max_tokens=min(settings.llm_max_tokens, 8000),
         timeout_seconds=min(max(settings.scorecard_timeout_seconds, 120), 300))
     body = snapshot.model_dump(mode="json")
-    job, created = job_store.insert_once(db, dict(requested_by_id=auth.user.id, vacancy_id=vacancy.id, application_id=None,
+    job, created = job_store.insert_once(db, dict(requested_by_id=user_id, vacancy_id=vacancy.id, application_id=None,
         task_type=TASK, payload=body, payload_hash=jobs.digest(snapshot.model_dump_json()),
-        idempotency_hash=jobs.digest(f"interview-questions:{vacancy.id}:{payload.level}:{key or uuid4().hex}"),
+        idempotency_hash=jobs.digest(f"interview-questions:{vacancy.id}:{level}:{key or uuid4().hex}"),
         status="queued", attempts=0, max_attempts=min(settings.job_max_attempts, 2), available_at=job_store.clock(db)))
     if job.deleted_at is not None or job.task_type != TASK or job.payload != body:
         raise setup.InterviewSetupError(409, "That request key belongs to different work.")
     bank.job_id = job.id
     if created:
         audit.job_event(db, job, "job.enqueued")
-    db.commit()
-    return _view(db, vacancy)
+    return job
+
+
+def on_approval(db, vacancy, config, actor_id):
+    """Write the Technical questions of every level that has none yet, as if staff pressed Write with AI with the
+    tab's defaults (3 questions, coding allowed, the level's coding language or any). Levels that already have
+    questions, or whose questions are being written, are left alone: the bank is shared by every version, so a
+    later approval never replaces what staff kept. Runs inside the approval transaction, each level in a
+    savepoint, and never blocks approval: a level that can't be queued is skipped and staff can press Write."""
+    settings = get_settings()
+    if not configured(settings) or vacancy.status == "archived":
+        return []
+    queued = []
+    for level in setup._levels(config):
+        bank = _bank(db, vacancy.id, level)
+        if bank is not None and (bank.questions or _running(db, bank)):
+            continue
+        try:
+            with db.begin_nested():
+                job = _queue(db, vacancy, config, level, actor_id, settings, count=DEFAULT_WRITE, coding=True,
+                             key=f"approval:{config.id}")
+        except (setup.InterviewSetupError, ValidationError):
+            continue
+        if job is not None:
+            queued.append(job.id)
+    return queued
 
 
 def scope_valid(db, job):

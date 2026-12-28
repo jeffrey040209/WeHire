@@ -8,7 +8,8 @@ class PreparationRequest(RevisionInput):
     short_brief: str = Field(default="", max_length=4000)
     draft_vacancy: bool = True
     salary: ResearchRequest | None = None
-    draft_interviews: bool = True
+    # Old role-level interview drafts, shown nowhere any more: off unless a plan asks for them.
+    draft_interviews: bool = False
     question_count: int = Field(default=DEFAULT_INTERVIEW_QUESTION_COUNT, ge=1, le=MAX_INTERVIEW_QUESTIONS, strict=True)
 
     @model_validator(mode="after")

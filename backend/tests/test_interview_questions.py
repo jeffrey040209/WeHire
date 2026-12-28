@@ -5,13 +5,16 @@ from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import select
 
 from app.agents import interview_questions as agent
 from app.agents.model_client import ProviderError
 from app.models import InterviewCompetencies, InterviewQuestionBank, ProcessingJob, ScreeningCriterion, VacancyConfiguration
 from app.prompts.interview_questions import SYSTEM_PROMPT
 from app.schemas.interview_questions import BankEdit, Question, QuestionsSnapshot, WriteRequest
-from app.services import interview_questions as service
+from app.services import interview_questions as service, vacancies
+from test_auth import ORIGIN, harness  # noqa: F401  (pytest fixture)
+from test_vacancies import approve, created
 
 
 class Context:
@@ -153,7 +156,6 @@ def test_years_of_a_level():
 
 # ---------- through the API, on both database backends ----------
 
-from test_auth import ORIGIN, harness  # noqa: E402,F401
 
 
 def signed_in(h):
@@ -258,3 +260,47 @@ def test_ai_writes_a_levels_questions_from_the_approved_scorecard_and_the_prep_s
     assert len(banks["junior"]["questions"]) == 2
     too_long = h.client.post(f"{url}/write", json={"level": "junior", "coding_language": "x" * 101}, headers={**headers, "Idempotency-Key": "write-key-0005"})
     assert too_long.status_code == 422
+
+
+def test_approval_writes_questions_only_for_levels_that_have_none(harness, monkeypatch):
+    h = harness
+    vacancy = h.vacancies[0]
+    config = VacancyConfiguration(vacancy_id=vacancy.id, version=1, revision=1, status="approved", title="Solutions Engineer",
+        jd="Build automations.", responsibilities="Integrate CRM APIs.", approved_by=h.users["hr"].id, approved_at=datetime.now(UTC),
+        levels=[{"level": "junior", "min_years": 0, "max_years": 2}, {"level": "senior", "min_years": 2}])
+    h.db.add(config)
+    # Staff already wrote the senior questions: approval must not replace them.
+    h.db.add(InterviewQuestionBank(vacancy_id=vacancy.id, level="senior", revision=1, questions=[{**QUESTION, "key": "q1234567", "source": "staff"}]))
+    h.db.commit()
+    hr = h.users["hr"].id
+
+    monkeypatch.setattr(service, "configured", lambda settings: False)
+    assert service.on_approval(h.db, vacancy, config, hr) == []   # no model: nothing queued, approval goes on
+
+    monkeypatch.setattr(service, "configured", lambda settings: True)
+    queued = service.on_approval(h.db, vacancy, config, hr)
+    h.db.commit()
+    assert len(queued) == 1
+    job = h.db.get(ProcessingJob, queued[0])
+    snap = QuestionsSnapshot.model_validate(job.payload)
+    # The Interview tab's defaults: 3 questions, coding allowed, the level's coding language (any).
+    assert job.task_type == service.TASK and job.status == "queued" and job.requested_by_id == hr
+    assert (snap.level, snap.count, snap.coding, snap.coding_language) == ("junior", 3, True, "")
+    assert service.scope_valid(h.db, job)
+    # Approving again while it runs, or once it has questions, queues nothing more.
+    assert service.on_approval(h.db, vacancy, config, hr) == []
+    job.status = "succeeded"
+    h.db.get(InterviewQuestionBank, snap.bank_id).questions = [{**QUESTION, "key": "q7654321", "source": "ai"}]
+    h.db.commit()
+    assert service.on_approval(h.db, vacancy, config, hr) == []
+
+
+def test_approving_a_version_writes_the_interview_questions_when_automation_is_on(harness, monkeypatch):
+    h = harness
+    vacancy, version, head = created(h, with_scorecard=True)
+    monkeypatch.setattr(service, "configured", lambda settings: True)
+    monkeypatch.setattr(vacancies.recruitment_pipeline, "on_approval", lambda *args, **kwargs: None)
+    monkeypatch.setattr(vacancies.recruitment_pipeline, "enabled", lambda: True)
+    assert approve(h, vacancy, version, head).status_code == 200
+    jobs = h.db.scalars(select(ProcessingJob).where(ProcessingJob.vacancy_id == vacancy["id"], ProcessingJob.task_type == service.TASK)).all()
+    assert len(jobs) == 1 and jobs[0].payload["level"]

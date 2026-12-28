@@ -83,7 +83,9 @@ def preparation_route(db, run, config):
 
 
 def after_questions(db, run, config):
-    if not run.state.get('options', {}).get('draft_interviews', True):
+    # The old role-level interview drafts are shown nowhere any more (the Interview tab writes its Technical
+    # questions on approval instead), so they run only when a preparation plan explicitly asks for them.
+    if not run.state.get('options', {}).get('draft_interviews', False):
         return {'route': 'waiting', 'status': 'ready'}
     job_id = run.state.get('interview_job_id')
     if not job_id:
@@ -357,7 +359,7 @@ def dispatch(db,run,stage,state):
     elif stage=='questions':
         result=questionnaires.enqueue(db,auth,run.vacancy_id,run.configuration_id,QuestionRequest(),key,commit=False)
         _persistence.assign_value(run, ('state',), {**run.state, 'questions_job_id': result['id']})
-        if run.state.get('options', {}).get('draft_interviews', True) and not run.state.get('interview_job_id'):
+        if run.state.get('options', {}).get('draft_interviews', False) and not run.state.get('interview_job_id'):
             # Enqueue both under the approval transaction. Actual model execution is
             # independent and leased to separate workers, never run in graph threads.
             dispatch(db,run,'interview',{})

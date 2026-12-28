@@ -137,7 +137,8 @@ class InterviewQuestionBank(SoftDeleteMixin, Base):
     questions.
     """
     __tablename__ = "interview_question_banks"
-    __table_args__ = (UniqueConstraint("vacancy_id", "level", name="uq_interview_question_bank_level"),)
+    __table_args__ = (UniqueConstraint("vacancy_id", "level", name="uq_interview_question_bank_level"),
+        CheckConstraint("coding_difficulty IN ('', 'easy', 'medium', 'hard')", name="coding_difficulty"))
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
     vacancy_id: Mapped[int] = mapped_column(ForeignKey("vacancies.id", ondelete="RESTRICT"), index=True)
     level: Mapped[str] = mapped_column(String(16), default="", server_default="")
@@ -147,6 +148,8 @@ class InterviewQuestionBank(SoftDeleteMixin, Base):
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     # The language of this level's coding question ("" lets the AI choose one the role uses).
     coding_language: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # How hard its coding question is: easy, medium or hard ("" until staff choose; the level then sets it).
+    coding_difficulty: Mapped[str] = mapped_column(String(8), default="", server_default="")
 
 
 class InterviewFeedbackForm(SoftDeleteMixin, Base):

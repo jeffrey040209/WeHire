@@ -11,8 +11,8 @@ from app.agents import interview_questions as agent
 from app.agents.model_client import ProviderError
 from app.models import InterviewCompetencies, InterviewQuestionBank, ProcessingJob, ScreeningCriterion, VacancyConfiguration
 from app.prompts.interview_questions import SYSTEM_PROMPT
-from app.schemas.interview_questions import BankEdit, Question, QuestionsSnapshot, WriteRequest
-from app.services import interview_questions as service, vacancies
+from app.schemas.interview_questions import BankEdit, MAX_WRITE, Question, QuestionsSnapshot, WriteRequest, batches, default_difficulty
+from app.services import interview_questions as service, jobs, vacancies
 from test_auth import ORIGIN, harness  # noqa: F401  (pytest fixture)
 from test_vacancies import approve, created
 
@@ -41,7 +41,7 @@ CRITERIA = [{"name": "Workflow automation", "description": "Turns manual steps i
 def snapshot(**changes):
     values = dict(vacancy_id=7, bank_id=11, configuration_id=3, source_revision=2, role_title="Solutions Engineer (AI & Automation)",
         level="junior", years="0 to 2 years", jd="Build AI automations for clients.", responsibilities="Integrate CRM APIs with n8n.",
-        coding_language="Python", criteria=CRITERIA, count=3, coding=True,
+        coding_language="Python", coding_difficulty="easy", criteria=CRITERIA, count=3, coding=True,
         model="test-model", base_url="https://llm.example.com", temperature=0.2, max_tokens=4000, timeout_seconds=120)
     return QuestionsSnapshot.model_validate({**values, **changes})
 
@@ -75,7 +75,48 @@ def test_agent_writes_one_levels_questions_from_the_roles_scorecard_criteria():
     assert all(c["name"] in user for c in CRITERIA) and '"weight": 30' in user and '"count": 3' in user and '"coding": true' in user and "0 to 2 years" in user
     # Staff's coding language goes with the request; the model gets no tech stack.
     assert '"coding_language": "Python"' in user and "tech_stack" not in user
+    # The difficulty staff chose for this level goes with the request, with a rubric for each one in the system prompt.
+    assert '"coding_difficulty": "easy"' in user
+    assert all(rule in SYSTEM_PROMPT for rule in ("must match request.coding_difficulty exactly", "- easy (about 10 minutes",
+        "- medium (about 15 to 20 minutes", "- hard (about 25 to 30 minutes", "time complexity"))
+    # Questions test the concept, not one product: a candidate who knows an alternative is not marked down.
+    assert all(rule in SYSTEM_PROMPT for rule in ("Stay tool-neutral", "Never name a specific", "earns the same credit",
+        "never the name of a particular product", "is never a red flag", "only that language and its standard library"))
     assert "make exactly one of the questions a coding question" in SYSTEM_PROMPT and "highest-weighted technical criteria" in SYSTEM_PROMPT and "Nothing about age, health, family" in SYSTEM_PROMPT
+
+
+def test_a_large_write_runs_in_batches_that_never_repeat_earlier_questions():
+    first = [(f"How would you automate the task number {n}?", f"Skill {n}") for n in range(7)] + [("Write a function that removes duplicates.", "Python fundamentals", "coding")]
+    # The second batch repeats a first-batch question and adds a coding question: both are dropped.
+    second = [("How would you automate the task number 0?", "Skill 0"), ("Explain what an idempotent API call is.", "API design", "concept"),
+        ("Write another function that sums a list.", "Python fundamentals", "coding"), ("A sync job runs twice. How do you find out why?", "Debugging", "debugging")]
+    provider = Provider(reply(*first), reply(*second))
+    result = agent.run(Context(), snapshot(count=10), provider=provider)
+    questions = result["output"]["questions"]
+    assert len(questions) == 10 and result["model_calls"] == 2 and sum(q["type"] == "coding" for q in questions) == 1
+    assert len({q["question"].casefold() for q in questions}) == 10
+    one, two = (m[1]["content"] for m in provider.messages)
+    assert '"count": 8' in one and '"coding": true' in one and '"written": null' in one
+    assert '"count": 2' in two and '"coding": false' in two and '"coding_language": null' in two and "How would you automate the task number 6?" in two
+    assert "request.written" in SYSTEM_PROMPT and "never repeat or reword those questions" in SYSTEM_PROMPT
+    assert MAX_WRITE == 30 and batches(30) == 4 and WriteRequest(level="junior", count=30).count == 30
+    # A batched write gets the run time of one job per batch.
+    settings = SimpleNamespace(job_max_runtime_seconds=180)
+    assert jobs.runtime_seconds(SimpleNamespace(task_type=service.TASK, payload={"count": 30}), settings) == 720
+    assert jobs.runtime_seconds(SimpleNamespace(task_type=service.TASK, payload={"count": 3}), settings) == 180
+    assert jobs.runtime_seconds(SimpleNamespace(task_type="scorecard.generate", payload={}), settings) == 180
+
+
+def test_coding_difficulty_defaults_by_level_and_is_not_sent_without_a_coding_question():
+    assert [default_difficulty(level) for level in ("intern", "junior", "senior", "lead", "manager", "")] == [
+        "easy", "easy", "medium", "hard", "hard", "medium"]
+    with pytest.raises(ValidationError):
+        WriteRequest(level="junior", coding_difficulty="extreme")
+    assert snapshot(coding_difficulty="").coding_difficulty == ""   # jobs queued before difficulties existed
+    provider = Provider(reply(("How would you automate leave requests?", "Workflow automation"),
+        ("A webhook stops firing. How do you find out why?", "API integration", "debugging")))
+    agent.run(Context(), snapshot(count=2, coding=False, coding_difficulty="hard"), provider=provider)
+    assert '"coding_difficulty": null' in provider.messages[0][1]["content"]
 
 
 def test_no_coding_question_when_staff_turn_it_off_and_too_few_fails():
@@ -105,6 +146,9 @@ def test_finish_labels_questions_with_their_skill_and_keeps_staff_questions():
     class Db:
         def get(self, model, ident, with_for_update=False):
             return bank if ident == 11 else None
+
+        def scalars(self, query):  # no interview of the vacancy has started
+            return []
     snap = snapshot()
     job = SimpleNamespace(id=40, vacancy_id=7, payload=snap.model_dump(mode="json"))
     raw = agent.run(Context(), snap, provider=Provider(reply(("First question here?", "Workflow automation"),
@@ -140,10 +184,10 @@ def test_question_shape():
     with pytest.raises(ValidationError):
         Question.model_validate({"question": "What is RAG?", "answer_levels": ["a", "b"]})
     with pytest.raises(ValidationError):
-        BankEdit.model_validate({"revision": 0, "questions": [{"question": f"Question {n}?"} for n in range(21)]})
+        BankEdit.model_validate({"revision": 0, "questions": [{"question": f"Question {n}?"} for n in range(41)]})
     assert WriteRequest.model_validate({}).count == 3 and WriteRequest.model_validate({}).coding is True
     with pytest.raises(ValidationError):
-        WriteRequest.model_validate({"count": 9})
+        WriteRequest.model_validate({"count": 31})
 
 
 def test_years_of_a_level():
@@ -173,7 +217,7 @@ def test_staff_edit_a_levels_questions_and_ai_writing_needs_an_approved_role(har
     vacancy = h.vacancies[0]
     url = f"/staff/vacancies/{vacancy.id}/interview-questions"
     first = h.client.get(url).json()
-    assert first["banks"] == [{"level": "", "questions": [], "revision": 0, "coding_language": "", "job": None}] and first["can_write"] is False
+    assert first["banks"] == [{"level": "", "questions": [], "revision": 0, "coding_language": "", "coding_difficulty": "medium", "job": None}] and first["can_write"] is False
 
     questions = [{**QUESTION, "skill": "Workflow automation"}, {**QUESTION, "question": "What is a webhook?"}]
     saved = h.client.put(url, json={"level": "", "revision": 0, "questions": questions}, headers=headers)
@@ -187,6 +231,23 @@ def test_staff_edit_a_levels_questions_and_ai_writing_needs_an_approved_role(har
     assert h.client.put(url, json=twice, headers=headers).status_code == 422
     refused = h.client.post(f"{url}/write", json={"level": ""}, headers={**headers, "Idempotency-Key": "write-key-0001"})
     assert refused.status_code == 409 and "Approve the role configuration" in refused.json()["detail"]
+
+
+def test_question_bank_lists_open_vacancies_with_their_question_counts(harness):
+    h = harness
+    headers = signed_in(h)
+    vacancy = h.vacancies[0]
+    listed = lambda: {v["id"]: v for v in h.client.get("/staff/question-bank").json()["vacancies"]}
+    before = listed()[vacancy.id]
+    assert before["technical"] == 0 and before["behavioural"] == len(service.setup.company_defaults(h.db)) > 0
+    saved = h.client.put(f"/staff/vacancies/{vacancy.id}/interview-questions", headers=headers,
+                         json={"level": "", "revision": 0, "questions": [QUESTION, {**QUESTION, "question": "What is a webhook?"}]})
+    assert saved.status_code == 200, saved.text
+    assert listed()[vacancy.id]["technical"] == 2
+
+    h.db.get(type(vacancy), vacancy.id).status = "archived"
+    h.db.commit()
+    assert vacancy.id not in listed()
 
 
 def test_questions_written_for_removed_technical_criteria_are_labelled_with_their_name(harness):
@@ -227,6 +288,8 @@ def test_ai_writes_a_levels_questions_from_the_approved_scorecard_and_the_prep_s
     job = h.db.get(ProcessingJob, banks["junior"]["job"]["id"])
     snap = QuestionsSnapshot.model_validate(job.payload)
     assert snap.level == "junior" and snap.years == "0 to 2 years" and snap.count == 2 and snap.coding is True and snap.coding_language == "" and snap.tech_stack == ""
+    # Until staff choose, juniors get easy coding questions and seniors medium ones.
+    assert snap.coding_difficulty == "easy" and banks["senior"]["coding_difficulty"] == "medium"
     # The level's approved scorecard criteria, heaviest first.
     assert [(c.name, c.weight) for c in snap.criteria] == [("Workflow automation", 40), ("Python fundamentals", 20)]
     assert service.scope_valid(h.db, job)
@@ -238,6 +301,17 @@ def test_ai_writes_a_levels_questions_from_the_approved_scorecard_and_the_prep_s
     service.finish(h.db, job, raw)
     h.db.commit()
     assert len(h.db.get(InterviewQuestionBank, snap.bank_id).questions) == 2
+    job.status = "succeeded"; h.db.commit()
+    # Staff choose hard for the junior level: it is saved, and later writes use it without sending it again.
+    hard = h.client.post(f"{url}/write", json={"level": "junior", "coding_difficulty": "hard"}, headers={**headers, "Idempotency-Key": "write-key-0004"})
+    assert {b["level"]: b for b in hard.json()["banks"]}["junior"]["coding_difficulty"] == "hard"
+    harder = h.db.get(ProcessingJob, {b["level"]: b for b in hard.json()["banks"]}["junior"]["job"]["id"])
+    assert QuestionsSnapshot.model_validate(harder.payload).coding_difficulty == "hard"
+    harder.status = "succeeded"; h.db.commit()
+    later = h.client.post(f"{url}/write", json={"level": "junior"}, headers={**headers, "Idempotency-Key": "write-key-0005"})
+    latest = h.db.get(ProcessingJob, {b["level"]: b for b in later.json()["banks"]}["junior"]["job"]["id"])
+    assert QuestionsSnapshot.model_validate(latest.payload).coding_difficulty == "hard"
+    harder.status = latest.status = "succeeded"; h.db.commit()
     prep = service.for_prep(h.db, vacancy.id)
     assert [(q["level"], q["topic"], q["type"]) for q in prep] == [("junior", "Workflow automation", "scenario"), ("junior", "Python", "coding")]
     assert prep[0]["look_for"] == ["Trigger", "Parsing", "Error alerts"] and len(prep[0]["answer_levels"]) == 4
@@ -285,7 +359,7 @@ def test_approval_writes_questions_only_for_levels_that_have_none(harness, monke
     snap = QuestionsSnapshot.model_validate(job.payload)
     # The Interview tab's defaults: 3 questions, coding allowed, the level's coding language (any).
     assert job.task_type == service.TASK and job.status == "queued" and job.requested_by_id == hr
-    assert (snap.level, snap.count, snap.coding, snap.coding_language) == ("junior", 3, True, "")
+    assert (snap.level, snap.count, snap.coding, snap.coding_language, snap.coding_difficulty) == ("junior", 3, True, "", "easy")
     assert service.scope_valid(h.db, job)
     # Approving again while it runs, or once it has questions, queues nothing more.
     assert service.on_approval(h.db, vacancy, config, hr) == []

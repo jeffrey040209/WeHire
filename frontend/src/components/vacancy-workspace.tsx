@@ -385,7 +385,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
 
           {tab === "external" && vacancy.is_external && <ExternalScreening key={vacancy.intake_closed_at ?? "open"} vacancyId={id}
             approved={vacancy.status === "approved" && vacancy.approved_version_id != null} initiallyClosed={Boolean(vacancy.intake_closed_at)} />}
-          {tab === "interview" && <InterviewPanel vacancyId={id} />}
+          {tab === "interview" && <InterviewPanel vacancyId={id} bankLink />}
           {tab === "scorecard" && <div className="space-y-3">
             {version && <>
               <div className={cn(cardClass, "p-5 sm:p-7")}><ScorecardGenerator key={version.id} vacancyId={id} version={version} dirty={dirty} locked={locked} onApplied={record => accept(record, version.id)} /></div>

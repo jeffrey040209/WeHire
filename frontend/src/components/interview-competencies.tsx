@@ -5,7 +5,9 @@ import { Check, CircleCheck, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { autoTextareaClass, buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 import { levelLabel } from "@/lib/vacancies";
-import { QuestionBankPanel } from "@/components/interview-questions";
+import Link from "next/link";
+import { QUESTIONS_CHANGED, QuestionBankPanel } from "@/components/interview-questions";
+import { CopyButton } from "@/components/ui/copy-button";
 import { competencyApi, type Competency, type CompetencyDefaultsView, type LibraryCompetency, type CompetenciesEdit, type CompetenciesView } from "@/lib/interview-competencies";
 
 const muted = "text-slate-500 dark:text-[#a9a3b5]";
@@ -35,8 +37,12 @@ function problem(edit: CompetenciesEdit) {
   return "";
 }
 
-/** The vacancy's Interview tab: the technical interview questions per level, and the behavioural competencies. */
-export function InterviewPanel({ vacancyId }: { vacancyId: number }) {
+/** The technical interview questions per level, and the behavioural competencies: the vacancy's Interview tab and the
+ * Question Bank page. Both edit the same questions. */
+export function InterviewPanel({ vacancyId, title = "Interview", bankLink = false }: {
+  vacancyId: number; title?: string;
+  /** Show a link to this vacancy on the Question Bank page (the vacancy's own Interview tab). */ bankLink?: boolean;
+}) {
   const [view, setView] = useState<CompetenciesView | null>(null);
   const [edit, setEdit] = useState<CompetenciesEdit | null>(null);
   const [tab, setTab] = useState<"technical" | "behavioural">("technical");
@@ -64,7 +70,7 @@ export function InterviewPanel({ vacancyId }: { vacancyId: number }) {
 
   async function run(kind: "save" | "approve", work: () => Promise<CompetenciesView>) {
     setBusy(kind); setError("");
-    try { accept(await work()); window.dispatchEvent(new Event("wehire:workflow-updated")); }
+    try { accept(await work()); window.dispatchEvent(new Event("wehire:workflow-updated")); window.dispatchEvent(new Event(QUESTIONS_CHANGED)); }
     catch (e) { setError(e instanceof Error ? e.message : "That did not work. Try again."); }
     finally { setBusy(""); }
   }
@@ -83,19 +89,19 @@ export function InterviewPanel({ vacancyId }: { vacancyId: number }) {
   const segment = (on: boolean) => cn("flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-semibold transition",
     on ? "bg-white text-slate-900 shadow-sm dark:bg-[#3a3546] dark:text-white" : cn(muted, "hover:text-slate-800 dark:hover:text-white"));
   const named = levels.filter(Boolean);
-  const lead = <>
-    {named.length > 0 && <div role="tablist" aria-label="Level" className="inline-flex rounded-full bg-[#f1eef6] p-1 dark:bg-white/5">
-      {named.map(l => <button key={l} type="button" role="tab" aria-selected={l === level} onClick={() => setPicked(l)} className={segment(l === level)}>{levelLabel(l)}</button>)}
-    </div>}
-  </>;
+  // The level switch; none on a one-level role, so the toolbar can hide when it has nothing else either.
+  const lead = named.length > 0 ? <div role="tablist" aria-label="Level" className="inline-flex rounded-full bg-[#f1eef6] p-1 dark:bg-white/5">
+    {named.map(l => <button key={l} type="button" role="tab" aria-selected={l === level} onClick={() => setPicked(l)} className={segment(l === level)}>{levelLabel(l)}</button>)}
+  </div> : null;
 
   return <section className={cn(cardClass, "p-5 sm:p-7")} aria-label="Interview">
     <div className="flex flex-wrap items-start gap-4">
       <div className="mr-auto min-w-0">
-        <h2 className="text-[22px] font-semibold tracking-tight">Interview</h2>
+        <h2 className="text-[22px] font-semibold tracking-tight">{title}</h2>
         <p className={cn("mt-1 max-w-xl text-[13.5px] leading-5", muted)}>{tab === "technical"
           ? "Technical rounds use these questions. The AI writes them for each level from the job and the role's approved scorecard criteria."
           : "Behavioural rounds rate these competencies. They are separate from the resume scorecard."}</p>
+        {bankLink && <Link href={`/staff/question-bank?vacancy=${vacancyId}`} className="mt-1.5 inline-block text-[13px] font-semibold text-[#5b3bd0] underline-offset-4 hover:underline dark:text-[#c9bcff]">Open in Question Bank</Link>}
       </div>
       <div role="tablist" aria-label="Interview type" className="inline-flex rounded-full bg-[#f1eef6] p-1 dark:bg-white/5">
         {([["technical", "Technical", null], ["behavioural", "Behavioural", edit.competencies.length]] as const).map(([value, text, count]) =>
@@ -114,15 +120,17 @@ export function InterviewPanel({ vacancyId }: { vacancyId: number }) {
           <p className={cn("mt-1 max-w-2xl text-[13px] leading-5", muted)}>Started from your company&apos;s default list in Administration. Changes here apply to this vacancy only. Each has what it means and a suggested question asking for a real past example. When you add one, start typing to pick from suggestions or write your own.</p>
           {competencySet.status === "approved" && <p className={cn("mt-1 text-xs", muted)}>Approved{competencySet.approved_by ? ` by ${competencySet.approved_by}` : ""}{competencySet.approved_at ? ` · ${competencySet.approved_at}` : ""}</p>}
         </div>
-        {view.can_edit && <div className="flex flex-wrap gap-2">
-          {(dirty || competencySet.status === "new") && saveButton()}
-          {competencySet.status === "draft" && !dirty && <button type="button" disabled={locked} onClick={() => void run("approve", () => competencyApi.approve(vacancyId, competencySet.revision))} className={buttonClass({ size: "sm" })}>
+        {(view.can_edit || cleaned.competencies.some(c => c.question)) && <div className="flex flex-wrap items-center gap-2">
+          {!competenciesDirty && cleaned.competencies.filter(c => c.question).length > 1 && <CopyButton label="Copy all questions" caption="Copy all"
+            text={cleaned.competencies.filter(c => c.question).map((c, i) => `${i + 1}. ${c.name}\n${c.question}`).join("\n\n")} />}
+          {view.can_edit && (dirty || competencySet.status === "new") && saveButton()}
+          {view.can_edit && competencySet.status === "draft" && !dirty && <button type="button" disabled={locked} onClick={() => void run("approve", () => competencyApi.approve(vacancyId, competencySet.revision))} className={buttonClass({ size: "sm" })}>
             {busy === "approve" ? <Spinner /> : <CircleCheck data-button-icon aria-hidden />}Approve competencies</button>}
         </div>}
       </div>
       {competencySet.status === "draft" && !dirty && view.can_edit && <p className={cn("mt-3 text-xs", muted)}>Review the list, then approve. Behavioural interviews use it once it is approved; editing it later sets it back to draft.</p>}
       {competenciesDirty && <p className="mt-3 text-xs font-medium text-amber-700 dark:text-[#f5c96a]" role="status">Unsaved changes. Save them before approving{competencySet.status === "approved" ? "; saving sets the list back to draft until it is approved again" : ""}.</p>}
-      <CompetencyEditor items={edit.competencies} library={view.library} disabled={locked} editable={view.can_edit}
+      <CompetencyEditor items={edit.competencies} library={view.library} disabled={locked} editable={view.can_edit} copyable
         onChange={competencies => change({ competencies })} />
     </div>}
   </section>;
@@ -134,8 +142,9 @@ const iconButton = "grid size-9 place-items-center rounded-full text-[#5d5772] o
 /** Behavioural competencies as cards: name, what it means and the question to ask, read first and edited one card at a
  * time. Also used for the company defaults in Administration. Typing a name suggests competencies from the library,
  * and the suggestion chips add one in a tap. Edits change the list straight away; Done closes the card, Cancel puts it back. */
-export function CompetencyEditor({ items, library, disabled, editable = true, onChange, footer }: {
-  items: Competency[]; library: LibraryCompetency[]; disabled: boolean; editable?: boolean; onChange: (next: Competency[]) => void; footer?: ReactNode;
+export function CompetencyEditor({ items, library, disabled, editable = true, copyable = false, onChange, footer }: {
+  items: Competency[]; library: LibraryCompetency[]; disabled: boolean; editable?: boolean;
+  /** A copy button on each suggested question. */ copyable?: boolean; onChange: (next: Competency[]) => void; footer?: ReactNode;
 }) {
   // Cards open for editing, with what each held when opened (null: added just now, so Cancel removes it).
   const [open, setOpen] = useState<Record<string, Competency | null>>({});
@@ -198,8 +207,10 @@ export function CompetencyEditor({ items, library, disabled, editable = true, on
           </div>}
         </div>
         {!editing && (item.question
-          ? <p className="mt-3.5 rounded-[1rem_1rem_1rem_0.35rem] bg-[#f3effe] px-4 py-3 text-[14.5px] leading-6 text-[#17122b] dark:bg-[#a594ff]/12 dark:text-[#ece8f3]">
-              <span className="block text-[12px] font-bold text-[#4527b0] dark:text-[#c9bcff]">Ask</span>{item.question}</p>
+          ? <div className="group mt-3.5 rounded-[1rem_1rem_1rem_0.35rem] bg-[#f3effe] px-4 py-3 text-[14.5px] leading-6 text-[#17122b] dark:bg-[#a594ff]/12 dark:text-[#ece8f3]">
+              <span className="flex items-center justify-between gap-2 text-[12px] font-bold text-[#4527b0] dark:text-[#c9bcff]">Ask
+                {copyable && <CopyButton text={item.question} label={`Copy the ${item.name} question`} className="-my-1.5 -mr-2" />}</span>
+              <p>{item.question}</p></div>
           : <p className={cn("mt-3 text-[13.5px]", muted)}>No suggested question yet.</p>)}
       </li>;
     })}

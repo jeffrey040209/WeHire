@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.core.security import aware, role_names
 from app.crud import documents as document_store, jobs as store
+from app.schemas.interview_questions import batches
 # Module-qualified: these modules import jobs back (directly or via the task registry).
 from app.services import audit, evidence, llm_calls, scorecards, questionnaires, matching, assistant
 from app.workers import handlers
@@ -237,6 +238,15 @@ def recover(db):
     return recovered
 
 
+def runtime_seconds(job, settings):
+    """How long one attempt may run: the configured limit, per batch for interview questions written in batches."""
+    if job.task_type == interview_questions.TASK:
+        count = (job.payload or {}).get("count")
+        calls = batches(count) if isinstance(count, int) and count > 0 else 1
+        return min(3600, settings.job_max_runtime_seconds * calls)
+    return settings.job_max_runtime_seconds
+
+
 def claim(db, worker_id):
     worker = store.worker(db, worker_id)
     if worker is None or worker.status != "running":
@@ -257,7 +267,7 @@ def claim(db, worker_id):
     _persistence.assign_value(job, ('attempts',), job.attempts + 1)
     _persistence.assign_values(job, ('status', 'worker_id', 'lease_token_hash'), ('running', worker_id, digest(token)))
     settings = get_settings()
-    _persistence.assign_value(job, ('run_deadline_at',), current + timedelta(seconds=settings.job_max_runtime_seconds))
+    _persistence.assign_value(job, ('run_deadline_at',), current + timedelta(seconds=runtime_seconds(job, settings)))
     _persistence.assign_value(job, ('lease_expires_at',), min(current + timedelta(seconds=settings.worker_lease_seconds), job.run_deadline_at))
     _persistence.assign_value(job, ('started_at',), job.started_at or current)
     _persistence.assign_value(job, ('completed_at',), None)

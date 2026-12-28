@@ -9,9 +9,15 @@ from app.schemas.interview_competencies import CriterionLevel, Key, Line
 from app.schemas.model_output import MODEL_REPLY, clip
 from app.schemas.vacancy import Input
 
-MAX_QUESTIONS = 20  # per level, AI and staff questions together
-MAX_WRITE = 8  # questions one AI call writes
+MAX_QUESTIONS = 40  # per level, AI and staff questions together
+MAX_WRITE = 30  # questions one write asks for; the AI writes them in batches
+BATCH = 8  # questions one AI call writes
 DEFAULT_WRITE = 3
+
+
+def batches(count):
+    """How many AI calls a write of count questions takes."""
+    return -(-count // BATCH)
 QuestionType = Literal["concept", "scenario", "debugging", "experience", "coding"]
 Point = Annotated[Line, Field(min_length=2, max_length=200)]
 MAX_SOLUTION = 3000
@@ -65,6 +71,15 @@ class Question(Input):
 
 MAX_LANGUAGE = 100
 CodingLanguage = Annotated[Line, Field(max_length=MAX_LANGUAGE)]
+# How hard a level's coding question is. Staff choose it per level; until they do, the level sets it.
+CodingDifficulty = Literal["easy", "medium", "hard"]
+LEVEL_DIFFICULTY: dict[str, CodingDifficulty] = {"intern": "easy", "junior": "easy", "senior": "medium", "lead": "hard", "manager": "hard"}
+
+
+def default_difficulty(level):
+    """The coding difficulty a level gets until staff choose one: easy for interns and juniors, medium for
+    seniors, hard for leads and managers (medium when the level is unknown)."""
+    return LEVEL_DIFFICULTY.get(level or "", "medium")
 
 
 class BankEdit(Input):
@@ -78,11 +93,14 @@ class BankEdit(Input):
 
 class WriteRequest(Input):
     """Write a level's questions with AI: how many, and whether one may be a coding question when the role needs it.
-    coding_language, when given, is saved as the level's coding language first; empty lets the AI choose."""
+    coding_language, when given, is saved as the level's coding language first; empty lets the AI choose.
+    coding_difficulty, when given, is saved as the level's coding difficulty first; left out, the saved one (or the
+    level's default) is used."""
     level: CriterionLevel = ""
     count: int = Field(default=DEFAULT_WRITE, ge=1, le=MAX_WRITE)
     coding: bool = True
     coding_language: CodingLanguage | None = None
+    coding_difficulty: CodingDifficulty | None = None
 
 
 # ---------- the AI call ----------
@@ -127,14 +145,20 @@ class DraftedQuestion(Input):
 
 
 class QuestionsOutput(Input):
+    """One AI reply: one batch of at most BATCH questions."""
     model_config = MODEL_REPLY
     # Extras are cut to the count asked for instead of failing the reply.
-    questions: list[DraftedQuestion] = Field(min_length=1, max_length=MAX_WRITE * 2)
+    questions: list[DraftedQuestion] = Field(min_length=1, max_length=BATCH * 2)
 
     @field_validator("questions", mode="before")
     @classmethod
     def first_ones(cls, value):
-        return value[:MAX_WRITE * 2] if isinstance(value, list) else value
+        return value[:BATCH * 2] if isinstance(value, list) else value
+
+
+class QuestionsWritten(Input):
+    """Every batch of one write together: what the job saves."""
+    questions: list[DraftedQuestion] = Field(min_length=1, max_length=MAX_WRITE)
 
 
 class SnapshotCriterion(Input):
@@ -157,6 +181,8 @@ class QuestionsSnapshot(Input):
     # Jobs queued before 0063 carry a tech stack; it is no longer sent to the model.
     tech_stack: str = Field(default="", max_length=1000)
     coding_language: str = Field(default="", max_length=MAX_LANGUAGE)
+    # Jobs queued before 0069 have none; the prompt then falls back to the level.
+    coding_difficulty: CodingDifficulty | Literal[""] = ""
     criteria: list[SnapshotCriterion] = Field(default_factory=list, max_length=20)
     count: int = Field(ge=1, le=MAX_WRITE)
     coding: bool
@@ -171,5 +197,6 @@ class QuestionsSnapshot(Input):
 class QuestionsResult(Input):
     vacancy_id: int = Field(gt=0)
     bank_id: int = Field(gt=0)
-    output: QuestionsOutput
-    model_calls: int = Field(ge=1, le=2)
+    output: QuestionsWritten
+    # Each batch is one call, plus one repair call when its reply could not be used.
+    model_calls: int = Field(ge=1, le=2 * batches(MAX_WRITE))

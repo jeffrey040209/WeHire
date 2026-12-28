@@ -26,6 +26,12 @@ def call(fn, *args):
         raise HTTPException(error.status, error.detail) from None
 
 
+@router.get("/staff/question-bank")
+def overview(auth: AuthContext = Depends(require_staff), db: Session = Depends(get_db_session)):
+    """The Question Bank page's vacancies with how many technical and behavioural questions each has."""
+    return service.overview(db, auth)
+
+
 @router.get("/staff/vacancies/{vacancy_id}/interview-questions")
 def view(vacancy_id: Identifier, auth: AuthContext = Depends(require_staff), db: Session = Depends(get_db_session)):
     """The technical questions of every level of the role."""

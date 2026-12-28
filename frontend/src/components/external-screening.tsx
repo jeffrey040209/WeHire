@@ -1,6 +1,6 @@
 "use client";
 import { EmailLink } from "@/components/ui/email-link";
-import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, FileText, Inbox, Layers, Link2, Minus, PauseCircle, RefreshCw, RotateCcw, ScanSearch, Trash2, UploadCloud, X } from "lucide-react";
@@ -86,7 +86,10 @@ function Tick({ checked, disabled, label, onToggle }: { checked: boolean | "mixe
   </button>;
 }
 
-export function ExternalScreening({ vacancyId, approved, initiallyClosed = false }: { vacancyId: number; approved: boolean; initiallyClosed?: boolean }) {
+export function ExternalScreening({ vacancyId, approved, initiallyClosed = false, title = "External screening", intro }: {
+  vacancyId: number; approved: boolean; initiallyClosed?: boolean;
+  /** The CV Upload page names the vacancy here and adds its own line under it. */ title?: ReactNode; intro?: ReactNode;
+}) {
   const base = `/staff/vacancies/${vacancyId}/external-screening`;
   const router = useRouter();
   /** A click anywhere on a screened row opens its results, like View results. Controls in the row keep their own
@@ -229,7 +232,8 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
   const paged = offset > 0 || rows.length === LIMIT;
 
   return <section className={cn(cardClass, "p-5 sm:p-8")}>
-    <h2 className="text-2xl font-semibold tracking-tight">External screening</h2>
+    <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+    {intro}
     <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Upload resumes received through LinkedIn, JobStreet or any other source, then screen them against this vacancy&apos;s scorecard. Results appear in Applications. Candidates can complete optional DISC and IQ assessments through their assessment link.</p>
 
     {!approved ? <div className="mt-6 rounded-2xl bg-slate-50 px-5 py-4 text-sm leading-6 text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-white/5 dark:text-white/75 dark:ring-white/10">Approve this vacancy and its scorecard first. Uploading opens once the configuration is approved.</div> : <>

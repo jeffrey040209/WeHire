@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Pencil, PenLine, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { CodingLanguagePicker } from "@/components/coding-language-picker";
 import { findCodingLanguage } from "@/lib/coding-languages";
+import { CopyButton } from "@/components/ui/copy-button";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { useConfirm } from "@/components/ui/dialog";
 import { autoTextareaClass, buttonClass, cn, inputClass } from "@/components/ui/styles";
 import { levelLabel } from "@/lib/vacancies";
-import { ANSWER_LEVELS, MAX_QUESTIONS, MAX_WRITE, QUESTION_TYPES, jobRunning, questionApi, type BankQuestion, type QuestionBankView, type QuestionType } from "@/lib/interview-questions";
+import { ANSWER_LEVELS, BATCH, CODING_DIFFICULTIES, MAX_QUESTIONS, MAX_WRITE, QUESTION_TYPES, jobRunning, questionApi, type BankQuestion, type CodingDifficulty, type QuestionBankView, type QuestionType } from "@/lib/interview-questions";
 
 const muted = "text-slate-500 dark:text-[#a9a3b5]";
 const label = "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-[#d9d3e6]";
@@ -23,9 +24,12 @@ const lines = (text: string) => text.split("\n").map(v => v.trim().replace(/\s+/
 const message = (e: unknown, fallback: string) => e instanceof Error ? e.message : fallback;
 
 const tidy = (text: string) => text.trim().replace(/\s+/g, " ");
+/** Tells the Question Bank page its counts changed. */
+export const QUESTIONS_CHANGED = "wehire:questions-changed";
+const changed = () => window.dispatchEvent(new Event(QUESTIONS_CHANGED));
 
 /** One level's technical interview questions: the pill toolbar (lead holds the level switch) and the question list.
- * The level's coding language sits beside Coding; writing with AI saves it first. */
+ * The level's coding language and difficulty sit beside Coding; writing with AI saves them first. */
 export function QuestionBankPanel({ vacancyId, level, lead }: { vacancyId: number; level: string; lead: ReactNode }) {
   const [view, setView] = useState<QuestionBankView | null>(null);
   const [error, setError] = useState("");
@@ -36,6 +40,8 @@ export function QuestionBankPanel({ vacancyId, level, lead }: { vacancyId: numbe
   const [draft, setDraft] = useState<BankQuestion | null>(null);
   // null until staff type: the field then shows the level's saved coding language.
   const [language, setLanguage] = useState<string | null>(null);
+  // null until staff choose: the picker then shows the level's saved difficulty (or its default).
+  const [difficulty, setDifficulty] = useState<CodingDifficulty | null>(null);
   const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(() => questionApi.get(vacancyId).then(next => { setView(next); setError(""); },
@@ -49,12 +55,18 @@ export function QuestionBankPanel({ vacancyId, level, lead }: { vacancyId: numbe
     return () => window.clearInterval(timer);
   }, [running, load]);
 
+  // The AI finished writing: the question count changed.
+  const wasRunning = useRef(running);
+  useEffect(() => { if (wasRunning.current && !running) changed(); wasRunning.current = running; }, [running]);
+
   const failed = bank?.job?.status === "failed" && !running;
   const locked = !view?.can_edit || !bank || running || busy;
   const hasAi = Boolean(bank?.questions.some(q => q.source === "ai"));
   const name = level ? levelLabel(level) : "";
   const languageText = language ?? bank?.coding_language ?? "";
   const languageDirty = language !== null && tidy(language) !== (bank?.coding_language ?? "");
+  const difficultyValue: CodingDifficulty = difficulty ?? bank?.coding_difficulty ?? "medium";
+  const settingsDirty = languageDirty || (difficulty !== null && difficulty !== bank?.coding_difficulty);
 
   async function write() {
     if (hasAi && !(await confirm({ title: "Write the questions again?", confirmLabel: "Write again",
@@ -62,14 +74,14 @@ export function QuestionBankPanel({ vacancyId, level, lead }: { vacancyId: numbe
     setBusy(true); setError("");
     // A listed language is saved by its proper name ("sql coding" becomes "SQL"); anything else as typed.
     const codingLanguage = findCodingLanguage(languageText)?.name ?? tidy(languageText);
-    try { setView(await questionApi.write(vacancyId, level, count, coding, codingLanguage)); setLanguage(null); }
+    try { setView(await questionApi.write(vacancyId, level, count, coding, codingLanguage, difficultyValue)); setLanguage(null); setDifficulty(null); }
     catch (e) { setError(message(e, "The questions could not be requested. Try again.")); }
     finally { setBusy(false); }
   }
   async function save(questions: BankQuestion[]) {
     if (!bank) return;
     setBusy(true); setError("");
-    try { setView(await questionApi.save(vacancyId, { level, revision: bank.revision, questions })); setEditing(null); setDraft(null); }
+    try { setView(await questionApi.save(vacancyId, { level, revision: bank.revision, questions })); setEditing(null); setDraft(null); changed(); }
     catch (e) { setError(message(e, "Not saved. Try again.")); }
     finally { setBusy(false); }
   }
@@ -91,7 +103,8 @@ export function QuestionBankPanel({ vacancyId, level, lead }: { vacancyId: numbe
 
   return <div aria-label="Technical interview questions">
     {confirmDialog}
-    <div className="mt-6 flex flex-wrap items-center gap-2 rounded-[1.75rem] border border-[#e7e1f3] bg-[#faf8fd] p-2 lg:rounded-full dark:border-white/10 dark:bg-white/[0.04]">
+    {/* Hidden when empty: a one-level role the AI cannot write for yet has no level switch and no write controls. */}
+    {(lead || view?.can_write) && <div className="mt-6 flex flex-wrap items-center gap-2 rounded-[1.75rem] border border-[#e7e1f3] bg-[#faf8fd] p-2 lg:rounded-full dark:border-white/10 dark:bg-white/[0.04]">
       {lead}
       {view?.can_write && <div className="ml-auto flex flex-wrap items-center gap-2">
         <select value={count} disabled={locked} onChange={e => setCount(Number(e.target.value))} aria-label="How many questions to write"
@@ -100,21 +113,29 @@ export function QuestionBankPanel({ vacancyId, level, lead }: { vacancyId: numbe
         <label title="Include one coding question if the role writes code" className="flex cursor-pointer items-center gap-2 px-1.5 text-[13px] font-medium text-slate-700 dark:text-[#d9d3e6]">
           <input type="checkbox" checked={coding} disabled={locked} onChange={e => setCoding(e.target.checked)} className="size-4 accent-[#6d4ae0]" />Coding</label>
         {coding && <CodingLanguagePicker value={languageText} onChange={setLanguage} disabled={locked} label={`${name ? `${name} ` : ""}coding language`} />}
-        <button type="button" disabled={locked} onClick={() => void write()} title={languageDirty ? "Saves the coding language, then writes the questions" : undefined}
+        {coding && <select value={difficultyValue} disabled={locked} onChange={e => setDifficulty(e.target.value as CodingDifficulty)}
+          aria-label={`${name ? `${name} ` : ""}coding difficulty`} title={CODING_DIFFICULTIES[difficultyValue].hint}
+          className="h-9 !min-h-9 cursor-pointer rounded-full border border-[#e7e1f3] bg-white pl-3.5 text-[13px] font-semibold text-slate-800 outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-[#26232e] dark:text-[#ece8f3]">
+          {(Object.keys(CODING_DIFFICULTIES) as CodingDifficulty[]).map(key => <option key={key} value={key}>{CODING_DIFFICULTIES[key].label}</option>)}</select>}
+        <button type="button" disabled={locked} onClick={() => void write()} title={settingsDirty ? "Saves the coding settings, then writes the questions" : undefined}
           className={buttonClass({ size: "sm", className: "h-9 px-4 text-[13px]" })}>
           {busy || running ? <Spinner /> : hasAi ? <RotateCcw data-button-icon aria-hidden /> : <PenLine data-button-icon aria-hidden />}
           {running ? "Writing…" : hasAi ? "Write again" : "Write with AI"}</button>
       </div>}
-    </div>
+    </div>}
 
     {view && !view.role_approved && view.can_edit && <Alert tone="info" className="mt-4">Approve the role configuration before the AI can write questions. You can still add your own.</Alert>}
-    {running && <p className={cn("mt-4 flex items-center gap-2 px-1 text-sm", muted)} role="status"><Spinner />Writing the questions with model answers. This takes about a minute.</p>}
+    {running && <p className={cn("mt-4 flex items-center gap-2 px-1 text-sm", muted)} role="status"><Spinner />Writing the questions with model answers. This takes about a minute for every {BATCH} questions.</p>}
     {failed && <Alert className="mt-4">{(bank?.job?.failure_reason || "The questions could not be written").replace(/\.?\s*$/, ".")} Try again.</Alert>}
     {error && <Alert className="mt-4" action={!view ? <button type="button" onClick={() => void load()} className={buttonClass({ variant: "secondary", size: "sm" })}>Try again</button> : undefined}>{error}</Alert>}
 
     {!view || !bank ? !error && <div className={cn("mt-5 flex items-center gap-2 px-1 text-sm", muted)}><Spinner />Loading the interview questions…</div> : <>
       {bank.questions.length === 0 && !running && editing === null
         && <p className={cn("mt-4 rounded-2xl bg-[#faf8fd] p-4 text-sm dark:bg-white/[0.04]", muted)}>No {name ? `${name} ` : ""}questions yet.{view.can_write ? " Write them with AI, or add your own." : " Add your own."}</p>}
+      {bank.questions.length > 1 && <div className="mt-4 flex items-center justify-between gap-3 px-1">
+        <p className={cn("text-[13px]", muted)}>{bank.questions.length} questions{name ? ` for ${name}` : ""}</p>
+        <CopyButton text={bank.questions.map((q, i) => `${i + 1}. ${q.question}`).join("\n\n")} label="Copy all questions" caption="Copy all" />
+      </div>}
       <ol className="mt-3 divide-y divide-[#e7e1f3] dark:divide-white/10">{bank.questions.map((q, i) => <li key={q.key ?? i}>
         {editing === i && draft
           ? <div className="py-3"><QuestionForm draft={draft} onChange={setDraft} saving={busy} onSave={commit} onCancel={cancel} /></div>
@@ -152,8 +173,8 @@ function QuestionView({ q, number, editable, disabled, onEdit, onRemove }: {
   const left = Boolean(q.answer || solution);
   const boxes = [q.key_points, q.red_flags, q.follow_ups].filter(list => list.length > 0);
   const pre = "mt-1.5 overflow-x-auto rounded-2xl bg-[#1d1b22] px-4 py-3 font-mono text-[13px] leading-6 text-[#e9e4f5] [color-scheme:dark] dark:bg-[#141218] dark:ring-1 dark:ring-white/10";
-  return <details className="group">
-    <summary className="grid cursor-pointer list-none grid-cols-[2rem_1fr_auto] items-start gap-3.5 rounded-2xl px-1 py-4 outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] [&::-webkit-details-marker]:hidden">
+  return <details className="group/q">
+    <summary className="group grid cursor-pointer list-none grid-cols-[2rem_1fr_auto] items-start gap-3.5 rounded-2xl px-1 py-4 outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] [&::-webkit-details-marker]:hidden">
       <span className="grid size-8 place-items-center rounded-full bg-[#f0ebff] text-sm font-bold text-[#4c2fb8] tabular-nums dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">{number}</span>
       <span className="min-w-0">
         <span className="block text-[15.5px] leading-7 whitespace-pre-line text-[#17122b] dark:text-[#f4f1fa]">{q.question}</span>
@@ -161,7 +182,10 @@ function QuestionView({ q, number, editable, disabled, onEdit, onRemove }: {
           {q.skill && <span className={chip}>{q.skill}</span>}
           <Badge tone={code ? "info" : "neutral"}>{QUESTION_TYPES[q.type]}</Badge>
           {q.source === "staff" && <Badge>Added by staff</Badge>}</span></span>
-      <ChevronDown aria-hidden className={cn("mt-1.5 size-4 transition group-open:rotate-180", muted)} />
+      <span className="flex items-center gap-1">
+        <CopyButton text={q.question} label={`Copy question ${number}`} />
+        <ChevronDown aria-hidden className={cn("size-4 transition group-open/q:rotate-180", muted)} />
+      </span>
     </summary>
     <div className="space-y-5 pr-1 pb-5 pl-[3.25rem]">
       {(left || guide) && <div className={cn("grid gap-6", left && guide && "lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]")}>

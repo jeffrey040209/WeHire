@@ -18,8 +18,8 @@ from app.agents.model_client import configured
 from app.core.config import get_settings
 from app.core.security import role_names
 from app.crud import jobs as job_store, vacancies as vacancy_store
-from app.models import InterviewQuestionBank
-from app.schemas.interview_questions import DEFAULT_WRITE, MAX_LANGUAGE, MAX_QUESTIONS, Question, QuestionsResult, QuestionsSnapshot, SnapshotCriterion
+from app.models import InterviewQuestionBank, Vacancy, VacancyAssignment, VacancyLifecycle
+from app.schemas.interview_questions import DEFAULT_WRITE, default_difficulty, MAX_LANGUAGE, MAX_QUESTIONS, Question, QuestionsResult, QuestionsSnapshot, SnapshotCriterion
 from app.services import audit, interview_competencies as setup, jobs
 
 TASK = "interview.questions"
@@ -75,8 +75,15 @@ def view(db, auth, vacancy_id):
     return _view(db, setup._vacancy(db, auth, vacancy_id))
 
 
+def _difficulty(bank, config, level):
+    """The level's coding difficulty: what staff chose, else the level's default (the role's seniority on a
+    one-level role)."""
+    return (bank.coding_difficulty if bank else "") or default_difficulty(level or (config.seniority if config else ""))
+
+
 def _view(db, vacancy):
     levels, card = _levels(db, vacancy.id)
+    role = setup._role(db, vacancy.id)
     legacy = setup.legacy_names(card)
     banks = {b.level: b for b in db.scalars(select(InterviewQuestionBank)
         .where(InterviewQuestionBank.vacancy_id == vacancy.id, InterviewQuestionBank.deleted_at.is_(None)))}
@@ -86,11 +93,34 @@ def _view(db, vacancy):
         job = job_store.get(db, bank.job_id) if bank and bank.job_id else None
         items.append({"level": level, "questions": [_question(q, legacy) for q in bank.questions or []] if bank else [],
             "revision": bank.revision if bank else 0, "coding_language": (bank.coding_language or "")[:MAX_LANGUAGE] if bank else "",
-            "job": setup._job_view(job)})
+            "coding_difficulty": _difficulty(bank, role, level), "job": setup._job_view(job)})
     return {"levels": [level for level in levels if level], "banks": items,
         "can_write": setup._approved_configuration(db, vacancy.id) is not None and configured(get_settings()) and vacancy.status != "archived",
         "role_approved": setup._approved_configuration(db, vacancy.id) is not None,
         "can_edit": vacancy.status != "archived"}
+
+
+def overview(db, auth):
+    """The Question Bank page's vacancy list: the open vacancies the user is on, with how many technical questions
+    (every level of the role) and behavioural competencies each has. Archived vacancies are left out."""
+    vacancies = list(db.scalars(select(Vacancy).where(
+        Vacancy.id.in_(select(VacancyAssignment.vacancy_id).where(VacancyAssignment.user_id == auth.user.id)),
+        Vacancy.id.not_in(select(VacancyLifecycle.vacancy_id).where(VacancyLifecycle.status == "archived")))))
+    ids = [v.id for v in vacancies]
+    banks = {}
+    for bank in db.scalars(select(InterviewQuestionBank).where(InterviewQuestionBank.vacancy_id.in_(ids),
+            InterviewQuestionBank.deleted_at.is_(None))) if ids else []:
+        banks.setdefault(bank.vacancy_id, []).append(bank)
+    defaults = len(setup.company_defaults(db))
+    items = []
+    for vacancy in vacancies:
+        levels, row = _levels(db, vacancy.id)
+        technical = sum(len([q for q in b.questions or [] if q.get("question")]) for b in banks.get(vacancy.id, []) if b.level in levels)
+        items.append({"id": vacancy.id, "title": vacancy.title, "status": vacancy.status, "technical": technical,
+            "behavioural": len(row.competencies or []) if row else defaults})
+    order = {"approved": 0, "draft": 1}
+    items.sort(key=lambda v: (order.get(v["status"], 1), v["title"].casefold(), v["id"]))
+    return {"vacancies": items}
 
 
 def for_prep(db, vacancy_id):
@@ -166,12 +196,12 @@ def enqueue(db, auth, vacancy_id, payload, key=None):
     if payload.level not in levels:
         raise setup.InterviewSetupError(422, "This role does not have that level. Reload the page.")
     _queue(db, vacancy, config, payload.level, auth.user.id, settings, count=payload.count, coding=payload.coding,
-           coding_language=payload.coding_language, key=key)
+           coding_language=payload.coding_language, coding_difficulty=payload.coding_difficulty, key=key)
     db.commit()
     return _view(db, vacancy)
 
 
-def _queue(db, vacancy, config, level, user_id, settings, *, count, coding, coding_language=None, key=None):
+def _queue(db, vacancy, config, level, user_id, settings, *, count, coding, coding_language=None, coding_difficulty=None, key=None):
     """Queue the AI call for one level's questions without committing; a call already running is left alone."""
     bank = _bank(db, vacancy.id, level, lock=True)
     if _running(db, bank):
@@ -182,10 +212,12 @@ def _queue(db, vacancy, config, level, user_id, settings, *, count, coding, codi
         db.flush()
     if coding_language is not None:
         bank.coding_language = coding_language
+    if coding_difficulty is not None:
+        bank.coding_difficulty = coding_difficulty
     snapshot = QuestionsSnapshot(vacancy_id=vacancy.id, bank_id=bank.id, configuration_id=config.id, source_revision=config.revision,
         role_title=(config.title or vacancy.title)[:200], level=level or (config.seniority or "")[:16],
         years=_years(config, level), jd=(config.jd or "")[:20000], responsibilities=(config.responsibilities or "")[:20000],
-        coding_language=(bank.coding_language or "")[:MAX_LANGUAGE],
+        coding_language=(bank.coding_language or "")[:MAX_LANGUAGE], coding_difficulty=_difficulty(bank, config, level),
         criteria=_role_criteria(db, config, level),
         count=count, coding=coding, model=settings.llm_model, base_url=settings.llm_base_url,
         temperature=settings.llm_temperature, max_tokens=min(settings.llm_max_tokens, 8000),
@@ -205,7 +237,7 @@ def _queue(db, vacancy, config, level, user_id, settings, *, count, coding, codi
 
 def on_approval(db, vacancy, config, actor_id):
     """Write the Technical questions of every level that has none yet, as if staff pressed Write with AI with the
-    tab's defaults (3 questions, coding allowed, the level's coding language or any). Levels that already have
+    tab's defaults (3 questions, coding allowed, the level's coding language or any, and its coding difficulty). Levels that already have
     questions, or whose questions are being written, are left alone: the bank is shared by every version, so a
     later approval never replaces what staff kept. Runs inside the approval transaction, each level in a
     savepoint, and never blocks approval: a level that can't be queued is skipped and staff can press Write."""

@@ -17,7 +17,7 @@ from app.core.security import role_names
 from app.crud import documents as document_store, drafting as drafting_store, interviews as store, jobs as job_store
 from app.crud import review as review_store, vacancies as vacancy_store
 from app.schemas.interview_prep import MAX_GAPS, PrepGap, PrepResult, PrepSnapshot
-from app.services import application_policy, audit, disc_fit, documents, interview_questions, interviews, jobs, review
+from app.services import application_policy, audit, disc_fit, documents, interview_competencies as competencies, interview_questions, interviews, jobs, review
 
 TASK = "interview.prep"
 WEAK_RATING = 2
@@ -117,19 +117,38 @@ def confirm_items(view):
     return items
 
 
-def _role_questions(db, application, screening):
-    """The technical question bank of the vacancy; before it has questions, the vacancy's
-    saved interview questions for the configuration the candidate was screened against."""
-    if bank := interview_questions.for_prep(db, application.vacancy_id):
-        return bank
+def _role_questions(db, row, application, screening, level=""):
+    """The technical question bank of the vacancy, as the interview asks it (as it was when it started, once it has;
+    see interview_competencies.state_for); before it has questions, the vacancy's
+    saved interview questions for the configuration the candidate was screened against. When screening placed the
+    candidate at a level, only that level's questions (and any without a level) are given: the candidate is
+    interviewed at their own level, so the sheet shows no other level's questions. An interview held before snapshots
+    were kept shows the technical questions its feedback form was given, the same ones the interviewers rate."""
+    def own(questions):
+        return [q for q in questions if not level or not q.get("level") or q.get("level") == level]
+    state = competencies.state_for(db, row) if row is not None else None
+    if state is None and row is not None and (asked := _asked(db, row)):
+        return own(asked)
+    if bank := interview_questions.for_prep(db, application.vacancy_id, state):
+        return own(bank)
     if screening is None:
         return []
     saved = next((row for row in drafting_store.sets_for(db, screening.configuration_id) if row.saved_by and row.application_id is None), None)
     if saved is None:
         return []
-    return [{"question": q.get("question") or "", "topic": q.get("topic") or "", "level": q.get("level") or "",
+    return own([{"question": q.get("question") or "", "topic": q.get("topic") or "", "level": q.get("level") or "",
         "purpose": q.get("purpose") or "", "look_for": list(q.get("expected_indicators") or [])[:6]}
-        for q in (saved.data or {}).get("questions") or [] if q.get("question")]
+        for q in (saved.data or {}).get("questions") or [] if q.get("question")])
+
+
+def _asked(db, row):
+    """The technical questions of the interview's feedback form, in the prep sheet's question shape."""
+    form = store.feedback_form(db, row.id)
+    return [{"question": item["question"], "topic": item.get("title") or "", "level": form.level, "purpose": "",
+             "look_for": list(item.get("points") or [])[:6], "answer": item.get("answer") or "", "solution": item.get("solution") or "",
+             "type": item.get("type") or "", "answer_levels": list(item.get("levels") or []), "red_flags": list(item.get("red_flags") or []),
+             "follow_ups": list(item.get("follow_ups") or [])}
+            for item in (form.items if form else None) or [] if item.get("section") == "technical" and item.get("question")]
 
 
 def _job_view(job):
@@ -153,7 +172,7 @@ def _disc(db, application):
     if not fit:
         return None
     return {"alignment": fit.get("alignment"), "considerations": fit.get("considerations") or [],
-        "questions": fit.get("interview_questions") or []}
+        "questions": (fit.get("interview_questions") or []) + (fit.get("strength_questions") or [])}
 
 
 def _context(db, auth, interview_id):
@@ -190,7 +209,7 @@ def view(db, auth, interview_id):
         "gaps": gaps,
         "strengths": strengths_from(calculation),
         "confirm": confirm_items(screening_view),
-        "role_questions": _role_questions(db, application, screening),
+        "role_questions": _role_questions(db, row, application, screening, level.get("level") or ""),
         "disc": _disc(db, application),
         "questions": {
             "available": configured(get_settings()) and bool(gaps) and screening is not None,

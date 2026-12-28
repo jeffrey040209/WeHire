@@ -24,9 +24,12 @@ from app.workers.process_jobs import Worker
 def fit():
     return {"profile": "The candidate's responses suggest a **direct, results-focused** style with a preference for **clear standards**.",
         "alignment": "strong", "summary": "The role centres on owning delivery and setting priorities, which suits a decisive style.",
-        "strengths": ["Takes charge of priorities, matching the role's ownership of delivery."],
-        "considerations": ["May move faster than stakeholders expect; explore how they bring others along."],
-        "interview_questions": ["Tell us about a time you had to slow down to bring a colleague along."], "advisory_only": True}
+        "strengths": ["Takes charge of priorities, matching the role's ownership of delivery.", "Keeps a steady pace on release planning and follow-up."],
+        "strength_topics": ["Ownership", "Planning"],
+        "considerations": ["May move faster than stakeholders expect; explore how they bring others along."], "consideration_topics": ["Stakeholders"],
+        "interview_questions": ["Tell us about a time you had to slow down to bring a colleague along."],
+        "strength_questions": ["Tell us about a delivery you owned from start to finish.", "Walk us through how you planned your last release."],
+        "advisory_only": True}
 
 
 def overview():
@@ -54,6 +57,35 @@ def test_schema_rejects_hiring_shape_and_validator_removes_numbers_and_links():
     assert "Never say the candidate is qualified" in agent.SYSTEM_PROMPT and "third person" in agent.SYSTEM_PROMPT
     assert "plain, everyday English" in agent.SYSTEM_PROMPT and "Do not name the DISC factors" in agent.SYSTEM_PROMPT
     assert "Put **bold** around the most important words" in agent.SYSTEM_PROMPT
+    assert "exactly one open question per consideration" in agent.SYSTEM_PROMPT and "never a personality trait" in agent.SYSTEM_PROMPT
+
+
+def test_every_point_has_its_topic_and_every_consideration_its_question():
+    with pytest.raises(ValueError, match="one topic per strength"):
+        DiscRoleFit.model_validate({**fit(), "strength_topics": ["Ownership"]})
+    with pytest.raises(ValueError, match="one topic per consideration"):
+        DiscRoleFit.model_validate({**fit(), "consideration_topics": ["Stakeholders", "Testing"]})
+    with pytest.raises(ValueError, match="one question per consideration"):
+        DiscRoleFit.model_validate({**fit(), "interview_questions": [fit()["interview_questions"][0], "Tell us about a time you planned a release."]})
+    with pytest.raises(ValueError, match="at most one question per strength"):
+        DiscRoleFit.model_validate({**fit(), "strength_questions": [*fit()["strength_questions"], "Tell us about a time you set a team's priorities."]})
+
+
+def test_a_fit_asks_three_to_five_questions_with_strength_questions_filling_up():
+    with pytest.raises(ValueError, match="3 to 5 questions"):
+        DiscRoleFit.model_validate({**fit(), "strength_questions": fit()["strength_questions"][:1]})
+    strengths = [f"Strength number {n} tied to a concrete task in the role." for n in range(4)]
+    many = {**fit(), "strengths": strengths, "strength_topics": ["Ownership", "Planning", "Testing", "Data"],
+            "considerations": [f"Consideration number {n} to explore with the candidate." for n in range(3)], "consideration_topics": ["Stakeholders", "Pace", "Detail"],
+            "interview_questions": [f"Tell us about a time you handled case {n}." for n in range(3)]}
+    assert len(DiscRoleFit.model_validate({**many, "strength_questions": [f"Tell us about strength {n} in practice." for n in range(2)]}).strength_questions) == 2
+    with pytest.raises(ValueError, match="3 to 5 questions"):
+        DiscRoleFit.model_validate({**many, "strength_questions": [f"Tell us about strength {n} in practice." for n in range(3)]})
+    # No considerations: the strengths carry all the questions.
+    alone = DiscRoleFit.model_validate({**many, "considerations": [], "consideration_topics": [], "interview_questions": [],
+                                        "strength_questions": [f"Tell us about strength {n} in practice." for n in range(3)]})
+    assert len(alone.strength_questions) == 3 and not alone.interview_questions
+    assert "together make three to five questions" in agent.SYSTEM_PROMPT
 
 
 def test_fit_is_queued_per_application_saved_by_worker_and_staff_only(queue, monkeypatch):

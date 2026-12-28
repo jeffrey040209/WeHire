@@ -118,6 +118,34 @@ def test_agent_retries_once_then_fails_when_no_question_fits_a_known_criterion()
     assert len(provider.messages) == 2
 
 
+def test_an_interview_held_before_snapshots_shows_the_questions_of_its_feedback_form(monkeypatch):
+    items = [{"section": "technical", "key": "tqa1b2c3d", "title": "Retrieval grounding", "question": "Old junior question?", "type": "concept",
+              "description": "", "answer": "Retrieve first.", "solution": "", "points": ["Retrieves first"], "levels": ["W", "P", "G", "E"],
+              "red_flags": [], "follow_ups": []},
+             {"section": "hr", "key": "hc0ffee12", "title": "Communication", "question": "Tell me about…", "type": "", "description": "",
+              "answer": "", "solution": "", "points": [], "levels": [], "red_flags": [], "follow_ups": []}]
+    monkeypatch.setattr(prep.competencies, "state_for", lambda db, row: None)
+    monkeypatch.setattr(prep.store, "feedback_form", lambda db, interview_id: SimpleNamespace(level="junior", items=items))
+    monkeypatch.setattr(prep.interview_questions, "for_prep", lambda db, vacancy_id, state: [{"question": "Redrafted question?", "level": "junior"}])
+    shown = prep._role_questions(None, SimpleNamespace(id=3), SimpleNamespace(vacancy_id=5), None, "junior")
+    assert [(q["question"], q["topic"], q["look_for"], q["answer_levels"]) for q in shown] == [
+        ("Old junior question?", "Retrieval grounding", ["Retrieves first"], ["W", "P", "G", "E"])]
+    # Without a form there is nothing better to show than the questions as they are now.
+    monkeypatch.setattr(prep.store, "feedback_form", lambda db, interview_id: None)
+    assert [q["question"] for q in prep._role_questions(None, SimpleNamespace(id=3), SimpleNamespace(vacancy_id=5), None, "junior")] == ["Redrafted question?"]
+
+
+def test_the_sheet_shows_only_the_role_questions_of_the_candidates_level(monkeypatch):
+    bank = [{"question": "Junior question?", "level": "junior"}, {"question": "Senior question?", "level": "senior"},
+            {"question": "Any level question?", "level": ""}]
+    monkeypatch.setattr(prep.interview_questions, "for_prep", lambda db, vacancy_id, state: bank)
+    monkeypatch.setattr(prep.competencies, "state_for", lambda db, row: None)
+    application = SimpleNamespace(vacancy_id=5)
+    assert [q["question"] for q in prep._role_questions(None, None, application, None, "junior")] == ["Junior question?", "Any level question?"]
+    # Not placed at a level yet: every level's questions, and the sheet offers the level switch.
+    assert len(prep._role_questions(None, None, application, None, "")) == 3
+
+
 def test_reply_and_edit_shapes():
     with pytest.raises(ValidationError):
         PrepOutput.model_validate({"gaps": []})

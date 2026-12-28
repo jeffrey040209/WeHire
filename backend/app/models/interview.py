@@ -2,6 +2,10 @@
 
 An interview stays editable: rescheduling changes its row and leaves the email HR still has to send in
 pending_email, so the candidate is never left with an old time. Audit events keep the history.
+
+question_snapshot keeps the interview questions and competencies as they were when the interview started, taken
+just before they first change after that (see interview_competencies.freeze_started), so a held interview's feedback
+form and prep sheet show what was asked, never a later rewrite.
 """
 from datetime import date, datetime
 
@@ -39,6 +43,7 @@ class Interview(SoftDeleteMixin, Base):
     additional_info: Mapped[str] = mapped_column(Text, default="", server_default="")
     preparation: Mapped[list] = mapped_column(JSONType)
     agenda: Mapped[list] = mapped_column(JSONType)
+    question_snapshot: Mapped[dict | None] = mapped_column(JSONType)
     status: Mapped[str] = mapped_column(String(16), default="scheduled", server_default="scheduled")
     # The email the candidate has not been sent yet: the invite, an updated time, or the cancellation.
     pending_email: Mapped[str | None] = mapped_column(String(16))

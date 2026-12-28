@@ -1,16 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Clock, Copy, Link2, Lock, Mail, Settings2 } from "lucide-react";
-import { OverallBar, ScoreSheet, progress, type SheetValue } from "@/components/feedback-sheet";
+import { OverallBar, ScoreSheet, missing, progress, showMissing, type SheetValue } from "@/components/feedback-sheet";
 import { CandidatePhoto } from "@/components/ui/candidate-photo";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { SheetMark } from "@/components/ui/form-mark";
 import { buttonClass, cn } from "@/components/ui/styles";
-import { feedbackApi, type FeedbackForm, type FeedbackView, type FormKind, type PanelMember } from "@/lib/interview-feedback";
+import { LEAVE, feedbackApi, type FeedbackForm, type FeedbackView, type FormKind, type PanelMember } from "@/lib/interview-feedback";
 import type { GoogleStatus } from "@/lib/interviews";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
 import { levelLabel } from "@/lib/vacancies";
 
 const muted = "text-slate-500 dark:text-[#a9a3b5]";
@@ -46,6 +47,12 @@ export function InterviewFeedback({ interviewId }: { interviewId: number }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [sharing, setSharing] = useState<PanelMember | null>(null);
   const [choosing, setChoosing] = useState(false);
+  // Unsaved ratings on the open sheet: leaving the page, or switching interviewer or form, asks first.
+  const [unsaved, setUnsaved] = useState(false);
+  const [confirmLeave, leaveDialog] = useConfirm();
+  useLeaveGuard(unsaved, proceed => void confirmLeave(LEAVE).then(leave => { if (leave) proceed(); }));
+  const guarded = (go: () => void) => void (unsaved ? confirmLeave({ ...LEAVE, title: "Switch without saving?", confirmLabel: "Switch without saving" }) : Promise.resolve(true))
+    .then(ok => { if (ok) { setUnsaved(false); go(); } });
   const load = useCallback(() => feedbackApi.get(interviewId).then(next => { setView(next); setError(""); },
     e => setError(message(e, "The feedback could not be loaded."))), [interviewId]);
   useEffect(() => { void load(); }, [load]);
@@ -82,20 +89,22 @@ export function InterviewFeedback({ interviewId }: { interviewId: number }) {
     {form && !choosing && <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-3">
         {!view.open && <Alert tone="info">Feedback opens when the interview starts: {view.opens_at}. You can look through the form now.</Alert>}
+        {form.outdated && <Alert tone="info">This form uses the questions from when it was set up. The Question Bank has changed since, but saved ratings stay tied to the questions that were asked.</Alert>}
         {selected
           ? selected.visible && selected.feedback
-            ? <PersonSheet key={`${selected.key}:${selected.feedback.revision}`} person={selected} form={form} interviewId={interviewId} onSaved={accept} onError={setError} />
+            ? <PersonSheet key={`${selected.key}:${selected.feedback.revision}`} person={selected} form={form} interviewId={interviewId} onSaved={accept} onError={setError} onDirty={setUnsaved} />
             : <div className={cn(card, "flex items-start gap-3 px-5 py-4 text-sm text-slate-700 dark:text-[#d9d3e6]")}><Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
                 {selected.name}&apos;s ratings stay hidden until you submit your own feedback.</div>
           : <div className={cn(card, "px-5 py-6 text-sm", muted)}>Choose someone on the panel to see or enter their feedback.</div>}
         {view.hidden > 0 && <p className={cn("flex items-center gap-2 px-1 text-[13px]", muted)}><Lock aria-hidden className="size-3.5" />
           {view.hidden === 1 ? "1 other rating is" : `${view.hidden} other ratings are`} hidden until you submit yours, so your scores stay your own.</p>}
       </div>
-      <PanelCard view={view} selectedKey={selected?.key ?? null} onSelect={setPicked} onShare={setSharing} onChangeForm={() => setChoosing(true)} />
+      <PanelCard view={view} selectedKey={selected?.key ?? null} onSelect={key => guarded(() => setPicked(key))} onShare={setSharing} onChangeForm={() => guarded(() => setChoosing(true))} />
     </div>}
 
     {sharing && <ShareDialog key={sharing.key} person={sharing} interviewId={interviewId} google={view.google}
       onChange={next => { setView(next); setSharing(next.panel.find(p => p.key === sharing.key) ?? null); }} onClose={() => setSharing(null)} />}
+    {leaveDialog}
   </div>;
 }
 
@@ -141,20 +150,31 @@ function PanelCard({ view, selectedKey, onSelect, onShare, onChangeForm }: {
   </aside>;
 }
 
-function PersonSheet({ person, form, interviewId, onSaved, onError }: {
+function PersonSheet({ person, form, interviewId, onSaved, onError, onDirty }: {
   person: PanelMember; form: FeedbackForm; interviewId: number; onSaved: (view: FeedbackView) => void; onError: (text: string) => void;
+  onDirty: (dirty: boolean) => void;
 }) {
   const saved = person.feedback!;
   const initial: SheetValue = { answers: saved.answers, recommendation: saved.recommendation, summary: saved.summary };
   const [value, setValue] = useState<SheetValue>(initial);
   const [busy, setBusy] = useState<"save" | "submit" | null>(null);
+  const [check, setCheck] = useState(false);
+  const scope = useRef<HTMLElement>(null);
   const [confirm, confirmDialog] = useConfirm();
   const editable = person.can_edit;
   const dirty = JSON.stringify(value) !== JSON.stringify(initial);
+  useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const { done, total } = progress(form.items, value.answers);
   const whose = person.is_me ? "your" : `${person.name}'s`;
 
   async function save(submit: boolean) {
+    const gaps = missing(form.items, value);
+    if (submit && (gaps.rows.length > 0 || gaps.overall)) {
+      // Point at what is missing on the form itself rather than send it and show an error at the top.
+      onError(""); setCheck(true); showMissing(scope.current);
+      return;
+    }
     if (submit && !(await confirm({ title: `Submit ${whose} feedback?`, confirmLabel: "Submit feedback",
       message: person.is_me ? "You can't change it after submitting. Then you'll see the other interviewers' ratings."
         : `It is saved as entered by you for ${person.name}, and can't be changed after submitting.` }))) return;
@@ -171,7 +191,7 @@ function PersonSheet({ person, form, interviewId, onSaved, onError }: {
       {busy === "submit" && <Spinner />}Submit feedback</button>
   </> : null;
 
-  return <section aria-label={`${person.name}'s feedback`}>
+  return <section ref={scope} aria-label={`${person.name}'s feedback`}>
     <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
       <h2 className="text-[15px] font-semibold text-slate-900 dark:text-[#f4f1fa]">{person.is_me ? "Your feedback" : `${person.name}'s feedback`}</h2>
       <span className={cn("text-[13px]", muted)}>{done} of {total} rated</span>
@@ -179,8 +199,8 @@ function PersonSheet({ person, form, interviewId, onSaved, onError }: {
       {person.status === "submitted" && person.submitted_at && <span className={cn("text-[13px]", muted)}>· Submitted {person.submitted_at}</span>}
       {dirty && <span className="text-[13px] font-medium text-amber-700 dark:text-[#f5c96a]" role="status">· Unsaved changes</span>}
     </div>
-    <ScoreSheet items={form.items} value={value} onChange={editable ? setValue : undefined} readOnly={!editable}
-      footer={<OverallBar value={value} onChange={editable ? setValue : undefined} readOnly={!editable} actions={actions} />} />
+    <ScoreSheet items={form.items} value={value} onChange={editable ? setValue : undefined} readOnly={!editable} check={check}
+      footer={<OverallBar value={value} onChange={editable ? setValue : undefined} readOnly={!editable} actions={actions} check={check} />} />
     {confirmDialog}
   </section>;
 }

@@ -1,7 +1,7 @@
 from sqlalchemy import select
 
-from app.models import (Application, GoogleConnection, Interview, InterviewPrep, Role, ScreeningDecision, StaffSignature, User,
-    UserRole, Vacancy, VacancyAssignment)
+from app.models import (Application, GoogleConnection, Interview, InterviewFeedbackForm, InterviewPrep, Role, ScreeningDecision,
+    StaffSignature, User, UserRole, Vacancy, VacancyAssignment)
 
 
 def for_application(db, app_id):
@@ -100,6 +100,12 @@ def prep(db, app_id, *, lock=False):
     if lock:
         statement = statement.with_for_update()
     return db.scalar(statement)
+
+
+def feedback_form(db, interview_id):
+    """The interview's chosen feedback form, or None before staff choose one."""
+    return db.scalar(select(InterviewFeedbackForm).where(InterviewFeedbackForm.interview_id == interview_id,
+                                                         InterviewFeedbackForm.deleted_at.is_(None)))
 
 
 def add_prep(db, **values):

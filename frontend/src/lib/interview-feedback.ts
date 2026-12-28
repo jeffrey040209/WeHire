@@ -11,7 +11,9 @@ export type FeedbackItem = {
   section: "technical" | "hr"; key: string; title: string; question: string; type: string; description: string;
   answer: string; solution: string; points: string[]; levels: string[]; red_flags: string[]; follow_ups: string[];
 };
-export type FeedbackForm = { kind: FormKind; level: string; items: FeedbackItem[] };
+/** Until someone saves feedback, items follow the Question Bank; after that they are fixed, and outdated says the bank
+ * has changed since (staff only; always false through a personal link). */
+export type FeedbackForm = { kind: FormKind; level: string; items: FeedbackItem[]; outdated: boolean };
 
 /** skipped: the question was not asked. heard: indexes of the key points the candidate covered. */
 export type Answer = { rating: number | null; skipped: boolean; heard: number[]; note: string };
@@ -85,6 +87,10 @@ export const RECOMMENDATIONS: { value: Recommendation; label: string }[] = [
 ];
 
 /** What a rating means for a competency, which has no answer levels of its own. */
+/** Asked before unsaved ratings would be lost: leaving the page, or switching the form or interviewer. */
+export const LEAVE = { title: "Leave without saving?", tone: "danger" as const, confirmLabel: "Leave without saving",
+  message: "Your ratings and notes on this form aren't saved yet. Stay and click Save draft to keep them." };
+
 export const COMPETENCY_LEVELS = ["Not shown", "Partly shown", "Shown well", "Strong, clear examples"];
 
 export const emptyAnswer = (): Answer => ({ rating: null, skipped: false, heard: [], note: "" });

@@ -65,6 +65,7 @@ def validate_report(report, count):
 FIELDS = {
     "overview", "work_preferences", "reflection_questions", "self_reflection_only",
     "profile", "alignment", "summary", "strengths", "considerations", "interview_questions", "advisory_only",
+    "strength_topics", "consideration_topics", "strength_questions",
     "status",
     "transcriptions",
     "fields",

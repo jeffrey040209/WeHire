@@ -1,8 +1,10 @@
 """Interview feedback: each interviewer rates the interview's questions or competencies 1 to 4 and gives an overall call.
 
 Staff choose an interview's form once: the technical questions of the candidate's level, the approved behavioural
-competencies, or both. The items are copied then, so every interviewer rates the same list; the form can change
-until someone saves feedback. A form opens when the interview starts. An interviewer signed in to WeHire fills in
+competencies, or both. The items are copied then, so every interviewer rates the same list. Before the interview
+starts the form follows the Question Bank and the approved competencies; once it starts it holds them as they were
+then (the interview's snapshot, see interview_competencies.state_for), so a later rewrite never reaches a held
+interview. Once someone saves feedback the copy is fixed, and staff are told if it differs from what was asked. A form opens when the interview starts. An interviewer signed in to WeHire fills in
 their own; one without a login uses a personal link HR shares (copied, or emailed from HR's own Gmail), and staff can
 enter feedback for anyone, marked as entered by them. An interviewer sees no one else's ratings until they submit
 their own, and submitted feedback is read-only. Links last LINK_DAYS days and stop working when replaced, turned
@@ -154,8 +156,9 @@ def _hr_items(approved):
 def _choices(db, auth, row, application, vacancy):
     """What each kind of form would hold for this interview, and why one is unavailable."""
     level = _candidate_level(db, auth, application)
-    chosen, questions = interview_questions.for_feedback(db, vacancy.id, level)
-    approved = competencies.approved(db, vacancy.id)
+    state = competencies.state_for(db, row) or competencies.question_state(db, vacancy.id)
+    chosen, questions = interview_questions.for_feedback(db, vacancy.id, level, state)
+    approved = state["competencies"]
     technical, hr = _technical_items(questions), _hr_items(approved)
     if chosen is None:
         why_technical = "The candidate's level isn't known yet, so the form can't pick their questions. Screen the resume first."
@@ -172,6 +175,35 @@ def _choices(db, auth, row, application, vacancy):
 def _without_items(choices):
     return {key: {k: v for k, v in value.items() if k != "items"} if isinstance(value, dict) else value
             for key, value in choices.items()}
+
+
+def _current(db, row, form):
+    """The items the form holds for this interview, at the level it was chosen for: the questions as they are now
+    before it starts, as they were when it started after that. None when that can't be built (no questions at that
+    level, competencies not approved, or an interview held before snapshots were kept), so the saved copy stands."""
+    state = competencies.state_for(db, row)
+    if state is None:
+        return None
+    items = []
+    for part in ["technical", "hr"] if form.kind == "both" else [form.kind]:
+        if part == "technical":
+            chosen, questions = interview_questions.for_feedback(db, row.vacancy_id, form.level, state)
+            part_items = _technical_items(questions) if chosen is not None else []
+        else:
+            part_items = _hr_items(state["competencies"])
+        if not part_items:
+            return None
+        items += part_items
+    return items[:MAX_ITEMS]
+
+
+def _items(db, row, form, rows):
+    """(items to show, outdated): what the interview asks (see _current) while nobody has saved feedback; after that
+    the saved copy, and whether it differs from what the interview asks."""
+    current = _current(db, row, form)
+    if not _saved_any(rows):
+        return (current if current is not None else form.items), False
+    return form.items, current is not None and current != form.items
 
 
 def _saved_any(rows):
@@ -234,8 +266,11 @@ def _name(db, user_id):
     return interviews._display_name(user) if user else None
 
 
-def _form_view(form):
-    return {"kind": form.kind, "level": form.level, "items": form.items} if form else None
+def _form_view(db, row, form, rows):
+    if form is None:
+        return None
+    items, outdated = _items(db, row, form, rows)
+    return {"kind": form.kind, "level": form.level, "items": items, "outdated": outdated}
 
 
 def view(db, auth, interview_id):
@@ -267,7 +302,7 @@ def view(db, auth, interview_id):
         "interview": interviews.view(db, row, auth, now),
         "candidate": {"name": name or f"Application {application.id}", "application_id": application.id},
         "role": {"title": vacancy.title},
-        "form": _form_view(form),
+        "form": _form_view(db, row, form, rows),
         "choices": _without_items(_choices(db, auth, row, application, vacancy)) if changeable else None,
         "can_change_form": changeable,
         "open": opened, "opens_at": mail.when(row.starts_at),
@@ -323,6 +358,15 @@ def _write(db, row, vacancy, form, fb, person, payload, *, via, actor_id):
         raise interviews.InterviewError(409, "This feedback was submitted, so it can't change. Ask HR if something needs correcting.")
     if (fb.revision if fb else 0) != payload.revision:
         raise interviews.InterviewError(409, "This feedback changed since you opened it. Reload the page and try again.")
+    if not _saved_any(_rows(db, row.id)) and (current := _current(db, row, form)) is not None and current != form.items:
+        # The first save fixes the form at what the interview asks, which is what the page showed. A rating of a
+        # question no longer on it means the page was opened before a change: a draft keeps the rest, a submit waits.
+        keys = {item["key"] for item in current}
+        if payload.submit and set(payload.answers) - keys:
+            raise interviews.InterviewError(409, "The interview questions were updated since you opened this form. "
+                                                 "Save a draft to keep your ratings and see the new questions, then submit.")
+        form.items = current
+        payload = payload.model_copy(update={"answers": {k: v for k, v in payload.answers.items() if k in keys}})
     answers = _answers(form, payload.answers)
     if payload.submit and (problems := _missing(form, answers, payload.recommendation)):
         raise interviews.InterviewError(422, "Before you submit, " + " and ".join(problems) + ".")
@@ -487,13 +531,14 @@ def public_view(db, token):
     """What the interviewer sees: the candidate's name, the role and round, the form and their own feedback only."""
     fb, row, vacancy, application = _by_link(db, token)
     form = _form(db, row.id)
+    shown = _form_view(db, row, form, _rows(db, row.id))
     candidate, _, _ = store.candidate(db, application)
     opened = _opened(row)
     return {"interviewer": {"name": fb.interviewer_name, "role": fb.interviewer_role},
         "candidate": {"name": candidate or "The candidate"}, "role": {"title": vacancy.title},
         "interview": {"round_name": row.round_name, "starts_display": mail.when(row.starts_at),
                       "duration_minutes": row.duration_minutes},
-        "open": opened, "form": _form_view(form), "feedback": _feedback(fb),
+        "open": opened, "form": shown and {**shown, "outdated": False}, "feedback": _feedback(fb),
         "submitted_at": _stamp(fb.submitted_at), "expires": _stamp(fb.link_expires_at),
         "can_edit": bool(form) and opened and fb.status != "submitted" and vacancy.status != "archived"}
 

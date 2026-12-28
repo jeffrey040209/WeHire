@@ -155,6 +155,68 @@ def test_staff_choose_the_form_fill_it_in_and_ratings_stay_hidden_until_submitte
     assert h.client.put(url, json={"interviewer": "someone@example.com", "revision": 0}, headers=headers).status_code == 404
 
 
+def save_bank(h, headers, revision, questions):
+    saved = h.client.put(f"/staff/vacancies/{h.vacancies[0].id}/interview-questions", headers=headers,
+                         json={"level": "", "revision": revision, "questions": questions})
+    assert saved.status_code == 200, saved.text
+
+
+def keys(form):
+    return [item["key"] for item in form["items"]]
+
+
+def test_upcoming_forms_follow_the_question_bank_and_held_ones_keep_what_was_asked(harness):
+    h = harness
+    headers = signed_in(h)
+    row = interview(h, starts=datetime.now(UTC) + timedelta(days=1))
+    url = f"/staff/interviews/{row.id}/feedback"
+    assert h.client.put(f"{url}/form", json={"kind": "technical"}, headers=headers).status_code == 200
+    link = link_headers(h.client.post(f"{url}/link", json={"interviewer": "aisyah@example.com"}, headers=headers).json()["path"])
+
+    # Upcoming: a rewrite reaches the form, for staff and through the link.
+    edited = {**QUESTIONS[0], "question": "How would you automate leave requests end to end?"}
+    fresh = {**QUESTIONS[1], "key": "qe7f8a9b", "question": "When would you queue a webhook?"}
+    save_bank(h, headers, 1, [edited, fresh])
+    form = h.client.get(url).json()["form"]
+    assert keys(form) == ["tqa1b2c3d", "tqe7f8a9b"] and form["items"][0]["question"] == edited["question"] and form["outdated"] is False
+    assert keys(h.client.get("/interview-feedback", headers=link).json()["form"]) == ["tqa1b2c3d", "tqe7f8a9b"]
+
+    # Held: a rewrite after the start keeps the questions the interview started with.
+    row.starts_at = datetime.now(UTC) - timedelta(minutes=5)
+    h.db.commit()
+    save_bank(h, headers, 2, [edited, {**QUESTIONS[1], "key": "qb1c2d3e", "question": "How would you retry a failed sync?"}])
+    h.db.refresh(row)
+    assert [q["key"] for q in row.question_snapshot["banks"][""]] == ["qa1b2c3d", "qe7f8a9b"]
+    assert keys(h.client.get(url).json()["form"]) == ["tqa1b2c3d", "tqe7f8a9b"]
+    assert keys(h.client.get("/interview-feedback", headers=link).json()["form"]) == ["tqa1b2c3d", "tqe7f8a9b"]
+
+    # The first save fixes those questions: a page opened before a change can't submit a removed question's rating.
+    stale = {"interviewer": "hr@example.com", "revision": 0, "recommendation": "yes", "submit": True,
+             "answers": {"tqa1b2c3d": {"rating": 3}, "tqd4e5f6a": {"rating": 2}}}
+    refused = h.client.put(url, json=stale, headers=headers)
+    assert refused.status_code == 409 and "updated since you opened" in refused.json()["detail"]
+    sent = h.client.put(url, json={**stale, "answers": {"tqa1b2c3d": {"rating": 3}, "tqe7f8a9b": {"skipped": True}}}, headers=headers)
+    assert sent.status_code == 200, sent.text
+    assert keys(sent.json()["form"]) == ["tqa1b2c3d", "tqe7f8a9b"] and sent.json()["panel"][0]["status"] == "submitted"
+
+    save_bank(h, headers, 3, [edited])
+    after = h.client.get(url).json()["form"]
+    assert keys(after) == ["tqa1b2c3d", "tqe7f8a9b"] and after["outdated"] is False
+
+
+def test_an_interview_held_before_snapshots_keeps_the_form_it_was_given(harness):
+    h = harness
+    headers = signed_in(h)
+    row = interview(h)
+    url = f"/staff/interviews/{row.id}/feedback"
+    assert h.client.put(f"{url}/form", json={"kind": "technical"}, headers=headers).status_code == 200
+    # What the migration marks on interviews that had already started.
+    row.question_snapshot = {"unknown": True, "at": datetime.now(UTC).isoformat()}
+    h.db.commit()
+    save_bank(h, headers, 1, [{**QUESTIONS[1], "key": "qe7f8a9b", "question": "When would you queue a webhook?"}])
+    assert keys(h.client.get(url).json()["form"]) == ["tqa1b2c3d", "tqd4e5f6a"]
+
+
 def test_links_open_at_the_interview_time_and_stop_when_replaced_revoked_expired_or_cancelled(harness):
     h = harness
     headers = signed_in(h)

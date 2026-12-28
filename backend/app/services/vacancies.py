@@ -11,7 +11,7 @@ from app.core.security import now
 from app.crud import vacancies as store
 from app.crud import scorecards as scorecard_store, jobs as job_store
 from app.crud.application_overview import open_application_count
-from app.services import audit, discovery, drafting, interview_questions
+from app.services import audit, discovery, drafting, interview_competencies, interview_questions
 from app.schemas.vacancy import ConfigurationInput, UpdateRoleBriefInput
 
 FIELDS = ("title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode",
@@ -350,6 +350,8 @@ def approve(db, vacancy, record, revision, actor_id):
     errors = approval_errors(content(db, record))
     if errors:
         raise VacancyError(422, "; ".join(errors))
+    # A new version can change the role's levels, which pick each interview's questions.
+    interview_competencies.freeze_started(db, vacancy.id)
     store.mark_approved(vacancy, record, actor_id, now())
     audit.record(db, "vacancy.approved", actor_id=actor_id, vacancy_id=vacancy.id, configuration_id=record.id)
     copied = None

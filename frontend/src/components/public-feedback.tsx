@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Clock, Lock } from "lucide-react";
-import { OverallBar, ScoreSheet, progress, type SheetValue } from "@/components/feedback-sheet";
+import { OverallBar, ScoreSheet, missing, progress, showMissing, type SheetValue } from "@/components/feedback-sheet";
 import { Brand } from "@/components/ui/brand";
 import { useConfirm } from "@/components/ui/dialog";
 import { Alert, Spinner } from "@/components/ui/feedback";
 import { FormMark } from "@/components/ui/form-mark";
 import { buttonClass, cn } from "@/components/ui/styles";
-import { linkRequest, type FeedbackEdit, type PublicFeedbackView } from "@/lib/interview-feedback";
+import { LEAVE, linkRequest, type FeedbackEdit, type PublicFeedbackView } from "@/lib/interview-feedback";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
 
 const muted = "text-slate-500 dark:text-[#a9a3b5]";
 const card = "rounded-3xl border border-[#e7e1f3] bg-white dark:border-white/10 dark:bg-[#1d1b22]";
@@ -41,15 +42,24 @@ function Form({ view, token, onSaved }: { view: PublicFeedbackView; token: strin
   const initial: SheetValue = { answers: saved.answers, recommendation: saved.recommendation, summary: saved.summary };
   const [value, setValue] = useState<SheetValue>(initial);
   const [busy, setBusy] = useState<"save" | "submit" | null>(null);
+  const [check, setCheck] = useState(false);
+  const scope = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
   const [confirm, confirmDialog] = useConfirm();
   const editable = view.can_edit;
   const dirty = JSON.stringify(value) !== JSON.stringify(initial);
+  // Unsaved ratings: reloading or closing the tab asks the browser to confirm; a link or Back asks here.
+  useLeaveGuard(dirty, proceed => void confirm(LEAVE).then(leave => { if (leave) proceed(); }));
   const first = view.interviewer.name.split(/\s+/)[0] || "there";
   const form = view.form;
   const { done, total } = form ? progress(form.items, value.answers) : { done: 0, total: 0 };
 
   async function save(submit: boolean) {
+    if (submit && form) {
+      const gaps = missing(form.items, value);
+      // Point at what is missing on the form itself rather than send it and show an error at the top.
+      if (gaps.rows.length > 0 || gaps.overall) { setError(""); setCheck(true); showMissing(scope.current); return; }
+    }
     if (submit && !(await confirm({ title: "Submit your feedback?", confirmLabel: "Submit feedback",
       message: "You can't change it after submitting. HR sees it straight away." }))) return;
     setBusy(submit ? "submit" : "save"); setError("");
@@ -59,7 +69,7 @@ function Form({ view, token, onSaved }: { view: PublicFeedbackView; token: strin
     finally { setBusy(null); }
   }
 
-  return <div className="space-y-4">
+  return <div ref={scope} className="space-y-4">
     <section className={cn(card, "grid gap-4 px-5 py-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center")}>
       <div className="min-w-0">
         <h1 className="text-xl font-semibold tracking-tight">{view.candidate.name}</h1>
@@ -78,8 +88,8 @@ function Form({ view, token, onSaved }: { view: PublicFeedbackView; token: strin
 
     {form && <>
       <p className={cn("px-1 text-[13px]", muted)}>{done} of {total} rated{dirty ? " · Unsaved changes" : ""}</p>
-      <ScoreSheet items={form.items} value={value} onChange={editable ? setValue : undefined} readOnly={!editable}
-        footer={<OverallBar value={value} onChange={editable ? setValue : undefined} readOnly={!editable} actions={editable ? <>
+      <ScoreSheet items={form.items} value={value} onChange={editable ? setValue : undefined} readOnly={!editable} check={check}
+        footer={<OverallBar value={value} onChange={editable ? setValue : undefined} readOnly={!editable} check={check} actions={editable ? <>
           <button type="button" disabled={!dirty || busy !== null} onClick={() => void save(false)} className={buttonClass({ variant: "secondary" })}>{busy === "save" && <Spinner />}Save draft</button>
           <button type="button" disabled={busy !== null} onClick={() => void save(true)} className={buttonClass()}>{busy === "submit" ? <Spinner /> : <CheckCircle2 data-button-icon aria-hidden />}Submit feedback</button>
         </> : undefined} />} />

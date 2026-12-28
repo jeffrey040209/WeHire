@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from app.core.datetime_display import display_datetime
 from app.crud import jobs as job_store, vacancies as vacancy_store
-from app.models import AppSetting, InterviewCompetencies
+from app.models import AppSetting, Interview, InterviewCompetencies, InterviewQuestionBank
 from app.schemas.interview_competencies import Competency
 from app.services import audit, jobs
 from app.services.competency_library import LIBRARY
@@ -188,6 +188,52 @@ def approved(db, vacancy_id):
     return {"competencies": _competencies(row.competencies)}
 
 
+# ---------- what an interview asks ----------
+
+def question_state(db, vacancy_id):
+    """Everything an interview's questions come from, as plain data: the role's levels, old technical criteria names,
+    each level's question bank and the approved competencies (None until approved)."""
+    banks = db.scalars(select(InterviewQuestionBank).where(InterviewQuestionBank.vacancy_id == vacancy_id,
+        InterviewQuestionBank.deleted_at.is_(None)).order_by(InterviewQuestionBank.id))
+    return {"levels": _levels(_role(db, vacancy_id)), "names": legacy_names(_row(db, vacancy_id)),
+            "banks": {bank.level: list(bank.questions or []) for bank in banks}, "competencies": approved(db, vacancy_id)}
+
+
+def _aware(value):
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def started(row, now=None):
+    return _aware(row.starts_at) <= (now or datetime.now(UTC))
+
+
+def _frozen(row):
+    """Whether the interview holds a snapshot taken since it started (a reschedule to a later time makes it stale)."""
+    snapshot = row.question_snapshot or {}
+    return bool(snapshot.get("at")) and _aware(datetime.fromisoformat(snapshot["at"])) >= _aware(row.starts_at)
+
+
+def freeze_started(db, vacancy_id):
+    """Call before anything an interview asks changes (a question bank, the competencies, the role's levels): every
+    interview of the vacancy that has started without a snapshot keeps the questions as they are now, which is how
+    they were when it started, since nothing changed in between."""
+    now = datetime.now(UTC)
+    rows = [row for row in db.scalars(select(Interview).where(Interview.vacancy_id == vacancy_id, Interview.deleted_at.is_(None),
+            Interview.status != "cancelled", Interview.starts_at <= now).with_for_update()) if not _frozen(row)]
+    if rows:
+        snapshot = {**question_state(db, vacancy_id), "at": now.isoformat()}
+        for row in rows:
+            row.question_snapshot = snapshot
+
+
+def state_for(db, row):
+    """What this interview asks: before it starts, the vacancy's questions as they are now; once started, as they were
+    then. None for an interview that started before snapshots were kept and changed since: not known."""
+    if started(row) and _frozen(row):
+        return None if row.question_snapshot.get("unknown") else row.question_snapshot
+    return question_state(db, row.vacancy_id)
+
+
 # ---------- staff edits ----------
 
 def save(db, auth, vacancy_id, payload):
@@ -198,6 +244,7 @@ def save(db, auth, vacancy_id, payload):
         raise InterviewSetupError(409, "Someone changed these competencies since you opened them. Reload the page and try again.")
     competencies = _keyed([item.model_dump(mode="json") for item in payload.competencies])
     _unique_names(competencies, "competencies")
+    freeze_started(db, vacancy.id)
     if row is None:
         row = InterviewCompetencies(vacancy_id=vacancy.id, technical=[], competencies=competencies,
             status="draft", revision=1, updated_by_id=auth.user.id)
@@ -225,6 +272,7 @@ def approve(db, auth, vacancy_id, revision):
     if not row.competencies:
         raise InterviewSetupError(422, "Add at least one competency before approving.")
     if row.status != "approved":
+        freeze_started(db, vacancy.id)
         row.status, row.approved_by_id, row.approved_at = "approved", auth.user.id, datetime.now(UTC)
         audit.record(db, "interview.competencies_approved", actor_id=auth.user.id, vacancy_id=vacancy.id)
     db.commit()

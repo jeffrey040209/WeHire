@@ -123,33 +123,30 @@ def overview(db, auth):
     return {"vacancies": items}
 
 
-def for_prep(db, vacancy_id):
-    """Every level's questions in the prep sheet's question shape, each with the skill it tests as its topic."""
-    levels, card = _levels(db, vacancy_id)
-    legacy = setup.legacy_names(card)
+def for_prep(db, vacancy_id, state=None):
+    """Every level's questions in the prep sheet's question shape, each with the skill it tests as its topic; from
+    state (setup.state_for) when given, else the vacancy's questions as they are now."""
+    state = state or setup.question_state(db, vacancy_id)
     out = []
-    for bank in db.scalars(select(InterviewQuestionBank).where(InterviewQuestionBank.vacancy_id == vacancy_id,
-            InterviewQuestionBank.deleted_at.is_(None)).order_by(InterviewQuestionBank.id)):
-        if bank.level not in levels:
+    for level, questions in state["banks"].items():
+        if level not in state["levels"]:
             continue
-        out.extend({"question": q.get("question") or "", "topic": _question(q, legacy)["skill"],
-            "level": bank.level, "purpose": "", "look_for": list(q.get("key_points") or [])[:6], "answer": q.get("answer") or "", "solution": q.get("solution") or "",
+        out.extend({"question": q.get("question") or "", "topic": _question(q, state["names"])["skill"],
+            "level": level, "purpose": "", "look_for": list(q.get("key_points") or [])[:6], "answer": q.get("answer") or "", "solution": q.get("solution") or "",
             "type": q.get("type") or "", "answer_levels": list(q.get("answer_levels") or []), "red_flags": list(q.get("red_flags") or []),
-            "follow_ups": list(q.get("follow_ups") or [])} for q in bank.questions or [] if q.get("question"))
+            "follow_ups": list(q.get("follow_ups") or [])} for q in questions if q.get("question"))
     return out
 
 
-def for_feedback(db, vacancy_id, level):
+def for_feedback(db, vacancy_id, level, state=None):
     """(level, questions) for an interview feedback form: the questions of the candidate's level, or of the only
-    level when the role has one; (None, []) when the level is unknown on a role with several."""
-    levels, card = _levels(db, vacancy_id)
+    level when the role has one; (None, []) when the level is unknown on a role with several. From state when given."""
+    state = state or setup.question_state(db, vacancy_id)
+    levels = state["levels"]
     chosen = level if level in levels else levels[0] if len(levels) == 1 else None
     if chosen is None:
         return None, []
-    bank = _bank(db, vacancy_id, chosen)
-    legacy = setup.legacy_names(card)
-    return chosen, [_question(q, legacy) for q in (bank.questions if bank and bank.deleted_at is None else None) or []
-                    if q.get("question") and q.get("key")]
+    return chosen, [_question(q, state["names"]) for q in state["banks"].get(chosen) or [] if q.get("question") and q.get("key")]
 
 
 # ---------- staff edits ----------
@@ -169,6 +166,7 @@ def save(db, auth, vacancy_id, payload):
     texts = [" ".join(q["question"].casefold().split()) for q in questions]
     if len(texts) != len(set(texts)):
         raise setup.InterviewSetupError(422, "The same question is in the list twice. Remove one of them.")
+    setup.freeze_started(db, vacancy.id)
     if bank is None:
         bank = InterviewQuestionBank(vacancy_id=vacancy.id, level=payload.level, revision=0)
         db.add(bank)
@@ -287,6 +285,7 @@ def finish(db, job, raw):
     output = agent.distinct(result.output, snapshot.count, snapshot.coding)
     written = [{"key": setup._key(), **item.model_dump(mode="json"), "source": "ai"} for item in output.questions]
     own = [q for q in bank.questions or [] if q.get("source") == "staff"]
+    setup.freeze_started(db, bank.vacancy_id)
     bank.questions = (written + own)[:MAX_QUESTIONS]
     bank.revision = (bank.revision or 0) + 1
     return result.model_dump(mode="json")

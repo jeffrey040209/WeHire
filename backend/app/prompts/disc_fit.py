@@ -25,7 +25,7 @@ How to write (for busy recruiters, in the third person, e.g. "The candidate like
   how the candidate is likely to act instead.
 - Put **bold** around the most important words in profile, summary and each strength and
   consideration: one or two short phrases per point and two to four in profile, never a whole
-  sentence. Do not bold the interview questions.
+  sentence. Do not bold the topics or the questions.
 
 What to write:
 - profile: four or five short sentences on how the candidate is likely to work and behave.
@@ -37,10 +37,20 @@ What to write:
 - summary: two or three short sentences explaining the alignment, naming specific tasks of this role.
 - strengths: one to four short points, each linking how the candidate works to a concrete task in
   the role.
+- strength_topics: one label per strength, in the same order.
 - considerations: up to three short points where a task may feel less natural or need support.
   Phrase them as things to explore, not as flaws.
-- interview_questions: one to three open questions that would show how the candidate handles those
-  tasks in practice. Ask about past behaviour; do not mention DISC in the questions.
+- consideration_topics: one label per consideration, in the same order.
+- Topics name the area of the role's work the point is about, in one to three words, Title Case,
+  e.g. "Stakeholders", "Prototyping", "Testing", "Documentation", "Privacy & security". Name the work,
+  never a personality trait, a DISC factor or a judgement, and do not repeat a topic.
+- interview_questions: exactly one open question per consideration, in the same order, each showing
+  how the candidate handles that consideration's task in practice. With no considerations, leave it empty.
+- strength_questions: one open question for each of the first strengths, in the same order, asking for
+  a real example that confirms that strength in this role's work. Add only as many as needed so that
+  interview_questions and strength_questions together make three to five questions; with fewer than
+  three considerations, write enough strengths for that.
+- Ask about past behaviour in every question, and do not mention DISC in them.
 
 Boundaries:
 - DISC describes preferred work style, not ability, skills, experience, intelligence or performance.

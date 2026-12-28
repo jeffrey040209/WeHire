@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { FileText, Search, UsersRound, X } from "lucide-react";
+import { ChevronDown, FileText, Search, UsersRound, X } from "lucide-react";
 import { Alert, Skeleton, Spinner } from "@/components/ui/feedback";
 import { CandidatePhoto } from "@/components/ui/candidate-photo";
 import { buttonClass, cn, inputClass } from "@/components/ui/styles";
@@ -199,11 +199,16 @@ export function CandidatesDirectory({ scope = "staff" }: { scope?: CandidateScop
         <label className="relative sm:w-64">
           <span className="sr-only">Match to a vacancy</span>
           <UsersRound aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-[#6d4ae0] dark:text-[#c9bcff]" />
-          <select value={target ? target.vacancy_id : 0} onChange={e => chooseMatch(Number(e.target.value))}
-            className={cn(inputClass, "h-11 pl-11 text-[14px] font-medium", target && "bg-[#f6f3ff] ring-2 ring-[#d9cffb] dark:bg-[#2c2350] dark:ring-[#4a3c80]")}>
+          <select value={target ? target.vacancy_id : 0} onChange={e => chooseMatch(Number(e.target.value))} title={target ? `Match to: ${target.title}` : undefined}
+            className={cn(inputClass, "h-11 pl-11 text-[14px]")}>
             <option value={0}>Match to a vacancy…</option>
             {matchable.map(v => <option key={v.vacancy_id} value={v.vacancy_id}>Match to: {v.title}</option>)}
           </select>
+          {/* A long vacancy name fades out before the chevron, in the field's colour as it shows on this card
+              (white; the dark field over the dark card). The fade covers the select's own chevron, so it draws the same one. */}
+          {target && <span aria-hidden className="pointer-events-none absolute inset-y-px right-px flex w-[5.5rem] items-center justify-end rounded-r-full bg-linear-to-r from-white/0 via-white via-50% to-white pr-[calc(1.05rem-1px)] text-[#46404d] dark:from-[#29282e]/0 dark:via-[#29282e] dark:to-[#29282e] dark:text-[#cfc7d6]">
+            <ChevronDown className="size-[1.1rem]" strokeWidth={2.2} />
+          </span>}
         </label>
       </>}
     </div>

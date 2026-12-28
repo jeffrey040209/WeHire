@@ -208,6 +208,18 @@ def person_key(application):
     return f"email:{application.external_email.lower()}" if application.external_email else f"app:{application.id}"
 
 
+def headlines(db, app_ids):
+    """application id -> current or last job (title, employer, current) read from its newest read resume."""
+    extractions = _latest_extractions(db, app_ids)
+    runs = {app_id: run for app_id, (_, run) in extractions.items() if run}
+    facts = _facts(db, list(runs.values()))
+    out = {}
+    for app_id, run in runs.items():
+        headline = _headline(summarise(facts.get(run, [])))
+        if headline: out[app_id] = headline
+    return out
+
+
 def _people(db, user_id):
     """(people, extractions): applications grouped by person (same resume email), newest first in each group.
     Uploads on archived vacancies whose resume was never read are left out: nothing was read from them and an

@@ -69,7 +69,10 @@ def create_app(settings=None, engine_factory=None):
             raise HTTPException(401, "Invalid service credentials")
 
     def execute(operation, *args):
-        if not lock.acquire(blocking=False):
+        # One inference at a time; requests that arrive meanwhile queue for their turn (endpoints run in
+        # worker threads, so waiting blocks only that request), and give up as "busy" after the wait limit.
+        wait = settings.local_model_queue_seconds
+        if not lock.acquire(blocking=wait > 0, timeout=wait if wait > 0 else -1):
             raise HTTPException(503, "Model service busy; retry later")
         try:
             return operation(*args)

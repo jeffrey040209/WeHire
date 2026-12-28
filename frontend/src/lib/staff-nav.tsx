@@ -1,6 +1,6 @@
-import { BookOpenText, BriefcaseBusiness, CalendarClock, ChartColumn, Contact, FileSearch, FileUp, House, ListChecks, ShieldUser, type LucideIcon } from "lucide-react";
+import { BookOpenText, BriefcaseBusiness, CalendarClock, ChartColumn, Contact, FileSearch, FileUp, House, ListChecks, ShieldUser, SquareKanban, type LucideIcon } from "lucide-react";
 
-export type Section = "workspace" | "vacancies" | "upload" | "applications" | "candidates" | "interviews" | "questions" | "knowledge" | "analytics";
+export type Section = "workspace" | "vacancies" | "upload" | "applications" | "pipeline" | "candidates" | "interviews" | "questions" | "knowledge" | "analytics";
 export type StaffLink = { href: string; label: string; icon: LucideIcon; current: boolean };
 export type StaffGroup = { name: string | null; items: StaffLink[] };
 
@@ -11,7 +11,7 @@ export function staffGroups(current: Section | null): StaffGroup[] {
     { name: null, items: [link("workspace", "/staff", "Home", House)] },
     { name: "Hiring", items: [link("vacancies", "/staff/vacancies", "Vacancies", BriefcaseBusiness),
       link("upload", "/staff/cv-upload", "CV Upload", FileUp), link("applications", "/staff/resumes", "Applications", FileSearch),
-      link("candidates", "/staff/candidates", "Candidates", Contact)] },
+      link("pipeline", "/staff/pipeline", "Pipeline", SquareKanban), link("candidates", "/staff/candidates", "Candidates", Contact)] },
     { name: "Interviews", items: [link("interviews", "/staff/interviews", "Interviews", CalendarClock),
       link("questions", "/staff/question-bank", "Question Bank", ListChecks)] },
     { name: "Resources", items: [link("knowledge", "/staff/knowledge", "Knowledge Base", BookOpenText)] },
@@ -23,7 +23,7 @@ export function staffGroups(current: Section | null): StaffGroup[] {
 export function sectionFor(pathname: string): Section | null {
   if (pathname === "/staff") return "workspace";
   const segment = pathname.split("/")[2];
-  const sections: Record<string, Section> = { vacancies: "vacancies", "cv-upload": "upload", resumes: "applications", candidates: "candidates",
+  const sections: Record<string, Section> = { vacancies: "vacancies", "cv-upload": "upload", resumes: "applications", pipeline: "pipeline", candidates: "candidates",
     interviews: "interviews", "question-bank": "questions", knowledge: "knowledge", analytics: "analytics" };
   return sections[segment] ?? null;
 }

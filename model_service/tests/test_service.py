@@ -16,8 +16,8 @@ class FakeEngine:
         return {'model':'Qwen/Qwen3-Reranker-0.6B','order':list(reversed(range(len(passages))))}
 
 
-def client(engine=None):
-    cfg=Settings(_env_file=None,local_model_api_key=KEY)
+def client(engine=None,queue=60):
+    cfg=Settings(_env_file=None,local_model_api_key=KEY,local_model_queue_seconds=queue)
     return TestClient(create_app(cfg,lambda _:engine or FakeEngine()))
 
 
@@ -52,10 +52,26 @@ def test_busy_is_bounded_and_errors_hide_text():
         def embed(self,*args):
             entered.set();release.wait(5)
             raise RuntimeError('private document and credentials')
-    with client(Slow()) as c, ThreadPoolExecutor() as pool:
+    # The wait for a turn is bounded: past it, a request is told the service is busy.
+    with client(Slow(),queue=0.2) as c, ThreadPoolExecutor() as pool:
         h={'Authorization':'Bearer '+KEY}
         pending=pool.submit(c.post,'/embed',headers=h,json=payload())
         assert entered.wait(3)
         assert c.post('/embed',headers=h,json=payload()).status_code==503
         release.set();response=pending.result()
         assert response.status_code==503 and 'private document' not in response.text
+
+
+def test_parallel_requests_wait_their_turn():
+    active=[0];most=[0];guard=threading.Lock()
+    class Steady(FakeEngine):
+        def embed(self,*args):
+            with guard: active[0]+=1;most[0]=max(most[0],active[0])
+            threading.Event().wait(0.1)
+            with guard: active[0]-=1
+            return super().embed(*args)
+    with client(Steady(),queue=5) as c, ThreadPoolExecutor(4) as pool:
+        h={'Authorization':'Bearer '+KEY}
+        codes=list(pool.map(lambda _:c.post('/embed',headers=h,json=payload()).status_code,range(4)))
+    # Four at once all succeed, one inference at a time.
+    assert codes==[200]*4 and most[0]==1

@@ -4,6 +4,7 @@ from app.api.routes.interview_feedback import router as interview_feedback_route
 from app.api.routes.vacancy_knowledge import router as vacancy_knowledge_router
 from app.api.routes.interview_questions import router as interview_question_router
 from app.api.routes.discovery import router as discovery_router, vacancies_router as discovery_vacancies_router
+from app.api.routes.pipeline_board import router as pipeline_board_router
 from app.api.routes.candidate_discovery import router as candidate_discovery_router
 from contextlib import asynccontextmanager
 from collections.abc import AsyncGenerator
@@ -94,6 +95,7 @@ app.include_router(assistant_router)
 app.include_router(candidate_discovery_router)
 app.include_router(discovery_router)
 app.include_router(discovery_vacancies_router)
+app.include_router(pipeline_board_router)
 app.include_router(external_screening_router)
 app.include_router(interview_competencies_router)
 app.include_router(interview_feedback_router)

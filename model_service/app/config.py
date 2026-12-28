@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     local_model_device: Literal["auto", "cpu", "mps"] = "auto"
     local_model_batch_size: int = Field(default=2, ge=1, le=8)
     local_model_max_tokens: int = Field(default=2048, ge=128, le=8192)
+    # The model runs one request at a time. Others wait this long for their turn, then get "busy" (503).
+    # Keep it under the backend's LOCAL_MODEL_TIMEOUT_SECONDS (90), which includes this wait.
+    local_model_queue_seconds: float = Field(default=60, ge=0, le=120)
     local_model_query_instruction: str = "Retrieve project passages relevant to the supplied hiring role or question."
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[2] / ".env",

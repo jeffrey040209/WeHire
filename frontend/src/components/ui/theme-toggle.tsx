@@ -4,16 +4,21 @@ import { Moon, Sun } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useSyncExternalStore, type ChangeEvent, type MouseEvent } from "react";
 import { cn } from "@/components/ui/styles";
-import { getPreference, setPreference, subscribe, type ThemePreference } from "@/lib/theme";
+import { getPreference, resolve, setPreference, subscribe, type ColorMode, type ThemePreference } from "@/lib/theme";
 
 const options = [
   { value: "light", label: "Light theme", Icon: Sun },
   { value: "dark", label: "Dark theme", Icon: Moon },
-] as const satisfies readonly { value: ThemePreference; label: string; Icon: typeof Sun }[];
+] as const satisfies readonly { value: ColorMode; label: string; Icon: typeof Sun }[];
 
 /** Current preference; null during server render and hydration (storage is client-only). */
-function useThemePreference() {
+export function useThemePreference() {
   return useSyncExternalStore(subscribe, getPreference, () => null);
+}
+
+/** The mode in use ("system" resolved to light or dark); null during server render and hydration. */
+function useColorMode() {
+  return useSyncExternalStore(subscribe, () => resolve(getPreference()), () => null);
 }
 
 /** Keeps the theme in sync with other tabs on pages without a toggle. */
@@ -24,7 +29,7 @@ export function ThemeWatcher() {
 
 /** One-click light/dark switch: shows the current mode's icon, which turns into the other's on click. */
 export function ThemeButton({ className }: { className?: string }) {
-  const preference = useThemePreference();
+  const preference = useColorMode();
   const reduce = useReducedMotion();
   const dark = preference === "dark";
   const label = dark ? "Switch to light theme" : "Switch to dark theme";
@@ -50,7 +55,7 @@ export function ThemeButton({ className }: { className?: string }) {
 
 /** Light / Dark segmented control (native radios, so arrow keys work). */
 export function ThemeToggle({ className }: { className?: string }) {
-  const preference = useThemePreference();
+  const preference = useColorMode();
   const name = useId();
 
   function choose(event: ChangeEvent<HTMLInputElement>, value: ThemePreference) {

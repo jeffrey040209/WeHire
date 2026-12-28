@@ -15,8 +15,8 @@ from app.core.security import (
     is_administrator, role_names, verify_password, limit_registration_email, limit_registration_ip,
 )
 from app.db.session import get_db_session
-from app.schemas.profile import ProfileFields, ProfileInput, full_name, profile_complete
-from app.services import audit
+from app.schemas.profile import AccountInput, ProfileFields, full_name, profile_complete
+from app.services import account, audit
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -26,10 +26,11 @@ class LoginInput(BaseModel):
     password: SecretStr
 
 
-def identity(auth: AuthContext) -> dict:
+def identity(auth: AuthContext, db: Session) -> dict:
     user = auth.user
     return {"id": user.id, "email": user.email, "roles": sorted(auth.roles), "is_admin": auth.is_admin,
             "first_name": user.first_name, "last_name": user.last_name, "phone": user.phone, "name": full_name(user),
+            "job_title": user.job_title, "department": user.department, "photo": account.photo_version(db, user.id),
             # Only candidates must complete it; staff accounts are never blocked by a missing profile.
             "profile_complete": profile_complete(user) or "candidate" not in auth.roles}
 
@@ -59,28 +60,34 @@ def login(payload: LoginInput, request: Request, response: Response,
     current = now()
     settings = get_settings()
     record = _persistence.make_session(user_id=user.id, token_hash=hash_token(token), created_at=current,
-                         expires_at=current + timedelta(seconds=settings.auth_session_seconds))
+                         expires_at=current + timedelta(seconds=settings.auth_session_seconds),
+                         user_agent=request.headers.get("user-agent", "")[:300] or None)
     _persistence.add_record(db, record)
     db.commit()
     response.set_cookie(COOKIE_NAME, token, max_age=settings.auth_session_seconds,
                         httponly=True, secure=settings.auth_cookie_secure, samesite="lax", path="/")
-    return identity(AuthContext(user, record, role_names(db, user.id), token, is_administrator(db, user.id)))
+    return identity(AuthContext(user, record, role_names(db, user.id), token, is_administrator(db, user.id)), db)
 
 
 @router.get("/me")
-def me(auth: AuthContext = Depends(get_current_auth)) -> dict:
-    return identity(auth)
+def me(auth: AuthContext = Depends(get_current_auth), db: Session = Depends(get_db_session)) -> dict:
+    return identity(auth, db)
 
 
 @router.put("/profile")
-def update_profile(payload: ProfileInput, auth: AuthContext = Depends(require_csrf),
+def update_profile(payload: AccountInput, auth: AuthContext = Depends(require_csrf),
                    db: Session = Depends(get_db_session)) -> dict:
-    """Signed-in users edit only their own name and contact number."""
-    _persistence.assign_values(auth.user, ("first_name", "last_name", "phone"),
-                               (payload.first_name, payload.last_name, payload.phone))
+    """Signed-in users edit only their own name, contact number and (staff) job title and department."""
+    staff = bool(auth.roles & {"hr", "hiring_manager"})
+    if not staff and not payload.phone:
+        raise HTTPException(422, "Enter a valid contact number, for example +60 12-000 0000")
+    fields, values = ["first_name", "last_name", "phone"], [payload.first_name, payload.last_name, payload.phone]
+    if staff:
+        fields += ["job_title", "department"]; values += [payload.job_title, payload.department]
+    _persistence.assign_values(auth.user, tuple(fields), tuple(values))
     audit.record(db, "account.profile_updated", actor_id=auth.user.id)
     db.commit()
-    return identity(auth)
+    return identity(auth, db)
 
 
 @router.get("/csrf")

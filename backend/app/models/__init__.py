@@ -8,7 +8,7 @@ from app.models.screening import ScreeningResult
 from app.models.eligibility import ApplicationScreeningContext, EligibilitySubmission, CandidateMandatoryAnswer
 from app.models.questionnaire import Questionnaire, QuestionnaireItem
 from app.models.identity import (
-    Administrator, AdminSetup, Application, AuthSession, LoginRateLimit, Role, User, UserRole, Vacancy, VacancyAssignment,
+    AccountPhoto, Administrator, AdminSetup, Application, AuthSession, LoginRateLimit, Role, User, UserRole, Vacancy, VacancyAssignment,
 )
 from app.models.vacancy import VacancyLifecycle, EligibilityRule, RatingAnchor, ScreeningCriterion, VacancyConfiguration
 from app.models.evidence import EvidenceExtraction, EvidenceSource, CandidateEvidence
@@ -35,6 +35,7 @@ from app.models.candidate_discovery import CandidateEvidenceIndex, CandidateEvid
 from app.models.assessment_link import AssessmentLink  # noqa: E402,F401
 
 __all__ = [
+    "AccountPhoto",
     "CandidateDiscoveryRun",
     "CandidateDiscoveryResult",
     "CandidateEvidenceIndex",

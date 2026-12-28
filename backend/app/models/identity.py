@@ -1,7 +1,7 @@
 """Single-company identity and access foundations with numeric IDs and soft deletion."""
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, LargeBinary, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, SoftDeleteMixin
@@ -19,6 +19,18 @@ class User(SoftDeleteMixin, Base):
     first_name: Mapped[str | None] = mapped_column(String(80))
     last_name: Mapped[str | None] = mapped_column(String(80))
     phone: Mapped[str | None] = mapped_column(String(32))
+    # Staff work details, edited in Settings.
+    job_title: Mapped[str | None] = mapped_column(String(120))
+    department: Mapped[str | None] = mapped_column(String(120))
+
+
+class AccountPhoto(SoftDeleteMixin, Base):
+    """A person's own profile photo (a small square JPEG). One row per user: removing it empties the image and
+    soft-deletes the row, and a new upload reuses it."""
+    __tablename__ = "account_photos"
+    id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), unique=True)
+    image: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class Role(SoftDeleteMixin, Base):
@@ -42,6 +54,8 @@ class AuthSession(SoftDeleteMixin, Base):
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # The browser's user agent at sign-in, shown in Settings as the device (e.g. "Chrome on macOS").
+    user_agent: Mapped[str | None] = mapped_column(String(300))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, sort_order=900)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=901)
 

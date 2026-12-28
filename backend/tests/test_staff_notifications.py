@@ -36,4 +36,4 @@ def test_archived_vacancies_and_staff_uploads_do_not_notify(harness):
     h.db.add(Application(candidate_user_id=None, external_name="Uploaded CV", vacancy_id=h.vacancies[0].id))
     h.db.add(VacancyLifecycle(vacancy_id=h.vacancies[0].id, status="archived")); h.db.commit()
     h.login("hr")
-    assert h.client.get("/staff/notifications").json() == {"unread": 0, "items": []}
+    assert h.client.get("/staff/notifications").json() == {"unread": 0, "items": [], "muted": []}

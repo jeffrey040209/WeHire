@@ -32,6 +32,7 @@ from app.api.routes.scorecards import router as scorecards_router
 from app.api.routes.jobs import router as jobs_router
 from app.api.routes.health import router as health_router
 from app.api.routes.auth import router as auth_router
+from app.api.routes.account import router as account_router
 from app.api.routes.access import router as access_router
 from app.api.routes.admin import router as admin_router
 from app.api.routes.vacancies import router as vacancies_router
@@ -68,6 +69,7 @@ app.add_middleware(
 
 app.include_router(health_router)
 app.include_router(auth_router)
+app.include_router(account_router)
 app.include_router(access_router)
 app.include_router(setup_router)
 app.include_router(admin_router)

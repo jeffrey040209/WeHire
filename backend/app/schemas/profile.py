@@ -73,6 +73,40 @@ class ProfileInput(ProfileFields):
     model_config = ConfigDict(extra="forbid")
 
 
+def clean_detail(value):
+    """An optional short work detail (job title, department): tidy spacing, empty means none."""
+    value = re.sub(r"\s+", " ", str(value or "")).strip()
+    if len(value) > 120 or re.search(r"[<>{}\\`]|[\x00-\x1f]", value):
+        raise ValueError("Use up to 120 characters, without symbols like < > { }")
+    return value or None
+
+
+class AccountInput(BaseModel):
+    """Settings > Profile. Staff may leave the phone empty and add a job title and department; candidates keep the
+    sign-up rules (name and phone required) and have no work details."""
+    model_config = ConfigDict(extra="forbid")
+    first_name: str = Field(max_length=200)
+    last_name: str = Field(max_length=200)
+    phone: str | None = Field(default=None, max_length=40)
+    job_title: str | None = Field(default=None, max_length=200)
+    department: str | None = Field(default=None, max_length=200)
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def _name(cls, value):
+        return clean_name(value)
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, value):
+        return clean_phone(value) if str(value or "").strip() else None
+
+    @field_validator("job_title", "department")
+    @classmethod
+    def _detail(cls, value):
+        return clean_detail(value)
+
+
 def full_name(user):
     """'First Last', or None when the account has no name yet."""
     if user is None:

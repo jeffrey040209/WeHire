@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Inbox } from "lucide-react";
+import { Bell, CalendarClock, ClipboardCheck, Inbox, MessageSquareText, Settings } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -8,8 +8,18 @@ import { Avatar } from "@/components/user-menu";
 import { cn } from "@/components/ui/styles";
 import { adminRequest as request } from "@/lib/admin-api";
 
-type Item = { application_id: number; vacancy_id: number; vacancy_title: string; candidate: string; created_at: string; new: boolean };
-type Feed = { unread: number; items: Item[] };
+type Kind = "application" | "interview" | "feedback" | "decision";
+type Item = { kind: Kind; key: string; application_id: number; vacancy_id: number; vacancy_title: string; candidate: string; text: string;
+  created_at: string; new: boolean; starts_at?: string };
+type Feed = { unread: number; items: Item[]; muted: Kind[] };
+
+const KIND_ICON = { interview: CalendarClock, feedback: MessageSquareText, decision: ClipboardCheck } as const;
+
+/** "in 3 h", "in 40 min": when a reminded interview starts. */
+function startsIn(iso: string) {
+  const minutes = Math.max(0, Math.round((new Date(iso).getTime() - Date.now()) / 60_000));
+  return minutes < 60 ? `in ${minutes} min` : `in ${Math.round(minutes / 60)} h`;
+}
 
 const POLL_MS = 60_000;
 
@@ -25,8 +35,9 @@ function ago(iso: string) {
 }
 
 /**
- * Staff bell for new candidate applications on the vacancies they are assigned to. The red badge counts
- * applications since the last look; opening the panel lists them (new ones marked) and clears the badge.
+ * Staff bell for the vacancies they are assigned to: new applications, interview reminders, panel feedback and
+ * colleagues' decisions (each can be turned off in Settings). The red badge counts what is new since the last
+ * look; opening the panel lists it (new ones marked) and clears the badge.
  */
 export function NotificationBell() {
   const [feed, setFeed] = useState<Feed | null>(null);
@@ -71,11 +82,13 @@ export function NotificationBell() {
     setStatus("loading");
     const data = await load();
     setShown(previous => data ?? previous);   // keep the last list if a refresh fails
-    // Opening counts as seeing them: mark up to the newest listed application, keep the "new" marks on screen.
-    const newest = data?.items[0]?.application_id;
-    if (data && data.unread > 0 && newest) {
+    // Opening counts as seeing them: mark up to the newest listed items, keep the "new" marks on screen.
+    const applications = data?.items.filter(item => item.kind === "application").map(item => item.application_id) ?? [];
+    const others = data?.items.filter(item => item.kind !== "application").map(item => item.created_at).sort() ?? [];
+    if (data && data.unread > 0 && (applications.length || others.length)) {
       setFeed({ ...data, unread: 0 });
-      try { await request("/staff/notifications/seen", "POST", { last_id: newest }); } catch { /* retried on next open */ }
+      try { await request("/staff/notifications/seen", "POST", { last_id: Math.max(0, ...applications), seen_at: others.at(-1) ?? null }); }
+      catch { /* retried on next open */ }
     }
   }
 
@@ -83,7 +96,8 @@ export function NotificationBell() {
   const list = shown;
   const fresh = list?.items.filter(item => item.new).length ?? 0;
   const more = Math.max(0, (list?.unread ?? 0) - fresh);
-  const label = unread ? `Notifications, ${unread} new ${unread === 1 ? "application" : "applications"}` : "Notifications";
+  const label = unread ? `Notifications, ${unread} new` : "Notifications";
+  const allOff = (list?.muted.length ?? 0) >= 4;
 
   return <div ref={root} className="relative">
     <button ref={button} type="button" aria-expanded={open} aria-controls={panelId} aria-label={label} title={label} onClick={() => void toggle()}
@@ -101,13 +115,17 @@ export function NotificationBell() {
     </button>
 
     <AnimatePresence>
-      {open && <motion.div id={panelId} role="region" aria-label="New applications"
+      {open && <motion.div id={panelId} role="region" aria-label="Notifications"
         initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.12 } }} transition={{ duration: 0.18, ease: "easeOut" }}
         className="glass-solid absolute right-0 z-40 mt-2 w-[22rem] max-w-[calc(100vw-1.5rem)] origin-top-right overflow-hidden rounded-2xl">
         <div className="flex items-baseline justify-between gap-3 border-b border-slate-200/70 px-4 pb-3 pt-3.5 dark:border-white/10">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">New applications</h2>
-          {list && <p className="text-xs text-slate-500 dark:text-white/55">{fresh ? `${list.unread} since your last look` : "You're up to date"}</p>}
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Notifications</h2>
+          <span className="flex items-center gap-2.5">
+            {list && <span className="text-xs text-slate-500 dark:text-white/55">{fresh ? `${list.unread} since your last look` : "You're up to date"}</span>}
+            <Link href="/staff/settings?tab=notifications" onClick={() => setOpen(false)} aria-label="Notification settings" title="Notification settings"
+              className="grid size-7 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:text-white/45 dark:hover:bg-white/[0.06] dark:hover:text-white"><Settings aria-hidden className="size-3.5" /></Link>
+          </span>
         </div>
         {status === "loading" && !list ? <div aria-busy className="space-y-1 py-1">{[0, 1, 2].map(i => <div key={i} className="flex items-center gap-3 px-4 py-3">
             <span className="size-8 shrink-0 animate-pulse rounded-full bg-slate-200/80 dark:bg-white/[0.07]" />
@@ -121,27 +139,28 @@ export function NotificationBell() {
           </div>
           : list.items.length === 0 ? <div className="flex flex-col items-center px-6 py-9 text-center">
             <span aria-hidden className="grid size-10 place-items-center rounded-full bg-slate-100 text-slate-400 dark:bg-white/[0.06] dark:text-white/40"><Inbox className="size-[18px]" /></span>
-            <p className="mt-3 text-sm font-medium text-slate-800 dark:text-white/85">No applications yet</p>
-            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-white/50">Candidates who apply to your vacancies appear here.</p>
+            <p className="mt-3 text-sm font-medium text-slate-800 dark:text-white/85">{allOff ? "Notifications are off" : "Nothing here yet"}</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-white/50">{allOff ? "Turn them on again in Settings." : "Applications, interview reminders, feedback and decisions on your vacancies appear here."}</p>
           </div>
           : <ul className="max-h-[22rem] overflow-y-auto overscroll-contain py-1 [scrollbar-color:var(--color-brand-500)_transparent] [scrollbar-width:thin]">
-            {list.items.map(item => <li key={item.application_id}>
+            {list.items.map(item => { const Icon = item.kind === "application" ? null : KIND_ICON[item.kind]; return <li key={item.key}>
               <Link href={`/staff/resumes?vacancy_id=${item.vacancy_id}&application_id=${item.application_id}`} onClick={() => setOpen(false)}
                 className={cn("flex items-start gap-3 px-4 py-3 transition-colors hover:bg-brand-500/[0.06] focus-visible:bg-brand-500/[0.06] focus-visible:outline-none dark:hover:bg-white/[0.05]",
                   item.new && "bg-brand-500/[0.04] dark:bg-white/[0.03]")}>
-                <Avatar email={item.candidate} size="sm" className="mt-0.5" />
+                {Icon ? <span aria-hidden className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-[#f0ebff] text-[#5532c9] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]"><Icon className="size-4" /></span>
+                  : <Avatar email={item.candidate} size="sm" className="mt-0.5" />}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-slate-900 dark:text-white">{item.candidate}</span>
-                  <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-white/55">Applied for {item.vacancy_title}</span>
+                  <span className="mt-0.5 line-clamp-2 text-xs text-slate-500 dark:text-white/55">{item.text}</span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1.5 pt-0.5">
-                  <span className="text-[12px] tabular-nums text-slate-400 dark:text-white/40">{ago(item.created_at)}</span>
+                  <span className="text-[12px] tabular-nums text-slate-400 dark:text-white/40">{item.kind === "interview" && item.starts_at ? startsIn(item.starts_at) : ago(item.created_at)}</span>
                   {item.new && <span className="size-2 rounded-full bg-brand-500" aria-label="New" />}
                 </span>
               </Link>
-            </li>)}
+            </li>; })}
           </ul>}
-        {more > 0 && <p className="border-t border-slate-200/70 px-4 py-2.5 text-xs text-slate-500 dark:border-white/10 dark:text-white/50">{more} more new {more === 1 ? "application" : "applications"} on your vacancies</p>}
+        {more > 0 && <p className="border-t border-slate-200/70 px-4 py-2.5 text-xs text-slate-500 dark:border-white/10 dark:text-white/50">{more} more new {more === 1 ? "notification" : "notifications"} on your vacancies</p>}
       </motion.div>}
     </AnimatePresence>
   </div>;

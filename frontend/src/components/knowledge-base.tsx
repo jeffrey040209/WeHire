@@ -20,7 +20,11 @@ type Item = {
   /** While reading: waiting for the worker, or how many seconds it has been reading. */
   reading?: { stage: "queued" | "running"; elapsed: number };
 };
-type Listing = { vacancy: { id: number; title: string; status: string }; editable: boolean; items: Item[]; size_bytes: number };
+type Listing = { vacancy: { id: number; title: string; status: string }; editable: boolean; items: Item[]; size_bytes: number;
+  /** After an upload: the name it was saved under, numbered when the vacancy already had a file of that name. */
+  saved_as?: string;
+  /** After an upload of a file identical to one already here: that file; nothing was added. */
+  duplicate_of?: { id: number; title: string } };
 type Sending = { key: string; name: string; size: number; percent: number };
 
 const ACCEPT = ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -139,6 +143,10 @@ export function KnowledgeBase({ initialVacancy }: { initialVacancy?: number }) {
   const [sending, setSending] = useState<Sending[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // Uploads saved under a numbered name because the vacancy already had a file called that.
+  const [renamed, setRenamed] = useState<{ from: string; to: string }[]>([]);
+  // Uploads identical to a file already here: not added or read again; the matching rows are highlighted.
+  const [duplicates, setDuplicates] = useState<{ file: string; id: number; title: string }[]>([]);
   const [loadError, setLoadError] = useState("");
   const [dragging, setDragging] = useState(false);
   const [removing, setRemoving] = useState<Item | null>(null);
@@ -226,6 +234,10 @@ export function KnowledgeBase({ initialVacancy }: { initialVacancy?: number }) {
         call.send(body);
       });
       show(data);
+      const savedAs = data.saved_as;
+      if (savedAs && savedAs !== file.name) setRenamed(list => [...list, { from: file.name, to: savedAs }]);
+      const match = data.duplicate_of;
+      if (match) setDuplicates(list => [...list, { file: file.name, ...match }]);
     } catch (e) { setError((e as Error).message); } finally { setSending(list => list.filter(s => s.key !== id)); }
   }
 
@@ -235,7 +247,7 @@ export function KnowledgeBase({ initialVacancy }: { initialVacancy?: number }) {
     const problem = (f: File) => !/\.(pdf|docx)$/i.test(f.name) ? `${f.name} isn't a PDF or Word (.docx) file.`
       : max && f.size > max ? `${f.name} is larger than ${size(max)}.` : "";
     const list = Array.from(files);
-    setError(list.map(problem).find(Boolean) ?? "");
+    setError(list.map(problem).find(Boolean) ?? ""); setRenamed([]); setDuplicates([]);
     const vacancy = selected;
     void (async () => { for (const file of list.filter(f => !problem(f))) await send(file, vacancy); })();
   }
@@ -261,7 +273,7 @@ export function KnowledgeBase({ initialVacancy }: { initialVacancy?: number }) {
 
   function pick(id: number) {
     if (id === selected) return;
-    setListing(null); setError(""); setSelected(id);
+    setListing(null); setError(""); setRenamed([]); setDuplicates([]); setSelected(id);
   }
 
   const base = selected === null ? "" : `/staff/knowledge/${selected}`;
@@ -316,6 +328,11 @@ export function KnowledgeBase({ initialVacancy }: { initialVacancy?: number }) {
 
       {listing && !editable && <Alert tone="info" className="mt-4">This vacancy is archived. Its documents stay readable, but nothing can be added or removed.</Alert>}
       {error && <Alert className="mt-4">{error}</Alert>}
+      {(renamed.length > 0 || duplicates.length > 0) && <Alert tone="info" className="mt-4" action={<button type="button" onClick={() => { setRenamed([]); setDuplicates([]); }} className="shrink-0 underline">Dismiss</button>}>
+        {renamed.map(r => <span key={r.to} className="block">A file named <span className="font-medium">{r.from}</span> is already here, so this one was saved as <span className="font-medium">{r.to}</span>.</span>)}
+        {duplicates.map((d, i) => <span key={`${d.file}-${i}`} className="block"><span className="font-medium">{d.file}</span> {d.file.toLowerCase() === d.title.toLowerCase() ? "is already" : <>is the same file as <span className="font-medium">{d.title}</span>, already</>} in this Knowledge Base, so it wasn&apos;t added or read again.</span>)}
+        {duplicates.length > 0 && <span className="block text-xs opacity-80">{duplicates.length === 1 ? "Its row is" : "Their rows are"} highlighted below.</span>}
+      </Alert>}
 
       {editable && <button type="button" onClick={() => picker.current?.click()}
         className={cn("mt-5 flex w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-1 rounded-2xl border-2 border-dashed px-4 py-6 text-sm text-slate-500 transition",
@@ -351,7 +368,7 @@ export function KnowledgeBase({ initialVacancy }: { initialVacancy?: number }) {
                       <Progress label="Uploading" percent={s.percent * UPLOADED / 100} />
                     </td>
                   </tr>)}
-                  {listing.items.map(item => <tr key={item.id}>
+                  {listing.items.map(item => <tr key={item.id} className={cn(duplicates.some(d => d.id === item.id) && "bg-brand-50/70 outline outline-2 -outline-offset-2 outline-brand-300 dark:bg-[#211c3a] dark:outline-[#5b4a9e]")}>
                     <td className="px-3 py-3">
                       <div className="flex items-center gap-3">
                         <Tile item={item} />

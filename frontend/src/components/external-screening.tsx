@@ -105,6 +105,10 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
   const [unticked, setUnticked] = useState<Set<string>>(new Set());
   const chosen = files.filter(file => !unticked.has(fileKey(file)));
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [drag, setDrag] = useState(false);
+  // Files identical to a resume already uploaded for this vacancy: not added again; their rows are highlighted.
+  const [duplicates, setDuplicates] = useState<{ file: string; applicationId: number }[]>([]);
+  // Different resumes saved under a numbered name because the list already had a file called that.
+  const [renamed, setRenamed] = useState<{ from: string; to: string }[]>([]);
   const [clockOffset, setClockOffset] = useState(0);
   const [levelFilter, setLevelFilter] = useState("all");
   // The approved scorecard version new resumes are screened against, and a newer draft that pauses new screening.
@@ -147,8 +151,8 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
 
   async function upload() {
     if (uploadsBlocked) return;
-    setBusy(true); setError("");
-    const pending: File[] = [], failures: string[] = [];
+    setBusy(true); setError(""); setDuplicates([]); setRenamed([]);
+    const pending: File[] = [], failures: string[] = [], matched: { file: string; applicationId: number }[] = [], numbered: { from: string; to: string }[] = [];
     try {
       const csrf = await fetch(`${API_URL}/auth/csrf`, { credentials: "include", cache: "no-store" });
       if (!csrf.ok) throw new Error("Unable to verify your session.");
@@ -158,10 +162,14 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
         try {
           const response = await fetch(`${API_URL}${base}/uploads`, { method: "POST", credentials: "include", headers: { "X-CSRF-Token": token, "Idempotency-Key": crypto.randomUUID() }, body: form });
           if (!response.ok) { const result = await response.json().catch(() => ({})); throw new Error(typeof result.detail === "string" ? result.detail : "Upload failed"); }
+          // The same file (by content, whatever its name) is already here: the server returns that resume.
+          const result = await response.json().catch(() => ({}));
+          if (result.replayed && typeof result.application_id === "number") matched.push({ file: file.name, applicationId: result.application_id });
+          else if (typeof result.document?.original_filename === "string" && result.document.original_filename !== file.name) numbered.push({ from: file.name, to: result.document.original_filename });
         } catch (e) { pending.push(file); failures.push(`${file.name}: ${(e as Error).message}`); }
       }
       // Unticked files stay in the list, still unticked, beside any that failed.
-      setFiles(files.filter(file => unticked.has(fileKey(file)) || pending.includes(file))); setError(failures.join(" · ")); await load();
+      setFiles(files.filter(file => unticked.has(fileKey(file)) || pending.includes(file))); setError(failures.join(" · ")); setDuplicates(matched); setRenamed(numbered); await load();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -264,6 +272,12 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
       </div>}
 
       {error && <Alert className="mt-4">{error}</Alert>}
+      {(duplicates.length > 0 || renamed.length > 0) && <Alert tone="info" className="mt-4" action={<button type="button" onClick={() => { setDuplicates([]); setRenamed([]); }} className="shrink-0 underline">Dismiss</button>}>
+        {renamed.map(r => <span key={r.to} className="block">A resume named <span className="font-medium">{r.from}</span> is already in the list, so this one was saved as <span className="font-medium">{r.to}</span>.</span>)}
+        {duplicates.map((d, i) => { const owner = rows.find(row => row.application_id === d.applicationId)?.name;
+          return <span key={`${d.file}-${i}`} className="block"><span className="font-medium">{d.file}</span> is the same file as {owner ? <>the resume of <span className="font-medium">{owner}</span></> : "a resume"} already in the list, so it wasn&apos;t added again.</span>; })}
+        {duplicates.length > 0 && <span className="block text-xs opacity-80">{duplicates.length === 1 ? "Its row is" : "Their rows are"} highlighted below.</span>}
+      </Alert>}
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
         <div><h3 className="font-semibold tracking-tight">Uploaded resumes{rows.length > 0 && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600 dark:bg-white/10 dark:text-white/80">{rows.length}</span>}</h3>
@@ -299,7 +313,8 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
             const uploadedAt = row.document?.created_at;
             const resultsHref = row.progress ? `/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}` : null;
             return <li key={row.application_id} onClick={event => openRow(event, resultsHref)}
-              className={cn("grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-brand-50/40 dark:hover:bg-white/5", resultsHref && "cursor-pointer", RESUME_COLUMNS)}>
+              className={cn("grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-brand-50/40 dark:hover:bg-white/5", resultsHref && "cursor-pointer", RESUME_COLUMNS,
+                duplicates.some(d => d.applicationId === row.application_id) && "bg-brand-50/70 ring-2 ring-inset ring-brand-300 dark:bg-[#211c3a] dark:ring-[#5b4a9e]")}>
               <input type="checkbox" aria-label={`Select ${row.document?.original_filename ?? row.name}`} checked={selected.includes(row.application_id)} disabled={busy || !selectable.includes(row.application_id)}
                 onChange={event => setSelected(values => event.target.checked ? [...values, row.application_id] : values.filter(id => id !== row.application_id))} className="size-4 accent-brand-600 disabled:opacity-30" />
               <div className="col-span-2 min-w-0 @2xl:col-span-1">

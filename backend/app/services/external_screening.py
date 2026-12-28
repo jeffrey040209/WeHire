@@ -4,6 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 from app.crud.application_overview import score_for_application
 from app.core.datetime_display import display_datetime
+from app.core.file_names import numbered
 from app.db.soft_delete import soft_delete
 from app.crud import external_screening as store, documents as files, vacancies as configurations
 from app.services import vacancies, documents, application_context, audit, recruitment_pipeline, jobs, matching
@@ -57,7 +58,10 @@ def upload(db, vacancy_id, auth, key, name, data, kind, text):
         raise jobs.JobError(409, "Approved scorecard unavailable")
     app = store.add_application(db, vacancy.id, Path(name).stem[:255])
     application_context.pin(db, app, config, auth.user.id, "staff_external")
-    doc = files.add(db, app.id, config.id, auth.user.id, name, kind, documents.MEDIA[kind], data, text)
+    # A different resume under a name already in the list is kept, numbered so the two can be told apart
+    # (an identical file was matched above and is not added again).
+    saved_as = numbered(name, store.file_names(db, vacancy.id))
+    doc = files.add(db, app.id, config.id, auth.user.id, saved_as, kind, documents.MEDIA[kind], data, text)
     store.add_receipt(db, vacancy_id=vacancy.id, application_id=app.id, uploaded_by=auth.user.id,
         request_key=request_key, content_hash=digest)
     audit.record(db, "external.resume_uploaded", actor_id=auth.user.id, vacancy_id=vacancy.id,

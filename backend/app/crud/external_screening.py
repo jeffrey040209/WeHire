@@ -37,6 +37,12 @@ def add_receipt(db, **values):
     return row
 
 
+def file_names(db, vacancy_id):
+    """The file names of the vacancy's uploaded resumes that are still in the list."""
+    return list(db.scalars(select(Document.original_filename).join(Application, Application.id == Document.application_id)
+        .where(Application.vacancy_id == vacancy_id, Application.candidate_user_id.is_(None), Application.external_name.is_not(None))))
+
+
 def page(db, vacancy_id, limit, offset):
     return list(db.scalars(select(Application).where(Application.vacancy_id == vacancy_id,
         Application.candidate_user_id.is_(None), Application.external_name.is_not(None))

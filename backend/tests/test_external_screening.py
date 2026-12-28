@@ -67,6 +67,7 @@ def test_upload_does_not_start_jobs_replays_and_scope(harness, monkeypatch):
     replay = h.client.post(url+'/uploads', files={'file':('resume.pdf',b'fake')}, headers={**head, 'Idempotency-Key':'another-key'})
     assert replay.json()['application_id'] == app_id and replay.json()['replayed']
     assert h.db.scalar(select(func.count()).select_from(ExternalResumeReceipt)) == 1
+    assert uploaded.json()['document']['original_filename'] == 'resume.pdf'
     completion = application_completion.status(h.db, app_id)
     assert completion['complete'] and completion['received'] == {'resume': True} and completion['missing'] == []
     # DISC/IQ completed through an assessment link show as received but are never required.
@@ -83,6 +84,21 @@ def test_upload_does_not_start_jobs_replays_and_scope(harness, monkeypatch):
     assert h.client.get(url).status_code == 404
     headers(h, 'bob')
     assert h.client.get(f'/applications/{app_id}/resumes').status_code == 404
+
+
+def test_a_different_resume_with_a_name_in_the_list_is_kept_with_a_number(harness, monkeypatch):
+    h = harness; vacancy, config, head = prepare(h)
+    monkeypatch.setattr(documents, 'validate', lambda data, name: 'pdf')
+    monkeypatch.setattr(documents, 'extract_text', lambda data, kind: {'text':'Synthetic resume', 'status':'extracted', 'truncated':False})
+    url = f"/staff/vacancies/{vacancy['id']}/external-screening/uploads"
+    names = []
+    for n, (name, data) in enumerate([('CV.pdf', b'first'), ('cv.PDF', b'second'), ('CV.pdf', b'third'), ('CV.pdf', b'first')]):
+        sent = h.client.post(url, files={'file': (name, data)}, headers={**head, 'Idempotency-Key': f'numbered-{n}'})
+        assert sent.status_code == 201, sent.text
+        names.append((sent.json()['document']['original_filename'], sent.json()['replayed']))
+    # Different contents get the next free number; the identical first file is matched, not added again.
+    assert names == [('CV.pdf', False), ('cv (1).PDF', False), ('CV (2).pdf', False), ('CV.pdf', True)]
+    assert h.db.scalar(select(func.count()).select_from(ExternalResumeReceipt)) == 3
 
 
 def test_same_resume_can_be_uploaded_again_after_archiving(harness, monkeypatch):

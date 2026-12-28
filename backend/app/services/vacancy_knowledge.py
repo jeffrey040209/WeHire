@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
+from app.core.file_names import numbered
 from app.crud import jobs as job_store, library as library_store, vacancies as vacancy_store
 from app.models import (LibraryChunk, LibraryDocument, User, Vacancy, VacancyAssignment, VacancyKnowledgeDocument,
                         VacancyLifecycle)
@@ -160,16 +161,41 @@ def _commit(db):
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise KnowledgeError(409, "The Knowledge base changed at the same time; reload and try again") from None
+        raise KnowledgeError(409, "The Knowledge Base changed at the same time; reload and try again") from None
+
+
+def _identical(db, vacancy_id, data):
+    """The vacancy's Knowledge Base entry whose current file has exactly these bytes, with that file; else None.
+    Only files of the same size are read, and a vacancy holds at most MAX_ITEMS files."""
+    for row in _rows(db, vacancy_id):
+        version = _latest(db, row.document_id)
+        if version is not None and version.size_bytes == len(data) and library_store.content(db, version.id) == data:
+            return row, version
+    return None
 
 
 def upload(db, user_id, vacancy_id, name, data, kind, key):
-    """Store the file in the uploader's library (which queues its reading), then share it with the vacancy."""
+    """Store the file in the uploader's library (which queues its reading), then share it with the vacancy.
+
+    Like CV Upload: a file identical to one already in this Knowledge Base is not added or read again (the
+    answer names the file it matches), and a different file under a name already in use gets a number, so
+    both are kept and can be told apart."""
     vacancy = _vacancy(db, user_id, vacancy_id, write=True)
-    _room(db, vacancy.id)
+    # Library receipts hold keys of up to 128 characters, so the vacancy-scoped key is hashed.
+    library_key = "kb-" + hashlib.sha256(f"{vacancy.id}:{key}".encode()).hexdigest()
+    previous = library_store.receipt(db, user_id, library_key)
+    replayed = library_store.version(db, previous.version_id) if previous else None
+    if replayed is not None:
+        saved_as = replayed.original_filename  # a retried upload keeps the name it was given the first time
+    else:
+        same = _identical(db, vacancy.id, data)
+        if same is not None:
+            row, version = same
+            return {**listing(db, user_id, vacancy.id), "duplicate_of": {"id": row.id, "title": version.original_filename}}
+        _room(db, vacancy.id)
+        saved_as = numbered(name, [v.original_filename for row in _rows(db, vacancy.id) if (v := _latest(db, row.document_id))])
     try:
-        # Library receipts hold keys of up to 128 characters, so the vacancy-scoped key is hashed.
-        stored = library.upload(db, user_id, name, data, kind, "kb-" + hashlib.sha256(f"{vacancy.id}:{key}".encode()).hexdigest())
+        stored = library.upload(db, user_id, saved_as, data, kind, library_key)
     except library.LibraryError as error:
         raise KnowledgeError(error.status, error.detail) from None
     exists = db.scalar(select(VacancyKnowledgeDocument).where(VacancyKnowledgeDocument.vacancy_id == vacancy.id,
@@ -178,7 +204,7 @@ def upload(db, user_id, vacancy_id, name, data, kind, key):
         db.add(VacancyKnowledgeDocument(vacancy_id=vacancy.id, document_id=stored["id"], added_by=user_id))
         audit.record(db, "vacancy.knowledge_added", actor_id=user_id, vacancy_id=vacancy.id)
         _commit(db)
-    return listing(db, user_id, vacancy.id)
+    return {**listing(db, user_id, vacancy.id), "saved_as": saved_as}
 
 
 def remove(db, user_id, vacancy_id, item_id):

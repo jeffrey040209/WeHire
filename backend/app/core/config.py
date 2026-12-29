@@ -26,9 +26,6 @@ class Settings(BaseSettings):
     trusted_proxies: list[str] = Field(default_factory=list, max_length=20)
 
     bootstrap_token: SecretStr | None = None
-    # First HR administrator for scripts.seed_admin (from the secret manager); unused once an administrator exists.
-    seed_admin_email: str | None = None
-    seed_admin_password: SecretStr | None = None
 
     auth_cookie_secure: bool = True
     auth_session_seconds: int = Field(default=28800, ge=300, le=604800)

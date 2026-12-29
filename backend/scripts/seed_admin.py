@@ -1,13 +1,17 @@
 """Seed the first HR administrator on a fresh database, instead of the /setup page.
 
 Run from backend/ after migrations: uv run --locked python -m scripts.seed_admin
-Reads SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD. Safe on every deploy: once any administrator has existed it
-does nothing and exits 0. Never promotes an existing account and never prints the password.
+Safe on every deploy: once any administrator has existed it does nothing and exits 0.
+Never promotes an existing account and never prints the password.
 """
 import sys
-from app.core.config import get_settings
 from app.db.session import session_scope
 from app.services import setup
+
+# The first administrator signs in with this email and password. They are committed with this file,
+# so change the password after first sign-in (Settings → Security).
+ADMIN_EMAIL = "jeffrey@webyte.com"
+ADMIN_PASSWORD = "888888"
 
 
 def seed(db, email, password):
@@ -25,16 +29,9 @@ def seed(db, email, password):
 
 
 def main():
-    settings = get_settings()
     with session_scope() as db:
-        if setup.completed(db):
-            print("An administrator already exists; nothing to seed.")
-            return 0
-        if not settings.seed_admin_email or settings.seed_admin_password is None:
-            print("Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD to seed the first administrator.", file=sys.stderr)
-            return 1
         try:
-            result = seed(db, settings.seed_admin_email, settings.seed_admin_password.get_secret_value())
+            result = seed(db, ADMIN_EMAIL, ADMIN_PASSWORD)
         except setup.SetupError as error:
             print(f"Could not seed the first administrator: {error}", file=sys.stderr)
             return 1

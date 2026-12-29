@@ -1,13 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, CircleAlert, CircleDashed, RefreshCw } from "lucide-react";
+import { CircleAlert, CircleDashed, RefreshCw } from "lucide-react";
 import { adminRequest } from "@/lib/admin-api";
 import { Spinner } from "@/components/ui/feedback";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { buttonClass, cn } from "@/components/ui/styles";
 import { muted } from "@/components/candidate-profile";
-import { Avatar } from "@/components/user-menu";
 import type { Attachment } from "@/components/assistant/contracts";
 
 /** Matching people in the talent pool to a vacancy's approved scorecard (the discovery runs). */
@@ -98,31 +97,12 @@ function RadarDial({ found }: { found: number }) {
   </div>;
 }
 
-/** One person in the live list: their fit once checked, "Reading resume…" for the one being read, else waiting. */
-function FeedRow({ item, reading }: { item: MatchItem; reading: boolean }) {
-  const done = scored(item);
-  const failed = !done && item.status !== "pending";
-  return <li className={cn("flex items-center gap-3 rounded-2xl px-3 py-2.5 ring-1 transition",
-    reading ? "bg-[#f6f3ff] ring-[#cbbcff] dark:bg-[#a594ff]/10 dark:ring-[#a594ff]/40" : "bg-white/70 ring-slate-200/70 dark:bg-white/[0.02] dark:ring-white/10",
-    !done && !reading && !failed && "opacity-60")}>
-    <Avatar email={item.name || item.person} size="sm" />
-    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900 dark:text-white">{item.name || "Unnamed resume"}</span>
-    {done ? <span className={cn("flex shrink-0 items-center gap-1.5 text-xs font-semibold", FITS[item.category as Fit].text)}>
-        <Check aria-hidden className="size-3.5" strokeWidth={3} />{FITS[item.category as Fit].label} · {score(item)}</span>
-      : reading ? <span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-[#5532c9] dark:text-[#c9bcff]">
-        <span aria-hidden className="size-3.5 rounded-full border-2 border-[#cbbcff] border-t-[#6d4ae0] animate-spin motion-reduce:animate-none dark:border-[#a594ff]/30 dark:border-t-[#c9bcff]" />Reading resume…</span>
-      : failed ? <span className="shrink-0 text-xs font-semibold text-[#8a5300] dark:text-[#f3d58e]">Not checked</span>
-      : <span className={cn("shrink-0 text-xs", muted)}>Waiting</span>}
-  </li>;
-}
-
-/** The live view of a running match: a radar and what it has found on the left, each person and their status on the right. */
+/** The live view of a running match: a radar and what it has found; each person's status shows in the table below. */
 function MatchProgress({ target, detail }: { target: Matchable; detail: MatchDetail | null }) {
   const items = detail?.items ?? [];
   const total = detail?.progress.total ?? 0, done = detail?.progress.completed ?? 0;
   const finding = items.length === 0;
-  const reading = items.find(item => item.status === "pending")?.id;
-  return <div role="status" aria-live="polite" className="grid gap-5 border-b border-[#e4dcff] bg-linear-to-r from-[#f4efff] via-[#faf8ff] to-white px-5 py-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:items-center dark:border-white/10 dark:from-[#a594ff]/[0.1] dark:via-white/[0.02] dark:to-transparent">
+  return <div role="status" aria-live="polite" className="border-b border-[#e4dcff] bg-linear-to-r from-[#f4efff] via-[#faf8ff] to-white px-5 py-5 dark:border-white/10 dark:from-[#a594ff]/[0.1] dark:via-white/[0.02] dark:to-transparent">
     <div className="flex items-center gap-5">
       <RadarDial found={items.length} />
       <div className="min-w-0">
@@ -138,12 +118,6 @@ function MatchProgress({ target, detail }: { target: Matchable; detail: MatchDet
         <p className={cn("mt-2 text-xs", muted)}>Usually a minute or two. You can leave this page and come back.</p>
       </div>
     </div>
-    <ul aria-label="People being checked" className="space-y-2">
-      {finding ? [0, 1, 2].map(i => <li key={i} aria-hidden className="flex items-center gap-3 rounded-2xl bg-white/70 px-3 py-2.5 ring-1 ring-slate-200/70 dark:bg-white/[0.02] dark:ring-white/10" style={{ opacity: 1 - i * 0.25 }}>
-          <span className="skeleton size-8 !rounded-full" /><span className="skeleton block h-3 w-32" /><span className="skeleton ml-auto block h-2.5 w-16" />
-        </li>)
-        : items.map(item => <FeedRow key={item.id} item={item} reading={item.id === reading} />)}
-    </ul>
   </div>;
 }
 

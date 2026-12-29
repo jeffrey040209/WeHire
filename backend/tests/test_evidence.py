@@ -16,6 +16,8 @@ from app.schemas.evidence import Evidence, ExtractionOutput, ExtractionSnapshot,
 from app.services.document_parser import parse
 from app.services.document_processing import parse_original,render_page
 from app.services import evidence as service
+from app.models import Application
+from sqlalchemy.orm import Session
 from pypdf import PdfWriter, PdfReader
 from app.prompts.evidence_extraction import synthetic_example, system_prompt
 import logging
@@ -293,7 +295,7 @@ def test_only_external_applications_take_the_resume_name(monkeypatch):
     job=SimpleNamespace(application_id=7,requested_by_id=2,vacancy_id=3,id=11)
     def run(app,**result):
         monkeypatch.setattr(service.documents_store,"application",lambda db,i,lock=False:app)
-        service.label_external(None,job,SimpleNamespace(**{"candidate_name":"Alex Example","candidate_email":"alex@example.com",
+        service.label_external(SimpleNamespace(flush=lambda:None),job,SimpleNamespace(**{"candidate_name":"Alex Example","candidate_email":"alex@example.com",
             "candidate_phone":"+60 12-000 0000","superseded_at_completion":False,**result}))
         return app
     external=lambda:SimpleNamespace(id=7,candidate_user_id=None,external_name="Alex CV v3",external_email=None,external_phone=None)
@@ -307,6 +309,21 @@ def test_only_external_applications_take_the_resume_name(monkeypatch):
     assert app.external_name=="Alex CV v3" and app.external_email=="alex@example.com"
     assert len(events)==2
 
+
+def test_resume_name_survives_a_later_locked_read_of_the_application(harness,monkeypatch):
+    # Indexing the resume re-reads the application under lock (populate_existing) in the same transaction,
+    # and worker sessions do not autoflush, so the name and contact details must already be written.
+    h=harness
+    monkeypatch.setattr(service.audit,"record",lambda db,action,**kw:None)
+    upload=Application(candidate_user_id=None,vacancy_id=h.vacancies[0].id,external_name="Alex CV v3")
+    h.db.add(upload);h.db.commit()
+    job=SimpleNamespace(application_id=upload.id,requested_by_id=h.users["hr"].id,vacancy_id=upload.vacancy_id,id=11)
+    with Session(h.db.get_bind(),autoflush=False,expire_on_commit=False) as db:
+        service.label_external(db,job,SimpleNamespace(candidate_name="Alex Example",candidate_email="alex@example.com",
+            candidate_phone="+60 12-000 0000",superseded_at_completion=False))
+        again=service.documents_store.application(db,upload.id,lock=True)
+        assert (again.external_name,again.external_email,again.external_phone)==("Alex Example","alex@example.com","+60 12-000 0000")
+        db.commit()
 
 def test_one_misquoted_fact_is_dropped_not_the_whole_resume(caplog):
     caplog.set_level(logging.INFO)

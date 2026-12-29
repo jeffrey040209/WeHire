@@ -196,6 +196,9 @@ def label_external(db,job,result):
     changes={k:v for k,v in found.items() if v and getattr(application,k)!=v}
     if changes:
         documents_store.label_external(application,**changes)
+        # Sessions run with autoflush off, and indexing the resume next re-reads this row under lock, which
+        # would discard an unwritten change: write the name and contact details now.
+        db.flush()
         audit.record(db,"external.name_from_resume",actor_id=job.requested_by_id,vacancy_id=job.vacancy_id,
             application_id=application.id,job_id=job.id)
 

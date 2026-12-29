@@ -2055,6 +2055,19 @@ PY
    Setup is also permanently closed by database state and administrator history,
    including archived memberships, so deleting accounts cannot reopen it.
 
+**Seed instead of `/setup` (staging and production).** Leave `BOOTSTRAP_TOKEN` empty, inject
+`SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from the secret manager, and run after migrations:
+
+```bash
+uv run --locked alembic upgrade head
+uv run --locked python -m scripts.seed_admin
+```
+
+It applies the same rules as `/setup` (shared code in `app/services/setup.py`): one HR administrator,
+never promoting an existing account. It is safe to run on every deploy: once any administrator has existed
+it prints "nothing to seed" and exits 0. It exits 1 with a reason if the variables are missing or invalid.
+Change the password after first sign-in (Settings → Security), then remove both variables.
+
 The setup key is server-side only: never use a `NEXT_PUBLIC_` prefix, place it in a
 URL, commit it, or share a populated Postman export. The setup endpoint requires
 an exact trusted Origin, is rate-limited, and uses a locked singleton row to

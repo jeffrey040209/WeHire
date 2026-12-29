@@ -19,7 +19,8 @@ from app.main import app
 from app.models import Administrator, AdminSetup, Application, User, UserRole, VacancyAssignment, ProcessingJob
 from app.crud import application_overview
 from app.models.drafting import InterviewQuestionSet
-from app.services import vacancies as vacancy_service
+from app.services import setup as setup_service, vacancies as vacancy_service
+from scripts.seed_admin import seed
 
 SETUP_TOKEN = "synthetic-private-bootstrap-key-for-tests-only"
 
@@ -278,6 +279,34 @@ def test_setup_is_disabled_without_private_key_and_does_not_promote_existing_use
     assert response.status_code==409
     assert h.db.scalar(select(Administrator)) is None
     assert h.client.get("/setup/status").json()["enabled"] is True
+
+
+def test_seed_creates_the_first_admin_once_and_is_safe_to_rerun(harness, monkeypatch):
+    h = harness
+    prepare_state(h, monkeypatch)
+    assert seed(h.db, "Seeded-Admin@Example.com", PASSWORD) == "created"
+    user = h.db.scalar(select(User).where(User.email == "seeded-admin@example.com"))
+    assert h.db.scalar(select(Administrator).where(Administrator.user_id == user.id)) is not None
+    signed_in = h.client.post("/auth/login", headers={"Origin": ORIGIN}, json={"email": "seeded-admin@example.com", "password": PASSWORD})
+    assert signed_in.status_code == 200 and "hr" in signed_in.json()["roles"] and signed_in.json()["is_admin"]
+    # Every later deploy runs it again: nothing changes, and /setup is closed.
+    assert seed(h.db, "another-admin@example.com", PASSWORD) == "skipped"
+    assert h.db.scalar(select(User).where(User.email == "another-admin@example.com")) is None
+    assert h.client.get("/setup/status").json() == {"enabled": False, "completed": True}
+
+
+def test_seed_refuses_bad_input_and_never_promotes_an_existing_account(harness, monkeypatch):
+    h = harness
+    with pytest.raises(setup_service.SetupError) as error:
+        seed(h.db, "first-admin@example.com", PASSWORD)
+    assert error.value.status == 503  # migrations have not created the setup row
+    prepare_state(h, monkeypatch)
+    for email, password, status in [("not-an-email", PASSWORD, 422), ("first-admin@example.com", "short", 422),
+            ("hr@example.com", PASSWORD, 409)]:
+        with pytest.raises(setup_service.SetupError) as error:
+            seed(h.db, email, password)
+        assert error.value.status == status
+    assert h.db.scalar(select(Administrator)) is None
 
 
 def test_display_datetime_uses_requested_seconds_format_and_malaysia_timezone():

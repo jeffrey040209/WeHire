@@ -97,6 +97,8 @@ services:
       APP_NAME: ${APP_NAME:-WeHire API}
       CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:3012"]}'
       BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:-}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
       # The Next.js /api rewrite is the only trusted proxy; its forwarded client IP feeds rate limits.
       TRUSTED_PROXIES: '${TRUSTED_PROXIES:-["frontend"]}'

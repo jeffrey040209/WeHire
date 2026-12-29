@@ -1522,8 +1522,29 @@ Backend readiness checks call `/health` without querying PostgreSQL. Frontend
 readiness checks load `/sign-in`. A healthy container does not mean the schema
 has been migrated. After migration, open <http://localhost:3012>; API docs are at
 <http://localhost:8012/docs>. Use the existing administrator setup/account flow.
-These are development images, not production deployment images. Step 6 adds the worker
+Compose builds the `dev` stage of each Dockerfile (source mounted, auto-reload). Step 6 adds the worker
 using the backend image; no AI service or broker is added.
+
+**Production images (staging and production).** Each Dockerfile also has a `prod` stage: code copied
+in, no reload or test tools, non-root user, built-in health check. Build once per release and use the
+same images in staging and production; only the environment settings differ.
+
+```bash
+docker build --target prod -t wehire-backend backend      # API (default command) and worker
+docker build --target prod -t wehire-frontend frontend    # next build, served by the standalone server
+docker build -t wehire-model-service model_service        # Qwen embedding and reranking (see its README)
+```
+
+| Service | Image | Command | Health |
+|---|---|---|---|
+| API | wehire-backend | default (uvicorn on 8012; `WEB_CONCURRENCY` for more processes) | built in (`/health`) |
+| Worker | wehire-backend | `python -m app.workers.process_jobs` | `python -m app.workers.healthcheck` |
+| Migrations, then first admin | wehire-backend | `alembic upgrade head`, then `python -m scripts.seed_admin` | one-off |
+| Web | wehire-frontend | default (port 3012) | built in (`/sign-in`) |
+
+The web image forwards `/api` to `http://backend:8012`, fixed at build time; pass
+`--build-arg INTERNAL_API_URL=…` if the API has another address on the private network. Assessment
+links use the site's own address unless `--build-arg NEXT_PUBLIC_ASSESSMENT_ORIGIN=…` is set.
 
 ### Container networking and configuration
 

@@ -8,6 +8,8 @@ import { resolve } from "node:path";
 loadEnvConfig(resolve(__dirname, ".."), process.env.NODE_ENV === "development", console, true);
 
 const nextConfig: NextConfig = {
+  // `next build` emits a self-contained server (.next/standalone) for the production image; dev is unaffected.
+  output: "standalone",
   // Loopback browsers may use either hostname when the dev server binds inside Docker;
   // trycloudflare.com covers sharing the dev server through a Cloudflare quick tunnel.
   allowedDevOrigins: ["localhost", "127.0.0.1", "*.trycloudflare.com", "reseller-dispersed-swell.ngrok-free.dev"],

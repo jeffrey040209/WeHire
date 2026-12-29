@@ -91,6 +91,7 @@ services:
     image: &backend-image ${COMPOSE_PROJECT_NAME:-wehire}-backend:dev
     build:
       context: ./backend
+      target: dev
     init: true
     environment:
       <<: *workflow-environment
@@ -151,6 +152,7 @@ services:
   frontend:
     build:
       context: ./frontend
+      target: dev
     init: true
     environment:
       # Only public browser configuration and the server-only API address are forwarded.

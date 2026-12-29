@@ -12,19 +12,21 @@ import { TodayStamp } from "@/components/ui/today-stamp";
  */
 export function StaffFrame({ className, stamp = "row", children }: {
   className?: string;
-  /** "inline": the date and bell sit on the page title's line; "row": above the page. */
-  stamp?: "inline" | "row"; children: ReactNode;
+  /** Use false when the page places StaffDateAndBell in its own header. */
+  stamp?: "inline" | "row" | false; children: ReactNode;
 }) {
   return <PageEnter><div className={cn("min-w-0", className)}>
     {stamp === "inline"
-      ? <div className="relative hidden lg:block print:hidden"><div className="absolute inset-x-0 top-0 z-30 mx-auto flex max-w-[120rem] justify-end px-10 pt-8">{dateAndBell}</div></div>
-      : <div className="hidden justify-end px-10 pt-5 lg:flex print:hidden">{dateAndBell}</div>}
+      ? <div className="relative hidden lg:block print:hidden"><div className="absolute inset-x-0 top-0 z-30 mx-auto flex max-w-[120rem] justify-end px-10 pt-8"><StaffDateAndBell /></div></div>
+      : stamp === "row" && <div className="hidden justify-end px-10 pt-5 lg:flex print:hidden"><StaffDateAndBell /></div>}
     {children}
   </div></PageEnter>;
 }
 
-const dateAndBell = <div className="flex h-10 items-center gap-4">
-  <TodayStamp clock="always" />
-  <span aria-hidden className="h-7 w-px bg-slate-200 dark:bg-white/10" />
-  <NotificationBell />
-</div>;
+export function StaffDateAndBell() {
+  return <div className="flex h-10 items-center gap-4">
+    <TodayStamp clock="always" />
+    <span aria-hidden className="h-7 w-px bg-slate-200 dark:bg-white/10" />
+    <NotificationBell />
+  </div>;
+}

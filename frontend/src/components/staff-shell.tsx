@@ -97,7 +97,9 @@ export function StaffShell({ account, mobileAccount, children }: { account: Reac
         </div>
         {tabs(true)}
       </header>
-      <RoundContext.Provider value={round}>{children}</RoundContext.Provider>
+      <div className="pt-3 lg:pt-4 print:pt-0">
+        <RoundContext.Provider value={round}>{children}</RoundContext.Provider>
+      </div>
     </div>
   </div>;
 }

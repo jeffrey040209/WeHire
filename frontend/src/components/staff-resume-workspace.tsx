@@ -2,7 +2,7 @@
 import { ReviewQueue } from "@/components/review-queue";
 import { useEffect, useRef, useState } from "react";
 import { Archive, ChevronDown, Lock, RefreshCw, ShieldCheck } from "lucide-react";
-import { StaffFrame } from "@/components/staff-frame";
+import { StaffDateAndBell, StaffFrame } from "@/components/staff-frame";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
 import { evidenceRequest as request } from "@/lib/resume-evidence";
@@ -53,19 +53,21 @@ export function StaffResumeWorkspace({ initialVacancy, initialApplication = null
     setSearchParams({ vacancy_id: value, application_id: null, recommendation: null, decision: null, level: null, below: null, q: null });
   }
   function reload() { setRefresh(value => value + 1); }
-  return <StaffFrame stamp="inline">
+  return <StaffFrame stamp={false}>
     <main id="main" className="mx-auto w-full max-w-[120rem] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
-      {/* Compact header: the page title, with the vacancy picker and refresh beside it (clear of the date and bell). */}
-      <div className="flex flex-wrap items-end justify-between gap-4 lg:pr-[23rem]">
+      <div className="grid items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,1fr)_auto] 2xl:grid-cols-[minmax(0,1fr)_auto_auto]">
         <div className="min-w-0">
           <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-[2.1rem]">Applications</h1>
           <p className="mt-1.5 text-[0.95rem] text-slate-500">Review screening evidence and recommendations, then record a human decision.</p>
         </div>
-        <div className="flex w-full items-center gap-2 sm:w-auto">
+        <div className="hidden lg:col-start-2 lg:row-start-1 lg:block 2xl:col-start-3 2xl:self-center print:hidden">
+          <StaffDateAndBell />
+        </div>
+        <div className="flex w-full max-w-full items-center gap-2 sm:w-[27.25rem] lg:col-span-2 lg:justify-self-end 2xl:col-span-1 2xl:col-start-2 2xl:row-start-1 2xl:self-center">
           <label htmlFor="review-vacancy" className="sr-only">Vacancy</label>
           {/* One pill field: the picker, then the External badge and chevron beside it, so a long title fades out before the badge. */}
           <div onClick={event => { if (!(event.target as HTMLElement).closest("select")) picker.current?.showPicker?.(); }}
-            className={cn(inputClass, "flex h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 px-0 pr-3.5 focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-100 sm:w-96 sm:flex-none")}>
+            className={cn(inputClass, "flex h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 px-0 pr-3.5 focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-100")}>
             <select ref={picker} id="review-vacancy" value={vacancy ?? ""} disabled={!vacancies.length}
               title={chosen?.is_external ? `${chosen.title} · External screening` : chosen?.title}
               onChange={event => changeVacancy(Number(event.target.value))}

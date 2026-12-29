@@ -85,7 +85,7 @@ export function PipelineView() {
   }
 
   return <div className="mt-6">
-    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
       <label className="relative min-w-0 flex-1 sm:max-w-md">
         <span className="sr-only">Search candidates</span>
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-slate-400" />

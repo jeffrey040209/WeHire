@@ -238,10 +238,9 @@ export function CandidatesDirectory({ scope = "staff" }: { scope?: CandidateScop
             </tr>)}
           </tbody>
         </table>
-        {shown.length === 0 && (!target || !matches.loading) && <p className={cn("px-5 py-10 text-center text-sm", muted)}>{
+        {shown.length === 0 && (!target || !(matches.loading || matches.running || matches.refreshing)) && <p className={cn("px-5 py-10 text-center text-sm", muted)}>{
           !target ? "No one matches. Try another name, skill or vacancy."
             : !matches.detail ? (pool === 0 ? NOT_READY : `Find matches to see who in your talent pool fits ${target.title}.`)
-            : matches.running ? "Reading resumes for the closest people…"
             : matches.detail.items.length === 0 ? (pool === 0 ? NOT_READY : `No one in your talent pool is close enough to ${target.title}. People already in ${target.title} are left out.`)
             : "No match fits these filters. Try another fit, name or vacancy."}</p>}
       </div>}

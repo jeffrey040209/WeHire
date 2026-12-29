@@ -46,3 +46,9 @@ export function GmailMark({ className, bare = false }: { className?: string; bar
     </g>
   </svg>;
 }
+
+/** Google Calendar's "31" tile (its own colours), for calendar permissions and events. */
+export function GoogleCalendarMark({ className }: { className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img aria-hidden data-button-icon src="/brand/google-calendar.png" alt="" width={16} height={16} className={cn("size-4 shrink-0", className)} />;
+}

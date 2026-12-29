@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { CircleAlert, CircleDashed, RefreshCw } from "lucide-react";
+import { Check, CircleAlert, CircleDashed, RefreshCw } from "lucide-react";
 import { adminRequest } from "@/lib/admin-api";
 import { Spinner } from "@/components/ui/feedback";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { buttonClass, cn } from "@/components/ui/styles";
 import { muted } from "@/components/candidate-profile";
+import { Avatar } from "@/components/user-menu";
 import type { Attachment } from "@/components/assistant/contracts";
 
 /** Matching people in the talent pool to a vacancy's approved scorecard (the discovery runs). */
@@ -24,11 +25,13 @@ export type MatchItem = {
 /** pool: people a search can find now (read and indexed resumes); 0 means none are ready to match. */
 export type MatchDetail = MatchRun & { items: MatchItem[]; progress: { total: number; completed: number }; pool: number };
 
-export const FITS: Record<Fit, { label: string; pill: string; bar: string }> = {
-  strong_potential: { label: "Strong potential", pill: "bg-[#e3f6ec] text-[#146c47] ring-[#b6e5cd] dark:bg-[#123828] dark:text-[#8be3b6] dark:ring-[#1f5a40]", bar: "bg-[#1e9a63]" },
-  potential_fit: { label: "Potential fit", pill: "bg-[#efeaff] text-[#5532c9] ring-[#d9cffb] dark:bg-[#2c2350] dark:text-[#c9bcff] dark:ring-[#4a3c80]", bar: "bg-[#6d4ae0]" },
-  limited_fit: { label: "Limited fit", pill: "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-[#2a2338] dark:text-[#a99fc0] dark:ring-[#3a3150]", bar: "bg-slate-400" },
+export const FITS: Record<Fit, { label: string; text: string; stroke: string; bar: string }> = {
+  strong_potential: { label: "Strong potential", text: "text-[#146c47] dark:text-[#8be3b6]", stroke: "stroke-[#1e9a63] dark:stroke-[#4cc98f]", bar: "bg-[#1e9a63]" },
+  potential_fit: { label: "Potential fit", text: "text-[#5532c9] dark:text-[#c9bcff]", stroke: "stroke-[#6d4ae0] dark:stroke-[#a594ff]", bar: "bg-[#6d4ae0]" },
+  limited_fit: { label: "Limited fit", text: "text-slate-600 dark:text-[#a99fc0]", stroke: "stroke-slate-400 dark:stroke-[#8f88a0]", bar: "bg-slate-400" },
 };
+const RING_RADIUS = 15;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 const pillBase = "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset";
 
 export const matchApi = {
@@ -44,12 +47,104 @@ export const scored = (item: MatchItem) => item.status === "succeeded" && !item.
 
 export function FitPill({ item }: { item: MatchItem }) {
   if (scored(item)) {
+    // A ring filled to the score, with the score inside and the fit beside it.
     const style = FITS[item.category as Fit];
-    return <span className={cn(pillBase, style.pill)}>{style.label}<span className="tabular-nums opacity-80">{score(item)}</span></span>;
+    const value = Math.max(0, Math.min(100, Number(score(item)) || 0));
+    return <span role="img" aria-label={`${style.label}, ${score(item)} out of 100`} className="inline-flex items-center gap-2.5 whitespace-nowrap">
+      <span aria-hidden className="relative grid size-10 shrink-0 place-items-center">
+        <svg viewBox="0 0 40 40" className="absolute inset-0 -rotate-90">
+          <circle cx="20" cy="20" r={RING_RADIUS} fill="none" strokeWidth="3.5" className="stroke-slate-200 dark:stroke-white/10" />
+          <circle cx="20" cy="20" r={RING_RADIUS} fill="none" strokeWidth="3.5" strokeLinecap="round" className={style.stroke}
+            strokeDasharray={`${RING_LENGTH * value / 100} ${RING_LENGTH}`} />
+        </svg>
+        <span className="text-[13px] font-bold tabular-nums text-slate-900 dark:text-white">{score(item)}</span>
+      </span>
+      <span aria-hidden className={cn("text-[13px] font-semibold", style.text)}>{style.label}</span>
+    </span>;
   }
-  if (item.status === "pending") return <span className={cn(pillBase, "bg-white text-slate-500 ring-slate-200 dark:bg-transparent dark:text-[#a99fc0] dark:ring-white/10")}><Spinner className="size-3" />Checking</span>;
+  if (item.status === "pending") return <CheckingRing />;
   return <span title={item.stale ? "The resume changed after this match was made" : item.failure_reason ?? undefined}
     className={cn(pillBase, "bg-[#fff8e6] text-[#7a4a00] ring-[#f1dca6] dark:bg-[#33270f] dark:text-[#f3d58e] dark:ring-[#5a4518]")}>{item.stale ? "Resume changed" : "Not checked"}</span>;
+}
+
+/** A resume still being read: a spinning arc where the score ring will be, so the row lines up with scored ones. */
+export function CheckingRing({ label = "Checking resume…" }: { label?: string }) {
+  return <span role="status" className="inline-flex items-center gap-2.5 whitespace-nowrap">
+    <span aria-hidden className="relative grid size-10 shrink-0 place-items-center">
+      <svg viewBox="0 0 40 40" className="absolute inset-0">
+        <circle cx="20" cy="20" r={RING_RADIUS} fill="none" strokeWidth="3.5" className="stroke-[#ece6ff] dark:stroke-white/10" />
+        <circle cx="20" cy="20" r={RING_RADIUS} fill="none" strokeWidth="3.5" strokeLinecap="round" strokeDasharray={`${RING_LENGTH * 0.28} ${RING_LENGTH}`}
+          className="origin-center animate-spin stroke-[#7b5cf0] [animation-duration:1.1s] motion-reduce:animate-none dark:stroke-[#a594ff]" />
+      </svg>
+      <span className="size-1.5 rounded-full bg-[#7b5cf0] animate-[soft-blink_1.4s_ease-in-out_infinite] motion-reduce:animate-none dark:bg-[#a594ff]" />
+    </span>
+    <span className="text-[13px] font-semibold text-[#5532c9] dark:text-[#c9bcff]">{label}</span>
+  </span>;
+}
+
+/** Where people found so far show on the radar, as blips. */
+const BLIPS = [["22%", "30%"], ["60%", "22%"], ["50%", "70%"], ["28%", "64%"], ["70%", "52%"]];
+
+/** The radar: a sweeping beam over rings, with a blip for each person found (three faint ones while it is still searching). */
+function RadarDial({ found }: { found: number }) {
+  const blips = found ? BLIPS.slice(0, Math.min(found, BLIPS.length)) : BLIPS.slice(0, 3);
+  return <div aria-hidden className="relative size-28 shrink-0 rounded-full bg-[#ece6ff] ring-1 ring-[#d9cffb] dark:bg-[#a594ff]/10 dark:ring-[#a594ff]/25">
+    {[0.33, 0.66].map(ring => <span key={ring} className="absolute rounded-full ring-1 ring-[#cbbcff] dark:ring-[#a594ff]/25" style={{ inset: `${ring * 50}%` }} />)}
+    <span className="absolute inset-0 rounded-full animate-[rim-spin_2.6s_linear_infinite] motion-reduce:animate-none"
+      style={{ background: "conic-gradient(from var(--rim-angle), transparent 0deg 300deg, rgb(123 92 240 / 0.55) 360deg)" }} />
+    {blips.map(([top, left], i) => <span key={top + left} className={cn("absolute size-2.5 rounded-full bg-[#6d4ae0] shadow-[0_0_0_4px_rgb(109_74_224/0.18)] dark:bg-[#c9bcff]",
+      "animate-[soft-blink_2.6s_ease-in-out_infinite] motion-reduce:animate-none", !found && "opacity-40")} style={{ top, left, animationDelay: `${i * 0.5}s` }} />)}
+    <span className="absolute inset-[44%] rounded-full bg-[#6d4ae0] dark:bg-[#c9bcff]" />
+  </div>;
+}
+
+/** One person in the live list: their fit once checked, "Reading resume…" for the one being read, else waiting. */
+function FeedRow({ item, reading }: { item: MatchItem; reading: boolean }) {
+  const done = scored(item);
+  const failed = !done && item.status !== "pending";
+  return <li className={cn("flex items-center gap-3 rounded-2xl px-3 py-2.5 ring-1 transition",
+    reading ? "bg-[#f6f3ff] ring-[#cbbcff] dark:bg-[#a594ff]/10 dark:ring-[#a594ff]/40" : "bg-white/70 ring-slate-200/70 dark:bg-white/[0.02] dark:ring-white/10",
+    !done && !reading && !failed && "opacity-60")}>
+    <Avatar email={item.name || item.person} size="sm" />
+    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900 dark:text-white">{item.name || "Unnamed resume"}</span>
+    {done ? <span className={cn("flex shrink-0 items-center gap-1.5 text-xs font-semibold", FITS[item.category as Fit].text)}>
+        <Check aria-hidden className="size-3.5" strokeWidth={3} />{FITS[item.category as Fit].label} · {score(item)}</span>
+      : reading ? <span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-[#5532c9] dark:text-[#c9bcff]">
+        <span aria-hidden className="size-3.5 rounded-full border-2 border-[#cbbcff] border-t-[#6d4ae0] animate-spin motion-reduce:animate-none dark:border-[#a594ff]/30 dark:border-t-[#c9bcff]" />Reading resume…</span>
+      : failed ? <span className="shrink-0 text-xs font-semibold text-[#8a5300] dark:text-[#f3d58e]">Not checked</span>
+      : <span className={cn("shrink-0 text-xs", muted)}>Waiting</span>}
+  </li>;
+}
+
+/** The live view of a running match: a radar and what it has found on the left, each person and their status on the right. */
+function MatchProgress({ target, detail }: { target: Matchable; detail: MatchDetail | null }) {
+  const items = detail?.items ?? [];
+  const total = detail?.progress.total ?? 0, done = detail?.progress.completed ?? 0;
+  const finding = items.length === 0;
+  const reading = items.find(item => item.status === "pending")?.id;
+  return <div role="status" aria-live="polite" className="grid gap-5 border-b border-[#e4dcff] bg-linear-to-r from-[#f4efff] via-[#faf8ff] to-white px-5 py-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:items-center dark:border-white/10 dark:from-[#a594ff]/[0.1] dark:via-white/[0.02] dark:to-transparent">
+    <div className="flex items-center gap-5">
+      <RadarDial found={items.length} />
+      <div className="min-w-0">
+        <p className="flex items-center gap-2 text-[12px] font-semibold text-[#5532c9] dark:text-[#c9bcff]">
+          <span aria-hidden className="size-2 rounded-full bg-[#1e9a63] animate-[soft-blink_1.4s_ease-in-out_infinite] motion-reduce:animate-none" />Scanning your talent pool</p>
+        <p className="mt-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-white">Looking for people who fit {target.title}</p>
+        <p className={cn("mt-1 text-sm", muted)}>{finding ? "Searching past applicants and uploaded resumes for the closest people…"
+          : `${total || items.length} close ${(total || items.length) === 1 ? "resume" : "resumes"} found · ${done} of ${total || items.length} checked against the v${target.version} scorecard`}</p>
+        <div aria-hidden className="relative mt-3 h-1.5 max-w-md overflow-hidden rounded-full bg-[#e4dcff] dark:bg-white/10">
+          {finding || !total ? <span className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-linear-to-r from-transparent via-[#7b5cf0] to-transparent animate-[sheen_1.6s_ease-in-out_infinite] motion-reduce:animate-none motion-reduce:w-full motion-reduce:opacity-40 dark:via-[#a594ff]" />
+            : <span className="block h-full rounded-full bg-[#6d4ae0] transition-[width] duration-700 ease-out dark:bg-[#a594ff]" style={{ width: `${Math.max(6, (done / total) * 100)}%` }} />}
+        </div>
+        <p className={cn("mt-2 text-xs", muted)}>Usually a minute or two. You can leave this page and come back.</p>
+      </div>
+    </div>
+    <ul aria-label="People being checked" className="space-y-2">
+      {finding ? [0, 1, 2].map(i => <li key={i} aria-hidden className="flex items-center gap-3 rounded-2xl bg-white/70 px-3 py-2.5 ring-1 ring-slate-200/70 dark:bg-white/[0.02] dark:ring-white/10" style={{ opacity: 1 - i * 0.25 }}>
+          <span className="skeleton size-8 !rounded-full" /><span className="skeleton block h-3 w-32" /><span className="skeleton ml-auto block h-2.5 w-16" />
+        </li>)
+        : items.map(item => <FeedRow key={item.id} item={item} reading={item.id === reading} />)}
+    </ul>
+  </div>;
 }
 
 /** The newest match run of the vacancy's approved scorecard, polled while it runs. Runs are shared by the vacancy's staff. */
@@ -108,18 +203,19 @@ export function MatchBar({ target, matches, fit, onFit, counts, total, pool }: {
   const { detail, running, loading, error, refresh, refreshing } = matches;
   const busy = running || refreshing;
   const button = <button type="button" disabled={busy || loading} onClick={() => void refresh()} className={buttonClass({ variant: detail ? "secondary" : "primary", size: "sm" })}>
-    <RefreshCw data-button-icon aria-hidden className={cn(refreshing && "animate-spin motion-reduce:animate-none")} />{detail ? "Refresh matches" : "Find matches"}</button>;
+    <RefreshCw data-button-icon aria-hidden className={cn(busy && "animate-spin motion-reduce:animate-none")} />{busy ? "Matching…" : detail ? "Refresh matches" : "Find matches"}</button>;
   let status: ReactNode;
   if (loading) status = <span className={cn("flex items-center gap-2", muted)}><Spinner className="size-3.5" />Loading matches…</span>;
   else if (error) status = <span className="text-red-700 dark:text-red-300">{error}</span>;
   else if (!detail && pool === 0) status = <span className={muted}>None of your resumes are ready to match yet.</span>;
   else if (!detail) status = <span className={muted}>No one has been matched to {target.title} yet. Matching reads the resumes in your talent pool, so it takes a minute or two.</span>;
-  else if (running) status = <span className={cn("flex items-center gap-2", muted)}><Spinner className="size-3.5" />Matching to the {target.title} scorecard… {detail.progress.completed} of {detail.progress.total || "–"} checked</span>;
+  else if (running) status = <span className={muted}>Started {stamp(detail.created_at)}</span>;
   else if (detail.status === "failed") status = <span className="text-[#8a5300] dark:text-[#f3d58e]">Matching stopped: {detail.failure_reason ?? "please try again."}</span>;
   else status = detail.stale
     ? <span className="text-[#8a5300] dark:text-[#f3d58e]">Matched to an older {target.title} scorecard on {stamp(detail.created_at)}. Refresh to use the approved one.</span>
     : <span className={muted}>Matched to the approved {target.title} scorecard (v{target.version}) on {stamp(detail.created_at)}</span>;
-  return <div className="flex flex-col gap-3 border-b border-slate-200/80 bg-[#faf8ff] px-5 py-3.5 lg:flex-row lg:items-center lg:justify-between dark:border-white/10 dark:bg-white/[0.02]">
+  return <>
+    <div className="flex flex-col gap-3 border-b border-slate-200/80 bg-[#faf8ff] px-5 py-3.5 lg:flex-row lg:items-center lg:justify-between dark:border-white/10 dark:bg-white/[0.02]">
     {detail && detail.items.length > 0 ? <div role="group" aria-label="Filter by fit" className="flex shrink-0 flex-wrap gap-1.5">
       {(["all", "strong_potential", "potential_fit", "limited_fit"] as const).map(key => {
         const active = fit === key;
@@ -130,8 +226,10 @@ export function MatchBar({ target, matches, fit, onFit, counts, total, pool }: {
         </button>;
       })}
     </div> : <span />}
-    <div className="flex min-w-0 flex-wrap items-center gap-3 text-xs lg:flex-nowrap lg:justify-end lg:text-right">{status}<span className="shrink-0">{button}</span></div>
-  </div>;
+      <div className="flex min-w-0 flex-wrap items-center gap-3 text-xs lg:flex-nowrap lg:justify-end lg:text-right">{status}<span className="shrink-0">{button}</span></div>
+    </div>
+    {busy && <MatchProgress target={target} detail={running ? detail : null} />}
+  </>;
 }
 
 /** Why the person matches: the summary, each scorecard criterion with its rating, explanation and the resume's words. */

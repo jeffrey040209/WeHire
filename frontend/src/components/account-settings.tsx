@@ -6,7 +6,7 @@ import { Bell, Camera, Check, Download, KeyRound, Laptop, Link2, LogOut, Monitor
 import { Dialog, useConfirm } from "@/components/ui/dialog";
 import { Badge, Skeleton, Spinner } from "@/components/ui/feedback";
 import { FormMessage, PasswordField, TextField } from "@/components/ui/form";
-import { GoogleMark } from "@/components/ui/google-mark";
+import { GmailMark, GoogleCalendarMark, GoogleMark } from "@/components/ui/google-mark";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 import { useThemePreference } from "@/components/ui/theme-toggle";
 import { Avatar } from "@/components/user-menu";
@@ -343,8 +343,8 @@ function ConnectedSection({ flag }: { flag: string | null }) {
           {status === null && !error ? <Skeleton className="mt-3 h-4 w-56" />
             : status?.connected ? <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-medium text-slate-800 dark:text-white/90">{status.email}</span>
-                <Badge tone={status.gmail ? "brand" : "warning"}>{status.gmail ? "Gmail allowed" : "Gmail not allowed"}</Badge>
-                <Badge tone={status.calendar ? "brand" : "warning"}>{status.calendar ? "Calendar allowed" : "Calendar not allowed"}</Badge>
+                <Badge tone={status.gmail ? "brand" : "warning"} className="py-1 pl-2"><GmailMark bare className="size-3.5" />{status.gmail ? "Gmail allowed" : "Gmail not allowed"}</Badge>
+                <Badge tone={status.calendar ? "brand" : "warning"} className="py-1 pl-2"><GoogleCalendarMark className="size-3.5 rounded-[3px]" />{status.calendar ? "Calendar allowed" : "Calendar not allowed"}</Badge>
               </div>
             : status && !status.configured ? <p className={cn("mt-3 text-sm", muted)}>Google isn&apos;t set up for WeHire yet. Ask your administrator to add the Google sign-in settings.</p>
             : null}

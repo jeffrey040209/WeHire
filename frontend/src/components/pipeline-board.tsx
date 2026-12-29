@@ -33,7 +33,7 @@ const pill = "inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.
 const quiet = "bg-slate-100 text-slate-600 dark:bg-white/[0.07] dark:text-[#cfc7d6]";
 
 function ScoreBar({ score }: { score: number }) {
-  return <span className="flex items-center gap-2" title={`Screening score ${score} / 100`}>
+  return <span className="flex shrink-0 items-center gap-2" title={`Screening score ${score} / 100`}>
     <span className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10"><span className="block h-full rounded-full bg-[#6d4ae0] dark:bg-[#a594ff]" style={{ width: `${Math.max(0, Math.min(100, score))}%` }} /></span>
     <span className="text-xs font-semibold tabular-nums text-slate-800 dark:text-[#ece8f3]">{score}</span>
   </span>;
@@ -59,7 +59,7 @@ function CardBody({ card, menu }: { card: PipelineCard; menu?: ReactNode }) {
       {card.years != null && <span className={cn(pill, quiet)}>{yearsText(card.years)} yrs</span>}
       {card.tests.map(test => <span key={test} className={cn(pill, "bg-[#efeaff] text-[#5532c9] dark:bg-[#2c2350] dark:text-[#c9bcff]")}>{test} done</span>)}
     </div>}
-    {(card.score != null || right) && <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-white/[0.07]">
+    {(card.score != null || right) && <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-slate-100 pt-2.5 dark:border-white/[0.07]">
       {card.score != null ? <ScoreBar score={card.score} /> : <span className={cn("text-[11px]", muted)}>No score yet</span>}
       {right}
     </div>}

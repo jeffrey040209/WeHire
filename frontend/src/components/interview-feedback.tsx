@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Clock, Copy, Link2, Lock, Mail, Settings2 } from "lucide-react";
+import { CalendarPlus, CirclePause, CircleX, Clock, Copy, Handshake, Link2, Lock, Mail, Settings2 } from "lucide-react";
 import { OverallBar, ScoreSheet, missing, progress, showMissing, type SheetValue } from "@/components/feedback-sheet";
 import { CandidatePhoto } from "@/components/ui/candidate-photo";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
+import { InterviewDialog } from "@/components/interview-dialog";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { SheetMark } from "@/components/ui/form-mark";
-import { buttonClass, cn } from "@/components/ui/styles";
-import { LEAVE, feedbackApi, type FeedbackForm, type FeedbackView, type FormKind, type PanelMember } from "@/lib/interview-feedback";
-import type { GoogleStatus } from "@/lib/interviews";
+import { buttonClass, cn, textareaClass } from "@/components/ui/styles";
+import { DECISIONS, LEAVE, feedbackApi, type Decision, type FeedbackForm, type FeedbackView, type PanelMember } from "@/lib/interview-feedback";
+import { interviewApi, type GoogleStatus, type InterviewInput, type InterviewOverview } from "@/lib/interviews";
 import { useLeaveGuard } from "@/lib/use-leave-guard";
 import { levelLabel } from "@/lib/vacancies";
 
@@ -46,7 +47,6 @@ export function InterviewFeedback({ interviewId }: { interviewId: number }) {
   const [error, setError] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [sharing, setSharing] = useState<PanelMember | null>(null);
-  const [choosing, setChoosing] = useState(false);
   // Unsaved ratings on the open sheet: leaving the page, or switching interviewer or form, asks first.
   const [unsaved, setUnsaved] = useState(false);
   const [confirmLeave, leaveDialog] = useConfirm();
@@ -56,11 +56,22 @@ export function InterviewFeedback({ interviewId }: { interviewId: number }) {
   const load = useCallback(() => feedbackApi.get(interviewId).then(next => { setView(next); setError(""); },
     e => setError(message(e, "The feedback could not be loaded."))), [interviewId]);
   useEffect(() => { void load(); }, [load]);
+  // Every interview rates both parts: technical questions, then behavioural competencies. Set that form up as soon as
+  // both are ready, while nobody has saved feedback (this also moves an older one-part form over).
+  const settingUp = useRef(false);
+  const needsBoth = Boolean(view?.can_manage && view.can_change_form && view.choices && view.form?.kind !== "both"
+    && !view.choices.technical.reason && !view.choices.hr.reason);
+  useEffect(() => {
+    if (!needsBoth || settingUp.current) return;
+    settingUp.current = true;
+    feedbackApi.chooseForm(interviewId, "both").then(next => { setView(next); setError(""); },
+      e => setError(message(e, "The feedback form could not be set up."))).finally(() => { settingUp.current = false; });
+  }, [needsBoth, interviewId]);
 
   if (!view) return error ? <Alert className="mt-6">{error}</Alert>
     : <div className={cn("mt-8 flex items-center gap-2 text-sm", muted)}><Spinner />Loading the feedback…</div>;
 
-  const accept = (next: FeedbackView) => { setView(next); setError(""); setChoosing(false); };
+  const accept = (next: FeedbackView) => { setView(next); setError(""); };
   const form = view.form;
   const level = form?.level ?? view.choices?.level ?? "";
   const selectedKey = picked ?? (form ? view.me : null);
@@ -82,11 +93,11 @@ export function InterviewFeedback({ interviewId }: { interviewId: number }) {
     {error && <Alert>{error}</Alert>}
     {view.interview.status === "cancelled" && <Alert tone="info">This interview was cancelled, so there is no feedback to give.</Alert>}
 
-    {(!form || choosing) && view.choices && view.can_manage
-      ? <FormChooser view={view} interviewId={interviewId} onChosen={accept} onCancel={form ? () => setChoosing(false) : undefined} />
-      : !form && <Alert tone="info">The feedback form for this interview hasn&apos;t been chosen yet.</Alert>}
+    {!form && (view.choices && view.can_manage
+      ? needsBoth ? <div className={cn("flex items-center gap-2 text-sm", muted)}><Spinner />Setting up the feedback form…</div> : <FormSetup view={view} />
+      : <Alert tone="info">The feedback form for this interview isn&apos;t ready yet.</Alert>)}
 
-    {form && !choosing && <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    {form && <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-3">
         {!view.open && <Alert tone="info">Feedback opens when the interview starts: {view.opens_at}. You can look through the form now.</Alert>}
         {form.outdated && <Alert tone="info">This form uses the questions from when it was set up. The Question Bank has changed since, but saved ratings stay tied to the questions that were asked.</Alert>}
@@ -99,7 +110,10 @@ export function InterviewFeedback({ interviewId }: { interviewId: number }) {
         {view.hidden > 0 && <p className={cn("flex items-center gap-2 px-1 text-[13px]", muted)}><Lock aria-hidden className="size-3.5" />
           {view.hidden === 1 ? "1 other rating is" : `${view.hidden} other ratings are`} hidden until you submit yours, so your scores stay your own.</p>}
       </div>
-      <PanelCard view={view} selectedKey={selected?.key ?? null} onSelect={key => guarded(() => setPicked(key))} onShare={setSharing} onChangeForm={() => guarded(() => setChoosing(true))} />
+      <div className="space-y-4 lg:sticky lg:top-4">
+        <PanelCard view={view} selectedKey={selected?.key ?? null} onSelect={key => guarded(() => setPicked(key))} onShare={setSharing} />
+        <DecisionCard view={view} interviewId={interviewId} onChange={accept} />
+      </div>
     </div>}
 
     {sharing && <ShareDialog key={sharing.key} person={sharing} interviewId={interviewId} google={view.google}
@@ -108,13 +122,13 @@ export function InterviewFeedback({ interviewId }: { interviewId: number }) {
   </div>;
 }
 
-function PanelCard({ view, selectedKey, onSelect, onShare, onChangeForm }: {
-  view: FeedbackView; selectedKey: string | null; onSelect: (key: string) => void; onShare: (person: PanelMember) => void; onChangeForm: () => void;
+function PanelCard({ view, selectedKey, onSelect, onShare }: {
+  view: FeedbackView; selectedKey: string | null; onSelect: (key: string) => void; onShare: (person: PanelMember) => void;
 }) {
   const submitted = view.panel.filter(p => p.status === "submitted").length;
   const form = view.form as FeedbackForm;
   const kind = form.kind === "both" ? "Technical + Behavioural" : form.kind === "technical" ? "Technical questions" : "Behavioural";
-  return <aside className={cn(card, "p-4 lg:sticky lg:top-4")} aria-label="Interview panel">
+  return <aside className={cn(card, "p-4")} aria-label="Interview panel">
     <div className="flex items-center justify-between gap-2 px-1">
       <h2 className="text-[15px] font-semibold text-slate-900 dark:text-[#f4f1fa]">Panel</h2>
       <Badge tone="brand">{submitted} of {view.panel.length} in</Badge>
@@ -145,7 +159,6 @@ function PanelCard({ view, selectedKey, onSelect, onShare, onChangeForm }: {
     </ul>
     <div className={cn("mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#efeaf7] px-1 pt-3 text-xs dark:border-white/[0.07]", muted)}>
       <span>{kind}{form.level ? ` · ${levelLabel(form.level)}` : ""}</span>
-      {view.can_change_form && <button type="button" onClick={onChangeForm} className="font-semibold text-[#4c2fb8] hover:underline dark:text-[#d6ceff]">Change form</button>}
     </div>
   </aside>;
 }
@@ -205,64 +218,145 @@ function PersonSheet({ person, form, interviewId, onSaved, onError, onDirty }: {
   </section>;
 }
 
-const KIND_TEXT: Record<FormKind, { title: string; body: string }> = {
-  technical: { title: "Technical questions", body: "Rate the level's technical questions, with model answers and key points." },
-  hr: { title: "Behavioural", body: "Rate the vacancy's approved behavioural competencies." },
-  both: { title: "Both", body: "Technical questions first, then the behavioural competencies." },
+const VERDICT_TONE: Record<string, string> = {
+  "Strong yes": "bg-[#e3f6ec] text-[#146c47] dark:bg-[#123828] dark:text-[#8be3b6]", Yes: "bg-[#e3f6ec] text-[#146c47] dark:bg-[#123828] dark:text-[#8be3b6]",
+  Mixed: "bg-[#fff4e0] text-[#8a5300] dark:bg-[#33270f] dark:text-[#f3d58e]",
+  No: "bg-[#fdecec] text-[#a1302b] dark:bg-[#3a1715] dark:text-[#f3a29c]", "Strong no": "bg-[#fdecec] text-[#a1302b] dark:bg-[#3a1715] dark:text-[#f3a29c]",
 };
+const DECISION_ICON: Record<Decision, typeof CalendarPlus> = { next_round: CalendarPlus, offer: Handshake, hold: CirclePause, reject: CircleX };
+const DECISION_ACTION: Record<Decision, string> = { next_round: "Save and schedule", offer: "Save decision", hold: "Save decision", reject: "Reject candidate" };
 
-function FormChooser({ view, interviewId, onChosen, onCancel }: { view: FeedbackView; interviewId: number; onChosen: (view: FeedbackView) => void; onCancel?: () => void }) {
-  const choices = view.choices!;
-  const reason = (kind: FormKind) => kind === "both" ? choices.technical.reason ?? choices.hr.reason : choices[kind].reason;
-  const detail = (kind: FormKind) => {
-    const level = levelLabel(choices.level);
-    const technical = `${choices.technical.count} ${level ? `${level} ` : ""}question${choices.technical.count === 1 ? "" : "s"}`;
-    const hr = `${choices.hr.count} competenc${choices.hr.count === 1 ? "y" : "ies"}`;
-    return kind === "technical" ? technical : kind === "hr" ? hr : `${technical} and ${hr}`;
-  };
-  const current = view.form?.kind;
-  const [kind, setKind] = useState<FormKind | null>(() => {
-    const start = current ?? choices.suggested;
-    return start && !reason(start) ? start : null;
-  });
+/** A 1 to 4 average as four segments, the last one filled in part. Empty until someone has rated. */
+function ScoreMeter({ label, value }: { label: string; value: number | null }) {
+  return <div>
+    <div className="flex items-baseline justify-between text-[13px]">
+      <span className={muted}>{label}</span>
+      <span className="font-semibold tabular-nums text-slate-900 dark:text-[#f4f1fa]">{value == null ? "–" : <>{value.toFixed(1)}<span className={cn("font-normal", muted)}> / 4</span></>}</span>
+    </div>
+    <div className="mt-1.5 grid grid-cols-4 gap-1" aria-hidden>{[1, 2, 3, 4].map(n => {
+      const fill = value == null ? 0 : Math.max(0, Math.min(1, value - (n - 1)));
+      return <span key={n} className="h-1.5 overflow-hidden rounded-full bg-[#eeeaf7] dark:bg-white/10">
+        <span className="block h-full rounded-full bg-[#6d4ae0] dark:bg-[#a594ff]" style={{ width: `${fill * 100}%` }} /></span>;
+    })}</div>
+  </div>;
+}
+
+/** After the round: the panel's scores at a glance, then what happens next. Next round saves and opens the scheduling form. */
+function DecisionCard({ view, interviewId, onChange }: { view: FeedbackView; interviewId: number; onChange: (view: FeedbackView) => void }) {
+  const { summary, decision } = view;
+  const [editing, setEditing] = useState(false);
+  const [choice, setChoice] = useState<Decision | null>(null);
+  const [remark, setRemark] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // Nothing to rate yet (the interview was booked before the vacancy's Interview tab was set up): send HR there.
-  const none = (["technical", "hr", "both"] as FormKind[]).every(option => reason(option));
-  const missing = Boolean(choices.technical.reason || choices.hr.reason);
-  const setupHref = `/staff/vacancies?id=${view.interview.vacancy_id}&tab=interview`;
-  async function choose() {
-    if (!kind) return;
+  const [booking, setBooking] = useState<InterviewOverview | null>(null);
+  const [booked, setBooked] = useState("");
+  const [confirm, confirmDialog] = useConfirm();
+  const choosing = view.can_decide && (!decision || editing);
+  const waiting = view.panel.filter(p => !p.removed && p.status !== "submitted").map(p => p.is_me ? "you" : p.name);
+
+  function edit() { setChoice(decision?.decision ?? null); setRemark(decision?.remark ?? ""); setError(""); setEditing(true); }
+  async function save() {
+    if (!choice) return;
+    if (choice === "reject" && !await confirm({ title: `Reject ${view.candidate.name}?`, tone: "danger", confirmLabel: "Reject",
+      message: `This records a reject decision for ${view.role.title} under your name. The candidate is not notified.` })) return;
     setBusy(true); setError("");
-    try { onChosen(await feedbackApi.chooseForm(interviewId, kind)); }
-    catch (e) { setError(message(e, "The form could not be chosen.")); }
+    try {
+      onChange(await feedbackApi.decide(interviewId, choice, remark.trim()));
+      setEditing(false);
+      if (choice === "next_round") setBooking(await interviewApi.overview(view.candidate.application_id));
+    } catch (e) { setError(message(e, "The decision could not be saved.")); }
     finally { setBusy(false); }
   }
-  return <section className={cn(card, "p-5")} aria-labelledby="form-chooser">
-    <h2 id="form-chooser" className="text-[15px] font-semibold text-slate-900 dark:text-[#f4f1fa]">What should the interviewers rate?</h2>
-    <p className={cn("mt-1 max-w-2xl text-sm", muted)}>Every interviewer on this round rates the same list. You can change it until someone saves feedback.</p>
-    <div role="radiogroup" aria-labelledby="form-chooser" className="mt-4 grid gap-2.5 md:grid-cols-3">
-      {(["technical", "hr", "both"] as FormKind[]).map(option => {
-        const why = reason(option);
-        const on = kind === option;
-        return <button key={option} type="button" role="radio" aria-checked={on} disabled={Boolean(why)} onClick={() => setKind(option)}
-          className={cn("rounded-2xl border p-4 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:cursor-not-allowed",
-            on ? "border-[#5b3bd0] bg-[#f0ebff] shadow-[inset_0_0_0_1px_#5b3bd0] dark:border-[#a594ff] dark:bg-[#a594ff]/15 dark:shadow-[inset_0_0_0_1px_#a594ff]"
-              : "border-[#e7e1f3] bg-white hover:border-[#cfc6e4] disabled:opacity-60 dark:border-white/10 dark:bg-white/[0.03]")}>
-          <span className="flex items-center gap-2 text-[14px] font-semibold text-slate-900 dark:text-[#f4f1fa]">{KIND_TEXT[option].title}
-            {choices.suggested === option && !why && <Badge tone="brand">Suggested</Badge>}</span>
-          <span className={cn("mt-1 block text-[13px] leading-5", muted)}>{why ?? `${KIND_TEXT[option].body} ${detail(option)}.`}</span>
-        </button>;
+  async function openBooking() {
+    setBusy(true); setError("");
+    try { setBooking(await interviewApi.overview(view.candidate.application_id)); }
+    catch (e) { setError(message(e, "The scheduling form could not be opened.")); }
+    finally { setBusy(false); }
+  }
+  async function book(input: InterviewInput) {
+    setBusy(true); setError("");
+    try {
+      const saved = await interviewApi.schedule(view.candidate.application_id, input);
+      setBooking(null); setBooked(`${saved.interview.round_name} booked for ${saved.interview.starts_display}. Send the invitation from the Interviews tab.`);
+    } catch (e) { setError(message(e, "The interview could not be saved.")); }
+    finally { setBusy(false); }
+  }
+
+  return <section className={cn(card, "p-4")} aria-labelledby="round-decision">
+    <div className="flex items-center justify-between gap-2 px-1">
+      <h2 id="round-decision" className="text-[15px] font-semibold text-slate-900 dark:text-[#f4f1fa]">Decision</h2>
+      {summary.verdict && <span title="Overall recommendation from the panel's feedback"
+        className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", VERDICT_TONE[summary.verdict])}>Recommended: {summary.verdict}</span>}
+    </div>
+    <div className="mt-3.5 space-y-3 px-1">
+      <ScoreMeter label="Technical" value={summary.technical} />
+      <ScoreMeter label="Behavioural" value={summary.behavioural} />
+    </div>
+    <p className={cn("mt-3 flex items-start gap-1.5 px-1 text-xs leading-5", muted)}><Clock aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+      <span>{summary.submitted} of {summary.total} feedback in{waiting.length ? ` · waiting on ${waiting.join(", ")}` : ""}</span></p>
+
+    {!view.can_decide && !decision && <p className={cn("mt-3 px-1 text-xs", muted)}>{view.open ? "This interview can no longer be decided here." : "Record the decision once the interview has started."}</p>}
+
+    {decision && !choosing && <div className="mt-4 rounded-2xl bg-[#f6f3fd] px-3.5 py-3 text-[13px] dark:bg-white/[0.05]">
+      <p className="flex items-center gap-2 font-semibold text-slate-900 dark:text-[#f4f1fa]">
+        {(() => { const Icon = DECISION_ICON[decision.decision]; return <Icon aria-hidden className="size-4 text-[#5532c9] dark:text-[#c9bcff]" />; })()}
+        {DECISIONS[decision.decision].done}</p>
+      <p className={cn("mt-0.5 text-xs", muted)}>{[decision.by, decision.at].filter(Boolean).join(" · ")}</p>
+      {decision.remark && <p className="mt-1.5 whitespace-pre-line text-xs text-slate-700 dark:text-[#d9d3e6]">{decision.remark}</p>}
+    </div>}
+    {decision && !choosing && view.can_decide && <div className="mt-3 flex flex-wrap gap-2">
+      {decision.decision === "next_round" && !booked && <button type="button" disabled={busy} onClick={() => void openBooking()} className={buttonClass({ size: "sm" })}>
+        {busy ? <Spinner /> : <CalendarPlus data-button-icon aria-hidden />}Schedule the next round</button>}
+      <button type="button" onClick={edit} className={buttonClass({ variant: "secondary", size: "sm" })}>Change decision</button>
+    </div>}
+    {booked && <Alert tone="success" className="mt-3">{booked}</Alert>}
+
+    {choosing && <div role="radiogroup" aria-labelledby="round-decision" className="mt-4 space-y-2">
+      {(Object.keys(DECISIONS) as Decision[]).map(key => {
+        const on = choice === key, danger = key === "reject", Icon = DECISION_ICON[key];
+        return <div key={key} className={cn("rounded-2xl border transition", on
+          ? danger ? "border-[#e8a19c] bg-[#fdf6f5] dark:border-[#f3a29c]/50 dark:bg-[#f3a29c]/[0.06]" : "border-[#c4b4f7] bg-[#faf8ff] dark:border-[#a594ff]/45 dark:bg-[#a594ff]/[0.07]"
+          : "border-[#efeaf7] hover:border-[#ddd3f3] dark:border-white/10 dark:hover:border-white/20")}>
+          <button type="button" role="radio" aria-checked={on} onClick={() => setChoice(key)}
+            className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5]">
+            <span aria-hidden className={cn("grid size-[18px] shrink-0 place-items-center rounded-full border-2",
+              on ? danger ? "border-[#c0392b] dark:border-[#f3a29c]" : "border-[#5532c9] dark:border-[#a594ff]" : "border-slate-300 dark:border-white/25")}>
+              {on && <span className={cn("size-2 rounded-full", danger ? "bg-[#c0392b] dark:bg-[#f3a29c]" : "bg-[#5532c9] dark:bg-[#a594ff]")} />}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px] font-semibold text-slate-900 dark:text-[#f4f1fa]">{DECISIONS[key].label}</span>
+              <span className={cn("block text-xs leading-5", muted)}>{DECISIONS[key].hint}</span></span>
+            <Icon aria-hidden className={cn("size-4 shrink-0", on ? danger ? "text-[#c0392b] dark:text-[#f3a29c]" : "text-[#5532c9] dark:text-[#c9bcff]" : "text-slate-300 dark:text-white/25")} />
+          </button>
+          {on && <div className="space-y-2.5 px-3.5 pb-3.5">
+            <label className="block"><span className="sr-only">Reason</span>
+              <textarea value={remark} maxLength={2000} rows={2} onChange={e => setRemark(e.target.value)} placeholder="Reason (optional)" className={cn(textareaClass, "text-[13px]")} /></label>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busy} onClick={() => void save()} className={buttonClass({ variant: danger ? "danger" : "primary", size: "sm" })}>{busy && <Spinner />}{DECISION_ACTION[key]}</button>
+              {decision && <button type="button" onClick={() => setEditing(false)} className={buttonClass({ variant: "secondary", size: "sm" })}>Cancel</button>}
+            </div>
+          </div>}
+        </div>;
       })}
-    </div>
+    </div>}
     {error && <Alert className="mt-3">{error}</Alert>}
-    <div className="mt-4 flex flex-wrap gap-2">
-      {none
-        ? <Link href={setupHref} className={buttonClass()}><Settings2 data-button-icon aria-hidden />Set up interview questions</Link>
-        : <button type="button" disabled={!kind || busy || kind === current} onClick={() => void choose()} className={buttonClass()}>{busy && <Spinner />}Use this form</button>}
-      {!none && missing && <Link href={setupHref} className={buttonClass({ variant: "secondary" })}>Set up the rest</Link>}
-      {onCancel && <button type="button" onClick={onCancel} className={buttonClass({ variant: "secondary" })}>Cancel</button>}
-    </div>
+    {booking && <InterviewDialog open applicationId={view.candidate.application_id} overview={booking} interview={null} busy={busy} error={error}
+      onClose={() => setBooking(null)} onSave={input => void book(input)} />}
+    {confirmDialog}
+  </section>;
+}
+
+/** The form rates the technical questions and the behavioural competencies; until both are ready, say what is missing. */
+function FormSetup({ view }: { view: FeedbackView }) {
+  const { technical, hr } = view.choices!;
+  return <section className={cn(card, "p-5")} aria-labelledby="form-setup">
+    <h2 id="form-setup" className="text-[15px] font-semibold text-slate-900 dark:text-[#f4f1fa]">The feedback form isn&apos;t ready yet</h2>
+    <p className={cn("mt-1 max-w-2xl text-sm", muted)}>Interviewers rate the technical questions first, then the behavioural competencies. Both need to be set up for this vacancy.</p>
+    <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-[#d9d3e6]">
+      {technical.reason && <li>{technical.reason}</li>}
+      {hr.reason && <li>{hr.reason}</li>}
+    </ul>
+    <Link href={`/staff/vacancies?id=${view.interview.vacancy_id}&tab=interview`} className={buttonClass({ className: "mt-4" })}><Settings2 data-button-icon aria-hidden />Set up the Interview tab</Link>
   </section>;
 }
 

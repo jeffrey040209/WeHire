@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CircleAlert, CircleDashed, RefreshCw } from "lucide-react";
 import { adminRequest } from "@/lib/admin-api";
@@ -12,7 +13,8 @@ import type { Attachment } from "@/components/assistant/contracts";
 /** Matching people in the talent pool to a vacancy's approved scorecard (the discovery runs). */
 
 export type Fit = "strong_potential" | "potential_fit" | "limited_fit";
-export type Matchable = { vacancy_id: number; title: string; configuration_id: number; version: number; external: boolean; latest_run: MatchRun | null };
+/** pool: who a search for the vacancy could find, leaving out people already in it (0 when everyone is). */
+export type Matchable = { vacancy_id: number; title: string; configuration_id: number; version: number; external: boolean; latest_run: MatchRun | null; pool: number };
 type MatchRun = { id: number; configuration_id: number; status: string; phase: string; stale: boolean; created_at: string; failure_reason: string | null };
 type Citation = { evidence_id: number; source_id: number; quote: string };
 type Criterion = { criterion_id: number; name: string; weight: string; rating: number | null; points: string | null; explanation: string; citations: Citation[] };
@@ -176,11 +178,15 @@ export function MatchBar({ target, matches, fit, onFit, counts, total, pool }: {
 }) {
   const { detail, running, loading, error, refresh, refreshing } = matches;
   const busy = running || refreshing;
-  const button = <button type="button" disabled={busy || loading} onClick={() => void refresh()} className={buttonClass({ variant: detail ? "secondary" : "primary", size: "sm" })}>
+  // Everyone a search could find is already in this vacancy, so matching has no one to suggest.
+  const allIn = Boolean(pool) && target.pool === 0 && !busy;
+  const button = <button type="button" disabled={busy || loading || allIn} onClick={() => void refresh()} className={buttonClass({ variant: detail ? "secondary" : "primary", size: "sm" })}>
     <RefreshCw data-button-icon aria-hidden className={cn(busy && "animate-spin motion-reduce:animate-none")} />{busy ? "Matching…" : detail ? "Refresh matches" : "Find matches"}</button>;
   let status: ReactNode;
   if (loading) status = <span className={cn("flex items-center gap-2", muted)}><Spinner className="size-3.5" />Loading matches…</span>;
   else if (error) status = <span className="text-red-700 dark:text-red-300">{error}</span>;
+  else if (allIn) status = <span className={muted}>Everyone in your talent pool is already in {target.title}, so there is no one new to match.{" "}
+    <Link href={`/staff/resumes?vacancy_id=${target.vacancy_id}`} className="font-medium text-[#5b3bd0] underline-offset-4 hover:underline dark:text-[#c9bcff]">See their results in Applications</Link></span>;
   else if (!detail && pool === 0) status = <span className={muted}>None of your resumes are ready to match yet.</span>;
   else if (!detail) status = <span className={muted}>No one has been matched to {target.title} yet. Matching reads the resumes in your talent pool, so it takes a minute or two.</span>;
   else if (running) status = <span className={muted}>Started {stamp(detail.created_at)}</span>;

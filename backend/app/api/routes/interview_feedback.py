@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.permissions import require_staff
 from app.core.security import AuthContext, require_csrf
 from app.db.session import get_db_session
-from app.schemas.interview_feedback import FeedbackEdit, FormChoice, LinkTarget, StaffFeedbackEdit
+from app.schemas.interview_feedback import DecisionChoice, FeedbackEdit, FormChoice, LinkTarget, StaffFeedbackEdit
 from app.services import interview_feedback as service
 from app.services.interviews import InterviewError
 
@@ -38,6 +38,13 @@ def view(interview_id: Identifier, auth: AuthContext = Depends(require_staff), d
 def choose_form(interview_id: Identifier, payload: FormChoice, auth: AuthContext = Depends(mutation),
                 db: Session = Depends(get_db_session)):
     return call(service.choose_form, db, auth, interview_id, payload.kind)
+
+
+@router.post("/staff/interviews/{interview_id}/feedback/decision")
+def decide(interview_id: Identifier, payload: DecisionChoice, auth: AuthContext = Depends(mutation),
+           db: Session = Depends(get_db_session)):
+    """Record the decision after the round: another round, an offer, hold or reject."""
+    return call(service.decide, db, auth, interview_id, payload)
 
 
 @router.put("/staff/interviews/{interview_id}/feedback")

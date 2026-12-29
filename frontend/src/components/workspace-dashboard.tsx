@@ -310,16 +310,18 @@ function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
           {later.slice(0, 4).map(item => {
             const at = new Date(item.starts_at), who = item.candidate_name || `Application ${item.application_id}`;
             const word = dayWord(at, now, zone);
-            return <li key={item.id}>
-              <Link href={`/staff/interviews/${item.id}/prep`} className="group flex items-center gap-3 py-2.5">
+            const todo = `/staff/interviews?interview=${item.id}`;
+            return <li key={item.id} className="flex items-center gap-3 py-2.5">
+              {/* The row opens the prep sheet; the status badges open the Interviews tab, where those tasks are done. */}
+              <Link href={`/staff/interviews/${item.id}/prep`} className="group flex min-w-0 flex-1 items-center gap-3">
                 <span className="w-[6.4rem] shrink-0 whitespace-nowrap text-[13.5px] font-semibold text-slate-900">
                   {word === "today" ? "Today" : at.toLocaleDateString("en-GB", { timeZone: zone, weekday: "short" })} {clock(at, zone)}</span>
                 <CandidatePhoto applicationId={item.application_id} email={who} size="sm" />
                 <span className="min-w-0 flex-1 truncate text-[13.5px]"><b className="font-semibold text-slate-900 group-hover:underline">{who}</b>
-                  <span className="text-slate-500"> · {item.vacancy_title}</span></span>
-                {item.documents.needed > 0 && !item.documents.received && <span className="shrink-0 rounded-full bg-[#fdf1dc] px-2.5 py-0.5 text-xs font-semibold text-[#9a5c06] dark:bg-[#f5a524]/15 dark:text-[#f8cf86]">Docs pending</span>}
-                {!item.invite_sent && <span className="shrink-0 rounded-full bg-[#f0ebff] px-2.5 py-0.5 text-xs font-semibold text-[#4c2fb8] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">Invite not sent</span>}
+                  <span className="text-slate-500"> · {item.round_name} · {item.vacancy_title}</span></span>
               </Link>
+              {item.documents.needed > 0 && !item.documents.received && <Link href={todo} title="Open in Interviews" className="shrink-0 rounded-full bg-[#fdf1dc] px-2.5 py-0.5 text-xs font-semibold text-[#9a5c06] hover:ring-1 hover:ring-[#e9c27a] dark:bg-[#f5a524]/15 dark:text-[#f8cf86]">Docs pending</Link>}
+              {!item.invite_sent && <Link href={todo} title="Open in Interviews to send it" className="shrink-0 rounded-full bg-[#f0ebff] px-2.5 py-0.5 text-xs font-semibold text-[#4c2fb8] hover:ring-1 hover:ring-[#c9bcff] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">Invite not sent</Link>}
             </li>;
           })}
         </ul>

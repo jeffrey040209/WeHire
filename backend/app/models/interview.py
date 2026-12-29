@@ -25,6 +25,7 @@ class Interview(SoftDeleteMixin, Base):
         CheckConstraint("status IN ('scheduled', 'cancelled')", name="interview_status"),
         CheckConstraint("pending_email IS NULL OR pending_email IN ('invite', 'reschedule', 'cancel')", name="interview_pending_email"),
         CheckConstraint("duration_minutes BETWEEN 15 AND 480", name="interview_duration"),
+        CheckConstraint("decision IS NULL OR decision IN ('next_round', 'offer', 'hold', 'reject')", name="interview_decision"),
         Index("ix_interviews_vacancy_starts", "vacancy_id", "starts_at"),
     )
     id: Mapped[int] = mapped_column(Integer, Identity(start=1), primary_key=True)
@@ -53,10 +54,16 @@ class Interview(SoftDeleteMixin, Base):
     calendar_owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     gmail_draft_id: Mapped[str | None] = mapped_column(String(200))
     gmail_owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    # What staff decided after this round: another round, an offer, hold or reject (hold and reject are also
+    # recorded as the application's staff decision). Empty until decided.
+    decision: Mapped[str | None] = mapped_column(String(16))
+    decision_remark: Mapped[str | None] = mapped_column(Text)
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), sort_order=899)
     invite_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=900)
     documents_received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=901)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=902)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=903)
 
 
 class GoogleConnection(SoftDeleteMixin, Base):

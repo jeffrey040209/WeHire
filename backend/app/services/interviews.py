@@ -390,11 +390,15 @@ def listing(db, auth):
     now = _now()
     rows = store.listing(db, auth.user.id)
     feedback = interview_feedback.progress(db, [row for row, _, _ in rows])
-    items = []
+    items, decisions = [], {}
     for row, application, vacancy in rows:
         name, email, phone = store.candidate(db, application)
+        if application.id not in decisions:
+            decisions[application.id] = store.latest_decision(db, application.id)
+        # Still shortlisted: another round can be booked (hold or reject since then means it can't).
         items.append({**view(db, row, auth, now), "candidate": {"name": name, "email": email, "phone": phone},
-            "vacancy": {"id": vacancy.id, "title": vacancy.title, "status": vacancy.status}, "feedback": feedback.get(row.id)})
+            "vacancy": {"id": vacancy.id, "title": vacancy.title, "status": vacancy.status}, "feedback": feedback.get(row.id),
+            "shortlisted": decisions[application.id] == "shortlist"})
     return {"items": items, "google": google_status(db, auth), "timezone": str(mail.TIMEZONE)}
 
 

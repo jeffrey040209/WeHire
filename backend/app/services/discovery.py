@@ -317,11 +317,14 @@ def person_name(db, row, application):
 def matchable(db, actor_id):
     """Vacancies the Candidates page can match people to, with each one's newest run (shared by its staff)."""
     retrieval.staff(db, actor_id)
+    profile = retrieval.profile(get_settings())
     items = []
     for row in store.matchable(db, actor_id):
         latest = store.history(db, row["configuration_id"], limit=1)
         items.append({"vacancy_id": row["vacancy_id"], "title": row["title"], "configuration_id": row["configuration_id"],
-            "version": row["version"], "external": row["is_external"], "latest_run": run_view(db, latest[0]) if latest else None})
+            "version": row["version"], "external": row["is_external"], "latest_run": run_view(db, latest[0]) if latest else None,
+            # Who a search for this vacancy could find: the pool less people already in it (0 when they all are).
+            "pool": retrieval.store.pool_size(db, actor_id, profile, row["vacancy_id"])})
     return {"items": items, "enabled": enabled(), "pool": pool(db, actor_id)}
 
 

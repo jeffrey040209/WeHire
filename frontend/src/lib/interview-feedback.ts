@@ -40,7 +40,21 @@ export type FeedbackView = {
   can_change_form: boolean;
   open: boolean; opens_at: string;
   panel: PanelMember[]; me: string | null; hidden: number; can_manage: boolean;
+  /** The panel's submitted feedback at a glance: the overall view and the average 1 to 4 rating of each part. */
+  summary: { submitted: number; total: number; verdict: string | null; technical: number | null; behavioural: number | null };
+  decision: RoundDecision | null;
+  /** The round has started on a live vacancy, so staff can record what happens next. */
+  can_decide: boolean;
   google: GoogleStatus;
+};
+
+export type Decision = "next_round" | "offer" | "hold" | "reject";
+export type RoundDecision = { decision: Decision; remark: string; by: string | null; at: string | null };
+export const DECISIONS: Record<Decision, { label: string; done: string; hint: string }> = {
+  next_round: { label: "Next round", done: "Next round", hint: "Book another interview. Stays shortlisted." },
+  offer: { label: "Make an offer", done: "Offer", hint: "Moves to the Offer lane in Pipeline." },
+  hold: { label: "Hold", done: "On hold", hint: "Keep for later. Moves to On hold." },
+  reject: { label: "Reject", done: "Rejected", hint: "Not moving forward. Moves to Rejected." },
 };
 
 export type FeedbackEdit = { revision: number; answers: Record<string, Answer>; recommendation: Recommendation | null; summary: string; submit: boolean };
@@ -50,6 +64,7 @@ const base = (interviewId: number) => `/staff/interviews/${interviewId}/feedback
 export const feedbackApi = {
   get: (interviewId: number) => request<FeedbackView>(base(interviewId)),
   chooseForm: (interviewId: number, kind: FormKind) => request<FeedbackView>(`${base(interviewId)}/form`, "PUT", { kind }),
+  decide: (interviewId: number, decision: Decision, remark: string) => request<FeedbackView>(`${base(interviewId)}/decision`, "POST", { decision, remark }),
   save: (interviewId: number, interviewer: string, body: FeedbackEdit) => request<FeedbackView>(base(interviewId), "PUT", { interviewer, ...body }),
   createLink: (interviewId: number, interviewer: string) =>
     request<{ path: string; expires: string; feedback: FeedbackView }>(`${base(interviewId)}/link`, "POST", { interviewer }),

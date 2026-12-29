@@ -8,6 +8,7 @@ import { levelLabel } from "@/lib/vacancies";
 import Link from "next/link";
 import { QUESTIONS_CHANGED, QuestionBankPanel } from "@/components/interview-questions";
 import { CopyButton } from "@/components/ui/copy-button";
+import { useUnsavedWork } from "@/components/unsaved-work";
 import { competencyApi, type Competency, type CompetencyDefaultsView, type LibraryCompetency, type CompetenciesEdit, type CompetenciesView } from "@/lib/interview-competencies";
 
 const muted = "text-slate-500 dark:text-[#a9a3b5]";
@@ -54,6 +55,19 @@ export function InterviewPanel({ vacancyId, title = "Interview", bankLink = fals
   const load = useCallback(() => competencyApi.get(vacancyId).then(accept,
     e => setError(e instanceof Error ? e.message : "The interview setup could not be loaded.")), [vacancyId, accept]);
   useEffect(() => { void load(); }, [load]);
+  async function run(kind: "save" | "approve", work: () => Promise<CompetenciesView>) {
+    setBusy(kind); setError("");
+    try { accept(await work()); window.dispatchEvent(new Event("wehire:workflow-updated")); window.dispatchEvent(new Event(QUESTIONS_CHANGED)); return true; }
+    catch (e) { setError(e instanceof Error ? e.message : "That did not work. Try again."); return false; }
+    finally { setBusy(""); }
+  }
+  // Leaving the vacancy loses unsaved competencies; the starting list still needs saving, and a saved one approving.
+  const unsaved = Boolean(view?.can_edit && edit && JSON.stringify(clean(edit)) !== JSON.stringify(clean(fromView(view))));
+  useUnsavedWork("competencies-edit", unsaved && edit ? { kind: "edit", label: "the behavioural competencies", blocker: problem(clean(edit)) || undefined,
+    save: () => run("save", () => competencyApi.save(vacancyId, clean(edit))) } : null);
+  const setStatus = view?.can_edit && !unsaved ? view.competency_set.status : null;
+  useUnsavedWork("competencies-approval", setStatus === "draft" ? { kind: "pending", label: "the behavioural competencies are saved but not approved" }
+    : setStatus === "new" ? { kind: "pending", label: "the behavioural competencies are not saved or approved yet" } : null);
 
   if (!view || !edit) return error
     ? <Alert action={<button type="button" onClick={() => void load()} className={buttonClass({ variant: "secondary", size: "sm" })}>Try again</button>}>{error}</Alert>
@@ -68,12 +82,6 @@ export function InterviewPanel({ vacancyId, title = "Interview", bankLink = fals
   const levels = view.role.levels;
   const level = levels.includes(picked) ? picked : levels[0] ?? "";
 
-  async function run(kind: "save" | "approve", work: () => Promise<CompetenciesView>) {
-    setBusy(kind); setError("");
-    try { accept(await work()); window.dispatchEvent(new Event("wehire:workflow-updated")); window.dispatchEvent(new Event(QUESTIONS_CHANGED)); }
-    catch (e) { setError(e instanceof Error ? e.message : "That did not work. Try again."); }
-    finally { setBusy(""); }
-  }
   function save() {
     const issue = problem(cleaned);
     if (issue) { setError(issue); return; }

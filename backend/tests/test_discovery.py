@@ -389,6 +389,15 @@ def test_matchable_vacancies_list_the_approved_scorecard_and_latest_run(queue, m
         with pytest.raises(jobs.JobError): discovery.matchable(db, case.case.candidate)
 
 
+def test_matchable_counts_only_people_not_already_in_the_vacancy(queue, monkeypatch):
+    q = queue; case = prepare(q, monkeypatch); assert case.worker.tick()
+    with q.sessions() as db:
+        item = next(i for i in discovery.matchable(db, q.user_id)["items"] if i["vacancy_id"] == case.vid)
+        assert item["pool"] == 1  # the indexed resume is on another vacancy
+        # For the vacancy the resume is already in, a search has no one to find.
+        assert discovery.retrieval.store.pool_size(db, q.user_id, discovery.retrieval.profile(q.settings), case.case.vacancy) == 0
+
+
 def test_detail_names_people_and_marks_uploaded_resumes(queue, monkeypatch):
     q = queue; case = prepare(q, monkeypatch); assert case.worker.tick(); rate(q, case, monkeypatch)
     with q.sessions() as db:

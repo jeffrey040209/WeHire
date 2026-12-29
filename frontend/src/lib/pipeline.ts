@@ -2,7 +2,7 @@ import { adminRequest as request } from "@/lib/admin-api";
 
 /** The hiring pipeline board: one card per application, placed in a column worked out by the server. */
 
-export type Stage = "uploaded" | "screened" | "shortlisted" | "scheduled" | "interviewed" | "on_hold" | "rejected";
+export type Stage = "uploaded" | "screened" | "shortlisted" | "scheduled" | "interviewed" | "offer" | "on_hold" | "rejected";
 export type Outcome = "shortlist" | "hold" | "reject";
 export type PipelineCard = {
   application_id: number; vacancy_id: number; vacancy: string; name: string;
@@ -11,7 +11,11 @@ export type PipelineCard = {
   recommendation: string; decision: string; stage: Stage;
   /** The next interview, e.g. "Tue 30 Dec, 10:00". */
   interview: string | null;
-  /** The panel's overall view from submitted feedback. */
+  /** The interview the card opens: the next one booked, else the latest one held. */
+  interview_id: number | null;
+  /** What the latest held round still needs while no other is booked: a decision, booking the next round, or an offer. */
+  next_step: "decide" | "next_round" | "offer" | null;
+  /** The overall recommendation from the panel's submitted feedback. */
   verdict: string | null; tests: string[];
 };
 export type Board = { vacancies: { id: number; title: string }[]; items: PipelineCard[]; limited: boolean };
@@ -20,7 +24,8 @@ export const STAGES: { key: Stage; label: string }[] = [
   { key: "uploaded", label: "Uploaded" }, { key: "screened", label: "AI Screened" }, { key: "shortlisted", label: "Shortlisted" },
   { key: "scheduled", label: "Interview Scheduled" }, { key: "interviewed", label: "Interviewed" },
 ];
-export const OUTCOME_STAGES: { key: Stage; label: string }[] = [{ key: "on_hold", label: "On hold" }, { key: "rejected", label: "Rejected" }];
+/** Where an application ends up: an offer after the interviews, or on hold / rejected from any stage. */
+export const OUTCOME_STAGES: { key: Stage; label: string }[] = [{ key: "offer", label: "Offer" }, { key: "on_hold", label: "On hold" }, { key: "rejected", label: "Rejected" }];
 
 /** Dropping a card on these columns saves this staff decision. */
 export const OUTCOME_FOR: Partial<Record<Stage, Outcome>> = { shortlisted: "shortlist", on_hold: "hold", rejected: "reject" };
@@ -28,13 +33,18 @@ export const OUTCOME_FOR: Partial<Record<Stage, Outcome>> = { shortlisted: "shor
 /**
  * Where a card may move. Staff decisions need a current recommendation (or a failed screening), and an
  * interview can only be scheduled for a shortlisted candidate. The system fills Uploaded, AI Screened and Interviewed.
+ * Offer holds candidates whose latest round was decided "make an offer"; dropping a card there records that decision.
  */
 export function targets(card: PipelineCard): Stage[] {
   switch (card.stage) {
     case "uploaded": return card.recommendation === "processing_issue" ? ["on_hold", "rejected"] : [];
     case "screened": return ["shortlisted", "on_hold", "rejected"];
     case "shortlisted": return ["scheduled", "on_hold", "rejected"];
-    case "scheduled": case "interviewed": return ["on_hold", "rejected"];
+    case "scheduled": return ["on_hold", "rejected"];
+    // After a round, another one can be booked straight from the card (the candidate is still shortlisted).
+    case "interviewed": return ["scheduled", "offer", "on_hold", "rejected"];
+    // An offer ends the interview rounds. To book another round instead, change the decision on the feedback page.
+    case "offer": return ["on_hold", "rejected"];
     case "on_hold": return ["shortlisted", "rejected"];
     case "rejected": return ["shortlisted", "on_hold"];
   }

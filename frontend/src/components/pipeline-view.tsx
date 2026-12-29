@@ -4,18 +4,46 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { Alert, Skeleton } from "@/components/ui/feedback";
-import { useConfirm } from "@/components/ui/dialog";
+import { Dialog, useConfirm } from "@/components/ui/dialog";
 import { useCenterNotice } from "@/components/ui/center-notice";
 import { buttonClass, cn, inputClass } from "@/components/ui/styles";
 import { muted } from "@/components/candidate-profile";
 import { InterviewDialog } from "@/components/interview-dialog";
 import { PipelineBoard } from "@/components/pipeline-board";
-import { interviewApi, type InterviewInput, type InterviewOverview } from "@/lib/interviews";
-import { OUTCOME_FOR, pipelineApi, type Board, type PipelineCard, type Stage } from "@/lib/pipeline";
+import { feedbackApi } from "@/lib/interview-feedback";
+import { interviewApi, type Interview, type InterviewInput, type InterviewOverview } from "@/lib/interviews";
+import { OUTCOME_FOR, pipelineApi, type Board, type Outcome, type PipelineCard, type Stage } from "@/lib/pipeline";
 import { setSearchParams } from "@/lib/url-state";
 
 const VERB = { shortlist: "Shortlist", hold: "Put on hold", reject: "Reject" } as const;
 const DONE = { shortlist: "shortlisted", hold: "put on hold", reject: "rejected" } as const;
+type Stopping = { card: PipelineCard; to: Stage; outcome: "hold" | "reject"; upcoming: Interview[] };
+
+/** Hold or reject for a candidate who still has interviews booked: say so, and offer to cancel them in the same step. */
+function StopDialog({ stopping, onClose, onConfirm }: { stopping: Stopping | null; onClose: () => void; onConfirm: (cancel: boolean) => void }) {
+  const [cancel, setCancel] = useState(true);
+  const s = stopping;
+  const many = (s?.upcoming.length ?? 0) > 1;
+  const sent = s?.upcoming.some(i => i.invite_sent_at) ?? false;
+  return <Dialog open={!!s} onClose={onClose} size="sm" title={s ? `${VERB[s.outcome]} ${s.card.name}?` : ""}
+    description={s ? `This records a ${s.outcome} decision for ${s.card.vacancy} under your name. ${many ? "These interviews are" : "This interview is"} still booked:` : undefined}>
+    {s && <>
+      <ul className="mt-1 space-y-1.5">{s.upcoming.map(i => <li key={i.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#f6f3fd] px-3.5 py-2.5 text-[13px] dark:bg-white/[0.05]">
+        <span className="min-w-0"><b className="font-semibold text-slate-900 dark:text-white">{i.round_name}</b><span className={muted}> · {i.starts_display}</span></span>
+        <span className={cn("shrink-0 text-xs", muted)}>{i.invite_sent_at ? "Invite sent" : "Invite not sent"}</span></li>)}</ul>
+      <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-2xl px-1 text-[13.5px]">
+        <input type="checkbox" checked={cancel} onChange={e => setCancel(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[#5532c9]" />
+        <span><span className="font-semibold text-slate-900 dark:text-white">Also cancel {many ? `these ${s.upcoming.length} interviews` : "the interview"}</span>
+          <span className={cn("mt-0.5 block text-xs leading-5", muted)}>Removes {many ? "them" : "it"} from the interviewers&apos; calendars.{sent ? " The candidate already has the invite, so a Send cancellation task appears in Interviews." : ""}</span></span>
+      </label>
+      {!cancel && <p className="mt-2 px-1 text-xs text-[#8a5300] dark:text-[#f3d58e]">The candidate still expects to attend. Cancel it later from Interviews if plans change.</p>}
+      <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <button type="button" autoFocus onClick={onClose} className={buttonClass({ variant: "secondary" })}>Keep editing</button>
+        <button type="button" onClick={() => onConfirm(cancel)} className={buttonClass({ variant: s.outcome === "reject" ? "danger" : "primary" })}>{VERB[s.outcome]}</button>
+      </div>
+    </>}
+  </Dialog>;
+}
 
 /** The staff Pipeline page: the board, filtered by vacancy and search, with moves saved as decisions or interviews. */
 export function PipelineView() {
@@ -29,6 +57,7 @@ export function PipelineView() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [confirm, confirmDialog] = useConfirm();
+  const [stopping, setStopping] = useState<Stopping | null>(null);
   const [notify, noticeWindow] = useCenterNotice();
 
   const load = useCallback(() => pipelineApi.board(vacancy || undefined).then(data => { setBoard(data); setError(""); },
@@ -52,18 +81,51 @@ export function PipelineView() {
       finally { setBusy(null); }
       return;
     }
+    if (to === "offer") { await offer(card); return; }
     const outcome = OUTCOME_FOR[to];
     if (!outcome) return;
+    // Holding or rejecting someone with an interview still booked: offer to cancel it too.
+    if (card.interview && outcome !== "shortlist") {
+      setBusy(card.application_id);
+      try {
+        const overview = await interviewApi.overview(card.application_id);
+        const upcoming = overview.items.filter(i => i.status === "scheduled" && Date.parse(i.starts_at) > Date.now());
+        if (upcoming.length) { setStopping({ card, to, outcome, upcoming }); return; }
+      } catch (e) { setError(e instanceof Error ? e.message : "The candidate's interviews could not be loaded."); return; }
+      finally { setBusy(null); }
+    }
     const ok = await confirm({ title: `${VERB[outcome]} ${card.name}?`, tone: outcome === "reject" ? "danger" : "default",
       message: `This records a ${outcome} decision for ${card.vacancy} under your name, as on the review page. The candidate is not notified.`,
       confirmLabel: VERB[outcome] });
-    if (!ok) return;
+    if (ok) await record(card, to, outcome, []);
+  }
+
+  /** Save the decision, then cancel the chosen interviews (only once the decision is in). */
+  async function record(card: PipelineCard, to: Stage, outcome: Outcome, cancel: Interview[]) {
     setBusy(card.application_id);
     // Move the card straight away; the reload puts it back if the server refuses.
     setBoard(b => b && { ...b, items: b.items.map(c => c.application_id === card.application_id ? { ...c, stage: to, decision: outcome } : c) });
     try {
       await pipelineApi.decide(card.application_id, outcome);
-      notify({ title: `${card.name} ${DONE[outcome]}`, text: `For ${card.vacancy}.` });
+      let tell = false;
+      for (const interview of cancel) tell = (await interviewApi.cancel(interview.id, true)).interview.pending_email === "cancel" || tell;
+      const cancelled = cancel.length ? ` ${cancel.length === 1 ? "Interview" : `${cancel.length} interviews`} cancelled${tell ? "; send the cancellation from Interviews" : ""}.` : "";
+      notify({ title: `${card.name} ${DONE[outcome]}`, text: `For ${card.vacancy}.${cancelled}`, sticky: tell });
+    } catch (e) { setError(e instanceof Error ? e.message : "The decision could not be saved."); }
+    finally { setBusy(null); void load(); }
+  }
+
+  /** Offer is the decision after the latest round, saved exactly as on its feedback page. */
+  async function offer(card: PipelineCard) {
+    if (!card.interview_id) return;
+    const ok = await confirm({ title: `Make an offer to ${card.name}?`, confirmLabel: "Make an offer",
+      message: `This records "Make an offer" as the decision after their latest interview for ${card.vacancy}, under your name. The candidate is not notified.` });
+    if (!ok) return;
+    setBusy(card.application_id);
+    setBoard(b => b && { ...b, items: b.items.map(c => c.application_id === card.application_id ? { ...c, stage: "offer", next_step: "offer" } : c) });
+    try {
+      await feedbackApi.decide(card.interview_id, "offer", "");
+      notify({ title: `Offer decided for ${card.name}`, text: `For ${card.vacancy}.` });
     } catch (e) { setError(e instanceof Error ? e.message : "The decision could not be saved."); }
     finally { setBusy(null); void load(); }
   }
@@ -104,7 +166,7 @@ export function PipelineView() {
     {error && <Alert className="mt-4" action={<button type="button" onClick={() => { setError(""); void load(); }} className={buttonClass({ variant: "secondary", size: "sm" })}>Reload</button>}>{error}</Alert>}
 
     <div className="mt-4">
-      {board === null ? <div className="grid grid-cols-6 gap-3">{[0, 1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-[34rem] rounded-[1.4rem]" />)}</div>
+      {board === null ? <div className="grid grid-cols-5 gap-3">{[0, 1, 2, 3, 4].map(i => <Skeleton key={i} className="h-[34rem] rounded-[1.4rem]" />)}</div>
         : board.vacancies.length === 0 ? <p className={cn("rounded-[1.4rem] bg-white px-6 py-14 text-center text-sm ring-1 ring-slate-200/70 dark:bg-[#18161d] dark:ring-white/10", muted)}>
           The pipeline shows applications for the live vacancies you are assigned to. You are not assigned to any yet.</p>
         : <PipelineBoard items={shown} busy={busy} onMove={(card, to) => void move(card, to)} />}
@@ -113,6 +175,8 @@ export function PipelineView() {
 
     {scheduling && <InterviewDialog key={scheduling.card.application_id} open applicationId={scheduling.card.application_id} overview={scheduling.overview} interview={null}
       busy={saving} error={saveError} onClose={() => setScheduling(null)} onSave={input => void schedule(input)} />}
+    <StopDialog key={stopping?.card.application_id ?? 0} stopping={stopping} onClose={() => setStopping(null)}
+      onConfirm={cancel => { const s = stopping; setStopping(null); if (s) void record(s.card, s.to, s.outcome, cancel ? s.upcoming : []); }} />
     {confirmDialog}
     {noticeWindow}
   </div>;

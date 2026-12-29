@@ -7,6 +7,7 @@ from app.schemas.vacancy import Input
 
 Kind = Literal["technical", "hr", "both"]
 Recommendation = Literal["strong_no", "no", "yes", "strong_yes"]
+Decision = Literal["next_round", "offer", "hold", "reject"]
 MAX_ITEMS = 40
 MAX_POINTS = 12
 # Form item keys: a section letter and the question or competency key, e.g. "t1a2b3c4d".
@@ -50,3 +51,9 @@ class FormChoice(Input):
 
 class LinkTarget(Input):
     interviewer: InterviewerKey
+
+
+class DecisionChoice(Input):
+    """What happens after the round, with an optional reason staff can read later."""
+    decision: Decision
+    remark: str = Field(default="", max_length=2000)

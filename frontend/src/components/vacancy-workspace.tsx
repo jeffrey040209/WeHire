@@ -3,7 +3,7 @@
 import { Archive, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CalendarClock, BriefcaseBusiness, Building2, Check, ChevronRight, CircleAlert, ClipboardCheck, ClipboardList, ClipboardPaste, Copy, ExternalLink, Eye, FileText, History, Info, Layers, LockKeyhole, MapPin, MessagesSquare, PauseCircle, Pencil, PlayCircle, Type, Plus, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, UserRoundCheck, Wallet, GraduationCap, Hourglass, Laptop, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { WorkflowWatcher } from "@/components/pipeline-status";
 import { SalaryResearchPanel } from "@/components/salary-research-panel";
@@ -21,7 +21,8 @@ import { ExternalVacancySwitch } from "@/components/external-vacancy-switch";
 import { JobTitleField } from "@/components/job-title-field";
 import { JobAdImport } from "@/components/job-ad-import";
 import { VacancyReadyAcknowledgement, useVacancyReadiness, type StepState } from "@/components/vacancy-ready";
-import { Dialog, useConfirm } from "@/components/ui/dialog";
+import { Dialog, useChoice, useConfirm } from "@/components/ui/dialog";
+import { UnsavedWorkContext, type UnsavedRegistry, type UnsavedWork } from "@/components/unsaved-work";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { Reveal, RollingNumber, popHidden, popShown, popSpring, popTransition } from "@/components/ui/motion";
 import { buttonClass, cardClass, cn, inputClass, interactiveCardClass, textareaClass as baseTextareaClass } from "@/components/ui/styles";
@@ -29,6 +30,9 @@ import { adminRequest as request } from "@/lib/admin-api";
 import { LEVELS, SALARY_CURRENCIES, WORK_MODES, editableBrief, formatCgpa, formatExperience, formatSalary, levelErrors, levelLabel, levelRange, levelsTitle, workModeLabel, type Brief, type Configuration, type Level, type LevelBand, type Vacancy, type VacancyDetails } from "@/lib/vacancies";
 import { formatDateTime } from "@/lib/datetime";
 import { RecordId } from "@/components/ui/record-id";
+
+/** "a", "a and b", "a, b and c". */
+const listed = (items: string[]) => items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0] ?? "";
 
 const base = "/staff/vacancies";
 const textareaClass = cn(baseTextareaClass, "py-3 leading-6");
@@ -161,6 +165,19 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
   const briefRef = useRef<Brief | null>(null);
   useEffect(() => { briefRef.current = brief; }, [brief]);
   const [confirm, confirmation] = useConfirm();
+  const [choose, choice] = useChoice<"save" | "discard">();
+  const router = useRouter();
+  // Asks about unsaved changes before a link leaves the editor; set each render (it reads the current form).
+  const guardRef = useRef<() => Promise<Vacancy | false>>(async () => vacancy ?? false);
+  // What the Scorecard and Interview panels report: changes only they hold, and steps still to finish.
+  const [work, setWork] = useState<Record<string, UnsavedWork>>({});
+  const report = useCallback<UnsavedRegistry>((key, item) => setWork(current => {
+    if (item) return { ...current, [key]: item };
+    if (!(key in current)) return current;
+    const next = { ...current }; delete next[key]; return next;
+  }), []);
+  const panelEdits = Object.values(work).some(item => item.kind === "edit");
+  const anyWork = dirty || Object.keys(work).length > 0;
   const version = vacancy?.versions?.find(v => v.id === versionId);
   const locked = version?.status !== "draft" || vacancy?.status === "archived";
   const approvedId = version?.status === "approved" && vacancy?.status !== "archived" ? version.id : null;
@@ -211,13 +228,39 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
     if (next) document.getElementById(`tab-${next}`)?.focus({ preventScroll: true });
   }
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
+    // Closing or reloading the tab: browsers only allow their own prompt, which cannot offer to save.
+    const warn = (e: BeforeUnloadEvent) => { if (dirty || panelEdits) e.preventDefault(); };
     window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-  async function leave() { if (!dirty || await confirm({ title: "Leave this draft?", message: "Your unsaved changes will be lost.", confirmLabel: "Leave draft" })) onBack(); }
+  }, [dirty, panelEdits]);
+  useEffect(() => {
+    if (!anyWork) return;
+    // A link elsewhere in the app (the sidebar, the header, a card) would leave the draft: ask first. Runs in the
+    // capture phase, before Next's link handler, so the navigation can wait for the answer.
+    const intercept = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if ((link.target && link.target !== "_self") || link.hasAttribute("download")) return;
+      const url = new URL(link.href, window.location.href);
+      if (url.origin !== window.location.origin || (url.pathname === window.location.pathname && url.search === window.location.search)) return;
+      event.preventDefault(); event.stopPropagation();
+      void guardRef.current().then(go => { if (go) router.push(url.pathname + url.search + url.hash); });
+    };
+    document.addEventListener("click", intercept, true);
+    return () => document.removeEventListener("click", intercept, true);
+  }, [anyWork, router]);
+  // settleUnsaved is declared below the loading return; it checks for a loaded, edited form before reading it.
+  useEffect(() => { guardRef.current = settleUnsaved; });
+  async function leave() { if (await settleUnsaved()) onBack(); }
   async function switchVersion(nextId: number) {
-    if (dirty && !await confirm({ title: "Switch versions?", message: "Your unsaved changes will be lost.", confirmLabel: "Switch version" })) return;
-    if (vacancy) accept(vacancy, nextId);
+    const record = await settleUnsaved();
+    if (!record) return;
+    report("scorecard-proposal", null); // the new version's scorecard panel reports its own
+    accept(record, nextId);
+  }
+  /** Another section tab unmounts this one: ask about changes only its panels hold (the role brief survives). */
+  async function goTab(next: EditorTab) {
+    if (next === tab || await settleUnsaved("tab")) { setTab(next); return true; }
+    return false;
   }
   async function run(path: string, method: string, body?: unknown) {
     setBusy(true); setError(""); setFollowUp(null);
@@ -225,9 +268,10 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
     catch (e) { setError((e as Error).message); return null; } finally { setBusy(false); }
   }
   async function saveDraft(configurationId: number, jobId: number) {
-    const record = await run(`/versions/${configurationId}/drafting/vacancy/jobs/${jobId}/apply`, "POST", { revision: version!.revision, review_confirmed: true, brief });
+    const record: (Vacancy & { scorecard_follow_up?: FollowUp }) | null = await run(`/versions/${configurationId}/drafting/vacancy/jobs/${jobId}/apply`, "POST", { revision: version!.revision, review_confirmed: true, brief });
     window.dispatchEvent(new Event("wehire:workflow-updated"));
     if (record?.scorecard_follow_up) setFollowUp({ versionId: configurationId, ...record.scorecard_follow_up });
+    return record;
   }
   /** Approve after confirming; first warns when a finished AI description or scorecard draft of this version was
    * never saved (and not discarded), because approving keeps the older wording. */
@@ -298,6 +342,41 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
   // Salary is advertised pay, not scorecard evidence: only role-context edits retire the scorecard.
   const contextDirty = Boolean(dirty && brief && version && ((["title", "jd", "responsibilities", "seniority", "location", "employment_type", "work_mode", "min_cgpa", "min_experience_years"] as const).some(key => brief[key] !== editableBrief(version)[key])
     || bandShape(brief.levels) !== bandShape(version.levels ?? [])));
+  /** Saves the role brief (with the AI proposal placed in the form, if any); the saved vacancy, or null on failure. */
+  async function saveBrief() {
+    if (!version) return null;
+    return proposalJobId ? saveDraft(version.id, proposalJobId) : run(`/versions/${version.id}`, "PUT", { ...brief!, revision: version.revision });
+  }
+  /** Before leaving the draft, opening another version or (scope "tab") another section, ask about unsaved changes:
+   * save, leave without saving, or keep editing. Steps still to finish (a proposal to apply, a list to approve) lose
+   * nothing, so they are only mentioned. Resolves to the vacancy to carry on with (the saved one after saving), or
+   * false to stay. */
+  async function settleUnsaved(scope: "leave" | "tab" = "leave"): Promise<Vacancy | false> {
+    if (!vacancy) return false;
+    const briefChanged = scope === "leave" && dirty;
+    const edits = Object.values(work).filter(item => item.kind === "edit");
+    const pending = scope === "leave" ? Object.values(work).filter(item => item.kind === "pending") : [];
+    if (!briefChanged && !edits.length && !pending.length) return vacancy;
+    const briefBlocker = missingBriefFields.length ? `Complete ${missingBriefFields.join(", ")} in the role brief.` : !validInputs ? "Fix the role brief fields marked in red." : "";
+    const changed: { label: string; blocker?: string; save?: () => Promise<boolean> }[] = [...(briefChanged ? [{ label: "the role brief", blocker: briefBlocker || undefined }] : []), ...edits];
+    const blockers = changed.flatMap(item => item.blocker ? [item.blocker] : []);
+    const unfinished = pending.length > 0 && <p className="mt-2">Not finished yet: {listed(pending.map(item => item.label))}. That stays as it is, so you can finish it later.</p>;
+    if (!changed.length) {
+      const answer = await choose({ title: "Leave before finishing?", icon: <CircleAlert />, cancelLabel: "Stay", message: unfinished,
+        choices: [{ value: "discard", label: "Leave anyway", variant: "secondary" }] });
+      return answer === "discard" ? vacancy : false;
+    }
+    const answer = await choose({ title: "Save your changes?", icon: <Save />, cancelLabel: "Keep editing", message: <>
+      <p>You have unsaved changes to {listed(changed.map(item => item.label))}. {blockers.length ? `To save them, keep editing first. ${blockers.join(" ")} Leaving now loses them.` : "Save them before you go? Changes you don't save are lost."}</p>
+      {unfinished}</>,
+      choices: [{ value: "discard", label: "Don't save", variant: "secondary" }, ...(blockers.length ? [] : [{ value: "save" as const, label: "Save", variant: "primary" as const }])] });
+    if (answer === "discard") { if (briefChanged) setDirty(false); return vacancy; }
+    if (answer !== "save") return false;
+    let record: Vacancy = vacancy;
+    if (briefChanged) { const saved = await saveBrief(); if (!saved) return false; record = saved; }
+    for (const item of edits) if (!await item.save?.()) return false;
+    return record;
+  }
   const approveReady = !dirty && version && !version.approval_errors.length && !locked;
   // AI drafting needs the basics first, so the description it writes matches the levels and years.
   const missingBasics = brief ? [...(([["title", vacancy.is_external ? "Posted title" : "Role title"], ["seniority", "Levels"], ["employment_type", "Employment type"], ["location", "Location"]] as const)
@@ -308,7 +387,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
     <FormattedField key={`duties-${version?.revision}-${proposalJobId}-${importedJobId}`} label="Responsibilities" value={brief.responsibilities} rows={10} locked={locked} onChange={responsibilities => change({ responsibilities })} placeholder="What will this person own and deliver?" />
   </>;
 
-  return <>
+  return <UnsavedWorkContext.Provider value={report}>
     <button onClick={() => void leave()} className={buttonClass({ variant: "ghost", size: "sm", className: "-ml-3" })}><ArrowLeft aria-hidden />All vacancies</button>
     <Reveal className="mt-5 flex flex-wrap items-start justify-between gap-5">
       <div><div className="flex flex-wrap items-center gap-2"><RecordId value={id} /><Badge tone={statusTone[vacancy.status]} dot>{vacancy.status}</Badge>{vacancy.status === "approved" && vacancy.intake_closed_at && <Badge tone="warning" dot>Intake closed</Badge>}{dirty && <Badge tone="warning">Unsaved changes</Badge>}</div><h1 className="mt-3 break-words text-3xl font-semibold tracking-tight">{brief?.title || vacancy.title}</h1><div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-slate-500"><VacancyType vacancy={vacancy} busy={busy} dirty={dirty} onChange={changeType} /><span>{vacancy.approved_version ? `Approved v${vacancy.approved_version} preserved` : "Not yet approved"}</span></div></div>
@@ -326,8 +405,8 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
             const tabs = editorTabs.map(([key]) => key);
             const index = tabs.indexOf(value);
             const next = event.key === "ArrowRight" ? tabs[(index + 1) % tabs.length] : event.key === "ArrowLeft" ? tabs[(index + tabs.length - 1) % tabs.length] : event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length - 1] : null;
-            if (next) { event.preventDefault(); setTab(next); document.getElementById(`tab-${next}`)?.focus(); }
-          }} onClick={() => setTab(value)} className={cn("relative flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium transition-colors", tab === value ? "text-slate-900" : "text-slate-500 hover:text-slate-900")}>{tab === value && <motion.span aria-hidden layoutId="vacancy-tab" transition={{ type: "spring", stiffness: 480, damping: 36 }} className="absolute inset-0 rounded-full bg-white shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:ring-white/10" />}<Icon aria-hidden className="relative size-4" /><span className="relative">{label}</span></button>)}
+            if (next) { event.preventDefault(); void goTab(next).then(moved => { if (moved) document.getElementById(`tab-${next}`)?.focus(); }); }
+          }} onClick={() => void goTab(value)} className={cn("relative flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium transition-colors", tab === value ? "text-slate-900" : "text-slate-500 hover:text-slate-900")}>{tab === value && <motion.span aria-hidden layoutId="vacancy-tab" transition={{ type: "spring", stiffness: 480, damping: 36 }} className="absolute inset-0 rounded-full bg-white shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:ring-white/10" />}<Icon aria-hidden className="relative size-4" /><span className="relative">{label}</span></button>)}
         </div>
         {brief ? <section id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
           <motion.div key={tab} initial={popHidden} animate={popShown} transition={popTransition()}>
@@ -372,9 +451,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
               filledJobId={proposalJobId} onKeep={(jobId, fields) => { change(fields); setProposalJobId(jobId); }}>{descriptionFields}</DescriptionDrafting> : descriptionFields}
             <div className="flex flex-col gap-4 border-t border-slate-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs leading-5 text-slate-500">{brief.levels.length > 1 ? "Every level shares this description. Each level gets its own scorecard, and each resume is scored against the level its years of experience fall in." : "Pick two or more levels when one ad covers several, such as Junior and Senior."}{!locked && bandErrors.length > 0 && <span className="mt-2 block" role="status">Fix the level ranges: {bandErrors.join(" ")}</span>}{!locked && missingBriefFields.length > 0 && <span className="mt-2 block" role="status">Complete before saving: {missingBriefFields.join(", ")}.</span>}{!locked && !dirty && missingBriefFields.length === 0 && <span className="mt-2 block" role="status">All changes are saved. Edit any field to save again.</span>}</p>
-              {!locked && version && <button type="button" disabled={busy || !validInputs || !dirty} onClick={() => void (proposalJobId
-                ? saveDraft(version.id, proposalJobId)
-                : run(`/versions/${version.id}`, "PUT", { ...brief!, revision: version.revision }))} className={buttonClass({ className: "shrink-0 self-end sm:self-auto" })}>{busy ? <Spinner /> : dirty || missingBriefFields.length ? <Save aria-hidden /> : <Check aria-hidden />}{dirty || missingBriefFields.length ? "Save role brief" : "Role brief saved"}</button>}
+              {!locked && version && <button type="button" disabled={busy || !validInputs || !dirty} onClick={() => void saveBrief()} className={buttonClass({ className: "shrink-0 self-end sm:self-auto" })}>{busy ? <Spinner /> : dirty || missingBriefFields.length ? <Save aria-hidden /> : <Check aria-hidden />}{dirty || missingBriefFields.length ? "Save role brief" : "Role brief saved"}</button>}
             </div>
             {followUp && followUp.versionId === version?.id && (followUp.status === "started"
               ? <Alert tone="success" action={<button type="button" onClick={() => setTab("scorecard")} className="shrink-0 underline">Open Scorecard</button>}>Role brief saved. The scorecard is regenerating from the new description; review and apply it on the Scorecard tab.</Alert>
@@ -484,11 +561,12 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
         </nav>
       </aside>
     </div>
-    <AnimatePresence>{docked && <DockedTabs external={Boolean(vacancy?.is_external)} key="dock" tab={tab} onSelect={value => jumpTo(value)} onTop={() => jumpTo(null)} />}</AnimatePresence>
+    <AnimatePresence>{docked && <DockedTabs external={Boolean(vacancy?.is_external)} key="dock" tab={tab} onSelect={value => void goTab(value).then(moved => { if (moved) jumpTo(value); })} onTop={() => jumpTo(null)} />}</AnimatePresence>
     {!vacancy.is_external && !vacancy.intake_closed_at && <VacancyReadyAcknowledgement vacancyId={id} versionId={approvedId} version={version?.version} title={brief?.title || vacancy.title}
       readiness={readiness} onPreview={() => jumpTo("preview")} />}
     {confirmation}
-  </>;
+    {choice}
+  </UnsavedWorkContext.Provider>;
 }
 
 /** Returned when an "Update description and scorecard" draft is saved: the scorecard regeneration it started. */

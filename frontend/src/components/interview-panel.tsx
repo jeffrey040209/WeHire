@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarCheck, CalendarPlus, Check, Copy, ExternalLink, Eye, FileText, MapPin, PenLine, PenSquare, Users, Video, X } from "lucide-react";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
@@ -134,7 +134,7 @@ function InterviewCard({ interview, overview, onChange, onEdit, onNotice }: { in
       : <span className={cn(fact, "text-slate-500")}><Video aria-hidden />Meeting link to be added</span>
     : <span className={fact}><MapPin aria-hidden /><span className="truncate">{interview.location}</span></span>;
 
-  return <li className={cn("grid overflow-hidden rounded-3xl bg-white ring-1 ring-inset ring-slate-200/80 sm:grid-cols-[9.5rem_1fr] dark:bg-white/[0.03] dark:ring-white/10", !live && !kind && "opacity-75")}>
+  return <li id={`interview-${interview.id}`} className={cn("grid scroll-mt-24 overflow-hidden rounded-3xl bg-white ring-1 ring-inset ring-slate-200/80 transition-shadow sm:grid-cols-[9.5rem_1fr] dark:bg-white/[0.03] dark:ring-white/10", !live && !kind && "opacity-75")}>
     <div className={cn("relative flex items-center gap-4 px-5 py-4 text-white sm:flex-col sm:justify-center sm:gap-0 sm:px-4 sm:py-6 sm:text-center",
       "sm:after:absolute sm:after:inset-y-3.5 sm:after:right-0 sm:after:border-r-2 sm:after:border-dashed sm:after:border-white/35",
       live ? "bg-linear-160 from-[#7b5cf0] to-[#4c2fb8]" : "bg-linear-160 from-[#8f8697] to-[#6b6373] dark:from-[#4a4553] dark:to-[#302c37]")}>
@@ -215,6 +215,21 @@ export function InterviewPanel({ applicationId, decision }: { applicationId: num
   const load = useCallback(() => interviewApi.overview(applicationId).then(setOverview, e => setError((e as Error).message)), [applicationId]);
   // Reload when the decision changes, so Shortlist shows the Schedule button straight away.
   useEffect(() => { void load(); }, [load, decision]);
+  // Opened from Pipeline with ?interview=ID: scroll to that interview once it is listed, and ring it briefly.
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!overview || focused.current) return;
+    const wanted = new URLSearchParams(window.location.search).get("interview");
+    const card = wanted ? document.getElementById(`interview-${wanted}`) : null;
+    if (!card) return;
+    focused.current = true;
+    const timer = window.setTimeout(() => {
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+      card.classList.add("ring-2", "ring-[#9b85f5]");
+      window.setTimeout(() => card.classList.remove("ring-2", "ring-[#9b85f5]"), 2400);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [overview]);
 
   if (error) return <Alert>{error}</Alert>;
   if (!overview || (!overview.items.length && !overview.can_schedule)) return null;

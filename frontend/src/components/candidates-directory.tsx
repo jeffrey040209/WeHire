@@ -90,6 +90,14 @@ function Drawer({ row, match, scope, onClose }: { row: CandidateRow | null; matc
 /** A table row: someone from the directory, a match, or both (a matched portal applicant has no directory row). */
 type Line = { key: string; row: CandidateRow | null; item: MatchItem | null };
 
+/** A long vacancy name fades out before the chevron, in the field's colour as it shows on a card (white; the dark
+ *  field over the dark card). The fade covers the select's own chevron, so it draws the same one. */
+function SelectFade() {
+  return <span aria-hidden className="pointer-events-none absolute inset-y-px right-px flex w-[5.5rem] items-center justify-end rounded-r-full bg-linear-to-r from-white/0 via-white via-50% to-white pr-[calc(1.05rem-1px)] text-[#46404d] dark:from-[#29282e]/0 dark:via-[#29282e] dark:to-[#29282e] dark:text-[#cfc7d6]">
+    <ChevronDown className="size-[1.1rem]" strokeWidth={2.2} />
+  </span>;
+}
+
 const card = "overflow-hidden rounded-[1.75rem] bg-white ring-1 ring-inset ring-slate-200/80 dark:bg-[#1d1b22] dark:ring-white/10";
 const headCell = "px-4 py-3 font-semibold first:pl-5";
 const rowClass = (active: boolean) => cn("cursor-pointer border-t border-slate-200/80 transition hover:bg-[#faf8ff] dark:border-white/10 dark:hover:bg-white/[0.03]", active && "bg-[#f3efff] dark:bg-[#a594ff]/10");
@@ -102,7 +110,8 @@ function NameCell({ line, scope, sub, onOpen }: { line: Line; scope: CandidateSc
       <CandidatePhoto applicationId={row?.id ?? item!.application_id} email={row?.email ?? name} scope={scope} size="sm" />
       <div className="min-w-0">
         <button type="button" onClick={e => { e.stopPropagation(); onOpen(); }} className="block max-w-[14rem] truncate text-left font-semibold text-slate-900 hover:underline dark:text-white">{name}</button>
-        <p className={cn("max-w-[14rem] truncate text-xs", muted)}>{sub}</p>
+        {/* The line names one vacancy and a count, and can cut off: hovering lists every vacancy in full. */}
+        <p title={row ? `Uploaded to ${row.vacancies.join(", ")}` : undefined} className={cn("max-w-[14rem] truncate text-xs", muted)}>{sub}</p>
       </div>
     </div>
   </td>;
@@ -136,7 +145,7 @@ function why(item: MatchItem) {
 
 const uploads = (row: CandidateRow) => row.applications > 1 ? `${row.applications} uploads · ${row.vacancies.length} ${row.vacancies.length === 1 ? "vacancy" : "vacancies"}` : row.vacancies[0];
 const source = (row: CandidateRow | null) => !row ? "Applied through the candidate portal"
-  : `From ${row.vacancies[0]}${row.vacancies.length > 1 ? ` +${row.vacancies.length - 1}` : ""}`;
+  : `Uploaded to ${row.vacancies[0]}${row.vacancies.length > 1 ? ` and ${row.vacancies.length - 1} more` : ""}`;
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 export function CandidatesDirectory({ scope = "staff" }: { scope?: CandidateScope }) {
@@ -210,11 +219,7 @@ export function CandidatesDirectory({ scope = "staff" }: { scope?: CandidateScop
           <select value={target.vacancy_id} onChange={e => chooseMatch(Number(e.target.value))} title={target.title} className={cn(inputClass, "h-11 pl-11 text-[14px]")}>
             {matchable.map(v => <option key={v.vacancy_id} value={v.vacancy_id}>{v.title}</option>)}
           </select>
-          {/* A long vacancy name fades out before the chevron, in the field's colour as it shows on this card
-              (white; the dark field over the dark card). The fade covers the select's own chevron, so it draws the same one. */}
-          <span aria-hidden className="pointer-events-none absolute inset-y-px right-px flex w-[5.5rem] items-center justify-end rounded-r-full bg-linear-to-r from-white/0 via-white via-50% to-white pr-[calc(1.05rem-1px)] text-[#46404d] dark:from-[#29282e]/0 dark:via-[#29282e] dark:to-[#29282e] dark:text-[#cfc7d6]">
-            <ChevronDown className="size-[1.1rem]" strokeWidth={2.2} />
-          </span>
+          <SelectFade />
         </label>
       </div>
     </div>
@@ -238,7 +243,7 @@ export function CandidatesDirectory({ scope = "staff" }: { scope?: CandidateScop
         </table>}
         {/* Before the first match, the strip above already says what to do. */}
         {shownMatches.length === 0 && !busy && <p className={cn("px-5 py-10 text-center text-sm", muted)}>{
-          matchLines.length === 0 ? (pool === 0 ? NOT_READY : `No one in your talent pool is close enough to ${target.title}. People already in ${target.title} are left out.`)
+          matchLines.length === 0 ? (pool === 0 ? NOT_READY : target.pool === 0 ? `Everyone in your talent pool is already in ${target.title}.` : `No one in your talent pool is close enough to ${target.title}. People already in ${target.title} are left out.`)
             : "No match has this fit. Choose another fit."}</p>}
       </div>}
   </section>;
@@ -254,12 +259,13 @@ export function CandidatesDirectory({ scope = "staff" }: { scope?: CandidateScop
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-slate-400" />
           <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by name, skill, company or university" className={cn(inputClass, "h-11 pl-11 text-[14px]")} />
         </label>
-        <label className="sm:w-64">
+        <label className="relative min-w-0 sm:w-64">
           <span className="sr-only">Uploaded to</span>
-          <select value={vacancy} onChange={e => setVacancy(e.target.value)} className={cn(inputClass, "h-11 text-[14px]")}>
+          <select value={vacancy} onChange={e => setVacancy(e.target.value)} title={vacancy || "All external vacancies"} className={cn(inputClass, "h-11 text-[14px]")}>
             <option value="">All external vacancies</option>
             {vacancies.map(v => <option key={v} value={v}>{v}</option>)}
           </select>
+          <SelectFade />
         </label>
       </div>
       {rows === null ? <div className="space-y-2 p-4">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-14 rounded-2xl" />)}</div>

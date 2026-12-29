@@ -6,6 +6,7 @@ import { adminRequest as request } from "@/lib/admin-api";
 import { HALF_STEP_RULE, levelLabel, ratingScale, type Configuration, type Criterion, type Rule, type Vacancy } from "@/lib/vacancies";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { autoTextareaClass, buttonClass, cn } from "@/components/ui/styles";
+import { useUnsavedWork } from "@/components/unsaved-work";
 import { validationReason, type ValidationFinding } from "@/lib/failure-reasons";
 
 type Proposal = { mandatory_rules: Rule[]; criteria: Criterion[]; assumptions: string[]; unsupported_requirements: string[] };
@@ -45,6 +46,11 @@ export function ScorecardGenerator({ vacancyId, version, dirty, locked, onApplie
   const appliedHere = job?.applied_revision === version.revision || approvedSource;
   const canRevise = Boolean(proposal && (!job.stale || appliedHere));
   const unavailable = locked || dirty || busy || running;
+  // A written proposal waits to be applied to the draft; a typed change request is lost on leaving.
+  useUnsavedWork("scorecard-proposal", !locked && proposal && job.status === "succeeded" && !job.applied_revision && !job.stale
+    ? { kind: "pending", label: "the AI scorecard proposal is not applied to the draft" } : null);
+  useUnsavedWork("scorecard-request", !locked && canRevise && instruction.trim()
+    ? { kind: "edit", label: "your scorecard change request", blocker: "Send the scorecard change request with Revise proposal, or clear it." } : null);
 
   async function generate(revise: boolean) {
     setBusy(true); setError(""); setReviewed(false);

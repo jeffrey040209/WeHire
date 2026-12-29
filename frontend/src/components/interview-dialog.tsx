@@ -69,7 +69,9 @@ function initial(overview: InterviewOverview, interview?: Interview | null): Int
     signature: overview.signature, calendar: interview.calendar.linked,
   };
   const d = overview.defaults;
-  return { round_name: d.rounds[0] ?? "First interview", starts_at: tomorrowAtTen(), duration_minutes: d.duration_minutes, mode: "online",
+  // A later round starts on the next suggestion this candidate hasn't had yet (First, then Technical, then Final).
+  const had = new Set(overview.items.filter(i => i.status !== "cancelled").map(i => i.round_name));
+  return { round_name: d.rounds.find(r => !had.has(r)) ?? (had.size ? "" : "First interview"), starts_at: tomorrowAtTen(), duration_minutes: d.duration_minutes, mode: "online",
     meeting_link: "", location: "", interviewers: [], documents: d.documents, documents_due: null, additional_info: d.additional_info,
     preparation: d.preparation, agenda: d.agenda, signature: overview.signature, calendar: overview.google.connected && overview.google.calendar };
 }

@@ -8,6 +8,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { useConfirm } from "@/components/ui/dialog";
 import { autoTextareaClass, buttonClass, cn, inputClass } from "@/components/ui/styles";
+import { useUnsavedWork } from "@/components/unsaved-work";
 import { levelLabel } from "@/lib/vacancies";
 import { ANSWER_LEVELS, BATCH, CODING_DIFFICULTIES, MAX_QUESTIONS, MAX_WRITE, QUESTION_TYPES, jobRunning, questionApi, type BankQuestion, type CodingDifficulty, type QuestionBankView, type QuestionType } from "@/lib/interview-questions";
 
@@ -79,10 +80,10 @@ export function QuestionBankPanel({ vacancyId, level, lead }: { vacancyId: numbe
     finally { setBusy(false); }
   }
   async function save(questions: BankQuestion[]) {
-    if (!bank) return;
+    if (!bank) return false;
     setBusy(true); setError("");
-    try { setView(await questionApi.save(vacancyId, { level, revision: bank.revision, questions })); setEditing(null); setDraft(null); changed(); }
-    catch (e) { setError(message(e, "Not saved. Try again.")); }
+    try { setView(await questionApi.save(vacancyId, { level, revision: bank.revision, questions })); setEditing(null); setDraft(null); changed(); return true; }
+    catch (e) { setError(message(e, "Not saved. Try again.")); return false; }
     finally { setBusy(false); }
   }
   function open(at: number) {
@@ -90,16 +91,28 @@ export function QuestionBankPanel({ vacancyId, level, lead }: { vacancyId: numbe
     setEditing(at); setDraft(at < bank.questions.length ? structuredClone(bank.questions[at]) : blank()); setError("");
   }
   function cancel() { setEditing(null); setDraft(null); setError(""); }
-  function commit() {
-    if (!bank || !draft || editing === null) return;
+  /** The level's questions with the open one saved into them, or what to fix first. */
+  function prepared(): BankQuestion[] | string {
+    if (!bank || !draft || editing === null) return "Open a question first.";
     const question = draft.question.trim();
-    if (question.length < 5) { setError("Write the question first."); return; }
+    if (question.length < 5) return "Write the question first.";
     const levels = draft.answer_levels.map(v => v.trim());
-    if (levels.some(Boolean) && levels.some(v => !v)) { setError("Fill in all four answer levels, or leave them all empty."); return; }
+    if (levels.some(Boolean) && levels.some(v => !v)) return "Fill in all four answer levels, or leave them all empty.";
     const cleaned = { ...draft, question, skill: draft.skill.trim().replace(/\s+/g, " "), answer: draft.answer.trim(),
       solution: draft.type === "coding" ? (draft.solution ?? "").replace(/^\s*\n|\s+$/g, "") : "", answer_levels: levels.some(Boolean) ? levels : [] };
-    void save(editing < bank.questions.length ? bank.questions.map((q, i) => i === editing ? cleaned : q) : [...bank.questions, cleaned]);
+    return editing < bank.questions.length ? bank.questions.map((q, i) => i === editing ? cleaned : q) : [...bank.questions, cleaned];
   }
+  function commit() {
+    const next = prepared();
+    if (typeof next === "string") { setError(next); return; }
+    void save(next);
+  }
+  // An open question with changes is lost on leaving the vacancy: report it so the page can ask.
+  const original = bank && editing !== null ? (editing < bank.questions.length ? bank.questions[editing] : blank()) : null;
+  const questionChanged = Boolean(draft && original && JSON.stringify(draft) !== JSON.stringify(original));
+  const ready = questionChanged ? prepared() : null;
+  useUnsavedWork("technical-question", questionChanged ? { kind: "edit", label: `a ${name ? `${name} ` : ""}technical question`,
+    blocker: typeof ready === "string" ? ready : undefined, save: async () => { const next = prepared(); return typeof next !== "string" && save(next); } } : null);
 
   return <div aria-label="Technical interview questions">
     {confirmDialog}

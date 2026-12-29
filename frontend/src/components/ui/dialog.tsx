@@ -117,3 +117,28 @@ export function useConfirm() {
   </Dialog>;
   return [confirm, element] as const;
 }
+
+type Choice<T extends string> = { value: T; label: string; variant?: "primary" | "secondary" | "danger" };
+type ChoiceOptions<T extends string> = { title: string; message: ReactNode; icon?: ReactNode; cancelLabel?: string; choices: Choice<T>[] };
+
+/**
+ * Promise-based dialog with several answers: `const answer = await choose({...})` resolves to the chosen value,
+ * or null when it is cancelled (the cancel button, Escape, the close button or a backdrop click).
+ */
+export function useChoice<T extends string>() {
+  const [state, setState] = useState<{ open: boolean; request?: ChoiceOptions<T> & { resolve: (value: T | null) => void } }>({ open: false });
+  const choose = useCallback((options: ChoiceOptions<T>) => new Promise<T | null>(resolve => setState({ open: true, request: { ...options, resolve } })), []);
+  const settle = (value: T | null) => {
+    if (!state.open) return;
+    state.request?.resolve(value);
+    setState(current => ({ ...current, open: false }));
+  };
+  const request = state.request;
+  const element = <Dialog open={state.open} onClose={() => settle(null)} title={request?.title ?? ""} description={request?.message} icon={request?.icon} size="sm">
+    <div className="mt-2 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+      <button type="button" autoFocus onClick={() => settle(null)} className={buttonClass({ variant: "ghost" })}>{request?.cancelLabel ?? "Cancel"}</button>
+      {request?.choices.map(choice => <button key={choice.value} type="button" onClick={() => settle(choice.value)} className={buttonClass({ variant: choice.variant ?? "secondary" })}>{choice.label}</button>)}
+    </div>
+  </Dialog>;
+  return [choose, element] as const;
+}

@@ -19,14 +19,17 @@ from email.utils import formataddr
 from sqlalchemy import select
 
 from app.core.security import hash_token
-from app.crud import interviews as store
+from app.crud import interviews as store, review as review_store
 from app.models import Application, InterviewFeedback, InterviewFeedbackForm, Vacancy
 from app.schemas.interview_feedback import MAX_ITEMS, MAX_POINTS
 from app.services import audit, google_workspace as google, interview_competencies as competencies
-from app.services import interview_email as mail, interview_questions, interviews, review
+from app.services import interview_email as mail, interview_questions, interviews, pipeline, review
 
 LINK_DAYS = 14
 SECTION_PREFIX = {"technical": "t", "hr": "h"}
+# The staff decision each choice after a round records on the application: another round or an offer keeps the
+# candidate shortlisted (and moves them back if they had been held or rejected).
+DECISION_OUTCOME = {"next_round": "shortlist", "offer": "shortlist", "hold": "hold", "reject": "reject"}
 
 
 def _now():
@@ -112,7 +115,7 @@ def progress(db, rows):
         mine = saved.get(row.id, {})
         panel = _panel(row, mine)
         done = sum(1 for p in panel if p["key"] in mine and mine[p["key"]].status == "submitted")
-        result[row.id] = {"form": row.id in forms, "submitted": done, "total": len(panel)}
+        result[row.id] = {"form": row.id in forms, "submitted": done, "total": len(panel), "decision": row.decision}
     return result
 
 
@@ -235,6 +238,27 @@ def choose_form(db, auth, interview_id, kind):
     return view(db, auth, interview_id)
 
 
+def decide(db, auth, interview_id, payload):
+    """Record what happens after this round. Hold and reject (and moving a held or rejected candidate on) are saved as
+    the application's staff decision too, as on the review page, so Pipeline and Applications follow."""
+    row, application, vacancy = interviews._interview(db, auth, interview_id, lock=True)
+    interviews._writable(vacancy, row)
+    if not _opened(row):
+        raise interviews.InterviewError(409, "Record the decision once the interview has started.")
+    outcome, remark = DECISION_OUTCOME[payload.decision], payload.remark or None
+    if store.latest_decision(db, application.id) != outcome:
+        current = review.view(db, auth, application.id)
+        recommendation = (current.get("recommendation") or {}).get("id")
+        review_store.add_decision(db, application_id=application.id, recommendation_id=recommendation, actor_id=auth.user.id,
+            outcome=outcome, remark=remark, idempotency_key=f"interview-{row.id}-{secrets.token_hex(8)}",
+            request_data={"outcome": outcome, "remark": remark, "recommendation_id": recommendation,
+                          "review_context": current["review_context"], "interview_id": row.id, "interview_decision": payload.decision})
+    row.decision, row.decision_remark, row.decided_by_id, row.decided_at = payload.decision, remark, auth.user.id, _now()
+    audit.record(db, "interview.decided", actor_id=auth.user.id, vacancy_id=vacancy.id, application_id=application.id)
+    db.commit()
+    return view(db, auth, interview_id)
+
+
 # ---------- reading ----------
 
 def _blank():
@@ -273,6 +297,27 @@ def _form_view(db, row, form, rows):
     return {"kind": form.kind, "level": form.level, "items": items, "outdated": outdated}
 
 
+def _summary(rows, panel):
+    """The panel's submitted feedback at a glance: how many are in, the overall view, and the average 1 to 4 rating of
+    the technical questions and of the behavioural competencies (items not asked are left out)."""
+    submitted = [fb for fb in rows.values() if fb.status == "submitted"]
+    ratings = {"t": [], "h": []}
+    for fb in submitted:
+        for key, answer in (fb.answers or {}).items():
+            if key[:1] in ratings and isinstance(answer, dict) and answer.get("rating"):
+                ratings[key[:1]].append(answer["rating"])
+    average = lambda values: round(sum(values) / len(values), 1) if values else None  # noqa: E731
+    return {"submitted": len(submitted), "total": sum(1 for p in panel if not p["removed"]),
+            "verdict": pipeline.verdict([fb.recommendation for fb in submitted if fb.recommendation]),
+            "technical": average(ratings["t"]), "behavioural": average(ratings["h"])}
+
+
+def _decision(db, row):
+    if not row.decision:
+        return None
+    return {"decision": row.decision, "remark": row.decision_remark or "", "by": _name(db, row.decided_by_id), "at": _stamp(row.decided_at)}
+
+
 def view(db, auth, interview_id):
     row, application, vacancy = interviews._interview(db, auth, interview_id)
     now = _now()
@@ -308,6 +353,7 @@ def view(db, auth, interview_id):
         "open": opened, "opens_at": mail.when(row.starts_at),
         "panel": people, "me": me, "hidden": hidden,
         "can_manage": live,
+        "summary": _summary(rows, panel), "decision": _decision(db, row), "can_decide": live and opened,
         "google": interviews.google_status(db, auth),
     }
 
@@ -351,7 +397,7 @@ def _write(db, row, vacancy, form, fb, person, payload, *, via, actor_id):
     if row.status == "cancelled":
         raise interviews.InterviewError(409, "This interview was cancelled, so there is no feedback to give.")
     if form is None:
-        raise interviews.InterviewError(409, "The feedback form isn't set up yet." if via == "link" else "Choose the feedback form first.")
+        raise interviews.InterviewError(409, "The feedback form isn't set up yet." if via == "link" else "Open the feedback page to set up its form first.")
     if not _opened(row):
         raise interviews.InterviewError(409, f"Feedback opens when the interview starts: {mail.when(row.starts_at)}.")
     if fb is not None and fb.status == "submitted":
@@ -430,7 +476,7 @@ def _link_context(db, auth, interview_id, key):
     row, application, vacancy = interviews._interview(db, auth, interview_id, lock=True)
     interviews._writable(vacancy, row)
     if _form(db, row.id) is None:
-        raise interviews.InterviewError(409, "Choose the feedback form before sharing it.")
+        raise interviews.InterviewError(409, "Open the feedback page to set up its form before sharing it.")
     rows = _rows(db, row.id, lock=True)
     return row, application, vacancy, rows, _person(_panel(row, rows), key)
 

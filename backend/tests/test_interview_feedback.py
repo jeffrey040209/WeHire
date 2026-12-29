@@ -7,7 +7,9 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from app.models import Interview, InterviewCompetencies, InterviewFeedback, InterviewQuestionBank
+from sqlalchemy import select
+
+from app.models import Interview, InterviewCompetencies, InterviewFeedback, InterviewQuestionBank, ScreeningDecision
 from app.schemas.interview_feedback import Answer, FeedbackEdit
 from app.services import google_workspace as google, interview_feedback as service, interviews
 
@@ -145,7 +147,7 @@ def test_staff_choose_the_form_fill_it_in_and_ratings_stay_hidden_until_submitte
     assert re.fullmatch(r"\d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} [AP]M", after["panel"][0]["submitted_at"])
     # The Interviews tab counts who on the panel has submitted.
     listed = next(i for i in h.client.get("/staff/interviews").json()["items"] if i["id"] == row.id)
-    assert listed["feedback"] == {"form": True, "submitted": 2, "total": 3}
+    assert listed["feedback"] == {"form": True, "submitted": 2, "total": 3, "decision": None}
 
     # HR enters Marcus's feedback for him: he has no email, so it can't be emailed.
     marcus = h.client.put(url, json={"interviewer": "name:marcus lim", **complete(0, submit=False)}, headers=headers).json()["panel"][2]
@@ -153,6 +155,46 @@ def test_staff_choose_the_form_fill_it_in_and_ratings_stay_hidden_until_submitte
     no_email = h.client.post(f"{url}/link/email", json={"interviewer": "name:marcus lim"}, headers=headers)
     assert no_email.status_code == 409 and "no email address" in no_email.json()["detail"]
     assert h.client.put(url, json={"interviewer": "someone@example.com", "revision": 0}, headers=headers).status_code == 404
+
+
+def test_after_the_round_staff_see_the_panel_summary_and_record_a_decision(harness):
+    h = harness
+    headers = signed_in(h)
+    row = interview(h)
+    url = f"/staff/interviews/{row.id}/feedback"
+    assert h.client.put(f"{url}/form", json={"kind": "both"}, headers=headers).status_code == 200
+    done = h.client.put(url, json={"interviewer": "hr@example.com", **complete(0)}, headers=headers).json()
+    assert done["summary"] == {"submitted": 1, "total": 3, "verdict": "Yes", "technical": 3.0, "behavioural": 4.0}
+    assert done["decision"] is None and done["can_decide"] is True
+    app_id = h.applications["bob"].id
+    decisions = lambda: [d.outcome for d in h.db.scalars(select(ScreeningDecision).where(ScreeningDecision.application_id == app_id)
+                                                         .order_by(ScreeningDecision.id))]  # noqa: E731
+    before = decisions()
+
+    # Hold is also the application's decision, so Pipeline moves the card; the reason is kept.
+    held = h.client.post(f"{url}/decision", json={"decision": "hold", "remark": "Waiting on budget"}, headers=headers)
+    assert held.status_code == 200, held.text
+    assert held.json()["decision"]["decision"] == "hold" and held.json()["decision"]["remark"] == "Waiting on budget"
+    assert held.json()["decision"]["by"] == "Hr Example" and decisions() == [*before, "hold"]
+    # Another round moves them back to shortlisted; an offer after that records nothing new on the application.
+    assert h.client.post(f"{url}/decision", json={"decision": "next_round"}, headers=headers).status_code == 200
+    assert h.client.post(f"{url}/decision", json={"decision": "offer"}, headers=headers).json()["decision"]["decision"] == "offer"
+    assert decisions() == [*before, "hold", "shortlist"]
+    listed = next(i for i in h.client.get("/staff/interviews").json()["items"] if i["id"] == row.id)
+    assert listed["feedback"]["decision"] == "offer" and listed["shortlisted"] is True
+    assert h.client.post(f"{url}/decision", json={"decision": "reject"}, headers=headers).status_code == 200
+    listed = next(i for i in h.client.get("/staff/interviews").json()["items"] if i["id"] == row.id)
+    assert listed["shortlisted"] is False
+    assert h.client.post(f"{url}/decision", json={"decision": "maybe"}, headers=headers).status_code == 422
+
+    # Not before the round starts.
+    later = Interview(application_id=app_id, vacancy_id=row.vacancy_id, created_by_id=h.users["hr"].id, round_name="Final interview",
+        duration_minutes=60, mode="online", interviewers=PANEL, documents=[], preparation=[], agenda=[],
+        starts_at=datetime.now(UTC) + timedelta(days=1))
+    h.db.add(later)
+    h.db.commit()
+    early = h.client.post(f"/staff/interviews/{later.id}/feedback/decision", json={"decision": "offer"}, headers=headers)
+    assert early.status_code == 409 and h.client.get(f"/staff/interviews/{later.id}/feedback").json()["can_decide"] is False
 
 
 def save_bank(h, headers, revision, questions):

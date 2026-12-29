@@ -43,12 +43,23 @@ def binding(db, actor_id, extraction_id):
     return db.execute(eligible(actor_id).where(EvidenceExtraction.id == extraction_id)).mappings().first()
 
 
-def pool_size(db, actor_id, profile):
-    """People in the actor's talent pool whose current resume is indexed with this embedding profile: who a search can find."""
+def outside(person, target_vacancy_id):
+    """The person is not already in the target vacancy (same account, or same resume email): matching leaves them out."""
+    applied = aliased(Application)
+    return ~select(applied.id).where(person_key(applied) == person,
+        applied.vacancy_id == target_vacancy_id, applied.deleted_at.is_(None)).exists()
+
+
+def pool_size(db, actor_id, profile, target_vacancy_id=None):
+    """People in the actor's talent pool whose current resume is indexed with this embedding profile: who a search can
+    find. With a target vacancy, only people not already in it, as a search for that vacancy counts them."""
     scope = eligible(actor_id).subquery()
     indexed = select(CandidateEvidenceIndex.id).where(CandidateEvidenceIndex.extraction_id == scope.c.extraction_id,
         CandidateEvidenceIndex.profile == profile, CandidateEvidenceIndex.deleted_at.is_(None)).exists()
-    return db.scalar(select(func.count(func.distinct(scope.c.person))).where(indexed)) or 0
+    query = select(func.count(func.distinct(scope.c.person))).where(indexed)
+    if target_vacancy_id is not None:
+        query = query.where(outside(scope.c.person, target_vacancy_id))
+    return db.scalar(query) or 0
 
 
 def backfill_page(db, actor_id, after, limit, profile=None):
@@ -101,7 +112,6 @@ def search(db, actor_id, profile, vector, limit, min_similarity, target_vacancy_
     distance = case((CandidateEvidenceChunk.dimensions == profile["dimensions"],
         CandidateEvidenceChunk.vector.cosine_distance(vector)), else_=None)
     # Authorization, liveness, latest versions/extractions/index and profile all precede LIMIT/distance search.
-    applied = aliased(Application)
     ranked = (select(CandidateEvidenceChunk.id.label("chunk_id"), scope.c.person, scope.c.application_id,
         scope.c.document_id, scope.c.document_version, scope.c.extraction_id, distance.label("distance"),
         func.row_number().over(partition_by=scope.c.person,
@@ -114,9 +124,7 @@ def search(db, actor_id, profile, vector, limit, min_similarity, target_vacancy_
             ~select(newer.id).where(newer.extraction_id == CandidateEvidenceIndex.extraction_id,
                 newer.profile == profile, newer.id > CandidateEvidenceIndex.id, newer.deleted_at.is_(None)).exists(),
             distance <= 1 - min_similarity,
-            # People already in the target vacancy (same account, or same resume email) are left out.
-            ~select(applied.id).where(person_key(applied) == scope.c.person,
-                applied.vacancy_id == target_vacancy_id, applied.deleted_at.is_(None)).exists())
+            outside(scope.c.person, target_vacancy_id))
         .subquery())
     # Apply the per-person cap BEFORE the global chunk limit, preventing one long resume crowding out others.
     query = (select(CandidateEvidenceChunk, ranked.c.person, ranked.c.application_id,

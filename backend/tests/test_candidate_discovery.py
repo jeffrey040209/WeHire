@@ -1,5 +1,6 @@
 """Part 1 semantic retrieval with synthetic local models; never calls paid/live providers."""
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
@@ -104,11 +105,13 @@ def test_extraction_indexes_and_retrieval_is_separate_and_source_referenced(queu
         assert db.scalar(select(func.count()).select_from(CandidateEvidenceIndex)) == 1
         # Stable backfill replay and cursor, no extraction/model calls performed by the command.
         calls = len(embedding.seen)
-        first = page(db, q.user_id, 0, 1, "test")
-        second = page(db, q.user_id, 0, 1, "test")
+        # Already indexed with this profile, so the default run skips it.
+        assert page(db, q.user_id, 0, 10, "test")["examined"] == 0
+        first = page(db, q.user_id, 0, 1, "test", missing_only=False)
+        second = page(db, q.user_id, 0, 1, "test", missing_only=False)
         assert first["queued"] == 1 and second["queued"] == 0
         assert first["next_after"] == case.extraction
-        assert page(db, q.user_id, first["next_after"], 10, "test")["examined"] == 0
+        assert page(db, q.user_id, first["next_after"], 10, "test", missing_only=False)["examined"] == 0
         assert len(embedding.seen) == calls
 
 
@@ -178,16 +181,76 @@ def test_professional_allowlist_omits_contact_and_assessments(queue, monkeypatch
         assert all(word not in text for word in ["hidden@", "345", "dominant", "secret", "disc"])
 
 
-def test_group_deduplicates_versions_caps_chunks_and_candidate_pool():
-    rows = []
-    for candidate in range(40):
-        for chunk in range(8):
-            rows.append((SimpleNamespace(id=candidate*10+chunk, fact_id=1, source_ids=[1], text=f"skill {chunk//2}"),
-                candidate, 100+candidate, 1, 1, 1, 0.1))
-    grouped = discovery.group(rows, 3, 30)
-    assert len(grouped) == 30 and all(len(c["evidence"]) == 3 for c in grouped)
-    assert len({c["person"] for c in grouped}) == 30
+def row(chunk_id, person, extraction, distance, text=None, document=None):
+    """A search row: (chunk, person, application_id, document_id, document_version, extraction_id, distance)."""
+    return (SimpleNamespace(id=chunk_id, fact_id=chunk_id, source_ids=[1], text=text or f"fact {chunk_id}"),
+        person, 100, document or extraction, 1, extraction, distance)
+
+
+def test_search_plan_has_a_role_text_one_text_per_criterion_and_criteria_first_for_the_reranker(monkeypatch):
+    criteria = [SimpleNamespace(name="Log Analysis", description="Reads SIEM logs", level="junior", weight=Decimal("25.00")),
+        SimpleNamespace(name="Mentoring", description="Coaches analysts", level="senior", weight=Decimal("20.00"))]
+    monkeypatch.setattr(discovery.store, "criteria", lambda db, config_id: criteria)
+    config = SimpleNamespace(id=1, title="Security Analyst", seniority="junior", jd="Protect systems. " * 400,
+        responsibilities="Monitor alerts.", levels=[{"level": "junior", "min_years": 0, "max_years": 3, "extra": 1}])
+    search = discovery.plan(None, config, SimpleNamespace(candidate_query_tokens=128))
+    assert search["truncated"] and "Log Analysis" not in search["texts"][0]
+    assert search["texts"][1:] == ["Security Analyst: Log Analysis: Reads SIEM logs", "Security Analyst: Mentoring: Coaches analysts"]
+    assert search["criteria"][0] == {"index": 1, "level": "junior", "weight": 25.0, "text": search["texts"][1]}
+    assert search["levels"] == [{"level": "junior", "min_years": 0, "max_years": 3}]
+    # The reranker query is short, so criteria come before the long description and are never cut off.
+    assert search["rerank"].index("Mentoring") < search["rerank"].index("Protect systems") and len(search["rerank"]) <= 4000
+
+
+def test_collect_keeps_each_vectors_best_fact_per_person(monkeypatch):
+    results = {0: [row(1, "a", 10, 0.3), row(2, "b", 20, 0.5)], 1: [row(3, "a", 10, 0.1), row(1, "a", 10, 0.4)]}
+    monkeypatch.setattr(discovery.store, "search", lambda db, actor, p, vector, *rest: results[vector[0]])
+    settings = SimpleNamespace(candidate_retrieval_top_k=150, candidate_min_similarity=0.35, candidate_chunks_per_person=5)
+    found = discovery.collect(None, 1, {}, [[0], [1]], settings, 9)
+    assert found["a"]["best"] == {0: (pytest.approx(0.7), 1), 1: (pytest.approx(0.9), 3)}
+    assert set(found["a"]["rows"]) == {1, 3} and set(found["b"]["best"]) == {0}
+
+
+def test_search_score_weighs_criteria_by_scorecard_weight_plus_the_role_text():
+    criteria = [{"index": 1, "level": None, "weight": 75.0}, {"index": 2, "level": None, "weight": 25.0}]
+    assert discovery.weigh({1: (0.8, 1), 2: (0.4, 2), 0: (0.5, 3)}, criteria, 0.2) == pytest.approx(0.8 * (0.75 * 0.8 + 0.25 * 0.4) + 0.2 * 0.5)
+    # The same similarity counts more on a heavier criterion; nothing above the gate counts as 0.
+    assert discovery.weigh({1: (0.6, 1)}, criteria, 0.2) > discovery.weigh({2: (0.6, 2)}, criteria, 0.2)
+    assert discovery.weigh({}, criteria, 0.2) == 0 and discovery.weigh({0: (0.5, 1)}, [], 0.2) == 0.5
+
+
+def test_evidence_puts_the_heaviest_criterion_first_and_keeps_the_primary_resume():
+    rows = {1: row(1, "a", 10, 0.2), 2: row(2, "a", 10, 0.3), 3: row(3, "a", 20, 0.4), 4: row(4, "a", 10, 0.1, text="FACT 1")}
+    entry = {"best": {1: (0.6, 2), 2: (0.9, 1), 0: (0.5, 4)}, "rows": rows}
+    criteria = [{"index": 1, "level": None, "weight": 75.0}, {"index": 2, "level": None, "weight": 25.0}]
+    assert [part["chunk_id"] for part in discovery.evidence(entry, criteria, 2, 10)] == [2, 1]
+    assert [part["chunk_id"] for part in discovery.evidence(entry, criteria, 5, 10)] == [2, 1, 3]  # FACT 1 repeats fact 1
+    # Discovery scoring reads the primary (newest) resume, so one fact always comes from it.
+    assert [part["chunk_id"] for part in discovery.evidence(entry, criteria, 2, 20)] == [2, 3]
+    # When the newest resume repeats a chosen fact, that copy is used instead of a duplicate.
+    rows[5] = row(5, "a", 20, 0.5, text="fact 2")
+    assert [part["chunk_id"] for part in discovery.evidence(entry, criteria, 2, 20)] == [5, 1]
+
+
+def test_fusion_blends_the_similarity_order_with_the_reranker_order():
+    assert discovery.fuse(3, [0, 1, 2]) == [0, 1, 2]
+    assert discovery.fuse(4, [3, 0, 1, 2]) == [0, 3, 1, 2]  # the reranker's favourite climbs, the top stays
     with pytest.raises(ValidationError): CandidatePreviewRequest(configuration_id=1, limit=11)
+
+
+def test_shortlist_scores_people_on_the_criteria_of_the_level_their_years_place_them(monkeypatch):
+    search = {"levels": [{"level": "junior", "min_years": 0, "max_years": 3}, {"level": "senior", "min_years": 3, "max_years": None}],
+        "criteria": [{"index": 1, "level": "junior", "weight": 100.0}, {"index": 2, "level": "senior", "weight": 100.0}]}
+    found = {"junior-fit": {"best": {1: (0.8, 1)}, "rows": {1: row(1, "junior-fit", 10, 0.2)}},
+        "senior-only": {"best": {2: (0.9, 2)}, "rows": {2: row(2, "senior-only", 20, 0.1)}},
+        "senior-fit": {"best": {2: (0.7, 3)}, "rows": {3: row(3, "senior-fit", 30, 0.3)}}}
+    levels = {10: "junior", 20: "junior", 30: "senior"}
+    monkeypatch.setattr(discovery, "place", lambda db, extraction, bands: levels[extraction])
+    settings = SimpleNamespace(candidate_context_weight=0.0, candidate_chunks_per_person=5, candidate_rerank_pool=30)
+    # senior-only matches only senior criteria but is placed junior, so nothing they are scored on matches.
+    assert [item["person"] for item in discovery.shortlist(None, found, search, settings)] == ["junior-fit", "senior-fit"]
+    settings.candidate_rerank_pool = 1
+    assert [item["person"] for item in discovery.shortlist(None, found, search, settings)] == ["junior-fit"]
 
 
 def test_candidate_and_unassigned_staff_cannot_resolve_target(queue, monkeypatch):

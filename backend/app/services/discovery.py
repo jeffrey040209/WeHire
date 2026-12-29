@@ -1,6 +1,5 @@
 """Independent, durable candidate discovery. No applications, outreach or screening writes."""
 import json
-import re
 from decimal import Decimal
 from langsmith import tracing_context
 from app.agents import candidate_discovery as agent
@@ -146,21 +145,7 @@ def freeze_candidate(db, run, person):
         "document_id": reference["document_id"], "extraction_id": reference["extraction_id"]}
     if current["person"] != base["person"] or any(current[key] != base[key] for key in ("application_id", "document_id")):
         raise jobs.JobError(409, "Discovery source changed")
-    sources = retrieval.store.sources(db, base["extraction_id"])
-    facts = []
-    for fact in retrieval.store.facts(db, base["extraction_id"]):
-        refs = []
-        for cite in fact.citations:
-            source = sources.get(cite.get("source_id"))
-            quote = retrieval.clean(cite.get("quote", ""))
-            if source is not None and quote and not re.search(r"\b(?:DISC|IQ)\b", quote, re.I) and cite.get("quote", "") in source.text:
-                refs.append({"source_id": source.id, "quote": quote})
-        allowed = retrieval.FIELDS.get(fact.category, ()) + (("start_date", "end_date") if fact.category == "employment" else ())
-        fields = {key: fact.fields[key] for key in allowed if fact.fields.get(key)}
-        if refs and fields and not re.search(r"\b(?:DISC|IQ)\b", json.dumps(fields), re.I):
-            fields = {key: [retrieval.clean(v) for v in value] if isinstance(value, list) else (str(value) if key in {"start_date", "end_date"} and re.fullmatch(r"\d{4}(?:-\d{2}(?:-\d{2})?)?", str(value)) else retrieval.clean(str(value)))
-                for key, value in fields.items()}
-            facts.append({"evidence_id": fact.id, "category": fact.category, "fields": fields, "citations": refs})
+    facts, sources = retrieval.professional_facts(db, base["extraction_id"])
     if not facts:
         return FrozenCandidate(**base, failure_code="source_unavailable")
     quotes = {}

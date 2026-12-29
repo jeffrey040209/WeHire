@@ -16,6 +16,18 @@ dev = ["pytest", "httpx>=0.28,<1"]
 
 [tool.uv]
 package = false
+# Same PyTorch version on macOS (PyPI) and Linux (CPU index); raise both together.
+constraint-dependencies = ["torch==2.15.0"]
+
+# Linux images run on CPU (see app/config.py: auto, cpu or mps), so take PyTorch's CPU-only build there
+# instead of the PyPI one that pulls several GB of CUDA libraries. macOS keeps the PyPI build (MPS).
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

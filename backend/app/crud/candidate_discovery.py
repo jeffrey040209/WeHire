@@ -51,9 +51,13 @@ def pool_size(db, actor_id, profile):
     return db.scalar(select(func.count(func.distinct(scope.c.person))).where(indexed)) or 0
 
 
-def backfill_page(db, actor_id, after, limit):
-    return list(db.scalars(eligible(actor_id).with_only_columns(EvidenceExtraction.id)
-        .where(EvidenceExtraction.id > after).order_by(EvidenceExtraction.id).limit(limit)))
+def backfill_page(db, actor_id, after, limit, profile=None):
+    """Current resumes in the actor's pool after the cursor. With a profile, only those not yet indexed with it."""
+    query = eligible(actor_id).with_only_columns(EvidenceExtraction.id).where(EvidenceExtraction.id > after)
+    if profile is not None:
+        query = query.where(~select(CandidateEvidenceIndex.id).where(CandidateEvidenceIndex.extraction_id == EvidenceExtraction.id,
+            CandidateEvidenceIndex.profile == profile, CandidateEvidenceIndex.deleted_at.is_(None)).exists())
+    return list(db.scalars(query.order_by(EvidenceExtraction.id).limit(limit)))
 
 
 def facts(db, extraction_id):

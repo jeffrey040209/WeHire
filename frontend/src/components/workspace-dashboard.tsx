@@ -13,6 +13,7 @@ import { SheetMark } from "@/components/ui/form-mark";
 import { GoogleMeetMark } from "@/components/ui/google-mark";
 import { decisionTones, recommendationTones } from "@/components/ui/tones";
 import { PERIODS, WorkspaceScope, daysBack, localToday, type ScopeNote } from "@/components/workspace-scope";
+import { LiveBadge, liveAt, useNow } from "@/components/interview-live";
 
 type Metrics = {
   applications: number;
@@ -255,13 +256,6 @@ function countdown(date: Date, now: Date, zone: string) {
   return word === "tomorrow" ? "tomorrow" : `on ${word}`;
 }
 
-/** The time now, refreshed every 30 seconds so the countdown keeps up. */
-function useNow() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 30_000); return () => window.clearInterval(timer); }, []);
-  return now;
-}
-
 /** The very next interview in a purple spotlight (join, prep sheet), then the rest of the week as a short list. */
 function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
   const now = useNow();
@@ -275,12 +269,15 @@ function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
     </Panel>
   );
   const starts = new Date(next.starts_at);
+  const running = liveAt(next.starts_at, next.duration_minutes, now);
   const name = next.candidate_name || `Application ${next.application_id}`;
   return (
     <motion.section aria-label="Upcoming interviews" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease }}
       className={cn(cardClass, "flex flex-col overflow-hidden")}>
       <div className="bg-[linear-gradient(135deg,#4a2bc0,#7b55ea)] px-5 py-5 text-white sm:px-6 sm:py-6">
-        <p className="text-[13px] font-semibold text-white/85">Next interview · {countdown(starts, now, zone)}</p>
+        {running
+          ? <p className="flex items-center gap-2.5 text-[13px] font-semibold text-white/85"><LiveBadge live={running} tone="light" />Happening now</p>
+          : <p className="text-[13px] font-semibold text-white/85">Next interview · {countdown(starts, now, zone)}</p>}
         <div className="mt-3.5 flex items-center gap-3.5">
           <CandidatePhoto applicationId={next.application_id} email={name} size="lg" className="ring-[3px] ring-white/35" />
           <div className="min-w-0">
@@ -299,6 +296,8 @@ function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
             <Link href={`/staff/interviews/${next.id}/prep`} className="inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full bg-white/15 px-3.5 text-xs font-semibold ring-1 ring-inset ring-white/30 transition hover:bg-white/25"><SheetMark />Prep sheet</Link>
           </div>
         </div>
+        {running && <span role="progressbar" aria-label="Time gone" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(running.share * 100)} className="mt-4 block h-1 overflow-hidden rounded-full bg-white/20">
+          <span className="block h-full rounded-full bg-white transition-[width] duration-1000" style={{ width: `${Math.round(running.share * 100)}%` }} /></span>}
         {!next.invite_sent && <p className="mt-3 text-xs font-medium text-amber-100">The invite email hasn&apos;t been sent yet.</p>}
       </div>
       <div className="flex flex-1 flex-col px-5 pb-5 pt-4 sm:px-6">
@@ -311,6 +310,7 @@ function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
             const at = new Date(item.starts_at), who = item.candidate_name || `Application ${item.application_id}`;
             const word = dayWord(at, now, zone);
             const todo = `/staff/interviews?interview=${item.id}`;
+            const itemLive = liveAt(item.starts_at, item.duration_minutes, now);
             return <li key={item.id} className="flex items-center gap-3 py-2.5">
               {/* The row opens the prep sheet; the status badges open the Interviews tab, where those tasks are done. */}
               <Link href={`/staff/interviews/${item.id}/prep`} className="group flex min-w-0 flex-1 items-center gap-3">
@@ -320,8 +320,9 @@ function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
                 <span className="min-w-0 flex-1 truncate text-[13.5px]"><b className="font-semibold text-slate-900 group-hover:underline">{who}</b>
                   <span className="text-slate-500"> · {item.round_name} · {item.vacancy_title}</span></span>
               </Link>
-              {item.documents.needed > 0 && !item.documents.received && <Link href={todo} title="Open in Interviews" className="shrink-0 rounded-full bg-[#fdf1dc] px-2.5 py-0.5 text-xs font-semibold text-[#9a5c06] hover:ring-1 hover:ring-[#e9c27a] dark:bg-[#f5a524]/15 dark:text-[#f8cf86]">Docs pending</Link>}
-              {!item.invite_sent && <Link href={todo} title="Open in Interviews to send it" className="shrink-0 rounded-full bg-[#f0ebff] px-2.5 py-0.5 text-xs font-semibold text-[#4c2fb8] hover:ring-1 hover:ring-[#c9bcff] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">Invite not sent</Link>}
+              {itemLive && <LiveBadge live={itemLive} className="shrink-0" />}
+              {!itemLive && item.documents.needed > 0 && !item.documents.received && <Link href={todo} title="Open in Interviews" className="shrink-0 rounded-full bg-[#fdf1dc] px-2.5 py-0.5 text-xs font-semibold text-[#9a5c06] hover:ring-1 hover:ring-[#e9c27a] dark:bg-[#f5a524]/15 dark:text-[#f8cf86]">Docs pending</Link>}
+              {!itemLive && !item.invite_sent && <Link href={todo} title="Open in Interviews to send it" className="shrink-0 rounded-full bg-[#f0ebff] px-2.5 py-0.5 text-xs font-semibold text-[#4c2fb8] hover:ring-1 hover:ring-[#c9bcff] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">Invite not sent</Link>}
             </li>;
           })}
         </ul>

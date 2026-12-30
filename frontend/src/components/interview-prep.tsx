@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Check, ChevronDown, CircleHelp, Ear, ExternalLink, FileText, MapPin, PenLine, Plus, Printer, RotateCcw, Trash2, Users, Video } from "lucide-react";
 import { GoogleMeetMark } from "@/components/ui/google-mark";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
+import { LiveBadge, liveAt, useNow } from "@/components/interview-live";
 import { useConfirm } from "@/components/ui/dialog";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { autoTextareaClass, buttonClass, cn } from "@/components/ui/styles";
@@ -473,6 +474,8 @@ export function PrepSheetView({ sheet, interviewId, onSheet }: { sheet: PrepShee
   const { interview } = sheet;
   const stub = stubParts(interview.starts_local);
   const cancelled = interview.status === "cancelled";
+  const now = useNow();
+  const running = liveAt(interview.starts_at, interview.duration_minutes, now, cancelled);
   const g = useGapQuestions(sheet, interviewId, onSheet);
 
   const levels = [...new Set(sheet.role_questions.map(q => q.level).filter(Boolean))];
@@ -523,6 +526,7 @@ export function PrepSheetView({ sheet, interviewId, onSheet }: { sheet: PrepShee
             <h1 className={cn("truncate text-lg font-semibold tracking-tight", ink)}>{sheet.candidate.name}</h1>
             <p title={sheet.role.title} className={cn("truncate text-[13px]", muted)}>{sheet.role.title}</p>
             <p className={cn("truncate text-[13px]", muted)}>{interview.round_name} · {interview.duration_minutes} min{cancelled ? " · Cancelled" : ""}</p>
+            {running && <LiveBadge live={running} className="mt-1.5" />}
           </div>
         </div>
         <nav aria-label="Prep sheet topics" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:mx-0 lg:block lg:overflow-visible lg:px-0 lg:pb-0">

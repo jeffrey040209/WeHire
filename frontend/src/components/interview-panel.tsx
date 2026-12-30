@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarCheck, CalendarPlus, Check, Copy, ExternalLink, Eye, FileText, MapPin, PenLine, PenSquare, Users, Video, X } from "lucide-react";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
+import { LiveBadge, LiveBar, liveAt, useNow } from "@/components/interview-live";
 import { useConfirm } from "@/components/ui/dialog";
 import { ActionMenu, type MenuAction } from "@/components/ui/menu";
 import { GmailMark } from "@/components/ui/google-mark";
@@ -68,6 +69,8 @@ function InterviewCard({ interview, overview, onChange, onEdit, onNotice }: { in
   const stub = stubParts(interview.starts_local);
   const waitingDocs = live && !kind && !!interview.invite_sent_at && interview.documents.length > 0 && !interview.documents_received_at;
   const overdue = interview.state === "documents_overdue";
+  const now = useNow();
+  const running = live && !kind ? liveAt(interview.starts_at, interview.duration_minutes, now) : null;
 
   async function run(which: Busy, action: () => Promise<void>) {
     setBusy(which); setError("");
@@ -149,10 +152,11 @@ function InterviewCard({ interview, overview, onChange, onEdit, onNotice }: { in
     <div className="min-w-0 space-y-3.5 p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto text-base font-semibold tracking-tight text-slate-900 dark:text-white">{interview.round_name}</p>
-        <Badge tone={state.tone} dot>{state.label}</Badge>
+        {running ? <LiveBadge live={running} /> : <Badge tone={state.tone} dot>{state.label}</Badge>}
         {live && <Link href={`/staff/interviews/${interview.id}/prep`} className={buttonClass({ variant: "lavender", size: "sm" })}><SheetMark />Prep sheet</Link>}
         {!kind && actions.length > 0 && <ActionMenu label={`More actions for ${interview.round_name}`} actions={actions} disabled={!!busy} />}
       </div>
+      {running && <LiveBar live={running} />}
       <p className="sr-only">{interview.starts_display}, {interview.duration_minutes} minutes</p>
       <div className="flex flex-wrap gap-2">
         {where}

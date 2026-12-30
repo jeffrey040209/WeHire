@@ -16,6 +16,7 @@ import { copyFormatted, emailLabels, interviewApi, type GoogleStatus, type Inter
 import { DECISIONS, type Decision } from "@/lib/interview-feedback";
 import { adminRequest as request } from "@/lib/admin-api";
 import { WhatsAppMark } from "@/components/ui/social-mark";
+import { LiveBadge, LiveBar, liveAt, useNow } from "@/components/interview-live";
 
 type Row = Interview & { candidate: { name: string; email: string | null; phone: string | null }; vacancy: { id: number; title: string; status: string };
   feedback?: { form: boolean; submitted: number; total: number; decision: Decision | null } | null;
@@ -56,11 +57,20 @@ const reviewHref = (row: Row) => `/staff/resumes?vacancy_id=${row.vacancy_id}&ap
 /** The candidate's review page, scrolled to this interview's card (highlighted there). */
 const interviewHref = (row: Row) => `${reviewHref(row)}&interview=${row.id}`;
 const isMeet = (link: string) => /^https:\/\/meet\.google\.com\//i.test(link);
+/** Under way right now: scheduled, its time has started and not yet ended. */
+const liveOf = (row: Row, now: Date) => row.status === "scheduled" && !row.pending_email ? liveAt(row.starts_at, row.duration_minutes, now) : null;
+/** Join Meet (or the meeting) for an online interview with a link. */
+function JoinButton({ row, primary = false }: { row: Row; primary?: boolean }) {
+  if (row.mode !== "online" || !row.meeting_link) return null;
+  return <a href={row.meeting_link} target="_blank" rel="noreferrer" className={buttonClass({ variant: primary ? "primary" : "secondary", size: "sm" })}>
+    {isMeet(row.meeting_link) ? <><GoogleMeetMark />Join Meet</> : <><Video data-button-icon aria-hidden />Join meeting</>}</a>;
+}
 const nameOf = (row: Row) => row.candidate.name || `Application ${row.application_id}`;
 
-/** What HR has to do next, most urgent first: emails to send, overdue documents, interviews today or tomorrow, then
- * held interviews: the next round to book, the decision once all feedback is in, or the feedback still missing. */
-function tasksFor(rows: Row[]): Task[] {
+/** What HR has to do next, most urgent first: emails to send, overdue documents, interviews today or tomorrow (one in
+ * progress goes to the very top), then held interviews: the next round to book, the decision once all feedback is in,
+ * or the feedback still missing. */
+function tasksFor(rows: Row[], now = new Date()): Task[] {
   const today = malaysiaToday(), tomorrow = addDays(today, 1);
   const tasks: Task[] = [];
   // A round decided "next round" waits for a booking until a later interview exists for the same application.
@@ -76,7 +86,7 @@ function tasksFor(rows: Row[]): Task[] {
       tasks.push({ row, tone: "red", kind: "documents", rank: 1, title: "Documents overdue", stub: stubFor(row.documents_due, "DUE", MONTHS[Number(row.documents_due.slice(5, 7)) - 1].toUpperCase()),
         detail: `${row.vacancy.title} · ${late <= 0 ? "due today" : `${late} ${late === 1 ? "day" : "days"} late`} · interview ${shortWhen(row.starts_local, false)}` });
     } else if (row.status === "scheduled" && row.state !== "held" && (day === today || day === tomorrow)) {
-      tasks.push({ row, tone: "amber", kind: "soon", rank: 2, title: day === today ? "Interview today" : "Interview tomorrow",
+      tasks.push({ row, tone: "amber", kind: "soon", rank: liveOf(row, now) ? -1 : 2, title: day === today ? "Interview today" : "Interview tomorrow",
         stub: stubFor(row.starts_local, day === today ? "TODAY" : "TOMORROW"),
         detail: `${row.vacancy.title} · ${docsOpen ? "documents not received" : row.round_name}` });
     } else if (row.status === "scheduled" && row.state === "held" && row.vacancy.status !== "archived" && row.feedback?.decision === "next_round"
@@ -168,22 +178,24 @@ function DocumentsButton({ row, onDone }: { row: Row; onDone: (i: Interview) => 
 }
 
 /** A mini ticket: the date on a coloured stub (purple email to send, amber soon, red overdue), then who, what and the action. */
-function TaskCard({ task, google, onDone, onNotice, onBooked }: { task: Task; google: GoogleStatus; onDone: (i: Interview) => void; onNotice: (message: CenterMessage) => void; onBooked: () => void }) {
+function TaskCard({ task, google, now, onDone, onNotice, onBooked }: { task: Task; google: GoogleStatus; now: Date; onDone: (i: Interview) => void; onNotice: (message: CenterMessage) => void; onBooked: () => void }) {
   const { row } = task;
+  const live = task.kind === "soon" ? liveOf(row, now) : null;
   const phone = row.candidate.phone ? whatsappNumber(row.candidate.phone) : null;
   const docsOpen = row.documents.length > 0 && !row.documents_received_at && !!row.invite_sent_at;
   const [top, big, bottom] = task.stub;
   return <li data-interview={row.id} className="grid scroll-mt-24 grid-cols-[4.75rem_1fr] overflow-hidden rounded-[1.4rem] bg-white ring-1 ring-inset ring-slate-200/80 transition-shadow dark:bg-white/[0.03] dark:ring-white/10">
     <div aria-hidden className={cn("relative flex flex-col items-center justify-center bg-linear-160 px-1.5 py-3 text-center text-white",
-      "after:absolute after:inset-y-3 after:right-0 after:border-r-2 after:border-dashed after:border-white/35", taskTone[task.tone].stub)}>
-      <span className="max-w-full truncate text-[10px] font-bold tracking-wide text-white/85">{top}</span>
+      "after:absolute after:inset-y-3 after:right-0 after:border-r-2 after:border-dashed after:border-white/35", live ? taskTone.brand.stub : taskTone[task.tone].stub)}>
+      <span className="max-w-full truncate text-[10px] font-bold tracking-wide text-white/85">{live ? "NOW" : top}</span>
       <span className="text-[1.75rem] font-bold leading-tight tabular-nums">{big}</span>
       <span className="text-[11px] font-semibold tabular-nums text-white/90">{bottom}</span>
     </div>
     <div className="flex min-w-0 flex-col p-3.5 pl-4">
-      <Badge tone={taskTone[task.tone].badge} className="self-start whitespace-normal">{task.title}</Badge>
+      {live ? <LiveBadge live={live} className="self-start" /> : <Badge tone={taskTone[task.tone].badge} className="self-start whitespace-normal">{task.title}</Badge>}
       <Link href={interviewHref(row)} className="mt-1.5 truncate text-[15px] font-semibold text-slate-900 hover:underline dark:text-white">{nameOf(row)}</Link>
       <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-slate-500">{task.detail}</p>
+      {live && <LiveBar live={live} className="mt-2" />}
       <p className="sr-only">{shortWhen(row.starts_local)}</p>
       <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
         {task.kind === "email" && <EmailAction row={row} google={google} onDone={onDone} onNotice={onNotice} />}
@@ -196,9 +208,10 @@ function TaskCard({ task, google, onDone, onNotice, onBooked }: { task: Task; go
         {task.kind === "next_round" && <NextRoundButton row={row} onBooked={onBooked} onNotice={onNotice} />}
         {task.kind === "soon" && <>
           {row.mode === "online" && row.meeting_link
-            ? <a href={row.meeting_link} target="_blank" rel="noreferrer" className={buttonClass({ variant: "secondary", size: "sm" })}>{isMeet(row.meeting_link) ? <><GoogleMeetMark />Join Meet</> : <><Video data-button-icon aria-hidden />Join meeting</>}</a>
+            ? <JoinButton row={row} primary={!!live} />
             : row.location && <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-slate-600 dark:text-slate-500"><MapPin aria-hidden className="size-3.5 shrink-0" /><span className="truncate">{row.location}</span></span>}
-          {docsOpen ? <DocumentsButton row={row} onDone={onDone} /> : <Link href={reviewHref(row)} className={buttonClass({ variant: "ghost", size: "sm" })}>Open review</Link>}
+          {live ? <Link href={`/staff/interviews/${row.id}/prep`} className={buttonClass({ variant: "ghost", size: "sm" })}><SheetMark />Prep sheet</Link>
+            : docsOpen ? <DocumentsButton row={row} onDone={onDone} /> : <Link href={reviewHref(row)} className={buttonClass({ variant: "ghost", size: "sm" })}>Open review</Link>}
         </>}
       </div>
     </div>
@@ -325,6 +338,17 @@ export function InterviewsBoard() {
     if (home) setList(home.key);
   }, e => setError((e as Error).message)), [wanted]);
   useEffect(() => { void load(); }, [load]);
+  const now = useNow();
+  // When an interview's time ends, reload so it moves to Held and its feedback task appears.
+  useEffect(() => {
+    if (!data) return;
+    const t = Date.now();
+    const next = Math.min(...data.items.filter(r => r.status === "scheduled" && r.state !== "held")
+      .map(r => Date.parse(r.starts_at) + r.duration_minutes * 60_000).filter(end => end > t && end - t < 12 * 3_600_000));
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(() => void load(), next - t + 3_000);
+    return () => window.clearTimeout(timer);
+  }, [data, load]);
   const focused = useRef(false);
   useEffect(() => {
     if (!data || !wanted || focused.current) return;
@@ -336,7 +360,7 @@ export function InterviewsBoard() {
     window.setTimeout(() => target.classList.remove("ring-2", "ring-[#9b85f5]"), 2400);
   }, [data, wanted, list, allTasks]);
 
-  const tasks = useMemo(() => data ? tasksFor(data.items) : [], [data]);
+  const tasks = useMemo(() => data ? tasksFor(data.items, now) : [], [data, now]);
   const counts = useMemo(() => Object.fromEntries(lists.map(l => [l.key, data ? data.items.filter(l.match).length : 0])), [data]);
   const rows = useMemo(() => data ? data.items.filter(lists.find(l => l.key === list)!.match) : [], [data, list]);
   // Upcoming reads soonest first; Held and Cancelled most recent first. Grouped under one heading per day.
@@ -369,7 +393,7 @@ export function InterviewsBoard() {
             <Heading count={tasks.length}>Needs your attention</Heading>
             {tasks.length
               ? <>
-                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{(allTasks ? tasks : tasks.slice(0, SHOWN)).map(task => <TaskCard key={`${task.kind}-${task.row.id}`} task={task} google={data.google} onDone={replace} onNotice={notify} onBooked={() => void load()} />)}</ul>
+                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{(allTasks ? tasks : tasks.slice(0, SHOWN)).map(task => <TaskCard key={`${task.kind}-${task.row.id}`} task={task} google={data.google} now={now} onDone={replace} onNotice={notify} onBooked={() => void load()} />)}</ul>
                 {tasks.length > SHOWN && <button type="button" aria-expanded={allTasks} onClick={() => setAllTasks(v => !v)} className={buttonClass({ variant: "ghost", size: "sm", className: "mt-2" })}>
                   {allTasks ? "Show fewer" : `Show all ${tasks.length}`}</button>}
               </>
@@ -390,13 +414,17 @@ export function InterviewsBoard() {
                       {label}<span className="font-normal text-slate-500 dark:text-slate-400">{shortWhen(group.day + "T00:00", false)}</span></h3>
                     <ul>{group.rows.map(row => {
                       const live = row.status === "scheduled" && row.state !== "held";
-                      return <li key={row.id} data-interview={row.id} className="grid scroll-mt-24 items-center gap-x-6 gap-y-3 rounded-2xl px-2 py-3 transition hover:bg-slate-50/70 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_auto] dark:hover:bg-white/[0.03]">
+                      const running = liveOf(row, now);
+                      return <li key={row.id} data-interview={row.id} className={cn("grid scroll-mt-24 items-center gap-x-6 gap-y-3 rounded-2xl px-2 py-3 transition md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_auto]",
+                        running ? "bg-[#f3efff] ring-1 ring-inset ring-[#d9cdfb] dark:bg-[#a594ff]/[0.08] dark:ring-[#a594ff]/25" : "hover:bg-slate-50/70 dark:hover:bg-white/[0.03]")}>
                         <div className="flex min-w-0 items-center gap-4">
-                          <div className={cn("w-24 shrink-0 border-l-[3px] pl-3", live ? "border-brand-400 dark:border-[#a594ff]" : "border-slate-300 dark:border-white/20")}>
+                          <div className={cn("w-24 shrink-0 border-l-[3px] pl-3", running ? "border-[#4c2fb8] dark:border-[#b3a4ff]" : live ? "border-brand-400 dark:border-[#a594ff]" : "border-slate-300 dark:border-white/20")}>
                             <p className="text-[15px] font-semibold tabular-nums whitespace-nowrap text-slate-900 dark:text-white">{timeOf(row.starts_local)}</p>
                             <p className="text-xs whitespace-nowrap text-slate-500 dark:text-slate-400">{row.duration_minutes} min · {row.mode === "online" ? "Online" : "In person"}</p>
+                            {running && <LiveBar live={running} className="mt-1.5" />}
                           </div>
                           <div className="min-w-0">
+                            {running && <LiveBadge live={running} className="mb-1" />}
                             <Link href={interviewHref(row)} className="block truncate text-[15px] font-semibold text-slate-900 hover:underline dark:text-white">{nameOf(row)}</Link>
                             <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{[row.round_name, row.vacancy.title, row.interviewers.map(p => p.name).join(", "), row.mode === "in_person" ? row.location : ""].filter(Boolean).join(" · ")}</p>
                           </div>
@@ -404,9 +432,11 @@ export function InterviewsBoard() {
                         {row.status === "cancelled"
                           ? <p className="text-xs text-slate-500">Cancelled{row.cancelled_at ? ` on ${row.cancelled_at.slice(0, 10).split("-").reverse().join("/")}` : ""}{row.pending_email === "cancel" ? " · cancellation email not sent" : ""}</p>
                           : <Progress row={row} />}
-                        <div className="flex gap-1.5 justify-self-start md:justify-self-end">
+                        <div className="flex flex-wrap gap-1.5 justify-self-start md:justify-self-end">
+                          {running && <JoinButton row={row} primary />}
                           {row.status === "scheduled" && <Link href={`/staff/interviews/${row.id}/prep`} className={buttonClass({ variant: "lavender", size: "sm" })}><SheetMark />Prep sheet</Link>}
-                          {row.status === "scheduled" && <Link href={`/staff/interviews/${row.id}/feedback`} className={buttonClass({ variant: "lavender", size: "sm" })}><FormMark />{row.state === "held" ? "Feedback & decision" : "Feedback"}</Link>}
+                          {/* While it runs, Join takes the Feedback button's place; feedback is for after. */}
+                          {row.status === "scheduled" && !(running && row.mode === "online" && row.meeting_link) && <Link href={`/staff/interviews/${row.id}/feedback`} className={buttonClass({ variant: "lavender", size: "sm" })}><FormMark />{row.state === "held" ? "Feedback & decision" : "Feedback"}</Link>}
                           <Link href={interviewHref(row)} className={buttonClass({ variant: "secondary", size: "sm" })}>Open</Link>
                         </div>
                       </li>;

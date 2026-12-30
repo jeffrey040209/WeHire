@@ -1,6 +1,7 @@
 """Private recommendation snapshots, deterministic precedence and human decisions."""
 import json
 from pydantic import ValidationError
+from app.services import ai_models
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.agents.model_client import configured
@@ -36,7 +37,7 @@ def snapshot(db,auth,app_id,result_id,quality_feedback=()):
     config=vacancy_store.configuration(db,app.vacancy_id,row.configuration_id)
     if config is None or config.status!='approved':raise jobs.JobError(409,'Pinned approved configuration unavailable')
     mandatory=eligibility_context(db,app_id,auth.user.id)
-    settings=get_settings()
+    settings=ai_models.applied(db, get_settings())
     role={k:getattr(config,k) for k in vacancies.BRIEF_FIELDS}
     if original.level:
         # Multi-level vacancies: judge the level this screening was scored against.

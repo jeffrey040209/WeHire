@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps, type MotionValue } from "motion/react";
-import { ArrowRight, ArrowUp, ChartColumn, Check, ChevronDown, FileText, GripVertical, History, Inbox, ListChecks, MessageSquareText, Minus, RotateCcw, Square, SquarePen, X } from "lucide-react";
+import { ArrowRight, ArrowUp, ChartColumn, Check, ChevronDown, FileText, GripVertical, Inbox, ListChecks, MessageSquareText, Minus, RotateCcw, Square, SquarePen, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { MessageBubble, ThinkingIndicator } from "@/components/assistant/assistant-message";
 import type { Thinking } from "@/components/assistant/thinking";
@@ -12,7 +12,7 @@ import { cn } from "@/components/ui/styles";
 type DragBinding = ComponentProps<"div"> & ComponentProps<"button">;
 
 export type ConversationHistory = {
-  items: { id: number; created_at: string }[];
+  items: { id: number; created_at: string; title?: string | null; last_at?: string | null }[];
   current: number | null;
   disabled: boolean;
   error: string;
@@ -20,17 +20,69 @@ export type ConversationHistory = {
   onNew: () => void;
 };
 
-/** "Today, 16:08", "Yesterday, 09:12" or "3 Dec, 14:30"; falls back to the raw value. */
-function when(value: string) {
+type HistoryItem = ConversationHistory["items"][number];
+
+function parse(value: string) {
   const date = new Date(value.includes("T") ? value : value.replace(" ", "T"));
-  if (Number.isNaN(date.getTime())) return value;
-  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+/** Whole days between the date and today (0 = today). */
+function daysAgo(date: Date) {
   const day = new Date(date); day.setHours(0, 0, 0, 0);
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const diff = Math.round((today.getTime() - day.getTime()) / 86_400_000);
-  if (diff === 0) return `Today, ${time}`;
-  if (diff === 1) return `Yesterday, ${time}`;
-  return `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}) })}, ${time}`;
+  return Math.round((today.getTime() - day.getTime()) / 86_400_000);
+}
+const clock = (date: Date) => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const dayMonth = (date: Date) => date.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(date.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
+const lastActive = (item: HistoryItem) => item.last_at ?? item.created_at;
+
+/** "Today, 4:08 PM", "Yesterday, 9:12 AM" or "3 Dec, 2:30 PM"; falls back to the raw value. */
+function when(value: string) {
+  const date = parse(value);
+  if (!date) return value;
+  const diff = daysAgo(date);
+  return `${diff === 0 ? "Today" : diff === 1 ? "Yesterday" : dayMonth(date)}, ${clock(date)}`;
+}
+
+/** The time beside a row, always with the clock: "4:18 PM" today and yesterday, "Mon, 4:18 PM" this week,
+ * then "18 Dec, 4:18 PM". */
+function shortWhen(value: string) {
+  const date = parse(value);
+  if (!date) return "";
+  const diff = daysAgo(date);
+  const day = diff <= 1 ? "" : date >= weekStart(0) ? date.toLocaleDateString("en-US", { weekday: "short" }) : dayMonth(date);
+  return day ? `${day}, ${clock(date)}` : clock(date);
+}
+
+/** Monday 00:00 of this week (weeksBack 0) or of an earlier week. */
+function weekStart(weeksBack: number) {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7) - 7 * weeksBack);
+  return start;
+}
+
+/** Sections by last activity: Today, Yesterday, This week, Last week, Earlier this month, then by month. */
+function groupOf(value: string) {
+  const date = parse(value);
+  if (!date) return "Earlier";
+  const diff = daysAgo(date);
+  const now = new Date();
+  if (diff <= 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  if (date >= weekStart(0)) return "This week";
+  if (date >= weekStart(1)) return "Last week";
+  if (date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth()) return "Earlier this month";
+  return date.toLocaleDateString("en-GB", { month: "long", ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+}
+
+function grouped(items: HistoryItem[]) {
+  const groups: { label: string; items: HistoryItem[] }[] = [];
+  for (const item of items) {
+    const label = groupOf(lastActive(item));
+    const last = groups.at(-1);
+    if (last?.label === label) last.items.push(item); else groups.push({ label, items: [item] });
+  }
+  return groups;
 }
 
 function ConversationBar({ history }: { history: ConversationHistory }) {
@@ -64,8 +116,8 @@ function ConversationBar({ history }: { history: ConversationHistory }) {
           {current ? <MessageSquareText className="size-4" /> : <SquarePen className="size-4" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[0.88rem] font-semibold leading-5 text-slate-800">{current ? `Conversation ${current.id}` : "New conversation"}</span>
-          <span className="block truncate text-[0.74rem] leading-4 text-slate-400">{current ? when(current.created_at) : history.items.length ? `${history.items.length} saved · open history` : "Ask anything to begin"}</span>
+          <span className="block truncate text-[0.88rem] font-semibold leading-5 text-slate-800">{current ? current.title ?? `Conversation ${current.id}` : "New conversation"}</span>
+          <span className="block truncate text-[0.74rem] leading-4 text-slate-400">{current ? when(lastActive(current)) : history.items.length ? `${history.items.length} saved · open history` : "Ask anything to begin"}</span>
         </span>
         {history.items.length > 0 && <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-slate-400 transition-transform duration-200", open && "rotate-180 text-slate-600")} />}
       </button>
@@ -78,15 +130,18 @@ function ConversationBar({ history }: { history: ConversationHistory }) {
       {open && <motion.div id={menuId} role="menu" aria-label="Conversation history"
         initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.12 } }} transition={spring}
         className="absolute inset-x-3 top-full mt-1 origin-top overflow-hidden rounded-2xl border border-slate-200/80 bg-[var(--color-surface-solid)] p-1.5 shadow-[0_24px_48px_-20px_rgb(28_23_29/0.45),0_2px_6px_rgb(28_23_29/0.06)] backdrop-blur-xl">
-        <p className="flex items-center gap-1.5 px-2.5 pb-1.5 pt-1 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-slate-400"><History aria-hidden className="size-3" />Recent conversations</p>
-        <div className="max-h-64 space-y-0.5 overflow-y-auto overscroll-contain">
-          {history.items.map(item => { const selected = item.id === history.current; return <button key={item.id} type="button" role="menuitemradio" aria-checked={selected} data-current={selected}
-            onClick={() => { closeMenu(); if (!selected) history.onSelect(item.id); }}
-            className={cn("flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left outline-none transition-colors hover:bg-slate-100/80 focus-visible:bg-slate-100/80 dark:hover:bg-white/[0.06] dark:focus-visible:bg-white/[0.06]", selected && "bg-slate-100 dark:bg-white/[0.06]")}>
-            <MessageSquareText aria-hidden className={cn("size-4 shrink-0", selected ? "text-slate-900 dark:text-white" : "text-slate-400")} />
-            <span className="min-w-0 flex-1"><span className="block truncate text-[0.86rem] font-medium text-slate-800">Conversation {item.id}</span><span className="block truncate text-[0.74rem] text-slate-400">{when(item.created_at)}</span></span>
-            {selected && <Check aria-hidden className="size-4 shrink-0 text-slate-900 dark:text-white" />}
-          </button>; })}
+        <div className="max-h-72 overflow-y-auto overscroll-contain">
+          {grouped(history.items).map(group => <div key={group.label} role="group" aria-label={group.label} className="pb-1">
+            <p aria-hidden className="px-2.5 pb-1 pt-2 text-[0.72rem] font-medium text-slate-400">{group.label}</p>
+            {group.items.map(item => { const selected = item.id === history.current; return <button key={item.id} type="button" role="menuitemradio" aria-checked={selected} data-current={selected}
+              onClick={() => { closeMenu(); if (!selected) history.onSelect(item.id); }}
+              className={cn("flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none transition-colors hover:bg-slate-100/80 focus-visible:bg-slate-100/80 dark:hover:bg-white/[0.06] dark:focus-visible:bg-white/[0.06]",
+                selected && "bg-[#ede8fb] hover:bg-[#ede8fb] dark:bg-[#a594ff]/15 dark:hover:bg-[#a594ff]/15")}>
+              <span className={cn("min-w-0 flex-1 truncate text-[0.86rem]", selected ? "font-semibold text-slate-900" : "text-slate-800", !item.title && "italic text-slate-400")}>{item.title ?? "New conversation"}</span>
+              <span className="shrink-0 text-[0.72rem] text-slate-400">{shortWhen(lastActive(item))}</span>
+              {selected && <Check aria-hidden className="size-4 shrink-0 text-[#6d4ee0] dark:text-[#c9bcff]" />}
+            </button>; })}
+          </div>)}
         </div>
       </motion.div>}
     </AnimatePresence>
@@ -144,7 +199,7 @@ function EmptyState({ onPick, disabled }: { onPick: (prompt: string) => void; di
       <span aria-hidden className="relative grid size-14 place-items-center">
         {/* Soft champagne halo behind an obsidian tile with a metallic rim. */}
         <span className="absolute -inset-3 rounded-[1.8rem] bg-[radial-gradient(closest-side,rgb(217_186_127/0.45),transparent)] blur-md" />
-        <span className="btn-ink ink-rim relative grid size-14 place-items-center rounded-[1.1rem] text-white shadow-[0_18px_34px_-16px_rgb(0_0_0/0.65),inset_0_1px_0_rgb(255_255_255/0.18)]"><LogoGlyph className="size-14" /></span>
+        <span className="logo-violet ink-rim relative grid size-14 place-items-center rounded-[1.1rem] text-white shadow-[0_18px_34px_-16px_rgb(0_0_0/0.65),inset_0_1px_0_rgb(255_255_255/0.18)]"><LogoGlyph className="size-14" /></span>
       </span>
       <h3 className="mt-4 text-lg font-semibold tracking-tight text-slate-900">How can I <span className="font-normal italic text-[#9a7540] dark:text-[#e4c891]" style={{ fontFamily: 'Georgia, "Times New Roman", ui-serif, serif' }}>help</span> today?</h3>
       <p className="mt-1 max-w-[17rem] text-[0.88rem] leading-5 text-slate-500">Applications, screening results, pending reviews and recruitment workload.</p>
@@ -263,7 +318,7 @@ export function AssistantPanel(props: PanelProps) {
           <div {...(sheet ? {} : { onPointerDown: drag.onPointerDown, onPointerMove: drag.onPointerMove, onPointerUp: drag.onPointerUp, onPointerCancel: drag.onPointerCancel })}
             className={cn("flex min-w-0 flex-1 select-none items-center gap-3", !sheet && "touch-none", !sheet && (dragging ? "cursor-grabbing" : "cursor-grab"), sheet && "pl-1 pt-2")}>
             <span aria-hidden className="relative shrink-0">
-              <span className="ink-rim relative grid size-11 place-items-center rounded-[0.95rem] bg-[linear-gradient(160deg,rgb(255_255_255/0.14),rgb(255_255_255/0.03))] shadow-[0_12px_26px_-10px_rgb(0_0_0/0.7),inset_0_1px_0_rgb(255_255_255/0.2)] backdrop-blur"><LogoGlyph className="size-10" /></span>
+              <span className="logo-violet ink-rim relative grid size-11 place-items-center rounded-[0.95rem] shadow-[0_12px_26px_-10px_rgb(0_0_0/0.7),inset_0_1px_0_rgb(255_255_255/0.2)]"><LogoGlyph className="size-10" /></span>
               <span className="absolute -bottom-0.5 -right-0.5 grid size-3.5 place-items-center rounded-full bg-[#111114]"><span className="size-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153/0.9)]" /></span>
             </span>
             <div className="min-w-0">

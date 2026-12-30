@@ -28,6 +28,7 @@ from app.api.routes.eligibility import router as eligibility_router
 from app.api.routes.questionnaires import router as questionnaires_router
 from app.api.routes.candidate_vacancies import router as candidate_vacancies_router
 from app.api.routes.evidence import router as evidence_router
+from app.api.routes.ai_models import router as ai_models_router
 from app.api.routes.documents import router as documents_router
 from app.api.routes.scorecards import router as scorecards_router
 from app.api.routes.jobs import router as jobs_router
@@ -107,6 +108,7 @@ app.include_router(vacancy_knowledge_router)
 app.include_router(interview_question_router)
 app.include_router(notification_router)
 app.include_router(photo_router)
+app.include_router(ai_models_router)
 
 
 @app.exception_handler(RequestValidationError)

@@ -3,6 +3,7 @@
 import json
 import time
 from sqlalchemy.exc import SQLAlchemyError
+from app.services import ai_models
 from app.agents import staff_assistant
 from app.agents.model_client import configured
 from app.core.config import get_settings
@@ -99,8 +100,16 @@ def references_visible(db, user_id, refs):
     return True
 
 
-def conversation_view(row):
-    return {"id": row.id, "created_at": display_datetime(row.created_at)}
+TITLE_LENGTH = 80
+
+
+def conversation_view(row, last_at=None, question=None):
+    """title: the first question asked, on one line and shortened (None before anything was asked)."""
+    title = " ".join((question or "").split())
+    if len(title) > TITLE_LENGTH:
+        title = title[:TITLE_LENGTH - 1].rstrip() + "…"
+    return {"id": row.id, "created_at": display_datetime(row.created_at), "title": title or None,
+            "last_at": display_datetime(last_at or row.created_at)}
 
 
 def create(db, user_id):
@@ -115,8 +124,8 @@ def listing(db, user_id, limit, offset):
     dashboard.staff(db, user_id)
     return {
         "items": [
-            conversation_view(row)
-            for row in store.conversations(db, user_id, limit, offset)
+            conversation_view(row, last_at, question)
+            for row, last_at, question in store.conversations(db, user_id, limit, offset)
         ],
         "limit": limit,
         "offset": offset,
@@ -173,7 +182,7 @@ def enqueue(db, user_id, identifier, payload, key):
         raise jobs.JobError(
             409, "Wait for the current response before sending another message"
         )
-    settings = get_settings()
+    settings = ai_models.applied(db, get_settings())
     if not configured(settings):
         raise jobs.JobError(
             503, "Configure the server-side Alibaba model and credentials"

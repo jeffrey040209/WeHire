@@ -1,5 +1,6 @@
 """Staff-reviewed drafting, frozen inputs and fenced background completion."""
 import json
+from app.services import ai_models
 from app.agents import vacancy_drafting, interview_drafting
 from app.agents.drafting_common import validate as validate_proposal
 from app.agents.model_client import configured
@@ -134,7 +135,7 @@ def enqueue(db, auth, vacancy_id, config_id, kind, request, key, *, commit=True)
         if config.revision != request.revision:
             raise jobs.JobError(409, "Configuration changed; reload")
         frozen = None
-    settings = get_settings()
+    settings = ai_models.applied(db, get_settings())
     if not configured(settings):
         raise jobs.JobError(503, "Configure the LLM provider (LLM_API_KEY, LLM_BASE_URL, LLM_MODEL)")
     previous = None

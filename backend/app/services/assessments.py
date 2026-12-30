@@ -1,4 +1,5 @@
 """Assessment results (built-in DISC/IQ and earlier screenshot uploads) and their interpretation lifecycle."""
+from app.services import ai_models
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.crud import assessments as store, documents as document_store, jobs as job_store, administration
@@ -61,7 +62,7 @@ def enqueue(db,application,submission,user_id,key):
     if config is None or config.id!=submission.configuration_id:raise jobs.JobError(409,'Pinned application context unavailable')
     active=next((job for job in store.jobs(db,submission.id) if job.status in {'queued','running'}),None)
     if active:return active
-    settings=get_settings()
+    settings=ai_models.applied(db, get_settings())
     snapshot=AssessmentSnapshot(submission_id=submission.id,application_id=application.id,configuration_id=config.id,
         source_revision=config.revision,kind=submission.kind,image_ids=[image.id for image in store.images(db,submission.id)],
         model=settings.llm_model,base_url=settings.llm_base_url,timeout_seconds=settings.scorecard_timeout_seconds,

@@ -7,6 +7,7 @@ anything still critical afterwards is left for manual review.
 import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from app.services import ai_models
 from app.agents.model_client import configured
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
@@ -45,7 +46,7 @@ def snapshot(db, auth, app_id, recommendation_id, *, round=0, allow_rerun=False)
     source = job_store.get(db, row.job_id)
     if source is None or source.status != "succeeded": raise jobs.JobError(409, "Recommendation is not complete")
     frozen = RecommendationSnapshot.model_validate(source.payload)
-    settings = get_settings()
+    settings = ai_models.applied(db, get_settings())
     return row, QualitySnapshot(**{**frozen.model_dump(mode="json"), "quality_feedback": [],
         "recommendation_id": row.id, "recommendation": row.data, "checks": checks(db, auth.user.id, app.vacancy_id, row, frozen),
         "round": round, "allow_rerun": allow_rerun, "today": datetime.now(ZoneInfo("Asia/Kuala_Lumpur")).date().isoformat(),

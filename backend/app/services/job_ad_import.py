@@ -2,6 +2,7 @@
 against the ad text and builds the form values. Nothing is saved: HR reviews the form and saves it."""
 import re
 
+from app.services import ai_models
 from app.agents import job_ad_import
 from app.agents.model_client import configured
 from app.core.config import get_settings
@@ -24,7 +25,7 @@ def source(db, user_id, vacancy_id, config_id, *, lock=False):
 
 def enqueue(db, auth, vacancy_id, config_id, request, key):
     vacancy, config = source(db, auth.user.id, vacancy_id, config_id, lock=True)
-    settings = get_settings()
+    settings = ai_models.applied(db, get_settings())
     if not configured(settings):
         raise jobs.JobError(503, "AI is unavailable until the model is configured")
     snapshot = ImportSnapshot(configuration_id=config.id, source_revision=config.revision, text=request.text,

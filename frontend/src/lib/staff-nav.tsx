@@ -1,6 +1,6 @@
-import { BookOpenText, BriefcaseBusiness, CalendarClock, ChartColumn, Contact, FileSearch, FileUp, House, ListChecks, ShieldUser, SquareKanban, type LucideIcon } from "lucide-react";
+import { BookOpenText, BriefcaseBusiness, CalendarClock, ChartColumn, Contact, Cpu, FileSearch, FileUp, House, ListChecks, ShieldUser, SquareKanban, type LucideIcon } from "lucide-react";
 
-export type Section = "workspace" | "vacancies" | "upload" | "applications" | "pipeline" | "candidates" | "interviews" | "questions" | "knowledge" | "analytics";
+export type Section = "workspace" | "vacancies" | "upload" | "applications" | "pipeline" | "candidates" | "interviews" | "questions" | "knowledge" | "analytics" | "models";
 export type StaffLink = { href: string; label: string; icon: LucideIcon; current: boolean };
 export type StaffGroup = { name: string | null; items: StaffLink[] };
 
@@ -15,7 +15,7 @@ export function staffGroups(current: Section | null): StaffGroup[] {
     { name: "Interviews", items: [link("interviews", "/staff/interviews", "Interviews", CalendarClock),
       link("questions", "/staff/question-bank", "Question Bank", ListChecks)] },
     { name: "Resources", items: [link("knowledge", "/staff/knowledge", "Knowledge Base", BookOpenText)] },
-    { name: "Tools", items: [link("analytics", "/staff/analytics", "Analytics", ChartColumn)] },
+    { name: "Tools", items: [link("analytics", "/staff/analytics", "Analytics", ChartColumn), link("models", "/staff/models", "Models", Cpu)] },
   ];
 }
 
@@ -24,7 +24,7 @@ export function sectionFor(pathname: string): Section | null {
   if (pathname === "/staff") return "workspace";
   const segment = pathname.split("/")[2];
   const sections: Record<string, Section> = { vacancies: "vacancies", "cv-upload": "upload", resumes: "applications", pipeline: "pipeline", candidates: "candidates",
-    interviews: "interviews", "question-bank": "questions", knowledge: "knowledge", analytics: "analytics" };
+    interviews: "interviews", "question-bank": "questions", knowledge: "knowledge", analytics: "analytics", models: "models" };
   return sections[segment] ?? null;
 }
 

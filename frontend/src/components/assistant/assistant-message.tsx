@@ -59,7 +59,7 @@ function MessageText({ text }: { text: string }) {
 }
 
 export function AssistantAvatar({ className }: { className?: string }) {
-  return <span aria-hidden className={cn("btn-ink relative grid size-7 shrink-0 place-items-center rounded-full text-white shadow-[0_4px_12px_-4px_rgb(0_0_0/0.5)] ring-2 ring-white dark:ring-white/10", className)}>
+  return <span aria-hidden className={cn("logo-violet relative grid size-7 shrink-0 place-items-center rounded-full text-white shadow-[0_4px_12px_-4px_rgb(0_0_0/0.5)] ring-2 ring-white dark:ring-white/10", className)}>
     <LogoGlyph className="size-7" />
   </span>;
 }

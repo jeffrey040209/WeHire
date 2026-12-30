@@ -1,6 +1,7 @@
 """Assigned-staff salary research, bounded tool calls and explicit approval/application."""
 import json
 from datetime import datetime, timezone
+from app.services import ai_models
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
 from app.core.security import aware, role_names
@@ -76,7 +77,7 @@ def enqueue(db,auth,vid,cid,request,key,*,commit=True):
         return view(db,auth,old,config)
     if commit:
         recruitment_pipeline.guard_manual(db,cid,stage="salary")
-    settings=get_settings()
+    settings=ai_models.applied(db, get_settings())
     if not settings.tavily_api_key or not settings.tavily_api_key.get_secret_value() or not configured(settings):
         raise jobs.JobError(503,"Configure TAVILY_API_KEY and the LLM provider (LLM_API_KEY, LLM_BASE_URL, LLM_MODEL)")
     role={key:getattr(config,key) for key in ('title','seniority','location','employment_type','work_mode','min_experience_years')}
@@ -117,7 +118,7 @@ def enqueue_market(db,auth,role,request,key):
         if old.deleted_at is not None or old.task_type!=MARKET_TASK or old.payload_hash!=fingerprint:
             raise jobs.JobError(409,"Request key belongs to another research request")
         return {"id":old.id,"status":old.status}
-    settings=get_settings()
+    settings=ai_models.applied(db, get_settings())
     if not settings.tavily_api_key or not settings.tavily_api_key.get_secret_value() or not configured(settings):
         raise jobs.JobError(503,"Configure TAVILY_API_KEY and the LLM provider (LLM_API_KEY, LLM_BASE_URL, LLM_MODEL)")
     if store.active_market(db,auth.user.id):

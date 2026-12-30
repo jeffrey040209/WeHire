@@ -1,6 +1,6 @@
 """Private conversation persistence; callers own transactions."""
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from app.models.assistant import (
     AssistantConversation,
     AssistantMessage,
@@ -19,15 +19,23 @@ def conversation(db, identifier, owner_id, *, lock=False):
 
 
 def conversations(db, owner_id, limit, offset):
-    return list(
-        db.scalars(
-            select(AssistantConversation)
-            .where(AssistantConversation.owner_id == owner_id)
-            .order_by(AssistantConversation.id.desc())
-            .limit(limit)
-            .offset(offset)
-        )
+    """The owner's conversations, most recently active first, as (conversation, last message time, first question)."""
+    last = (select(AssistantMessage.conversation_id, func.max(AssistantMessage.created_at).label("last_at"))
+            .where(AssistantMessage.deleted_at.is_(None)).group_by(AssistantMessage.conversation_id).subquery())
+    first = (select(func.min(AssistantMessage.id).label("message_id"), AssistantMessage.conversation_id)
+             .where(AssistantMessage.role == "user", AssistantMessage.deleted_at.is_(None))
+             .group_by(AssistantMessage.conversation_id).subquery())
+    question = select(AssistantMessage.content).where(AssistantMessage.id == first.c.message_id).scalar_subquery()
+    rows = db.execute(
+        select(AssistantConversation, last.c.last_at, question.label("question"))
+        .outerjoin(last, last.c.conversation_id == AssistantConversation.id)
+        .outerjoin(first, first.c.conversation_id == AssistantConversation.id)
+        .where(AssistantConversation.owner_id == owner_id)
+        .order_by(func.coalesce(last.c.last_at, AssistantConversation.created_at).desc(), AssistantConversation.id.desc())
+        .limit(limit)
+        .offset(offset)
     )
+    return [tuple(row) for row in rows]
 
 
 def add_conversation(db, owner_id):

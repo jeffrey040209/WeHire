@@ -1,5 +1,6 @@
 """Staff-only DISC role fit. One DISC result counts for every role applied to within six months, so the
 fit is read per application, against that application's pinned role. Reads never enqueue paid work."""
+from app.services import ai_models
 from app.agents import disc_fit
 from app.agents.model_client import configured
 from app.core.config import get_settings
@@ -34,7 +35,7 @@ def enqueue(db, application, requester_id, key, *, automatic=False):
     existing = job_store.get(db, row.job_id) if row and row.job_id else None
     if row and (row.fit is not None or (existing and existing.status in {"queued", "running"})):
         return row
-    settings = get_settings()
+    settings = ai_models.applied(db, get_settings())
     if not configured(settings):
         return refuse(503, "AI analysis is unavailable until the model is configured")
     report = disc_reports.ensure_report(db, submission)

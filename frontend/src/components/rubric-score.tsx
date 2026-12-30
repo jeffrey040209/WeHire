@@ -73,7 +73,7 @@ export function RubricScore({ calculation, gaps, level, children }: { calculatio
       {/* Where the points came from: one piece per criterion, sized by its weight and filled by what it earned. */}
       <div aria-hidden className="relative mt-5 flex h-2 gap-[3px]">
         {criteria.map((c, i) => <span key={c.criterion_id} title={`${c.name}: ${c.points ?? "not rated"} of ${plain(c.weight)}`} className="relative overflow-hidden rounded-full bg-brand-100/80 dark:bg-white/10" style={{ flexGrow: Number(c.weight), flexBasis: 0 }}>
-          <span className={cn("score-fill absolute inset-y-0 left-0 rounded-full", warm(c.criterion_id) ? "bg-amber-400" : "bg-brand-500 dark:bg-brand-400")} style={{ width: `${(c.rating ?? 0) * 25}%`, animationDelay: `${100 + i * 50}ms` }} />
+          <span className={cn("score-fill absolute inset-y-0 left-0 rounded-full", warm(c.criterion_id) ? "bg-amber-400" : "bg-[#7c3aed] dark:bg-[#8b5cf6]")} style={{ width: `${(c.rating ?? 0) * 25}%`, animationDelay: `${100 + i * 50}ms` }} />
         </span>)}
       </div>
       <p className="relative mt-2.5 text-xs text-slate-500 dark:text-slate-400">Rubric points from the resume, not a hiring probability.</p>
@@ -97,9 +97,9 @@ export function RubricScore({ calculation, gaps, level, children }: { calculatio
           </span>
           <span className="relative order-last col-span-2 block h-6 @xl:order-none @xl:col-span-1">
             <span className={cn("absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full", rated ? "bg-slate-200/70 dark:bg-white/10" : "border border-dashed border-slate-300 dark:border-white/20")} />
-            {rated && <span className={cn("score-fill absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-gradient-to-r", amber ? "from-amber-200 to-amber-400" : "from-brand-300 to-brand-600 dark:from-brand-400/60 dark:to-brand-400")} style={{ width: `${c.rating! * 25}%`, ...delay }} />}
+            {rated && <span className={cn("score-fill absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-gradient-to-r", amber ? "from-amber-200 to-amber-400" : "from-[#a78bfa] to-[#7c3aed] dark:from-[#6d28d9] dark:to-[#8b5cf6]")} style={{ width: `${c.rating! * 25}%`, ...delay }} />}
             {[0, 1, 2, 3, 4].map(step => <span key={step} aria-hidden className="absolute top-[calc(50%+7px)] size-[3px] -translate-x-1/2 rounded-full bg-slate-300 dark:bg-white/20" style={{ left: `${step * 25}%` }} />)}
-            {rated && <span className={cn("score-dot absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-[3px] ring-white transition-transform group-hover:scale-110 dark:ring-white/15", amber ? "bg-amber-500 shadow-[0_2px_8px_rgb(217_119_6/0.35)]" : "bg-brand-600 shadow-[0_2px_8px_rgb(91_76_196/0.4)] dark:bg-brand-400")} style={{ left: `${c.rating! * 25}%`, ...delay }} />}
+            {rated && <span className={cn("score-dot absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-[3px] ring-white transition-transform group-hover:scale-110 dark:ring-white/15", amber ? "bg-amber-500 shadow-[0_2px_8px_rgb(217_119_6/0.35)]" : "bg-[#7c3aed] shadow-[0_2px_8px_rgb(91_76_196/0.4)] dark:bg-[#8b5cf6] dark:shadow-[0_2px_10px_rgb(139_92_246/0.55)]")} style={{ left: `${c.rating! * 25}%`, ...delay }} />}
           </span>
           <span className="text-right">
             <span className="block whitespace-nowrap text-sm"><span className="font-semibold tabular-nums text-slate-900 dark:text-white">{c.points ?? "–"}</span><span className="text-xs text-slate-400 dark:text-slate-400"> / {plain(c.weight)}</span></span>

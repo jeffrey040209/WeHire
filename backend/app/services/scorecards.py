@@ -1,3 +1,4 @@
+from app.services import ai_models
 from app.services import recruitment_pipeline
 """Scoped generation snapshots, explicit review/application and fenced proposal completion."""
 import json
@@ -54,7 +55,7 @@ def enqueue(db, auth, vacancy_id, config_id, request, key,*,commit=True):
     vacancies.ensure_draft(config, request.revision)
     if store.active(db, vacancy_id, config_id):
         raise jobs.JobError(409, "Scorecard generation is already processing for this configuration")
-    settings = get_settings()
+    settings = ai_models.applied(db, get_settings())
     if not configured(settings):
         raise jobs.JobError(503, "Configure Alibaba Model Studio credentials, endpoint and model on the server")
     if not config.seniority or not (config.jd.strip() or config.responsibilities.strip()):

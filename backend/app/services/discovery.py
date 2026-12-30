@@ -2,6 +2,7 @@
 import json
 from decimal import Decimal
 from langsmith import tracing_context
+from app.services import ai_models
 from app.agents import candidate_discovery as agent
 from app.core.config import get_settings
 from app.core.datetime_display import display_datetime
@@ -78,7 +79,7 @@ def enqueue(db, actor_id, vacancy_id, configuration_id, key, *, commit=True):
         return {"id": previous.id, "status": previous.status, "replayed": True}
     if store.active(db, config.id) is not None:
         raise jobs.JobError(409, "Discovery is already running for this configuration")
-    settings = get_settings()
+    settings = ai_models.applied(db, get_settings())
     frozen = {"scorecard": scorecard(db, config), "provider": "alibaba", "model": settings.llm_model,
         "base_url": settings.llm_base_url, "temperature": settings.llm_temperature,
         "max_tokens": settings.llm_max_tokens, "timeout_seconds": settings.scorecard_timeout_seconds,

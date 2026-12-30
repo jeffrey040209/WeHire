@@ -13,6 +13,7 @@ from uuid import uuid4
 from pydantic import ValidationError
 from sqlalchemy import select
 
+from app.services import ai_models
 from app.agents import interview_questions as agent
 from app.agents.model_client import configured
 from app.core.config import get_settings
@@ -188,7 +189,7 @@ def enqueue(db, auth, vacancy_id, payload, key=None):
     config = setup._approved_configuration(db, vacancy.id)
     if config is None:
         raise setup.InterviewSetupError(409, "Approve the role configuration before writing questions.")
-    settings = get_settings()
+    settings = ai_models.applied(db, get_settings())
     if not configured(settings):
         raise setup.InterviewSetupError(503, "AI is unavailable until the model is configured.")
     if payload.level not in levels:
@@ -239,7 +240,7 @@ def on_approval(db, vacancy, config, actor_id):
     questions, or whose questions are being written, are left alone: the bank is shared by every version, so a
     later approval never replaces what staff kept. Runs inside the approval transaction, each level in a
     savepoint, and never blocks approval: a level that can't be queued is skipped and staff can press Write."""
-    settings = get_settings()
+    settings = ai_models.applied(db, get_settings())
     if not configured(settings) or vacancy.status == "archived":
         return []
     queued = []

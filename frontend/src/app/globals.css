@@ -366,6 +366,11 @@
     background-image: linear-gradient(160deg, #2c2c32 0%, #151518 55%, #08080a 100%);
   }
   [data-mode="dark"] .btn-ink { background-image: linear-gradient(160deg, #3b3b43 0%, #232328 60%, #1a1a1e 100%); }
+  /* The WeHire mark's violet tile (as LogoMark on dark panels), for the assistant's logo in both modes. */
+  .logo-violet {
+    position: relative;
+    background-image: linear-gradient(150deg, #8b5cf6 0%, #6d28d9 50%, #2a1458 100%);
+  }
   /* Champagne: the assistant's single warm accent (send button). Dark ink text keeps AA contrast. */
   .btn-champagne {
     position: relative;

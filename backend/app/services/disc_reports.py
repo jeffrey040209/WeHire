@@ -1,4 +1,5 @@
 """Fixed scores and separately queued DISC commentary; reads never enqueue paid work."""
+from app.services import ai_models
 from app.agents.model_client import configured
 from app.agents import disc_profile
 from app.core.config import get_settings
@@ -40,7 +41,7 @@ def enqueue(db, application, submission, key, *, automatic=False, staff_requeste
     existing = job_store.get(db, report.job_id) if report.job_id else None
     if report.commentary is not None or (existing and existing.status in {"queued","running"}):
         return report
-    settings = get_settings()
+    settings = ai_models.applied(db, get_settings())
     if not configured(settings):
         if automatic:
             return report

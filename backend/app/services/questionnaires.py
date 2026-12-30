@@ -1,4 +1,5 @@
 from sqlalchemy.exc import IntegrityError
+from app.services import ai_models
 from app.crud import questionnaires as _persistence
 from app.services import recruitment_pipeline
 """Assigned-staff question generation and explicit assigned-staff immutable publication."""
@@ -86,7 +87,7 @@ def enqueue(db,auth,vacancy_id,configuration_id,request,key,*,commit=True):
         raise jobs.JobError(409,"This configuration already has a published questionnaire; it cannot be replaced")
     required=rules(db,configuration_id)
     if not required:raise jobs.JobError(422,"No mandatory rules: a questionnaire is not required")
-    settings=get_settings()
+    settings=ai_models.applied(db, get_settings())
     if not configured(settings):raise jobs.JobError(503,"Configure the server-side Alibaba model and credentials")
     previous=None
     if request.parent_questionnaire_id:

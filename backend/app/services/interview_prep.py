@@ -9,6 +9,7 @@ saved (and editable) so opening or printing the sheet never costs anything.
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from app.services import ai_models
 from app.agents import interview_prep as agent
 from app.agents.model_client import configured
 from app.core.config import get_settings
@@ -229,7 +230,7 @@ def enqueue(db, auth, interview_id, key=None):
     gaps = gaps_from(screening_view.get("calculation"), screening_view.get("recommendation"))
     if screening is None or not gaps:
         raise interviews.InterviewError(409, "There are no weak criteria to write questions for.")
-    settings = get_settings()
+    settings = ai_models.applied(db, get_settings())
     if not configured(settings):
         raise interviews.InterviewError(503, "AI is unavailable until the model is configured.")
     config = vacancy_store.configuration(db, application.vacancy_id, screening.configuration_id)

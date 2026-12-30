@@ -1,3 +1,4 @@
+from app.services import ai_models
 from app.crud import matching as _persistence
 from app.services import recruitment_pipeline
 """Pinned matching inputs, scoped staff access and lease-fenced atomic persistence."""
@@ -102,7 +103,7 @@ def enqueue(db,auth,application_id,document_id,request,key,*,commit=True,quality
     vacancy,_,enabled=documents.context(db,application)
     if vacancy.status=="archived" or not enabled:raise jobs.JobError(409,"An active approved vacancy is required")
     if evidence.superseded(db,document):raise jobs.JobError(409,"Select the latest resume version for new matching")
-    settings=get_settings()
+    settings=ai_models.applied(db, get_settings())
     if not configured(settings):raise jobs.JobError(503,"Configure the server-side Alibaba model and credentials")
     try:
         snapshot=MatchingSnapshot(application_id=application_id,document_id=document_id,document_version=document.version,

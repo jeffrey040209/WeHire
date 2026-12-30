@@ -2,6 +2,7 @@
 
 import json
 import time
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 import httpx
 import pytest
@@ -606,3 +607,29 @@ def test_full_list_page_may_cite_every_application_and_vacancy():
     with pytest.raises(ValueError):
         staff_assistant.validate_answer(json.dumps(
             {"kind": "factual", "answer": "Too many.", "reference_ids": [f"x:{i}" for i in range(61)]}), {})
+
+
+def test_history_lists_each_conversation_by_its_first_question_most_recent_first(harness):
+    h = harness
+    head = headers(h, "hr")
+    base = "/staff/assistant/conversations"
+    older, newer, empty = (h.client.post(base, headers=head).json()["id"] for _ in range(3))
+    now = datetime.now(UTC)
+    long_question = "Compare   the top three candidates\nfor the Software Engineer role " + "and explain why " * 6
+    h.db.add_all([
+        AssistantMessage(conversation_id=older, role="user", content="  Which applications\nneed review?  ", created_at=now - timedelta(days=2)),
+        AssistantMessage(conversation_id=older, role="assistant", content="Four are waiting.", created_at=now - timedelta(minutes=5)),
+        AssistantMessage(conversation_id=older, role="user", content="Thanks", created_at=now - timedelta(minutes=4)),
+        AssistantMessage(conversation_id=newer, role="user", content=long_question, created_at=now - timedelta(hours=3)),
+    ])
+    h.db.commit()
+    items = h.client.get(base).json()["items"]
+    # Most recently active first: the empty one was just started, and the older conversation's last message (4 minutes
+    # ago) is newer than anything in the newer one (3 hours ago).
+    assert [i["id"] for i in items] == [empty, older, newer]
+    by_id = {i["id"]: i for i in items}
+    assert by_id[older]["title"] == "Which applications need review?"
+    assert by_id[empty]["title"] is None and by_id[empty]["last_at"] == by_id[empty]["created_at"]
+    title = by_id[newer]["title"]
+    assert len(title) == 80 and title.endswith("…") and title.startswith("Compare the top three candidates for the Software")
+    assert by_id[older]["last_at"] > by_id[newer]["last_at"]

@@ -4,7 +4,8 @@ import { adminRequest as request } from "@/lib/admin-api";
 import type { ChatMessage, ChatPhase, Reference, Attachment, AssistantAction, ResultChart } from "./contracts";
 import { deriveThinking, type Thinking, type ToolCallReceipt } from "./thinking";
 
-type Conversation = { id: number; created_at: string };
+/** title: the first question asked (null before anything was asked); last_at: the latest message, for ordering. */
+type Conversation = { id: number; created_at: string; title?: string | null; last_at?: string | null };
 type History = {
   pending_job_id: number | null;
   latest_job_id?: number | null;
@@ -192,6 +193,14 @@ export function useConversation() {
         { "Idempotency-Key": ticket.current.key },
       );
       if (!alive.current) return;
+      // Name a new conversation after its first question and move it to the top of the history, as the server will.
+      const sentTo = cid;
+      setConversations((items) => {
+        const found = items.find((c) => c.id === sentTo);
+        if (!found) return items;
+        const next = { ...found, title: found.title ?? text.split(/\s+/).join(" "), last_at: new Date().toISOString() };
+        return [next, ...items.filter((c) => c.id !== sentTo)];
+      });
       await load(cid);
       // Stop pressed before the job existed: cancel it now instead of waiting for an answer.
       if (stopping.current) return void (await cancel(job.id, cid));

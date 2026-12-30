@@ -1,3 +1,4 @@
+from app.services import ai_models
 from app.crud import evidence as _persistence
 from app.services import recruitment_pipeline
 """Assigned-staff extraction, immutable sources and fenced, atomic completion."""
@@ -56,7 +57,7 @@ def enqueue(db, auth, application_id, document_id, key,*,commit=True):
         raise jobs.JobError(409,"An active approved vacancy is required")
     if superseded(db,document):
         raise jobs.JobError(409,"This resume version has been superseded; extract the latest version")
-    settings=get_settings()
+    settings=ai_models.applied(db, get_settings())
     if not configured(settings):raise jobs.JobError(503,"Configure the server-side Alibaba model and credentials")
     config=_persistence.enqueue_config(db, document)
     if config is None or config.status!="approved":raise jobs.JobError(409,"The pinned approved configuration is unavailable")

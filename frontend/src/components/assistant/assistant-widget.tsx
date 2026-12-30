@@ -140,7 +140,7 @@ function FloatingAssistant({ viewport }: { viewport: Size }) {
           {!launcher.dragging && <span aria-hidden className="launcher-ripple pointer-events-none absolute inset-0 rounded-full" />}
           <motion.button ref={launcherRef} type="button" aria-label="Open WeHire Assistant" aria-expanded={false} aria-controls={panelId} aria-describedby={launcherHintId}
             {...launcher.handlers} onClick={() => setOpen(true)} whileHover={launcher.dragging ? undefined : { scale: 1.07 }} whileTap={{ scale: 0.92 }} transition={launcherSpring}
-            className={cn("btn-ink ink-rim ink-rim-strong relative grid touch-none place-items-center rounded-full text-white transition-shadow duration-300",
+            className={cn("logo-violet ink-rim ink-rim-strong relative grid touch-none place-items-center rounded-full text-white transition-shadow duration-300",
               launcher.dragging ? "cursor-grabbing shadow-[0_24px_48px_-14px_rgb(0_0_0/0.6)]" : "cursor-pointer shadow-[0_14px_32px_-12px_rgb(0_0_0/0.55),0_2px_6px_rgb(0_0_0/0.12)] hover:shadow-[0_18px_40px_-12px_rgb(169_131_75/0.55),0_2px_6px_rgb(0_0_0/0.12)]")}
             style={{ width: LAUNCHER_SIZE, height: LAUNCHER_SIZE }}>
             <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-b from-white/20 via-white/[0.03] to-transparent" />

@@ -59,13 +59,14 @@ def _aware(value):
 
 
 def _ends(row):
-    return _aware(row.starts_at) + timedelta(minutes=row.duration_minutes)
+    return _aware(row.starts_at) + timedelta(seconds=row.duration_seconds)
 
 
 def funnel(db, user_id, low, high, identifier, applications, now):
     """How far the period's applications got. Each step counts applications that reached it, so a candidate rejected
     after an interview still counts as shortlisted and interviewed, and a declined offer still counts as sent. Feedback
-    is complete when everyone on the panel of every held interview has submitted. Hired is an accepted offer."""
+    is complete when every hiring manager on every held interview has submitted (or, when only HR was on the panel,
+    once the round's decision is recorded). Hired is an accepted offer."""
     shortlisted, rows, offers = store.funnel_rows(db, user_id, low, high, identifier)
     scheduled = {row.application_id for row in rows}
     held_rows = [row for row in rows if _ends(row) <= now]
@@ -74,7 +75,8 @@ def funnel(db, user_id, low, high, identifier, applications, now):
     for row in held_rows:
         held.add(row.application_id)
         done = progress.get(row.id, {})
-        if not done.get("total") or done.get("submitted", 0) < done["total"]:
+        # With no hiring manager on the panel (HR only views), the round is complete once its decision is recorded.
+        if (done.get("submitted", 0) < done["total"]) if done.get("total") else not done.get("decision"):
             outstanding.add(row.application_id)
     return [
         {"key": "applications", "label": "Applications", "count": applications},
@@ -98,7 +100,8 @@ def upcoming(db, user_id, identifier, now):
         name, _, _ = candidate(db, application)
         items.append({"id": row.id, "application_id": row.application_id, "vacancy_id": vacancy.id,
             "vacancy_title": vacancy.title, "candidate_name": name, "round_name": row.round_name,
-            "starts_at": _aware(row.starts_at).isoformat(), "duration_minutes": row.duration_minutes,
+            "starts_at": _aware(row.starts_at).isoformat(), "duration_seconds": row.duration_seconds,
+            "duration_minutes": row.duration_minutes,
             "mode": row.mode, "meeting_link": row.meeting_link, "location": row.location,
             "invite_sent": row.pending_email != "invite",
             "documents": {"needed": len(row.documents or []), "received": row.documents_received_at is not None}})

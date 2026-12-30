@@ -17,8 +17,9 @@ const variants: Record<Variant, string> = {
   ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
   danger: "bg-[linear-gradient(135deg,#dc2626,#991b1b)] text-white shadow-sm ring-1 ring-inset ring-white/15 hover:-translate-y-px hover:shadow-lg",
   soft: "bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100 hover:bg-brand-100",
-  // Tinted pill with no ring, for a secondary action beside a white button (hex in dark mode: slate is inverted there).
-  lavender: "bg-[#f0ebff] text-[#4c2fb8] hover:bg-[#e4dbff] dark:bg-[#a594ff]/15 dark:text-[#d6ceff] dark:hover:bg-[#a594ff]/25",
+  // Tinted pill with no ring, for a secondary action beside a white button. Dark mode: solid white like the primary
+  // button there (hex: slate is inverted in dark mode).
+  lavender: "bg-[#f0ebff] text-[#4c2fb8] hover:bg-[#e4dbff] dark:bg-[#ececec] dark:text-[#171717] dark:hover:bg-white",
 };
 
 const sizes: Record<Size, string> = {

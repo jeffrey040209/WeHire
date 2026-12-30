@@ -20,7 +20,7 @@ const badgeTones: Record<BadgeTone, string> = {
 export const badgeDotClass = "before:size-[5px] before:shrink-0 before:rounded-full before:bg-current";
 
 export function badgeClass(tone: BadgeTone, className?: string) {
-  return cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold leading-4", badgeTones[tone], className);
+  return cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium leading-4", badgeTones[tone], className);
 }
 
 export function Badge({ tone = "neutral", dot = true, children, className, ...props }: ComponentPropsWithoutRef<"span"> & { tone?: BadgeTone; dot?: boolean }) {

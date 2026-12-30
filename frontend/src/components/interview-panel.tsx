@@ -12,7 +12,7 @@ import { useCenterNotice, type CenterMessage } from "@/components/ui/center-noti
 import { SheetMark } from "@/components/ui/form-mark";
 import { buttonClass, cn } from "@/components/ui/styles";
 import { InterviewDialog } from "@/components/interview-dialog";
-import { copyFormatted, currentPath, emailLabels, interviewApi, stateLabels, stubParts, type EmailContent, type GoogleStatus, type Interview, type InterviewInput, type InterviewOverview } from "@/lib/interviews";
+import { copyFormatted, currentPath, emailLabels, formatInterviewDuration, interviewApi, interviewSeconds, stateLabels, stubParts, type EmailContent, type GoogleStatus, type Interview, type InterviewInput, type InterviewOverview } from "@/lib/interviews";
 
 /** Open a tab inside the click, then point it at a URL fetched afterwards, so pop-up blockers allow it. */
 export async function openAfter(load: () => Promise<string>) {
@@ -69,8 +69,9 @@ function InterviewCard({ interview, overview, onChange, onEdit, onNotice }: { in
   const stub = stubParts(interview.starts_local);
   const waitingDocs = live && !kind && !!interview.invite_sent_at && interview.documents.length > 0 && !interview.documents_received_at;
   const overdue = interview.state === "documents_overdue";
-  const now = useNow();
-  const running = live && !kind ? liveAt(interview.starts_at, interview.duration_minutes, now) : null;
+  const duration = interviewSeconds(interview);
+  const now = useNow(duration < 60 ? 1000 : undefined);
+  const running = live && !kind ? liveAt(interview.starts_at, duration, now) : null;
 
   async function run(which: Busy, action: () => Promise<void>) {
     setBusy(which); setError("");
@@ -146,7 +147,7 @@ function InterviewCard({ interview, overview, onChange, onEdit, onNotice }: { in
         <p className="text-4xl font-bold leading-none tabular-nums sm:my-1 sm:text-[2.75rem]">{stub.day}</p>
         <p className="text-[13px] text-white/85">{stub.weekday}</p>
       </div>
-      <p className="ml-auto rounded-full bg-white/15 px-3 py-1 text-[13px] font-semibold whitespace-nowrap tabular-nums sm:mt-3 sm:ml-0">{stub.time}<span className="font-normal text-white/75"> · {interview.duration_minutes} min</span></p>
+      <p className="ml-auto rounded-full bg-white/15 px-3 py-1 text-[13px] font-semibold whitespace-nowrap tabular-nums sm:mt-3 sm:ml-0">{stub.time}<span className="font-normal text-white/75"> · {formatInterviewDuration(duration)}</span></p>
     </div>
 
     <div className="min-w-0 space-y-3.5 p-4 sm:p-5">
@@ -157,7 +158,7 @@ function InterviewCard({ interview, overview, onChange, onEdit, onNotice }: { in
         {!kind && actions.length > 0 && <ActionMenu label={`More actions for ${interview.round_name}`} actions={actions} disabled={!!busy} />}
       </div>
       {running && <LiveBar live={running} />}
-      <p className="sr-only">{interview.starts_display}, {interview.duration_minutes} minutes</p>
+      <p className="sr-only">{interview.starts_display}, {formatInterviewDuration(duration)}</p>
       <div className="flex flex-wrap gap-2">
         {where}
         <span className={fact}><Users aria-hidden /><span className="truncate">{interview.interviewers.map(p => p.role ? `${p.name} (${p.role})` : p.name).join(", ")}</span></span>

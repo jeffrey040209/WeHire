@@ -17,6 +17,9 @@ class Interviewer(BaseModel):
     role: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
     # Staff picked from WeHire carry their email, so the calendar event can invite them.
     email: EmailStr | None = None
+    # No longer used (HR never rates; see interview_feedback.gives_feedback). Accepted from older saved interviews and
+    # dropped, so editing one still works.
+    rates: bool | None = Field(default=None, exclude=True)
 
 
 class Signature(BaseModel):
@@ -26,12 +29,35 @@ class Signature(BaseModel):
     phone: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = ""
 
 
-class InterviewInput(BaseModel):
+class InterviewDuration(BaseModel):
+    duration_minutes: int | None = Field(default=None, ge=15, le=480)
+    duration_seconds: int | None = None
+
+    @field_validator("duration_seconds")
+    @classmethod
+    def valid_duration(cls, value):
+        if value is not None and value != 10 and (not 900 <= value <= 28800 or value % 60):
+            raise ValueError("Choose 10 seconds or a whole-minute duration from 15 to 480 minutes")
+        return value
+
+    @model_validator(mode="after")
+    def matching_duration(self):
+        if self.duration_minutes is not None and self.duration_seconds is not None and self.duration_minutes * 60 != self.duration_seconds:
+            raise ValueError("The interview durations in minutes and seconds must agree")
+        return self
+
+    @property
+    def length_seconds(self) -> int:
+        if self.duration_seconds is not None:
+            return self.duration_seconds
+        return (self.duration_minutes if self.duration_minutes is not None else 60) * 60
+
+
+class InterviewInput(InterviewDuration):
     model_config = ConfigDict(extra="forbid")
     round_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
     # Local wall-clock time without an offset, e.g. 2027-01-05T10:00, read as Asia/Kuala_Lumpur.
     starts_at: datetime
-    duration_minutes: int = Field(default=60, ge=15, le=480)
     mode: Literal["online", "in_person"]
     meeting_link: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
     location: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
@@ -108,13 +134,12 @@ class PreviewInterviewer(BaseModel):
     role: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
 
 
-class InterviewPreview(BaseModel):
+class InterviewPreview(InterviewDuration):
     """The form as it is while being filled in: nothing is required, so the preview can follow every keystroke."""
     model_config = ConfigDict(extra="ignore")
     kind: Literal["invite", "reschedule"] = "invite"
     round_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
     starts_at: datetime | None = None
-    duration_minutes: int = Field(default=60, ge=15, le=480)
     mode: Literal["online", "in_person"] = "online"
     meeting_link: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
     location: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""

@@ -1,13 +1,20 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarClock, Check, Plus, X } from "lucide-react";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, useChoice } from "@/components/ui/dialog";
 import { Alert, Spinner } from "@/components/ui/feedback";
 import { buttonClass, cn, inputClass, textareaClass } from "@/components/ui/styles";
-import { interviewApi, type Interview, type InterviewInput, type InterviewOverview, type Interviewer } from "@/lib/interviews";
+import { formatInterviewDuration, interviewApi, interviewSeconds, type Interview, type InterviewInput, type InterviewOverview, type Interviewer } from "@/lib/interviews";
 
-const durations = [30, 45, 60, 90, 120];
-const durationLabel = (m: number) => m < 60 ? `${m} min` : m === 90 ? "1½ hours" : `${m / 60} hour${m > 60 ? "s" : ""}`;
+const testDuration = 10;
+const durations = [30 * 60, 45 * 60, 60 * 60, 90 * 60, 120 * 60, testDuration];
+
+function durationLabel(seconds: number) {
+  if (seconds === testDuration) return "10 sec (testing)";
+  if (seconds === 5400) return "1½ hours";
+  if (seconds === 3600 || seconds === 7200) return seconds === 3600 ? "1 hour" : "2 hours";
+  return formatInterviewDuration(seconds);
+}
 export const field = cn(inputClass, "h-11 text-[15px]");
 const pill = (on: boolean) => cn("inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold ring-1 ring-inset transition",
   on ? "bg-brand-600 text-white ring-brand-600 dark:bg-[#a594ff] dark:text-[#1c1b21] dark:ring-[#a594ff]" : "bg-white text-slate-700 ring-slate-200 hover:ring-brand-300 dark:bg-white/5 dark:text-slate-600 dark:ring-white/15");
@@ -65,7 +72,7 @@ function tomorrowAtTen() {
 
 function initial(overview: InterviewOverview, interview?: Interview | null): InterviewInput {
   if (interview) return {
-    round_name: interview.round_name, starts_at: interview.starts_local, duration_minutes: interview.duration_minutes,
+    round_name: interview.round_name, starts_at: interview.starts_local, duration_seconds: interviewSeconds(interview),
     mode: interview.mode, meeting_link: interview.meeting_link ?? "", location: interview.location ?? "",
     interviewers: interview.interviewers, documents: interview.documents, documents_due: interview.documents_due,
     additional_info: interview.additional_info, preparation: interview.preparation, agenda: interview.agenda,
@@ -74,7 +81,7 @@ function initial(overview: InterviewOverview, interview?: Interview | null): Int
   const d = overview.defaults;
   // A later round starts on the next suggestion this candidate hasn't had yet (First, then Technical, then Final).
   const had = new Set(overview.items.filter(i => i.status !== "cancelled").map(i => i.round_name));
-  return { round_name: d.rounds.find(r => !had.has(r)) ?? (had.size ? "" : "First interview"), starts_at: tomorrowAtTen(), duration_minutes: d.duration_minutes, mode: "online",
+  return { round_name: d.rounds.find(r => !had.has(r)) ?? (had.size ? "" : "First interview"), starts_at: tomorrowAtTen(), duration_seconds: d.duration_minutes * 60, mode: "online",
     meeting_link: "", location: "", interviewers: [], documents: d.documents, documents_due: null, additional_info: d.additional_info,
     preparation: d.preparation, agenda: d.agenda, signature: overview.signature, calendar: overview.google.connected && overview.google.calendar };
 }
@@ -124,6 +131,9 @@ export function InterviewDialog({ open, applicationId, overview, interview, busy
   const [adding, setAdding] = useState<Interviewer | null>(null);
   const [details, setDetails] = useState(false);
   const [openedAt] = useState(() => Date.now());
+  // The form as it opened (the dialog mounts fresh each time), so closing can ask before throwing changes away.
+  const [opened] = useState(() => JSON.stringify(form));
+  const [choose, choice] = useChoice<"discard" | "save">();
   const formPane = useRef<HTMLDivElement>(null);
   const set = <K extends keyof InterviewInput>(key: K, value: InterviewInput[K]) => setForm(f => ({ ...f, [key]: value }));
   const google = overview.google;
@@ -131,14 +141,26 @@ export function InterviewDialog({ open, applicationId, overview, interview, busy
   const canCalendar = google.connected && google.calendar;
   const useCalendar = canCalendar && form.calendar;
   const moved = !!interview?.invite_sent_at && (interview.starts_local !== form.starts_at || interview.mode !== form.mode
-    || (interview.meeting_link ?? "") !== form.meeting_link || (interview.location ?? "") !== form.location || interview.duration_minutes !== form.duration_minutes);
+    || (interview.meeting_link ?? "") !== form.meeting_link || (interview.location ?? "") !== form.location || interviewSeconds(interview) !== form.duration_seconds);
 
   const picked = (email: string) => form.interviewers.some(p => p.email === email);
   const toggleStaff = (person: { name: string; email: string; role: string }) => set("interviewers", picked(person.email)
     ? form.interviewers.filter(p => p.email !== person.email) : [...form.interviewers, { name: person.name, role: person.role, email: person.email }]);
   const staffEmails = new Set(overview.staff.map(p => p.email));
   const others = form.interviewers.map((p, i) => ({ p, i })).filter(({ p }) => !p.email || !staffEmails.has(p.email));
-  const addOther = () => { if (adding?.name.trim()) set("interviewers", [...form.interviewers, { name: adding.name.trim(), role: adding.role.trim() }]); setAdding(null); };
+  // "Someone else": a hiring manager or colleague outside WeHire. Their email is required: it is how the feedback link
+  // reaches them, and it adds them to the calendar invite. A WeHire staff email picks that staff member instead. Their
+  // role is Hiring Manager (rates the candidate) or HR (only views feedback), the same labels as WeHire staff.
+  const addingEmail = (adding?.email ?? "").trim();
+  const addingProblem = !addingEmail ? "" : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addingEmail) ? "Check the email address."
+    : form.interviewers.some(p => p.email?.toLowerCase() === addingEmail.toLowerCase()) ? "That email is already on the panel." : "";
+  const addOther = () => {
+    if (!adding?.name.trim() || !addingEmail || addingProblem) return;
+    const staff = overview.staff.find(p => p.email.toLowerCase() === addingEmail.toLowerCase());
+    if (staff) toggleStaff(staff);
+    else set("interviewers", [...form.interviewers, { name: adding.name.trim(), role: adding.role === "HR" ? "HR" : "Hiring Manager", email: addingEmail }]);
+    setAdding(null);
+  };
 
   function openDetails() {
     setDetails(true);
@@ -158,15 +180,43 @@ export function InterviewDialog({ open, applicationId, overview, interview, busy
     !form.signature.name.trim() && "add your name to the signature",
   ].filter(Boolean) as string[];
 
+  const changed = JSON.stringify(form) !== opened || !!adding?.name.trim();
+  useEffect(() => {
+    if (!changed) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [changed]);
+
+  async function close() {
+    if (busy) return;
+    if (!changed) return onClose();
+    const saveLabel = interview ? "Save changes" : "Schedule interview";
+    const answer = await choose({
+      title: interview ? "Save your changes?" : "Schedule this interview?",
+      message: <>{interview ? "Your changes to this interview aren't saved yet." : "This interview isn't scheduled yet, and what you've entered will be lost."}
+        {missing.length > 0 && <> To save it, first {missing.join(", ")}.</>}</>,
+      cancelLabel: "Keep editing",
+      choices: [{ value: "discard", label: interview ? "Discard changes" : "Discard", variant: "danger" },
+        ...(missing.length ? [] : [{ value: "save" as const, label: saveLabel, variant: "primary" as const }])],
+    });
+    if (answer === "discard") onClose();
+    else if (answer === "save") save();
+  }
+
   function submit(event: React.FormEvent) {
     event.preventDefault();
+    save();
+  }
+
+  function save() {
     if (missing.length) return;
     onSave({ ...form, calendar: useCalendar, documents_due: form.documents.length ? form.documents_due || null : null,
       meeting_link: form.mode === "online" ? form.meeting_link : "", location: form.mode === "in_person" ? form.location : "",
       interviewers: form.interviewers.filter(p => p.name.trim()) });
   }
 
-  return <Dialog open={open} onClose={onClose} dismissible={!busy} size="xl" icon={<CalendarClock />}
+  return <><Dialog open={open} onClose={() => void close()} dismissible={!busy} size="xl" icon={<CalendarClock />}
     title={interview ? "Edit interview" : "Schedule interview"}
     description={<>{overview.candidate.name || "Candidate"} · {overview.role} · Malaysia time</>}>
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
@@ -176,7 +226,10 @@ export function InterviewDialog({ open, applicationId, overview, interview, busy
             <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
               <label className="block"><Label>Date and time</Label><input required type="datetime-local" value={form.starts_at} onChange={e => set("starts_at", e.target.value)} className={field} /></label>
               <label className="block"><Label>Duration</Label>
-                <select value={form.duration_minutes} onChange={e => set("duration_minutes", Number(e.target.value))} className={field}>{durations.map(m => <option key={m} value={m}>{durationLabel(m)}</option>)}</select>
+                <select value={form.duration_seconds} onChange={e => set("duration_seconds", Number(e.target.value))} className={field}>
+                  {!durations.includes(form.duration_seconds) && <option value={form.duration_seconds}>{durationLabel(form.duration_seconds)}</option>}
+                  {durations.map(seconds => <option key={seconds} value={seconds}>{durationLabel(seconds)}</option>)}
+                </select>
               </label>
             </div>
             <div role="radiogroup" aria-label="Interview round" className="flex flex-wrap gap-1.5">
@@ -209,14 +262,26 @@ export function InterviewDialog({ open, applicationId, overview, interview, busy
                 {picked(person.email) && <Check aria-hidden className="size-3.5" strokeWidth={3} />}{person.name}<span className="text-xs font-medium opacity-70">· {person.role}</span></button>)}
               {others.map(({ p, i }) => <span key={i} className={pill(true)}>{p.name}{p.role && <span className="text-xs font-medium opacity-70">· {p.role}</span>}
                 <button type="button" aria-label={`Remove ${p.name}`} onClick={() => set("interviewers", form.interviewers.filter((_, j) => j !== i))} className="-mr-1 grid size-4 place-items-center rounded-full hover:bg-white/20"><X className="size-3" /></button></span>)}
-              {!adding && <button type="button" onClick={() => setAdding({ name: "", role: "" })} className={pill(false)}><Plus aria-hidden className="size-3.5" />Someone else</button>}
+              {!adding && <button type="button" onClick={() => setAdding({ name: "", role: "Hiring Manager", email: "" })} className={pill(false)}><Plus aria-hidden className="size-3.5" />Someone else</button>}
             </div>
-            {adding && <div className="flex flex-wrap gap-2">
-              <input autoFocus aria-label="Name" placeholder="Name" maxLength={80} value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addOther(); } }} className={cn(inputClass, "h-10 min-w-0 flex-1 text-sm")} />
-              <input aria-label="Role" placeholder="Role, e.g. Team Lead" maxLength={80} value={adding.role} onChange={e => setAdding({ ...adding, role: e.target.value })} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addOther(); } }} className={cn(inputClass, "h-10 min-w-0 flex-1 text-sm")} />
-              <button type="button" onClick={addOther} disabled={!adding.name.trim()} className={buttonClass({ size: "sm", className: "h-10" })}>Add</button>
-              <button type="button" onClick={() => setAdding(null)} className={buttonClass({ variant: "ghost", size: "sm", className: "h-10" })}>Cancel</button>
+            {adding && <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <input autoFocus aria-label="Name" placeholder="Name" maxLength={80} value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addOther(); } }} className={cn(inputClass, "h-10 min-w-0 flex-1 text-sm")} />
+                <select aria-label="Role" value={adding.role === "HR" ? "HR" : "Hiring Manager"} onChange={e => setAdding({ ...adding, role: e.target.value })} className={cn(inputClass, "h-10 min-w-0 flex-1 text-sm")}>
+                  <option value="Hiring Manager">Hiring Manager</option>
+                  <option value="HR">HR</option>
+                </select>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <input type="email" aria-label="Email" aria-required placeholder="Email" maxLength={254} value={adding.email ?? ""} aria-invalid={!!addingProblem}
+                  onChange={e => setAdding({ ...adding, email: e.target.value })} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addOther(); } }} className={cn(inputClass, "h-10 min-w-0 flex-1 text-sm")} />
+                <button type="button" onClick={addOther} disabled={!adding.name.trim() || !addingEmail || !!addingProblem} className={buttonClass({ size: "sm", className: "h-10" })}>Add</button>
+                <button type="button" onClick={() => setAdding(null)} className={buttonClass({ variant: "ghost", size: "sm", className: "h-10" })}>Cancel</button>
+              </div>
+              <p className={cn("px-1 text-xs leading-5", addingProblem ? "text-red-700 dark:text-red-300" : "text-slate-500")}>
+                {addingProblem || "Needed to send them the feedback form, and to add them to the calendar invite."}</p>
             </div>}
+            <p className="px-1 text-xs leading-5 text-slate-500">Hiring managers rate the candidate after the interview. HR can view their feedback but doesn&apos;t rate.</p>
           </Section>
 
           <Section title="Documents">
@@ -266,10 +331,10 @@ export function InterviewDialog({ open, applicationId, overview, interview, busy
           ? <p role="alert" className="min-w-0 flex-1 text-[13px] font-medium text-red-700 dark:text-red-300">Not saved: {error}</p>
           : <p role="status" className="min-w-0 flex-1 text-[13px] text-amber-800 dark:text-amber-300">{missing.length ? `To continue, ${missing.join(", ")}.` : ""}</p>}
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
-          <button type="button" disabled={busy} onClick={onClose} className={buttonClass({ variant: "ghost" })}>Cancel</button>
+          <button type="button" disabled={busy} onClick={() => void close()} className={buttonClass({ variant: "ghost" })}>Cancel</button>
           <button type="submit" disabled={busy || missing.length > 0} className={buttonClass()}>{busy && <Spinner />}{interview ? "Save changes" : "Schedule interview"}</button>
         </div>
       </div>
     </form>
-  </Dialog>;
+  </Dialog>{choice}</>;
 }

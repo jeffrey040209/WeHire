@@ -24,7 +24,8 @@ class Interview(SoftDeleteMixin, Base):
         CheckConstraint("mode IN ('online', 'in_person')", name="interview_mode"),
         CheckConstraint("status IN ('scheduled', 'cancelled')", name="interview_status"),
         CheckConstraint("pending_email IS NULL OR pending_email IN ('invite', 'reschedule', 'cancel')", name="interview_pending_email"),
-        CheckConstraint("duration_minutes BETWEEN 15 AND 480", name="interview_duration"),
+        CheckConstraint("duration_seconds = 10 OR (duration_seconds BETWEEN 900 AND 28800 AND duration_seconds % 60 = 0)",
+                        name="interview_duration"),
         CheckConstraint("decision IS NULL OR decision IN ('next_round', 'offer', 'hold', 'reject')", name="interview_decision"),
         Index("ix_interviews_vacancy_starts", "vacancy_id", "starts_at"),
     )
@@ -33,7 +34,7 @@ class Interview(SoftDeleteMixin, Base):
     vacancy_id: Mapped[int] = mapped_column(ForeignKey("vacancies.id", ondelete="RESTRICT"))
     created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     round_name: Mapped[str] = mapped_column(String(80))
-    duration_minutes: Mapped[int] = mapped_column(Integer)
+    duration_seconds: Mapped[int] = mapped_column(Integer)
     mode: Mapped[str] = mapped_column(String(16))
     meeting_link: Mapped[str | None] = mapped_column(String(500))
     location: Mapped[str | None] = mapped_column(String(300))
@@ -64,6 +65,12 @@ class Interview(SoftDeleteMixin, Base):
     documents_received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=901)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=902)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), sort_order=903)
+
+    @property
+    def duration_minutes(self) -> int | float:
+        """Keep the existing minute-based API field for older clients."""
+        minutes, seconds = divmod(self.duration_seconds, 60)
+        return self.duration_seconds / 60 if seconds else minutes
 
 
 class GoogleConnection(SoftDeleteMixin, Base):

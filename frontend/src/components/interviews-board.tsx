@@ -12,7 +12,7 @@ import { whatsappNumber } from "@/components/ui/phone-link";
 import { GoogleConnect } from "@/components/interview-panel";
 import { InterviewDialog } from "@/components/interview-dialog";
 import { GmailMark, GoogleMark, GoogleMeetMark } from "@/components/ui/google-mark";
-import { copyFormatted, emailLabels, interviewApi, type GoogleStatus, type Interview, type InterviewInput, type InterviewOverview } from "@/lib/interviews";
+import { copyFormatted, emailLabels, formatInterviewDuration, interviewApi, interviewSeconds, type GoogleStatus, type Interview, type InterviewInput, type InterviewOverview } from "@/lib/interviews";
 import { DECISIONS, type Decision } from "@/lib/interview-feedback";
 import { adminRequest as request } from "@/lib/admin-api";
 import { WhatsAppMark } from "@/components/ui/social-mark";
@@ -57,12 +57,14 @@ const reviewHref = (row: Row) => `/staff/resumes?vacancy_id=${row.vacancy_id}&ap
 /** The candidate's review page, scrolled to this interview's card (highlighted there). */
 const interviewHref = (row: Row) => `${reviewHref(row)}&interview=${row.id}`;
 const isMeet = (link: string) => /^https:\/\/meet\.google\.com\//i.test(link);
+/** Dark mode: secondary and ghost actions on cards and rows are solid light pills, like the primary button there. */
+const solidDark = "dark:border-transparent dark:bg-[#ececec] dark:text-[#171717] dark:hover:bg-white dark:hover:text-[#171717]";
 /** Under way right now: scheduled, its time has started and not yet ended. */
-const liveOf = (row: Row, now: Date) => row.status === "scheduled" && !row.pending_email ? liveAt(row.starts_at, row.duration_minutes, now) : null;
+const liveOf = (row: Row, now: Date) => row.status === "scheduled" && !row.pending_email ? liveAt(row.starts_at, interviewSeconds(row), now) : null;
 /** Join Meet (or the meeting) for an online interview with a link. */
 function JoinButton({ row, primary = false }: { row: Row; primary?: boolean }) {
   if (row.mode !== "online" || !row.meeting_link) return null;
-  return <a href={row.meeting_link} target="_blank" rel="noreferrer" className={buttonClass({ variant: primary ? "primary" : "secondary", size: "sm" })}>
+  return <a href={row.meeting_link} target="_blank" rel="noreferrer" className={buttonClass({ variant: primary ? "primary" : "secondary", size: "sm", className: primary ? undefined : solidDark })}>
     {isMeet(row.meeting_link) ? <><GoogleMeetMark />Join Meet</> : <><Video data-button-icon aria-hidden />Join meeting</>}</a>;
 }
 const nameOf = (row: Row) => row.candidate.name || `Application ${row.application_id}`;
@@ -94,12 +96,12 @@ function tasksFor(rows: Row[], now = new Date()): Task[] {
       tasks.push({ row, tone: "brand", kind: "next_round", rank: 3, title: "Book the next round",
         stub: stubFor(row.starts_local, "HELD", MONTHS[Number(day.slice(5, 7)) - 1].toUpperCase()),
         detail: `After the ${row.round_name.toLowerCase()} · ${row.vacancy.title}` });
-    } else if (row.status === "scheduled" && row.state === "held" && row.vacancy.status !== "archived" && row.feedback && row.feedback.total > 0
+    } else if (row.status === "scheduled" && row.state === "held" && row.vacancy.status !== "archived" && row.feedback
       && row.feedback.submitted >= row.feedback.total && !row.feedback.decision) {
-      // Everyone has submitted: what happens after this round is still to be decided.
+      // Everyone giving feedback has submitted (or nobody was asked to): what happens after this round is still to be decided.
       tasks.push({ row, tone: "brand", kind: "feedback", rank: 3, title: "Decision to make",
         stub: stubFor(row.starts_local, "HELD", MONTHS[Number(day.slice(5, 7)) - 1].toUpperCase()),
-        detail: `${row.round_name} · ${row.vacancy.title} · all feedback in` });
+        detail: `${row.round_name} · ${row.vacancy.title} · ${row.feedback.total ? "all feedback in" : "no feedback asked for"}` });
     } else if (row.status === "scheduled" && row.state === "held" && row.vacancy.status !== "archived" && row.feedback && row.feedback.total > 0
       && row.feedback.submitted < row.feedback.total) {
       const fb = row.feedback;
@@ -158,9 +160,9 @@ function EmailAction({ row, google, onDone, onNotice }: { row: Row; google: Goog
             <button type="button" disabled={!!busy} onClick={() => void run("copy", async () => { await copyFormatted(await interviewApi.email(row.id)); onNotice({ title: "Email copied", text: `Paste the ${emailLabels[kind]} for ${nameOf(row)} into a new Gmail message and send it, then mark it as sent.`, sticky: true }); })}
               className={buttonClass({ size: "sm" })}>{busy === "copy" ? <Spinner /> : <Copy data-button-icon aria-hidden />}Copy email</button>
             <button type="button" disabled={!!busy} onClick={() => void run("sent", async () => onDone((await interviewApi.sent(row.id)).interview))}
-              className={buttonClass({ variant: "ghost", size: "sm" })}>{busy === "sent" ? <Spinner /> : <Check data-button-icon aria-hidden />}Mark as sent</button>
+              className={buttonClass({ variant: "ghost", size: "sm", className: solidDark })}>{busy === "sent" ? <Spinner /> : <Check data-button-icon aria-hidden />}Mark as sent</button>
           </>}
-      {!canSend && <Link href={reviewHref(row)} className={buttonClass({ variant: "ghost", size: "sm" })}>Open review</Link>}
+      {!canSend && <Link href={reviewHref(row)} className={buttonClass({ variant: "ghost", size: "sm", className: solidDark })}>Open review</Link>}
     </div>
     {error && <p role="alert" className="mt-2 text-xs text-red-700">{error}</p>}
     {confirmDialog}
@@ -172,7 +174,7 @@ function DocumentsButton({ row, onDone }: { row: Row; onDone: (i: Interview) => 
   const [error, setError] = useState("");
   return <>
     <button type="button" disabled={busy} onClick={async () => { setBusy(true); setError(""); try { onDone((await interviewApi.documents(row.id, true)).interview); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }}
-      className={buttonClass({ variant: "ghost", size: "sm" })}>{busy ? <Spinner /> : <Check data-button-icon aria-hidden />}Documents received</button>
+      className={buttonClass({ variant: "ghost", size: "sm", className: solidDark })}>{busy ? <Spinner /> : <Check data-button-icon aria-hidden />}Documents received</button>
     {error && <span role="alert" className="text-xs text-red-700">{error}</span>}
   </>;
 }
@@ -200,18 +202,18 @@ function TaskCard({ task, google, now, onDone, onNotice, onBooked }: { task: Tas
       <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
         {task.kind === "email" && <EmailAction row={row} google={google} onDone={onDone} onNotice={onNotice} />}
         {task.kind === "documents" && <>
-          {phone && <a href={`https://wa.me/${phone}`} target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: "secondary", size: "sm" })}><WhatsAppMark />WhatsApp</a>}
+          {phone && <a href={`https://wa.me/${phone}`} target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: "secondary", size: "sm", className: solidDark })}><WhatsAppMark />WhatsApp</a>}
           <DocumentsButton row={row} onDone={onDone} />
         </>}
-        {task.kind === "feedback" && <Link href={`/staff/interviews/${row.id}/feedback`} className={buttonClass({ variant: "secondary", size: "sm" })}>
+        {task.kind === "feedback" && <Link href={`/staff/interviews/${row.id}/feedback`} className={buttonClass({ variant: "secondary", size: "sm", className: solidDark })}>
           <FormMark />{task.title === "Decision to make" ? "Record the decision" : "Open feedback"}</Link>}
         {task.kind === "next_round" && <NextRoundButton row={row} onBooked={onBooked} onNotice={onNotice} />}
         {task.kind === "soon" && <>
           {row.mode === "online" && row.meeting_link
             ? <JoinButton row={row} primary={!!live} />
             : row.location && <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-slate-600 dark:text-slate-500"><MapPin aria-hidden className="size-3.5 shrink-0" /><span className="truncate">{row.location}</span></span>}
-          {live ? <Link href={`/staff/interviews/${row.id}/prep`} className={buttonClass({ variant: "ghost", size: "sm" })}><SheetMark />Prep sheet</Link>
-            : docsOpen ? <DocumentsButton row={row} onDone={onDone} /> : <Link href={reviewHref(row)} className={buttonClass({ variant: "ghost", size: "sm" })}>Open review</Link>}
+          {live ? <Link href={`/staff/interviews/${row.id}/prep`} className={buttonClass({ variant: "ghost", size: "sm", className: solidDark })}><SheetMark />Prep sheet</Link>
+            : docsOpen ? <DocumentsButton row={row} onDone={onDone} /> : <Link href={reviewHref(row)} className={buttonClass({ variant: "ghost", size: "sm", className: solidDark })}>Open review</Link>}
         </>}
       </div>
     </div>
@@ -252,7 +254,7 @@ function feedbackLabel(row: Row) {
 
 function feedbackTitle(row: Row) {
   const fb = row.feedback;
-  if (!fb || !fb.total) return "No interviewers on this interview";
+  if (!fb || !fb.total) return "No one on this interview gives feedback";
   if (!fb.form) return "Feedback form not set up yet";
   return `${fb.submitted} of ${fb.total} interviewer${fb.total === 1 ? "" : "s"} submitted feedback`;
 }
@@ -260,7 +262,8 @@ function feedbackTitle(row: Row) {
 /** Invite → Documents → Interview → Feedback → Decision, with the step the interview is waiting on highlighted. */
 function Progress({ row }: { row: Row }) {
   const held = row.state === "held";
-  const feedbackDone = !!row.feedback && row.feedback.total > 0 && row.feedback.submitted >= row.feedback.total;
+  // Nothing to collect when nobody on the panel gives feedback (HR only viewing).
+  const feedbackDone = !!row.feedback && (row.feedback.total ? row.feedback.submitted >= row.feedback.total : held);
   const decision = row.feedback?.decision ?? null;
   const steps = [
     { label: "Invite", done: !!row.invite_sent_at && row.pending_email !== "reschedule", title: row.pending_email === "reschedule" ? "Updated time not sent yet" : undefined },
@@ -338,15 +341,15 @@ export function InterviewsBoard() {
     if (home) setList(home.key);
   }, e => setError((e as Error).message)), [wanted]);
   useEffect(() => { void load(); }, [load]);
-  const now = useNow();
+  const now = useNow(data?.items.some(row => row.state !== "held" && row.status === "scheduled" && interviewSeconds(row) < 60) ? 1000 : undefined);
   // When an interview's time ends, reload so it moves to Held and its feedback task appears.
   useEffect(() => {
     if (!data) return;
     const t = Date.now();
-    const next = Math.min(...data.items.filter(r => r.status === "scheduled" && r.state !== "held")
-      .map(r => Date.parse(r.starts_at) + r.duration_minutes * 60_000).filter(end => end > t && end - t < 12 * 3_600_000));
+    const next = Math.min(...data.items.filter(r => r.status === "scheduled" && !r.pending_email && r.state !== "held")
+      .map(r => Date.parse(r.starts_at) + interviewSeconds(r) * 1000).filter(end => end > t && end - t < 12 * 3_600_000));
     if (!Number.isFinite(next)) return;
-    const timer = window.setTimeout(() => void load(), next - t + 3_000);
+    const timer = window.setTimeout(() => void load(), next - t + 100);
     return () => window.clearTimeout(timer);
   }, [data, load]);
   const focused = useRef(false);
@@ -402,8 +405,8 @@ export function InterviewsBoard() {
           <div>
             <div role="tablist" aria-label="Interview list" className="mb-1 flex flex-wrap gap-1.5">
               {lists.map(l => <button key={l.key} type="button" role="tab" aria-selected={list === l.key} onClick={() => setList(l.key)}
-                className={cn("inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition", list === l.key ? "bg-[#1c171d] text-white dark:bg-white dark:text-[#1c171d]" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-500 dark:hover:bg-white/10 dark:hover:text-white")}>
-                {l.label}<span className={cn("min-w-5 rounded-full px-1.5 text-xs tabular-nums", list === l.key ? "bg-white/20 dark:bg-label-brand" : "bg-slate-100 text-slate-500 dark:bg-label-neutral dark:text-slate-500")}>{counts[l.key]}</span>
+                className={cn("inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition", list === l.key ? "bg-[#1c171d] text-white dark:bg-white dark:text-[#1c171d]" : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-[#d8d3e2] dark:hover:bg-white/10 dark:hover:text-white")}>
+                {l.label}<span className={cn("min-w-5 rounded-full px-1.5 text-xs font-semibold tabular-nums", list === l.key ? "bg-white/25 text-white dark:bg-[#e4dbff] dark:text-[#2a1870]" : "bg-[#e6e1ee] text-[#2b2533] dark:bg-white/15 dark:text-white")}>{counts[l.key]}</span>
               </button>)}
             </div>
             {rows.length === 0 ? <p className="px-1 py-8 text-center text-sm text-slate-500">No {lists.find(l => l.key === list)!.label.toLowerCase()} interviews.</p>
@@ -420,7 +423,7 @@ export function InterviewsBoard() {
                         <div className="flex min-w-0 items-center gap-4">
                           <div className={cn("w-24 shrink-0 border-l-[3px] pl-3", running ? "border-[#4c2fb8] dark:border-[#b3a4ff]" : live ? "border-brand-400 dark:border-[#a594ff]" : "border-slate-300 dark:border-white/20")}>
                             <p className="text-[15px] font-semibold tabular-nums whitespace-nowrap text-slate-900 dark:text-white">{timeOf(row.starts_local)}</p>
-                            <p className="text-xs whitespace-nowrap text-slate-500 dark:text-slate-400">{row.duration_minutes} min · {row.mode === "online" ? "Online" : "In person"}</p>
+                            <p className="text-xs whitespace-nowrap text-slate-500 dark:text-slate-400">{formatInterviewDuration(interviewSeconds(row))} · {row.mode === "online" ? "Online" : "In person"}</p>
                             {running && <LiveBar live={running} className="mt-1.5" />}
                           </div>
                           <div className="min-w-0">
@@ -437,7 +440,7 @@ export function InterviewsBoard() {
                           {row.status === "scheduled" && <Link href={`/staff/interviews/${row.id}/prep`} className={buttonClass({ variant: "lavender", size: "sm" })}><SheetMark />Prep sheet</Link>}
                           {/* While it runs, Join takes the Feedback button's place; feedback is for after. */}
                           {row.status === "scheduled" && !(running && row.mode === "online" && row.meeting_link) && <Link href={`/staff/interviews/${row.id}/feedback`} className={buttonClass({ variant: "lavender", size: "sm" })}><FormMark />{row.state === "held" ? "Feedback & decision" : "Feedback"}</Link>}
-                          <Link href={interviewHref(row)} className={buttonClass({ variant: "secondary", size: "sm" })}>Open</Link>
+                          <Link href={interviewHref(row)} className={buttonClass({ variant: "secondary", size: "sm", className: solidDark })}>Open</Link>
                         </div>
                       </li>;
                     })}</ul>

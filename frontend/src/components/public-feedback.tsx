@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Clock, Lock } from "lucide-react";
 import { OverallBar, ScoreSheet, missing, progress, showMissing, type SheetValue } from "@/components/feedback-sheet";
 import { Brand } from "@/components/ui/brand";
+import { useCenterNotice } from "@/components/ui/center-notice";
 import { useConfirm } from "@/components/ui/dialog";
 import { Alert, Spinner } from "@/components/ui/feedback";
 import { FormMark } from "@/components/ui/form-mark";
@@ -21,6 +22,15 @@ export function PublicFeedback({ token }: { token: string }) {
   const load = useCallback(() => linkRequest<PublicFeedbackView>(token).then(setView,
     e => setError(e instanceof Error ? e.message : "The feedback form could not be loaded.")), [token]);
   useEffect(() => { void load(); }, [load]);
+  // Submitting gets a message in the middle of the screen, not only the banner at the top. It stays until closed.
+  const [notify, notice] = useCenterNotice();
+  const saved = (next: PublicFeedbackView, submitted: boolean) => {
+    setView(next);
+    if (!submitted) return;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    notify({ title: `Thank you, ${next.interviewer.name.split(/\s+/)[0] || "your feedback is in"}`, sticky: true,
+      text: `Your feedback on ${next.candidate.name} for the ${next.interview.round_name} is submitted, and HR can see it now. Nothing else is needed: you can close this page.` });
+  };
 
   return <div className="min-h-dvh text-slate-900 dark:text-slate-900">
     <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 pt-5 sm:px-6">
@@ -32,12 +42,13 @@ export function PublicFeedback({ token }: { token: string }) {
         ? <div className={cn(card, "mx-auto mt-10 max-w-lg px-6 py-8 text-center")}><Lock aria-hidden className="mx-auto size-6 text-[#5b3bd0] dark:text-[#a594ff]" />
             <h1 className="mt-3 text-lg font-semibold">This form isn&apos;t available</h1><p className={cn("mt-1 text-sm", muted)}>{error}</p></div>
         : <div className={cn("mt-10 flex items-center justify-center gap-2 text-sm", muted)} role="status"><Spinner />Loading your feedback form…</div>
-        : <Form key={view.feedback.revision} view={view} token={token} onSaved={setView} />}
+        : <Form key={view.feedback.revision} view={view} token={token} onSaved={saved} />}
     </main>
+    {notice}
   </div>;
 }
 
-function Form({ view, token, onSaved }: { view: PublicFeedbackView; token: string; onSaved: (view: PublicFeedbackView) => void }) {
+function Form({ view, token, onSaved }: { view: PublicFeedbackView; token: string; onSaved: (view: PublicFeedbackView, submitted: boolean) => void }) {
   const saved = view.feedback;
   const initial: SheetValue = { answers: saved.answers, recommendation: saved.recommendation, summary: saved.summary };
   const [value, setValue] = useState<SheetValue>(initial);
@@ -64,7 +75,7 @@ function Form({ view, token, onSaved }: { view: PublicFeedbackView; token: strin
       message: "You can't change it after submitting. HR sees it straight away." }))) return;
     setBusy(submit ? "submit" : "save"); setError("");
     const body: FeedbackEdit = { ...value, revision: saved.revision, submit };
-    try { onSaved(await linkRequest<PublicFeedbackView>(token, "PUT", body)); }
+    try { onSaved(await linkRequest<PublicFeedbackView>(token, "PUT", body), submit); }
     catch (e) { setError(e instanceof Error ? e.message : "Your feedback could not be saved."); }
     finally { setBusy(null); }
   }

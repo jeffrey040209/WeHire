@@ -9,21 +9,25 @@ export function useNow(every = 30_000) {
   return now;
 }
 
-/** left: whole minutes to go (rounded up); share: how much of the slot has gone, 0 to 1. */
-export type Live = { left: number; share: number };
+/** Seconds remaining and the elapsed share of the scheduled slot. */
+export type Live = { remainingSeconds: number; share: number; short: boolean };
 
 /** The interview is under way at `now` (between its start and its end), or null. */
-export function liveAt(startsAt: string, minutes: number, now: Date, cancelled = false): Live | null {
-  const start = Date.parse(startsAt), end = start + minutes * 60_000, t = now.getTime();
+export function liveAt(startsAt: string, seconds: number, now: Date, cancelled = false): Live | null {
+  const start = Date.parse(startsAt), end = start + seconds * 1000, t = now.getTime();
   if (cancelled || Number.isNaN(start) || t < start || t >= end) return null;
-  return { left: Math.max(1, Math.ceil((end - t) / 60_000)), share: (t - start) / (end - start) };
+  return { remainingSeconds: Math.ceil((end - t) / 1000), share: (t - start) / (end - start), short: seconds < 60 };
 }
 
-const leftLabel = (live: Live) => live.left <= 1 ? "ending now" : `${live.left} min left`;
+function leftLabel(live: Live) {
+  if (live.short) return `${live.remainingSeconds} sec left`;
+  const minutes = Math.ceil(live.remainingSeconds / 60);
+  return minutes <= 1 ? "ending now" : `${minutes} min left`;
+}
 
 /** "In progress · 18 min left" with a pulsing dot. "light" is for purple backgrounds such as the Home spotlight. */
 export function LiveBadge({ live, tone = "solid", className }: { live: Live; tone?: "solid" | "light"; className?: string }) {
-  return <span data-badge="" className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold leading-5 tabular-nums",
+  return <span data-badge="" className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium leading-5 tabular-nums",
     tone === "solid" ? "bg-[#4c2fb8] text-white dark:bg-[#b3a4ff] dark:text-[#17122b]" : "bg-white text-[#2a1870]", className)}>
     <span aria-hidden className="relative flex size-2 shrink-0">
       <span className="absolute inset-0 rounded-full bg-[#ff5c7a] opacity-75 motion-safe:animate-ping" />

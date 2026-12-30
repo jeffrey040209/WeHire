@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/feedback";
 import { FormMessage, PasswordField, SubmitButton, TextField } from "@/components/ui/form";
 import { ease } from "@/components/ui/motion";
 import { buttonClass, cn } from "@/components/ui/styles";
-import { API_URL } from "@/lib/api";
+import { API_URL, TUNNEL_HEADERS } from "@/lib/api";
 import { ProfileFields, profileFrom, validationMessage } from "@/components/profile-fields";
 
 export default function CandidateSignUp() {
@@ -31,7 +31,7 @@ export default function CandidateSignUp() {
     setPending(true);
     try {
       const response = await fetch(`${API_URL}/auth/register`, {
-        method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
+        method: "POST", credentials: "omit", headers: { ...TUNNEL_HEADERS, "Content-Type": "application/json" },
         body: JSON.stringify({ email: data.get("email"), password: data.get("password"), ...profileFrom(data) }),
       });
       if (response.status !== 202) {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, RefreshCw, RotateCcw } from "lucide-react";
 import { adminRequest as request } from "@/lib/admin-api";
 import { HALF_STEP_RULE, levelLabel, ratingScale, type Configuration, type Criterion, type Rule, type Vacancy } from "@/lib/vacancies";
-import { Alert, Badge, Spinner } from "@/components/ui/feedback";
+import { Alert, Badge, Spinner, badgeClass } from "@/components/ui/feedback";
 import { autoTextareaClass, buttonClass, cn } from "@/components/ui/styles";
 import { useUnsavedWork } from "@/components/unsaved-work";
 import { validationReason, type ValidationFinding } from "@/lib/failure-reasons";
@@ -162,7 +162,7 @@ function ProposedCriteria({ criteria }: { criteria: Criterion[] }) {
     <div id="criterion-ladder" aria-live="polite" className="rounded-3xl border border-[#e7e1f3] bg-[#f6f3fd] px-5 py-5 text-slate-900 sm:px-6 dark:border-white/10 dark:bg-[#1b1922] dark:text-slate-900">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-base font-semibold">{chosen.name}</h3>
-        <span className="rounded-full bg-[#ebe5ff] px-2.5 py-0.5 text-xs font-semibold text-[#4c2fb8] dark:bg-[#2f2945] dark:text-[#d6ceff]">{chosenLevel ? `${levelLabel(chosenLevel)} · ` : ""}{weightText(chosen.weight)}</span>
+        <span className={badgeClass("brand")}>{chosenLevel ? `${levelLabel(chosenLevel)} · ` : ""}{weightText(chosen.weight)}</span>
       </div>
       {chosen.description && <p className="mt-1.5 max-w-3xl text-[13.5px] leading-5 text-[#4b445e] dark:text-[#d4cde2]">{chosen.description}</p>}
       <ol className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">{ratingScale(chosen.anchors).filter(a => !a.half).map(a =>

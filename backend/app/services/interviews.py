@@ -16,7 +16,7 @@ from app.services import audit, documents, google_workspace as google, interview
 from app.services import interview_feedback  # imports this module back; used only inside functions
 
 ROLE_LABELS = {"hr": "HR", "hiring_manager": "Hiring Manager"}
-PLACE_FIELDS = ("starts_at", "duration_minutes", "mode", "meeting_link", "location")
+PLACE_FIELDS = ("starts_at", "duration_seconds", "mode", "meeting_link", "location")
 
 
 class InterviewError(Exception):
@@ -71,7 +71,7 @@ def state(row, now=None):
         return "draft"
     if row.pending_email == "reschedule":
         return "update_pending"
-    if _aware(row.starts_at) + timedelta(minutes=row.duration_minutes) < now:
+    if _aware(row.starts_at) + timedelta(seconds=row.duration_seconds) <= now:
         return "held"
     if row.documents and row.documents_received_at is None:
         today = now.astimezone(mail.TIMEZONE).date()
@@ -84,7 +84,8 @@ def view(db, row, auth, now=None):
     owner = store.user(db, row.calendar_owner_id) if row.calendar_owner_id else None
     return {"id": row.id, "application_id": row.application_id, "vacancy_id": row.vacancy_id, "round_name": row.round_name,
         "starts_at": _aware(row.starts_at).isoformat(), "starts_local": starts.strftime("%Y-%m-%dT%H:%M"),
-        "starts_display": mail.when(row.starts_at), "duration_minutes": row.duration_minutes, "mode": row.mode,
+        "starts_display": mail.when(row.starts_at), "duration_seconds": row.duration_seconds,
+        "duration_minutes": row.duration_minutes, "mode": row.mode,
         "meeting_link": row.meeting_link, "location": row.location, "interviewers": row.interviewers,
         "documents": row.documents, "documents_due": row.documents_due.isoformat() if row.documents_due else None,
         "documents_due_display": mail.due(row.documents_due) if row.documents_due else None,
@@ -175,7 +176,7 @@ def _google(db, auth, scope):
 def _event(db, row, application, vacancy):
     name = store.candidate(db, application)[0] or f"Application {application.id}"
     start = mail.local(_aware(row.starts_at))
-    end = start + timedelta(minutes=row.duration_minutes)
+    end = start + timedelta(seconds=row.duration_seconds)
     details = [f"Candidate: {name}", f"Role: {vacancy.title}",
                "Type: " + ("Online" if row.mode == "online" else "In person"),
                *([f"Location: {row.location}"] if row.location else []),
@@ -227,7 +228,7 @@ def _remove_calendar(db, auth, row):
 
 def _values(data):
     return {"round_name": data.round_name, "starts_at": data.starts_at.replace(tzinfo=mail.TIMEZONE).astimezone(UTC),
-        "duration_minutes": data.duration_minutes, "mode": data.mode, "meeting_link": data.meeting_link or None,
+        "duration_seconds": data.length_seconds, "mode": data.mode, "meeting_link": data.meeting_link or None,
         "location": data.location or None, "interviewers": [p.model_dump(mode="json") for p in data.interviewers],
         "documents": list(data.documents), "documents_due": data.documents_due, "additional_info": data.additional_info,
         "preparation": list(data.preparation), "agenda": list(data.agenda)}
@@ -282,7 +283,7 @@ def _invite(db, auth, row, application, vacancy, kind):
     settings = get_settings()
     return mail.Invite(kind=kind, interview_id=row.id, sequence=row.sequence, candidate_name=name or "there",
         candidate_email=email or "", role=vacancy.title, round_name=row.round_name, starts_at=_aware(row.starts_at),
-        duration_minutes=row.duration_minutes, mode=row.mode, meeting_link=row.meeting_link, location=row.location,
+        duration_seconds=row.duration_seconds, mode=row.mode, meeting_link=row.meeting_link, location=row.location,
         interviewers=row.interviewers, documents=row.documents, documents_due=row.documents_due,
         documents_received=row.documents_received_at is not None, additional_info=row.additional_info,
         preparation=row.preparation, agenda=row.agenda, signature=signature_for(db, auth.user),
@@ -318,7 +319,7 @@ def preview(db, auth, app_id, data):
     if not signature["name"]:
         signature = {**signature_for(db, auth.user), **{k: v for k, v in signature.items() if v}}
     invite = mail.Invite(kind=data.kind, interview_id=0, sequence=0, candidate_name=name or "there", candidate_email=email or "",
-        role=vacancy.title, round_name=data.round_name or "interview", starts_at=starts, duration_minutes=data.duration_minutes,
+        role=vacancy.title, round_name=data.round_name or "interview", starts_at=starts, duration_seconds=data.length_seconds,
         mode=data.mode, meeting_link=link, location=data.location or None,
         interviewers=[p.model_dump() for p in data.interviewers if p.name], documents=list(data.documents),
         documents_due=data.documents_due, documents_received=False, additional_info=data.additional_info,

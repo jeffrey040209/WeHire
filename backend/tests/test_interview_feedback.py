@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.models import Interview, InterviewCompetencies, InterviewFeedback, InterviewQuestionBank, ScreeningDecision
+from app.schemas.interview import Interviewer
 from app.schemas.interview_feedback import Answer, FeedbackEdit
 from app.services import google_workspace as google, interview_feedback as service, interviews
 
@@ -57,7 +58,8 @@ QUESTIONS = [
      "solution": "", "key_points": ["Push", "Pull"], "answer_levels": [], "red_flags": [], "follow_ups": [], "source": "staff"},
 ]
 COMPETENCY = {"key": "c0ffee12", "name": "Communication", "description": "Explains clearly.", "question": "Tell me about a time…"}
-PANEL = [{"name": "Hr Example", "role": "HR", "email": "hr@example.com"},
+# The signed-in staff member is on this panel as a hiring manager, so they rate (HR only views; see the HR test).
+PANEL = [{"name": "Hr Example", "role": "Hiring Manager", "email": "hr@example.com"},
          {"name": "Nur Aisyah", "role": "Senior engineer", "email": "aisyah@example.com"},
          {"name": "Marcus Lim", "role": "Tech lead"}]
 
@@ -72,7 +74,7 @@ def interview(h, *, starts=None, round_name="Technical interview", panel=PANEL):
     h.db.add(InterviewQuestionBank(vacancy_id=vacancy.id, level="", revision=1, questions=QUESTIONS))
     h.db.add(InterviewCompetencies(vacancy_id=vacancy.id, technical=[], competencies=[COMPETENCY], status="approved", revision=1))
     row = Interview(application_id=h.applications["bob"].id, vacancy_id=vacancy.id, created_by_id=h.users["hr"].id,
-        round_name=round_name, duration_minutes=60, mode="online", interviewers=panel, documents=[], preparation=[], agenda=[],
+        round_name=round_name, duration_seconds=3600, mode="online", interviewers=panel, documents=[], preparation=[], agenda=[],
         starts_at=starts or datetime.now(UTC) - timedelta(hours=1))
     h.db.add(row)
     h.db.commit()
@@ -189,12 +191,49 @@ def test_after_the_round_staff_see_the_panel_summary_and_record_a_decision(harne
 
     # Not before the round starts.
     later = Interview(application_id=app_id, vacancy_id=row.vacancy_id, created_by_id=h.users["hr"].id, round_name="Final interview",
-        duration_minutes=60, mode="online", interviewers=PANEL, documents=[], preparation=[], agenda=[],
+        duration_seconds=3600, mode="online", interviewers=PANEL, documents=[], preparation=[], agenda=[],
         starts_at=datetime.now(UTC) + timedelta(days=1))
     h.db.add(later)
     h.db.commit()
     early = h.client.post(f"/staff/interviews/{later.id}/feedback/decision", json={"decision": "offer"}, headers=headers)
     assert early.status_code == 409 and h.client.get(f"/staff/interviews/{later.id}/feedback").json()["can_decide"] is False
+
+
+def test_hr_only_views_feedback_and_hiring_managers_rate(harness):
+    h = harness
+    headers = signed_in(h)
+    panel = [{"name": "Hr Example", "role": "HR", "email": "hr@example.com"}, PANEL[1], PANEL[2]]
+    row = interview(h, panel=panel)
+    url = f"/staff/interviews/{row.id}/feedback"
+    assert h.client.put(f"{url}/form", json={"kind": "both"}, headers=headers).status_code == 200
+
+    # HR is on the panel but cannot rate: no form of their own, no link, and nothing hidden from them.
+    first = h.client.get(url).json()
+    hr = first["panel"][0]
+    assert first["me"] is None and hr["rates"] is False and hr["can_edit"] is False and first["summary"]["total"] == 2
+    own = h.client.put(url, json={"interviewer": "hr@example.com", **complete(0)}, headers=headers)
+    assert own.status_code == 409 and "only views" in own.json()["detail"]
+    assert h.client.post(f"{url}/link", json={"interviewer": "hr@example.com"}, headers=headers).status_code == 409
+
+    made = h.client.post(f"{url}/link", json={"interviewer": "aisyah@example.com"}, headers=headers).json()
+    assert h.client.put("/interview-feedback", json=complete(0), headers=link_headers(made["path"])).status_code == 200
+    seen = h.client.get(url).json()
+    assert seen["hidden"] == 0 and seen["panel"][1]["feedback"]["recommendation"] == "yes"
+    assert seen["summary"]["submitted"] == 1 and seen["summary"]["total"] == 2
+    listed = next(i for i in h.client.get("/staff/interviews").json()["items"] if i["id"] == row.id)["feedback"]
+    assert listed == {"form": True, "submitted": 1, "total": 2, "decision": None}
+
+    # An older interview where HR had already submitted keeps that feedback counted.
+    h.db.add(InterviewFeedback(interview_id=row.id, interviewer_key="hr@example.com", interviewer_name="Hr Example",
+                               interviewer_role="HR", interviewer_email="hr@example.com", answers={}, recommendation="yes",
+                               status="submitted", revision=1, via="self", submitted_at=datetime.now(UTC)))
+    h.db.commit()
+    kept = h.client.get(url).json()
+    assert kept["panel"][0]["rates"] is True and kept["summary"]["submitted"] == 2 and kept["summary"]["total"] == 3
+
+    # The role decides; an interviewer saved with the old per-interviewer flag is accepted and the flag dropped.
+    assert service.gives_feedback("HR") is False and service.gives_feedback(" hiring manager ") and service.gives_feedback("")
+    assert Interviewer(name="Aina", role="HR", rates=True).model_dump(mode="json") == {"name": "Aina", "role": "HR", "email": None}
 
 
 def save_bank(h, headers, revision, questions):
@@ -332,10 +371,10 @@ def test_the_dashboard_counts_the_funnel_and_lists_the_next_weeks_interviews(har
     signed_in(h)
     held = interview(h)
     later = Interview(application_id=held.application_id, vacancy_id=held.vacancy_id, created_by_id=held.created_by_id,
-        round_name="Final interview", duration_minutes=45, mode="online", meeting_link="https://meet.google.com/abc-defg-hij",
+        round_name="Final interview", duration_seconds=2700, mode="online", meeting_link="https://meet.google.com/abc-defg-hij",
         interviewers=PANEL[:1], documents=[], preparation=[], agenda=[], starts_at=datetime.now(UTC) + timedelta(days=1))
     gone = Interview(application_id=held.application_id, vacancy_id=held.vacancy_id, created_by_id=held.created_by_id,
-        round_name="Old", duration_minutes=30, mode="online", interviewers=[], documents=[], preparation=[], agenda=[],
+        round_name="Old", duration_seconds=1800, mode="online", interviewers=[], documents=[], preparation=[], agenda=[],
         starts_at=datetime.now(UTC) + timedelta(hours=2), status="cancelled")
     h.db.add_all([later, gone])
     h.vacancies[0].status = "approved"

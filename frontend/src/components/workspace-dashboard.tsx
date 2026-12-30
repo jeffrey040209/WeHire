@@ -12,8 +12,10 @@ import { CandidatePhoto } from "@/components/ui/candidate-photo";
 import { SheetMark } from "@/components/ui/form-mark";
 import { GoogleMeetMark } from "@/components/ui/google-mark";
 import { decisionTones, recommendationTones } from "@/components/ui/tones";
+import { badgeClass } from "@/components/ui/feedback";
 import { PERIODS, WorkspaceScope, daysBack, localToday, type ScopeNote } from "@/components/workspace-scope";
 import { LiveBadge, liveAt, useNow } from "@/components/interview-live";
+import { formatInterviewDuration, interviewSeconds } from "@/lib/interviews";
 
 type Metrics = {
   applications: number;
@@ -40,7 +42,7 @@ type Metrics = {
 };
 type Upcoming = {
   id: number; application_id: number; vacancy_id: number; vacancy_title: string; candidate_name: string; round_name: string;
-  starts_at: string; duration_minutes: number; mode: string; meeting_link: string | null; location: string | null;
+  starts_at: string; duration_minutes: number; duration_seconds?: number; mode: string; meeting_link: string | null; location: string | null;
   invite_sent: boolean; documents: { needed: number; received: boolean };
 };
 type Slice = { key: string; label: string; color: string; value: number; href: string };
@@ -248,8 +250,10 @@ function dayWord(date: Date, now: Date, zone: string) {
 const clock = (date: Date, zone: string) => date.toLocaleTimeString("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" });
 
 function countdown(date: Date, now: Date, zone: string) {
-  const minutes = Math.round((date.getTime() - now.getTime()) / 6e4);
-  if (minutes <= 0) return "under way now";
+  const seconds = Math.ceil((date.getTime() - now.getTime()) / 1000);
+  if (seconds <= 0) return "under way now";
+  if (seconds < 60) return `in ${seconds} sec`;
+  const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `in ${minutes} min`;
   if (minutes < 24 * 60) { const h = Math.floor(minutes / 60), m = minutes % 60; return `in ${h} h${m ? ` ${m} min` : ""}`; }
   const word = dayWord(date, now, zone);
@@ -258,8 +262,8 @@ function countdown(date: Date, now: Date, zone: string) {
 
 /** The very next interview in a purple spotlight (join, prep sheet), then the rest of the week as a short list. */
 function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
-  const now = useNow();
-  const [next, ...later] = items;
+  const now = useNow(items.some(item => interviewSeconds(item) < 60) ? 1000 : undefined);
+  const [next, ...later] = items.filter(item => Date.parse(item.starts_at) + interviewSeconds(item) * 1000 > now.getTime());
   if (!next) return (
     <Panel title="Upcoming interviews" subtitle="Next 7 days">
       <div className="grid min-h-40 place-items-center text-center">
@@ -269,7 +273,7 @@ function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
     </Panel>
   );
   const starts = new Date(next.starts_at);
-  const running = liveAt(next.starts_at, next.duration_minutes, now);
+  const running = liveAt(next.starts_at, interviewSeconds(next), now);
   const name = next.candidate_name || `Application ${next.application_id}`;
   return (
     <motion.section aria-label="Upcoming interviews" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease }}
@@ -287,7 +291,7 @@ function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-3">
           <p className="flex items-baseline gap-2 whitespace-nowrap"><span className="text-[1.85rem] font-semibold leading-none tracking-tight tabular-nums">{clock(starts, zone)}</span>
-            <span className="text-sm text-white/75">{dayWord(starts, now, zone)} · {next.duration_minutes} min</span></p>
+            <span className="text-sm text-white/75">{dayWord(starts, now, zone)} · {formatInterviewDuration(interviewSeconds(next))}</span></p>
           <div className="ml-auto flex flex-wrap gap-2">
             {next.meeting_link
               ? <a href={next.meeting_link} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full bg-white px-3.5 text-xs font-semibold text-[#2a1870] transition hover:bg-white/90 [&_svg]:size-4">
@@ -310,7 +314,7 @@ function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
             const at = new Date(item.starts_at), who = item.candidate_name || `Application ${item.application_id}`;
             const word = dayWord(at, now, zone);
             const todo = `/staff/interviews?interview=${item.id}`;
-            const itemLive = liveAt(item.starts_at, item.duration_minutes, now);
+            const itemLive = liveAt(item.starts_at, interviewSeconds(item), now);
             return <li key={item.id} className="flex items-center gap-3 py-2.5">
               {/* The row opens the prep sheet; the status badges open the Interviews tab, where those tasks are done. */}
               <Link href={`/staff/interviews/${item.id}/prep`} className="group flex min-w-0 flex-1 items-center gap-3">
@@ -321,8 +325,8 @@ function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
                   <span className="text-slate-500"> · {item.round_name} · {item.vacancy_title}</span></span>
               </Link>
               {itemLive && <LiveBadge live={itemLive} className="shrink-0" />}
-              {!itemLive && item.documents.needed > 0 && !item.documents.received && <Link href={todo} title="Open in Interviews" className="shrink-0 rounded-full bg-[#fdf1dc] px-2.5 py-0.5 text-xs font-semibold text-[#9a5c06] hover:ring-1 hover:ring-[#e9c27a] dark:bg-[#f5a524]/15 dark:text-[#f8cf86]">Docs pending</Link>}
-              {!itemLive && !item.invite_sent && <Link href={todo} title="Open in Interviews to send it" className="shrink-0 rounded-full bg-[#f0ebff] px-2.5 py-0.5 text-xs font-semibold text-[#4c2fb8] hover:ring-1 hover:ring-[#c9bcff] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">Invite not sent</Link>}
+              {!itemLive && item.documents.needed > 0 && !item.documents.received && <Link href={todo} title="Open in Interviews" className={badgeClass("warning", "shrink-0 hover:ring-1 hover:ring-current")}>Docs pending</Link>}
+              {!itemLive && !item.invite_sent && <Link href={todo} title="Open in Interviews to send it" className={badgeClass("brand", "shrink-0 hover:ring-1 hover:ring-current")}>Invite not sent</Link>}
             </li>;
           })}
         </ul>

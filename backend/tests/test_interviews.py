@@ -11,6 +11,8 @@ import pytest
 from pydantic import SecretStr, ValidationError
 
 from app.core.config import Settings
+from app.models.interview import Interview
+from app.models.review import ScreeningDecision
 from app.schemas.interview import InterviewInput
 from app.services import google_workspace as google, interview_email as mail, interviews
 from test_auth import harness  # noqa: F401
@@ -21,7 +23,7 @@ START = datetime(2026, 5, 18, 8, 0, tzinfo=UTC)  # 04:00 PM in Kuala Lumpur
 
 def invite(**changes):
     values = dict(kind="invite", interview_id=7, sequence=0, candidate_name="Lee Chen Zhun", candidate_email="lee@example.com",
-        role="Backend Developer", round_name="First interview", starts_at=START, duration_minutes=60, mode="online",
+        role="Backend Developer", round_name="First interview", starts_at=START, duration_seconds=3600, mode="online",
         meeting_link="https://meet.google.com/abc-defg-hij", location=None,
         interviewers=[{"name": "Denny", "role": "Hiring Manager"}, {"name": "Aly", "role": "HR"}],
         documents=list(mail.DEFAULT_DOCUMENTS), documents_due=date(2026, 5, 15), documents_received=False,
@@ -135,8 +137,53 @@ def test_scheduling_input_is_cleaned():
         InterviewInput.model_validate(payload(interviewers=[]))
 
 
+def test_short_duration_can_be_scheduled_and_ends_after_ten_seconds(harness, monkeypatch):
+    h = harness
+    headers = signed_in(h)
+    application = h.applications["bob"]
+    h.db.add(ScreeningDecision(
+        application_id=application.id, actor_id=h.users["hr"].id, outcome="shortlist",
+        idempotency_key="duration-test", request_data={},
+    ))
+    h.db.commit()
+    now = START - timedelta(minutes=1)
+    monkeypatch.setattr(interviews, "_now", lambda: now)
+
+    url = f"/staff/applications/{application.id}/interviews"
+    request = payload(
+        starts_at=mail.local(START).strftime("%Y-%m-%dT%H:%M"),
+        duration_seconds=10, documents=[],
+    )
+    assert h.client.post(f"{url}/preview", json=request, headers=headers).status_code == 200
+    result = h.client.post(url, json=request, headers=headers)
+    assert result.status_code == 201, result.json()
+    saved = result.json()["interview"]
+    assert saved["duration_seconds"] == 10
+    stored = h.db.get(Interview, saved["id"])
+    assert stored.duration_seconds == 10
+    event = interviews._event(h.db, stored, application, h.vacancies[0])
+    assert datetime.fromisoformat(event["end"]["dateTime"]) == START + timedelta(seconds=10)
+    assert b"DTEND:20260518T080010Z" in mail.ics(invite(duration_seconds=10), now=START)
+
+    assert h.client.post(f"/staff/interviews/{stored.id}/sent", headers=headers).status_code == 200
+    now = START + timedelta(seconds=9)
+    assert h.client.get(url).json()["items"][0]["state"] == "ready"
+    now = START + timedelta(seconds=10)
+    assert h.client.get(url).json()["items"][0]["state"] == "held"
+
+
+def test_duration_still_accepts_whole_minutes():
+    assert InterviewInput.model_validate(payload()).length_seconds == 3600
+    assert InterviewInput.model_validate(payload(duration_minutes=45)).length_seconds == 2700
+    for seconds in (0, 11, 901, 28801):
+        with pytest.raises(ValidationError, match="whole-minute duration"):
+            InterviewInput.model_validate(payload(duration_seconds=seconds))
+    with pytest.raises(ValidationError, match="must agree"):
+        InterviewInput.model_validate(payload(duration_seconds=10, duration_minutes=30))
+
+
 def row(**changes):
-    values = dict(status="scheduled", pending_email=None, starts_at=datetime(2027, 1, 5, 2, 0, tzinfo=UTC), duration_minutes=60,
+    values = dict(status="scheduled", pending_email=None, starts_at=datetime(2027, 1, 5, 2, 0, tzinfo=UTC), duration_seconds=3600,
         documents=["IC"], documents_received_at=None, documents_due=date(2027, 1, 3))
     return SimpleNamespace(**{**values, **changes})
 

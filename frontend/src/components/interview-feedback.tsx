@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarPlus, CirclePause, CircleX, Clock, Copy, Handshake, Link2, Lock, Mail, Settings2 } from "lucide-react";
+import { CalendarPlus, CirclePause, CircleX, Clock, Copy, Handshake, Link2, Lock, Mail, Send, Settings2 } from "lucide-react";
 import { OverallBar, ScoreSheet, missing, progress, showMissing, type SheetValue } from "@/components/feedback-sheet";
 import { CandidatePhoto } from "@/components/ui/candidate-photo";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
@@ -10,6 +10,7 @@ import { InterviewDialog } from "@/components/interview-dialog";
 import { OfferDialog } from "@/components/offer-dialog";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { SheetMark } from "@/components/ui/form-mark";
+import { GmailMark } from "@/components/ui/google-mark";
 import { buttonClass, cn, textareaClass } from "@/components/ui/styles";
 import { DECISIONS, LEAVE, feedbackApi, type Decision, type FeedbackForm, type FeedbackView, type PanelMember } from "@/lib/interview-feedback";
 import { interviewApi, type GoogleStatus, type InterviewInput, type InterviewOverview } from "@/lib/interviews";
@@ -35,7 +36,7 @@ function StatusBadge({ status }: { status: PanelMember["status"] }) {
 
 function linkText(person: PanelMember) {
   const { state, expires, emailed } = person.link;
-  if (person.status === "submitted" || state === "none") return null;
+  if (!person.rates || person.status === "submitted" || state === "none") return null;
   if (state === "expired") return "Link expired";
   if (state === "revoked") return "Link turned off";
   return emailed ? `Link emailed · expires ${expires}` : `Link created · expires ${expires}`;
@@ -75,7 +76,8 @@ export function InterviewFeedback({ interviewId }: { interviewId: number }) {
   const accept = (next: FeedbackView) => { setView(next); setError(""); };
   const form = view.form;
   const level = form?.level ?? view.choices?.level ?? "";
-  const selectedKey = picked ?? (form ? view.me : null);
+  // Your own sheet first; staff who only view start on the first interviewer giving feedback.
+  const selectedKey = picked ?? (form ? view.me ?? view.panel.find(p => p.rates && !p.removed)?.key ?? null : null);
   const selected = view.panel.find(p => p.key === selectedKey) ?? null;
   const mine = view.panel.find(p => p.is_me);
 
@@ -105,7 +107,9 @@ export function InterviewFeedback({ interviewId }: { interviewId: number }) {
         {!view.open && <Alert tone="info">Feedback opens when the interview starts: {view.opens_at}. You can look through the form now.</Alert>}
         {form.outdated && <Alert tone="info">This form uses the questions from when it was set up. The Question Bank has changed since, but saved ratings stay tied to the questions that were asked.</Alert>}
         {selected
-          ? selected.visible && selected.feedback
+          ? !selected.rates && selected.status === "not_started"
+            ? <div className={cn(card, "px-5 py-4 text-sm text-slate-700 dark:text-slate-700")}>{selected.name} is HR and only views this interview&apos;s feedback. Hiring managers rate the candidate.</div>
+            : selected.visible && selected.feedback
             ? <PersonSheet key={`${selected.key}:${selected.feedback.revision}`} person={selected} form={form} interviewId={interviewId} onSaved={accept} onError={setError} onDirty={setUnsaved} />
             : <div className={cn(card, "flex items-start gap-3 px-5 py-4 text-sm text-slate-700 dark:text-slate-700")}><Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
                 {selected.name}&apos;s ratings stay hidden until you submit your own feedback.</div>
@@ -128,19 +132,20 @@ export function InterviewFeedback({ interviewId }: { interviewId: number }) {
 function PanelCard({ view, selectedKey, onSelect, onShare }: {
   view: FeedbackView; selectedKey: string | null; onSelect: (key: string) => void; onShare: (person: PanelMember) => void;
 }) {
-  const submitted = view.panel.filter(p => p.status === "submitted").length;
+  // Only hiring managers are counted; HR only views.
+  const { submitted, total } = view.summary;
   const form = view.form as FeedbackForm;
   const kind = form.kind === "both" ? "Technical + Behavioural" : form.kind === "technical" ? "Technical questions" : "Behavioural";
   return <aside className={cn(card, "p-4")} aria-label="Interview panel">
     <div className="flex items-center justify-between gap-2 px-1">
-      <h2 className="text-[15px] font-semibold text-slate-900 dark:text-slate-900">Panel</h2>
-      <Badge tone="brand">{submitted} of {view.panel.length} in</Badge>
+      <h2 className="text-[17px] font-semibold tracking-tight text-slate-900 dark:text-slate-900">Panel</h2>
+      <Badge tone="brand">{total ? `${submitted} of ${total} in` : "No one rating"}</Badge>
     </div>
     <ul className="mt-2 divide-y divide-[#efeaf7] dark:divide-white/[0.07]">
       {view.panel.map((person, index) => {
         const on = person.key === selectedKey;
         const note = linkText(person);
-        const canShare = view.can_manage && !person.is_me && !person.removed && person.status !== "submitted";
+        const canShare = view.can_manage && person.rates && !person.is_me && !person.removed && person.status !== "submitted";
         return <li key={person.key} className="py-2.5">
           <div className={cn("flex items-center gap-2.5 rounded-2xl px-1.5 py-1", on && "bg-[#f6f3fd] dark:bg-white/[0.05]")}>
             <Avatar name={person.name} index={index} />
@@ -148,14 +153,17 @@ function PanelCard({ view, selectedKey, onSelect, onShare }: {
               <span className="block truncate text-[13.5px] font-semibold text-slate-900 dark:text-slate-900">{person.is_me ? `${person.name} (you)` : person.name}</span>
               <span className={cn("block truncate text-xs", muted)}>{[person.role, person.removed && "no longer on the panel"].filter(Boolean).join(" · ")}</span>
             </button>
-            <StatusBadge status={person.status} />
+            {person.rates || person.status !== "not_started" ? <StatusBadge status={person.status} /> : <Badge dot={false}>Views only</Badge>}
           </div>
-          {(note || person.via === "hr" || person.via === "link" || canShare) && <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-[2.9rem] text-xs">
+          {(note || person.via === "hr" || person.via === "link") && <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-[2.9rem] text-xs">
             {person.via === "hr" && person.entered_by && <span className={muted}>Entered by {person.entered_by}</span>}
             {person.via === "link" && <span className={muted}>Through the shared link</span>}
             {note && <span className={muted}>{note}</span>}
-            {canShare && <button type="button" onClick={() => onShare(person)} className="inline-flex items-center gap-1 font-semibold text-[#4c2fb8] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[#b9a6f5] dark:text-[#d6ceff]">
-              <Link2 aria-hidden className="size-3.5" />Share form</button>}
+          </div>}
+          {canShare && <div className="mt-1.5 pl-[2.9rem]">
+            <button type="button" onClick={() => onShare(person)} aria-label={`Send the feedback form to ${person.name}`}
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-[#6d4ee0] text-[13px] font-semibold text-white outline-none transition hover:bg-[#5b3dcc] focus-visible:ring-2 focus-visible:ring-[#b9a6f5] dark:bg-[#ececec] dark:text-[#171717] dark:hover:bg-white">
+              <Send aria-hidden className="size-3.5" />Send feedback form</button>
           </div>}
         </li>;
       })}
@@ -209,7 +217,7 @@ function PersonSheet({ person, form, interviewId, onSaved, onError, onDirty }: {
 
   return <section ref={scope} aria-label={`${person.name}'s feedback`}>
     <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
-      <h2 className="text-[15px] font-semibold text-slate-900 dark:text-slate-900">{person.is_me ? "Your feedback" : `${person.name}'s feedback`}</h2>
+      <h2 className="text-[17px] font-semibold tracking-tight text-slate-900 dark:text-slate-900">{person.is_me ? "Your feedback" : `${person.name}'s feedback`}</h2>
       <span className={cn("text-[13px]", muted)}>{done} of {total} rated</span>
       {!person.is_me && editable && <span className={cn("text-[13px]", muted)}>· You&apos;re entering it for them</span>}
       {person.status === "submitted" && person.submitted_at && <span className={cn("text-[13px]", muted)}>· Submitted {person.submitted_at}</span>}
@@ -232,8 +240,8 @@ const DECISION_ACTION: Record<Decision, string> = { next_round: "Save and schedu
 /** A 1 to 4 average as four segments, the last one filled in part. Empty until someone has rated. */
 function ScoreMeter({ label, value }: { label: string; value: number | null }) {
   return <div>
-    <div className="flex items-baseline justify-between text-[13px]">
-      <span className={muted}>{label}</span>
+    <div className="flex items-baseline justify-between text-[14px]">
+      <span className="font-medium text-slate-800 dark:text-slate-800">{label}</span>
       <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-900">{value == null ? "–" : <>{value.toFixed(1)}<span className={cn("font-normal", muted)}> / 4</span></>}</span>
     </div>
     <div className="mt-1.5 grid grid-cols-4 gap-1" aria-hidden>{[1, 2, 3, 4].map(n => {
@@ -257,7 +265,7 @@ function DecisionCard({ view, interviewId, onChange }: { view: FeedbackView; int
   const [offering, setOffering] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
   const choosing = view.can_decide && (!decision || editing);
-  const waiting = view.panel.filter(p => !p.removed && p.status !== "submitted").map(p => p.is_me ? "you" : p.name);
+  const waiting = view.panel.filter(p => p.rates && !p.removed && p.status !== "submitted").map(p => p.is_me ? "you" : p.name);
 
   function edit() { setChoice(decision?.decision ?? null); setRemark(decision?.remark ?? ""); setError(""); setEditing(true); }
   async function save() {
@@ -290,7 +298,7 @@ function DecisionCard({ view, interviewId, onChange }: { view: FeedbackView; int
 
   return <section className={cn(card, "p-4")} aria-labelledby="round-decision">
     <div className="flex items-center justify-between gap-2 px-1">
-      <h2 id="round-decision" className="text-[15px] font-semibold text-slate-900 dark:text-slate-900">Decision</h2>
+      <h2 id="round-decision" className="text-[17px] font-semibold tracking-tight text-slate-900 dark:text-slate-900">Decision</h2>
       {summary.verdict && <span title="Overall recommendation from the panel's feedback"
         className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", VERDICT_TONE[summary.verdict])}>Recommended: {summary.verdict}</span>}
     </div>
@@ -358,7 +366,7 @@ function DecisionCard({ view, interviewId, onChange }: { view: FeedbackView; int
 function FormSetup({ view }: { view: FeedbackView }) {
   const { technical, hr } = view.choices!;
   return <section className={cn(card, "p-5")} aria-labelledby="form-setup">
-    <h2 id="form-setup" className="text-[15px] font-semibold text-slate-900 dark:text-slate-900">The feedback form isn&apos;t ready yet</h2>
+    <h2 id="form-setup" className="text-[17px] font-semibold tracking-tight text-slate-900 dark:text-slate-900">The feedback form isn&apos;t ready yet</h2>
     <p className={cn("mt-1 max-w-2xl text-sm", muted)}>Interviewers rate the technical questions first, then the behavioural competencies. Both need to be set up for this vacancy.</p>
     <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-700">
       {technical.reason && <li>{technical.reason}</li>}
@@ -377,8 +385,14 @@ function ShareDialog({ person, interviewId, google, onChange, onClose }: {
   const [error, setError] = useState("");
   const canEmail = Boolean(person.email) && google.connected && google.gmail;
   const active = person.link.state === "active";
+  const [confirm, confirmDialog] = useConfirm();
 
   async function run(kind: "link" | "email" | "revoke") {
+    // Emailing goes out from the staff member's own Gmail, so they confirm the recipient first.
+    if (kind === "email" && !(await confirm({
+      title: `Email the feedback form to ${person.name}?`, confirmLabel: "Send email", icon: <GmailMark bare className="h-auto w-10" />, plainIcon: true,
+      message: `Sends a personal feedback link to ${person.email} from your Gmail${google.email ? ` (${google.email})` : ""}.${active ? " The link they already have will stop working." : ""}`,
+    }))) return;
     setBusy(kind); setError(""); setNote("");
     try {
       if (kind === "link") {
@@ -420,6 +434,7 @@ function ShareDialog({ person, interviewId, google, onChange, onClose }: {
         A new link works for 14 days and turns off any earlier one. Once {person.name} submits, it becomes read-only.
       </p>
     </div>
+    {confirmDialog}
   </Dialog>;
 }
 

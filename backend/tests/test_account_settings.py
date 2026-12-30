@@ -143,7 +143,7 @@ def test_closing_a_candidate_account_removes_details_and_blocks_sign_in(harness)
 
 def _interview(h, starts_in, interviewers, created_by="manager"):
     row = Interview(application_id=h.applications["bob"].id, vacancy_id=h.vacancies[0].id, created_by_id=h.users[created_by].id,
-                    round_name="First", duration_minutes=45, mode="online", interviewers=interviewers, documents=[],
+                    round_name="First", duration_seconds=2700, mode="online", interviewers=interviewers, documents=[],
                     preparation=[], agenda=[], starts_at=now() + starts_in)
     h.db.add(row); h.db.flush()
     return row

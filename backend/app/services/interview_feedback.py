@@ -6,8 +6,9 @@ starts the form follows the Question Bank and the approved competencies; once it
 then (the interview's snapshot, see interview_competencies.state_for), so a later rewrite never reaches a held
 interview. Once someone saves feedback the copy is fixed, and staff are told if it differs from what was asked. A form opens when the interview starts. An interviewer signed in to WeHire fills in
 their own; one without a login uses a personal link HR shares (copied, or emailed from HR's own Gmail), and staff can
-enter feedback for anyone, marked as entered by them. An interviewer sees no one else's ratings until they submit
-their own, and submitted feedback is read-only. Links last LINK_DAYS days and stop working when replaced, turned
+enter feedback for anyone, marked as entered by them. Only hiring managers (every interviewer whose role is not HR)
+give feedback and are counted; HR interviewers view everyone's but cannot rate. An interviewer sees no one
+else's ratings until they submit their own, and submitted feedback is read-only. Links last LINK_DAYS days and stop working when replaced, turned
 off, or the interview is cancelled.
 """
 import html
@@ -60,6 +61,12 @@ def interviewer_key(person):
     return email or "name:" + " ".join((person.get("name") or "").casefold().split())
 
 
+def gives_feedback(role, fb=None):
+    """Interviewers rate unless their role is HR: HR only views. An HR interviewer who already submitted feedback (on an
+    older interview) keeps it counted."""
+    return (role or "").strip().casefold() != "hr" or (fb is not None and fb.status == "submitted")
+
+
 def _panel(row, rows):
     """The interview's interviewers in order, then anyone removed from it who already saved feedback."""
     people, seen = [], set()
@@ -69,11 +76,12 @@ def _panel(row, rows):
             continue
         seen.add(key)
         people.append({"key": key, "name": person.get("name") or "", "role": person.get("role") or "",
-                       "email": (person.get("email") or "").strip() or None, "removed": False})
+                       "email": (person.get("email") or "").strip() or None, "removed": False,
+                       "rates": gives_feedback(person.get("role"), rows.get(key))})
     for key, fb in rows.items():
         if key not in seen and (fb.revision or fb.status == "submitted"):
             people.append({"key": key, "name": fb.interviewer_name, "role": fb.interviewer_role,
-                           "email": fb.interviewer_email, "removed": True})
+                           "email": fb.interviewer_email, "removed": True, "rates": True})
     return people
 
 
@@ -90,8 +98,9 @@ def _form(db, interview_id, *, lock=False):
 
 
 def _me(auth, panel):
+    """The signed-in user's key when they give feedback on this interview; None for staff who only view."""
     email = (auth.user.email or "").strip().casefold()
-    return next((p["key"] for p in panel if p["key"] == email and not p["removed"]), None) if email else None
+    return next((p["key"] for p in panel if p["key"] == email and not p["removed"] and p["rates"]), None) if email else None
 
 
 def _sees_others(me, rows):
@@ -100,7 +109,8 @@ def _sees_others(me, rows):
 
 
 def progress(db, rows):
-    """{interview id: {"form", "submitted", "total"}} for the Interviews tab: how many on each panel have submitted."""
+    """{interview id: {"form", "submitted", "total"}} for the Interviews tab: how many of those giving feedback have
+    submitted."""
     ids = [row.id for row in rows]
     if not ids:
         return {}
@@ -113,7 +123,7 @@ def progress(db, rows):
     result = {}
     for row in rows:
         mine = saved.get(row.id, {})
-        panel = _panel(row, mine)
+        panel = [p for p in _panel(row, mine) if p["rates"]]
         done = sum(1 for p in panel if p["key"] in mine and mine[p["key"]].status == "submitted")
         result[row.id] = {"form": row.id in forms, "submitted": done, "total": len(panel), "decision": row.decision}
     return result
@@ -299,15 +309,17 @@ def _form_view(db, row, form, rows):
 
 def _summary(rows, panel):
     """The panel's submitted feedback at a glance: how many are in, the overall view, and the average 1 to 4 rating of
-    the technical questions and of the behavioural competencies (items not asked are left out)."""
-    submitted = [fb for fb in rows.values() if fb.status == "submitted"]
+    the technical questions and of the behavioural competencies (items not asked are left out). Only those giving
+    feedback count."""
+    raters = {p["key"] for p in panel if p["rates"]}
+    submitted = [fb for key, fb in rows.items() if fb.status == "submitted" and key in raters]
     ratings = {"t": [], "h": []}
     for fb in submitted:
         for key, answer in (fb.answers or {}).items():
             if key[:1] in ratings and isinstance(answer, dict) and answer.get("rating"):
                 ratings[key[:1]].append(answer["rating"])
     average = lambda values: round(sum(values) / len(values), 1) if values else None  # noqa: E731
-    return {"submitted": len(submitted), "total": sum(1 for p in panel if not p["removed"]),
+    return {"submitted": len(submitted), "total": sum(1 for p in panel if not p["removed"] and p["rates"]),
             "verdict": pipeline.verdict([fb.recommendation for fb in submitted if fb.recommendation]),
             "technical": average(ratings["t"]), "behavioural": average(ratings["h"])}
 
@@ -338,7 +350,7 @@ def view(db, auth, interview_id):
             "submitted_at": _stamp(fb.submitted_at) if fb else None,
             "updated_at": _stamp(fb.updated_at) if fb and fb.revision else None,
             "link": _link(fb, now), "visible": visible,
-            "can_edit": bool(form) and live and opened and visible and status != "submitted" and not person["removed"],
+            "can_edit": bool(form) and live and opened and visible and status != "submitted" and not person["removed"] and person["rates"],
             "feedback": _feedback(fb) if visible else None})
     hidden = 0 if sees_others else sum(1 for p in people if not p["is_me"] and p["status"] == "submitted")
     name, _, _ = store.candidate(db, application)
@@ -437,7 +449,10 @@ def _person(panel, key):
     person = next((p for p in panel if p["key"] == key and not p["removed"]), None)
     if person is None:
         raise interviews.InterviewError(404, "That interviewer is not on this interview. Reload the page.")
+    if not person["rates"]:
+        raise interviews.InterviewError(409, f"{person['name']} is HR and only views this interview's feedback; hiring managers rate the candidate.")
     return person
+
 
 
 def save(db, auth, interview_id, payload):
@@ -570,6 +585,8 @@ def _by_link(db, token, *, lock=False):
         raise interviews.InterviewError(404, "This feedback link isn't valid. It may have been replaced by a newer one; ask HR for a new link.")
     if row.status == "cancelled":
         raise interviews.InterviewError(410, "This interview was cancelled, so there is no feedback to give.")
+    if any(p["key"] == fb.interviewer_key and not p["rates"] for p in _panel(row, {fb.interviewer_key: fb})):
+        raise interviews.InterviewError(410, "HR no longer needs your feedback for this interview.")
     return fb, row, db.get(Vacancy, row.vacancy_id), db.get(Application, row.application_id)
 
 
@@ -583,7 +600,7 @@ def public_view(db, token):
     return {"interviewer": {"name": fb.interviewer_name, "role": fb.interviewer_role},
         "candidate": {"name": candidate or "The candidate"}, "role": {"title": vacancy.title},
         "interview": {"round_name": row.round_name, "starts_display": mail.when(row.starts_at),
-                      "duration_minutes": row.duration_minutes},
+                      "duration_seconds": row.duration_seconds, "duration_minutes": row.duration_minutes},
         "open": opened, "form": shown and {**shown, "outdated": False}, "feedback": _feedback(fb),
         "submitted_at": _stamp(fb.submitted_at), "expires": _stamp(fb.link_expires_at),
         "can_edit": bool(form) and opened and fb.status != "submitted" and vacancy.status != "archived"}

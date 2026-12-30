@@ -7,7 +7,7 @@ export type EmailKind = "invite" | "reschedule" | "cancel";
 
 export type Interview = {
   id: number; application_id: number; vacancy_id: number; round_name: string;
-  starts_at: string; starts_local: string; starts_display: string; duration_minutes: number;
+  starts_at: string; starts_local: string; starts_display: string; duration_minutes: number; duration_seconds?: number;
   mode: "online" | "in_person"; meeting_link: string | null; location: string | null; interviewers: Interviewer[];
   documents: string[]; documents_due: string | null; documents_due_display: string | null;
   additional_info: string; preparation: string[]; agenda: string[];
@@ -30,10 +30,19 @@ export type InterviewOverview = {
 };
 
 export type InterviewInput = {
-  round_name: string; starts_at: string; duration_minutes: number; mode: "online" | "in_person";
+  round_name: string; starts_at: string; duration_seconds: number; mode: "online" | "in_person";
   meeting_link: string; location: string; interviewers: Interviewer[]; documents: string[]; documents_due: string | null;
   additional_info: string; preparation: string[]; agenda: string[]; signature: Signature; calendar: boolean;
 };
+
+/** Older responses and local fixtures only have minutes. Use the exact duration when provided. */
+export function interviewSeconds(interview: { duration_minutes: number; duration_seconds?: number }) {
+  return interview.duration_seconds ?? interview.duration_minutes * 60;
+}
+
+export function formatInterviewDuration(seconds: number) {
+  return seconds < 60 ? `${seconds} sec` : `${seconds / 60} min`;
+}
 
 export type Saved = { interview: Interview; warning?: string | null };
 export type EmailContent = { kind: EmailKind; to: string; subject: string; html: string; text: string; compose_url: string };

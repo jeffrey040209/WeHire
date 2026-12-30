@@ -67,19 +67,19 @@
   --color-accent-deep: #5226b0;
   --color-accent-glow: rgb(124 58 237 / 0.45);
 
-  /* Solid Tint pairs each badge fill with text and a matching dot. */
-  --color-badge-neutral: #e2dde9;
-  --color-badge-neutral-ink: #211a26;
-  --color-badge-brand: #dbcbfb;
-  --color-badge-brand-ink: #30184f;
-  --color-badge-success: #d6f3e7;
-  --color-badge-success-ink: #0c3024;
-  --color-badge-warning: #ffebc2;
-  --color-badge-warning-ink: #3e2406;
-  --color-badge-danger: #ffe1e7;
-  --color-badge-danger-ink: #4e1324;
-  --color-badge-info: #cbe4fb;
-  --color-badge-info-ink: #102d47;
+  /* Solid Tint pairs each badge fill with text and a matching dot (text about 10:1 on its fill). */
+  --color-badge-neutral: #dcd6e5;
+  --color-badge-neutral-ink: #1d1824;
+  --color-badge-brand: #d3c1fb;
+  --color-badge-brand-ink: #29124f;
+  --color-badge-success: #bfead6;
+  --color-badge-success-ink: #08341f;
+  --color-badge-warning: #fcdd9f;
+  --color-badge-warning-ink: #432603;
+  --color-badge-danger: #fccbd6;
+  --color-badge-danger-ink: #55102a;
+  --color-badge-info: #bad9f7;
+  --color-badge-info-ink: #0b2a47;
 
   /* Quiet dark fills shared with counters and other supporting UI. */
   --color-label-neutral: #3a393f;
@@ -132,18 +132,19 @@
   --color-slate-900: #fdfdfd;
   --color-slate-950: #ffffff;
 
-  --color-badge-neutral: var(--color-label-neutral);
-  --color-badge-neutral-ink: #f8f3fa;
-  --color-badge-brand: var(--color-label-brand);
-  --color-badge-brand-ink: #f5edff;
-  --color-badge-success: #154536;
-  --color-badge-success-ink: #e5fff3;
-  --color-badge-warning: var(--color-label-warning);
-  --color-badge-warning-ink: #fff5dc;
-  --color-badge-danger: #54252c;
-  --color-badge-danger-ink: #ffeef2;
-  --color-badge-info: #173c52;
-  --color-badge-info-ink: #e9f8ff;
+  /* Bright fills with dark text, so labels stand off dark cards (about 7:1) and read at 8:1 or more. */
+  --color-badge-neutral: #b4afbd;
+  --color-badge-neutral-ink: #18161c;
+  --color-badge-brand: #b9a6ff;
+  --color-badge-brand-ink: #1b1040;
+  --color-badge-success: #74d7a8;
+  --color-badge-success-ink: #062a1a;
+  --color-badge-warning: #f4c16a;
+  --color-badge-warning-ink: #3a2202;
+  --color-badge-danger: #ff9fb1;
+  --color-badge-danger-ink: #4a0c1d;
+  --color-badge-info: #8ec9f6;
+  --color-badge-info-ink: #0a2540;
 
   --color-brand-50: rgb(183 160 252 / 0.12);
   --color-brand-100: rgb(183 160 252 / 0.19);

@@ -48,7 +48,7 @@ def test_interview_reminders_and_feedback_name_their_interview(harness):
     h.login("hr")
     soon = interview(h, starts=datetime.now(UTC) + timedelta(hours=2))
     held = Interview(application_id=soon.application_id, vacancy_id=soon.vacancy_id, created_by_id=h.users["hr"].id, round_name="First interview",
-        duration_minutes=60, mode="online", interviewers=PANEL, documents=[], preparation=[], agenda=[], starts_at=datetime.now(UTC) - timedelta(days=1))
+        duration_seconds=3600, mode="online", interviewers=PANEL, documents=[], preparation=[], agenda=[], starts_at=datetime.now(UTC) - timedelta(days=1))
     h.db.add(held)
     h.db.flush()
     h.db.add(InterviewFeedback(interview_id=held.id, interviewer_key="aisyah@example.com", interviewer_name="Nur Aisyah", answers={},

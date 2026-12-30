@@ -14,7 +14,7 @@ import { autoTextareaClass, buttonClass, cn } from "@/components/ui/styles";
 import { recommendationTones } from "@/components/ui/tones";
 import { levelLabel } from "@/lib/vacancies";
 import { ANSWER_LEVELS } from "@/lib/interview-questions";
-import { prepApi, stubParts, type PrepConfirm, type PrepGap, type PrepQuestion, type PrepSheet } from "@/lib/interviews";
+import { formatInterviewDuration, interviewSeconds, prepApi, stubParts, type PrepConfirm, type PrepGap, type PrepQuestion, type PrepSheet } from "@/lib/interviews";
 
 const fact = "prep-fact inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-[#faf8ff] px-3 py-1.5 text-[13px] text-slate-700 ring-1 ring-inset ring-slate-200/80 dark:bg-white/5 dark:text-slate-600 dark:ring-white/10 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-slate-500 print:bg-white";
 const box = "rounded-[1.75rem] bg-white ring-1 ring-inset ring-slate-200/80 dark:bg-[#1d1b22] dark:ring-white/10 print:rounded-none print:ring-0";
@@ -448,7 +448,7 @@ function PrintSheet({ sheet }: { sheet: PrepSheet }) {
       </div>
       <div className="min-w-0">
         <h1 className="text-2xl font-semibold tracking-tight">{sheet.candidate.name}</h1>
-        <p className={cn("mt-0.5 text-[14px]", muted)}>{interview.round_name} · {sheet.role.title} · {interview.duration_minutes} min{interview.status === "cancelled" ? " · Cancelled" : ""}</p>
+        <p className={cn("mt-0.5 text-[14px]", muted)}>{interview.round_name} · {sheet.role.title} · {formatInterviewDuration(interviewSeconds(interview))}{interview.status === "cancelled" ? " · Cancelled" : ""}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {interview.mode === "online"
             ? <span className={fact}><Video aria-hidden /><span className="truncate">{interview.meeting_link?.replace(/^https:\/\//, "") || "Meeting link to be added"}</span></span>
@@ -474,8 +474,9 @@ export function PrepSheetView({ sheet, interviewId, onSheet }: { sheet: PrepShee
   const { interview } = sheet;
   const stub = stubParts(interview.starts_local);
   const cancelled = interview.status === "cancelled";
-  const now = useNow();
-  const running = liveAt(interview.starts_at, interview.duration_minutes, now, cancelled);
+  const duration = interviewSeconds(interview);
+  const now = useNow(duration < 60 ? 1000 : undefined);
+  const running = liveAt(interview.starts_at, duration, now, cancelled);
   const g = useGapQuestions(sheet, interviewId, onSheet);
 
   const levels = [...new Set(sheet.role_questions.map(q => q.level).filter(Boolean))];
@@ -525,7 +526,7 @@ export function PrepSheetView({ sheet, interviewId, onSheet }: { sheet: PrepShee
           <div className="min-w-0">
             <h1 className={cn("truncate text-lg font-semibold tracking-tight", ink)}>{sheet.candidate.name}</h1>
             <p title={sheet.role.title} className={cn("truncate text-[13px]", muted)}>{sheet.role.title}</p>
-            <p className={cn("truncate text-[13px]", muted)}>{interview.round_name} · {interview.duration_minutes} min{cancelled ? " · Cancelled" : ""}</p>
+            <p className={cn("truncate text-[13px]", muted)}>{interview.round_name} · {formatInterviewDuration(interviewSeconds(interview))}{cancelled ? " · Cancelled" : ""}</p>
             {running && <LiveBadge live={running} className="mt-1.5" />}
           </div>
         </div>

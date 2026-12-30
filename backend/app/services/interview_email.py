@@ -62,7 +62,7 @@ class Invite:
     role: str
     round_name: str
     starts_at: datetime
-    duration_minutes: int
+    duration_seconds: int
     mode: str
     meeting_link: str | None
     location: str | None
@@ -269,7 +269,7 @@ def ics(invite: Invite, *, now: datetime | None = None) -> bytes:
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//WeHire//Interviews//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
         "BEGIN:VEVENT", f"UID:interview-{invite.interview_id}@wehire", f"SEQUENCE:{invite.sequence}",
         f"DTSTAMP:{stamp:%Y%m%dT%H%M%SZ}", f"DTSTART:{start:%Y%m%dT%H%M%SZ}",
-        f"DTEND:{start + timedelta(minutes=invite.duration_minutes):%Y%m%dT%H%M%SZ}",
+        f"DTEND:{start + timedelta(seconds=invite.duration_seconds):%Y%m%dT%H%M%SZ}",
         f"SUMMARY:{_ics_text(summary)}", f"DESCRIPTION:{_ics_text(description)}", "STATUS:CONFIRMED"]
     if where:
         lines.append(f"LOCATION:{_ics_text(where)}")

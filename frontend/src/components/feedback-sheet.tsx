@@ -74,7 +74,7 @@ export function ScoreSheet({ items, value, onChange, readOnly, footer, check = f
         const name = item.title || `question ${index + 1}`;
         const newSection = sections && (index === 0 || items[index - 1].section !== item.section);
         return <Fragment key={item.key}>
-          {newSection && <li aria-hidden className={cn("px-1 pt-2 text-[13px] font-semibold first:pt-0", muted)}>{SECTION_TITLES[item.section]}</li>}
+          {newSection && <li aria-hidden className="px-1 pt-3 text-[17px] font-semibold tracking-tight text-slate-900 first:pt-0 dark:text-slate-900">{SECTION_TITLES[item.section]}</li>}
           <li className={cn(surface, flagged ? required : "ring-1 ring-[#e7e1f3] dark:ring-white/10")} data-missing={first || undefined}>
             <div className={cn("grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 bg-gradient-to-r from-[#f7f4ff] to-white px-4 py-4 md:grid-cols-[auto_minmax(0,1fr)_auto_auto] md:px-6 dark:from-[#a594ff]/10 dark:to-transparent",
               expanded && "border-b border-[#efeaf7] dark:border-white/10")}>
@@ -206,7 +206,7 @@ export function OverallBar({ value, onChange, readOnly, actions, check = false }
   return <div className="grid grid-cols-[minmax(0,1fr)] gap-4 bg-[#fcfbfe] px-4 py-4 md:grid-cols-[auto_minmax(0,1fr)] md:items-end md:px-6 dark:bg-white/[0.02]">
     <div data-missing={flagged || undefined}>
       <p className="mb-2 flex flex-wrap items-baseline gap-x-2 text-xs">
-        <span id="overall-label" className="font-semibold text-slate-700 dark:text-slate-700">Overall</span>
+        <span id="overall-label" className="text-[15px] font-semibold text-slate-900 dark:text-slate-900">Overall</span>
         {flagged ? <span role="alert" className={cn("inline-flex items-center gap-1 self-center font-semibold", requiredText)}><CircleAlert aria-hidden className="size-3.5" />Choose one to submit your feedback</span>
           : <span className={pick ? CALLS[pick].text : muted} aria-live="polite">{pick ? CALLS[pick].hint : readOnly ? "No overall answer." : "Required to submit"}</span>}
       </p>

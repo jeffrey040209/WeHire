@@ -1,5 +1,5 @@
 import { adminRequest as request } from "@/lib/admin-api";
-import { API_URL } from "@/lib/api";
+import { API_URL, TUNNEL_HEADERS } from "@/lib/api";
 import type { GoogleStatus, Interview } from "@/lib/interviews";
 
 export type FormKind = "technical" | "hr" | "both";
@@ -25,6 +25,8 @@ export type Feedback = {
 export type LinkState = { state: "none" | "active" | "expired" | "revoked"; expires: string | null; emailed: string | null };
 export type PanelMember = {
   key: string; name: string; role: string; email: string | null; removed: boolean; is_me: boolean;
+  /** Gives feedback (counted, can get a link). False for HR, who only view it. */
+  rates: boolean;
   status: "not_started" | "draft" | "submitted"; via: "self" | "link" | "hr" | null; entered_by: string | null;
   submitted_at: string | null; updated_at: string | null; link: LinkState;
   /** visible: the signed-in user may see this feedback; feedback is null when they may not. */
@@ -78,13 +80,13 @@ export type PublicFeedbackView = {
   interviewer: { name: string; role: string };
   candidate: { name: string };
   role: { title: string };
-  interview: { round_name: string; starts_display: string; duration_minutes: number };
+  interview: { round_name: string; starts_display: string; duration_minutes: number; duration_seconds: number };
   open: boolean; form: FeedbackForm | null; feedback: Feedback; submitted_at: string | null; expires: string | null; can_edit: boolean;
 };
 
 /** Calls made with the personal link: the token travels in a header, never a cookie, and scopes every call. */
 export async function linkRequest<T>(token: string, method: "GET" | "PUT" = "GET", body?: unknown): Promise<T> {
-  const headers = new Headers({ "X-Feedback-Link": token, Accept: "application/json" });
+  const headers = new Headers({ ...TUNNEL_HEADERS, "X-Feedback-Link": token, Accept: "application/json" });
   if (body !== undefined) headers.set("Content-Type", "application/json");
   const response = await fetch(`${API_URL}/interview-feedback`, {
     method, headers, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",

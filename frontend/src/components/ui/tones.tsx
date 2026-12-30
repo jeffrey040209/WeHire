@@ -1,4 +1,5 @@
-import { Badge, badgeClass, type BadgeTone } from "@/components/ui/feedback";
+import { Badge, type BadgeTone } from "@/components/ui/feedback";
+import { cn } from "@/components/ui/styles";
 
 /**
  * Labels, chart colours and table badge tones for AI recommendation categories and human decisions.
@@ -34,9 +35,15 @@ export const decisionTones: Record<string, Tone> = {
 
 /** Score pill used in the admin Applications table and External screening: 80+ green, under 40 red.
  *  Pass complete=false for partial scores, which stay neutral while they are still counting up. */
+// Score pills keep their own colours and weight, apart from the shared label tokens.
+const SCORE_TONES = {
+  neutral: "bg-[#e2dde9] text-[#211a26] dark:bg-[#3a393f] dark:text-[#f8f3fa]",
+  success: "bg-[#d6f3e7] text-[#0c3024] dark:bg-[#154536] dark:text-[#e5fff3]",
+  danger: "bg-[#ffe1e7] text-[#4e1324] dark:bg-[#54252c] dark:text-[#ffeef2]",
+};
 export function scorePillClass(value: number, complete = true) {
   const tone = !complete ? "neutral" : value >= 80 ? "success" : value < 40 ? "danger" : "neutral";
-  return badgeClass(tone, "min-w-12 justify-center py-1 text-[0.95rem] tabular-nums");
+  return cn("inline-flex min-w-12 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-[0.95rem] font-bold leading-4 tabular-nums", SCORE_TONES[tone]);
 }
 export const scoreText = (value: number) => value.toLocaleString("en-GB", { maximumFractionDigits: 2 });
 

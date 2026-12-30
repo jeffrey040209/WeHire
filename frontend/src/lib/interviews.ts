@@ -23,7 +23,10 @@ export type Defaults = { documents: string[]; additional_info: string; preparati
 export type InterviewOverview = {
   items: Interview[]; decision: string | null; can_schedule: boolean; role: string;
   candidate: { name: string; email: string | null; phone: string | null };
-  defaults: Defaults; staff: StaffOption[]; signature: Signature; google: GoogleStatus;
+  defaults: Defaults;
+  /** Documents the candidate already sent for an earlier round; a new round's defaults leave them out. */
+  received_documents: string[];
+  staff: StaffOption[]; signature: Signature; google: GoogleStatus;
 };
 
 export type InterviewInput = {
@@ -107,7 +110,7 @@ export const interviewApi = {
 };
 
 /** Copy the email with its formatting (table, bold, logo) so it pastes into Gmail as designed; plain text elsewhere. */
-export async function copyFormatted(email: EmailContent) {
+export async function copyFormatted(email: Pick<EmailContent, "html" | "text">) {
   if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
     await navigator.clipboard.write([new ClipboardItem({
       "text/html": new Blob([email.html], { type: "text/html" }),

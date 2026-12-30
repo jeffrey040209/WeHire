@@ -7,6 +7,7 @@ import { OverallBar, ScoreSheet, missing, progress, showMissing, type SheetValue
 import { CandidatePhoto } from "@/components/ui/candidate-photo";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
 import { InterviewDialog } from "@/components/interview-dialog";
+import { OfferDialog } from "@/components/offer-dialog";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { SheetMark } from "@/components/ui/form-mark";
 import { buttonClass, cn, textareaClass } from "@/components/ui/styles";
@@ -15,7 +16,7 @@ import { interviewApi, type GoogleStatus, type InterviewInput, type InterviewOve
 import { useLeaveGuard } from "@/lib/use-leave-guard";
 import { levelLabel } from "@/lib/vacancies";
 
-const muted = "text-slate-500 dark:text-[#a9a3b5]";
+const muted = "text-slate-500 dark:text-slate-500";
 const card = "rounded-3xl border border-[#e7e1f3] bg-white dark:border-white/10 dark:bg-[#1d1b22]";
 const AVATAR_COLOURS = ["#6d4ee0", "#17805a", "#c06a1b", "#2f6fd6", "#b3407e", "#4c2fb8"];
 const message = (e: unknown, fallback: string) => e instanceof Error ? e.message : fallback;
@@ -82,7 +83,9 @@ export function InterviewFeedback({ interviewId }: { interviewId: number }) {
     <header className={cn(card, "flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4")}>
       <CandidatePhoto applicationId={view.candidate.application_id} email={view.candidate.name} size="lg" />
       <div className="min-w-0 flex-1 basis-64">
-        <h1 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-[#f4f1fa]">{view.candidate.name}</h1>
+        <h1 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-900">
+          <Link href={`/staff/resumes?vacancy_id=${view.interview.vacancy_id}&application_id=${view.candidate.application_id}&interview=${interviewId}`}
+            title="Open their review at this interview" className="hover:underline">{view.candidate.name}</Link></h1>
         <p className={cn("text-sm", muted)}>{[view.role.title, levelLabel(level), view.interview.round_name].filter(Boolean).join(" · ")}</p>
       </div>
       <p className={cn("flex items-center gap-1.5 text-[13px]", muted)}><Clock aria-hidden className="size-4" />{view.interview.starts_display}</p>
@@ -104,7 +107,7 @@ export function InterviewFeedback({ interviewId }: { interviewId: number }) {
         {selected
           ? selected.visible && selected.feedback
             ? <PersonSheet key={`${selected.key}:${selected.feedback.revision}`} person={selected} form={form} interviewId={interviewId} onSaved={accept} onError={setError} onDirty={setUnsaved} />
-            : <div className={cn(card, "flex items-start gap-3 px-5 py-4 text-sm text-slate-700 dark:text-[#d9d3e6]")}><Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
+            : <div className={cn(card, "flex items-start gap-3 px-5 py-4 text-sm text-slate-700 dark:text-slate-700")}><Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
                 {selected.name}&apos;s ratings stay hidden until you submit your own feedback.</div>
           : <div className={cn(card, "px-5 py-6 text-sm", muted)}>Choose someone on the panel to see or enter their feedback.</div>}
         {view.hidden > 0 && <p className={cn("flex items-center gap-2 px-1 text-[13px]", muted)}><Lock aria-hidden className="size-3.5" />
@@ -130,7 +133,7 @@ function PanelCard({ view, selectedKey, onSelect, onShare }: {
   const kind = form.kind === "both" ? "Technical + Behavioural" : form.kind === "technical" ? "Technical questions" : "Behavioural";
   return <aside className={cn(card, "p-4")} aria-label="Interview panel">
     <div className="flex items-center justify-between gap-2 px-1">
-      <h2 className="text-[15px] font-semibold text-slate-900 dark:text-[#f4f1fa]">Panel</h2>
+      <h2 className="text-[15px] font-semibold text-slate-900 dark:text-slate-900">Panel</h2>
       <Badge tone="brand">{submitted} of {view.panel.length} in</Badge>
     </div>
     <ul className="mt-2 divide-y divide-[#efeaf7] dark:divide-white/[0.07]">
@@ -142,7 +145,7 @@ function PanelCard({ view, selectedKey, onSelect, onShare }: {
           <div className={cn("flex items-center gap-2.5 rounded-2xl px-1.5 py-1", on && "bg-[#f6f3fd] dark:bg-white/[0.05]")}>
             <Avatar name={person.name} index={index} />
             <button type="button" onClick={() => onSelect(person.key)} aria-pressed={on} className="min-w-0 flex-1 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5]">
-              <span className="block truncate text-[13.5px] font-semibold text-slate-900 dark:text-[#f4f1fa]">{person.is_me ? `${person.name} (you)` : person.name}</span>
+              <span className="block truncate text-[13.5px] font-semibold text-slate-900 dark:text-slate-900">{person.is_me ? `${person.name} (you)` : person.name}</span>
               <span className={cn("block truncate text-xs", muted)}>{[person.role, person.removed && "no longer on the panel"].filter(Boolean).join(" · ")}</span>
             </button>
             <StatusBadge status={person.status} />
@@ -206,7 +209,7 @@ function PersonSheet({ person, form, interviewId, onSaved, onError, onDirty }: {
 
   return <section ref={scope} aria-label={`${person.name}'s feedback`}>
     <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
-      <h2 className="text-[15px] font-semibold text-slate-900 dark:text-[#f4f1fa]">{person.is_me ? "Your feedback" : `${person.name}'s feedback`}</h2>
+      <h2 className="text-[15px] font-semibold text-slate-900 dark:text-slate-900">{person.is_me ? "Your feedback" : `${person.name}'s feedback`}</h2>
       <span className={cn("text-[13px]", muted)}>{done} of {total} rated</span>
       {!person.is_me && editable && <span className={cn("text-[13px]", muted)}>· You&apos;re entering it for them</span>}
       {person.status === "submitted" && person.submitted_at && <span className={cn("text-[13px]", muted)}>· Submitted {person.submitted_at}</span>}
@@ -224,14 +227,14 @@ const VERDICT_TONE: Record<string, string> = {
   No: "bg-[#fdecec] text-[#a1302b] dark:bg-[#3a1715] dark:text-[#f3a29c]", "Strong no": "bg-[#fdecec] text-[#a1302b] dark:bg-[#3a1715] dark:text-[#f3a29c]",
 };
 const DECISION_ICON: Record<Decision, typeof CalendarPlus> = { next_round: CalendarPlus, offer: Handshake, hold: CirclePause, reject: CircleX };
-const DECISION_ACTION: Record<Decision, string> = { next_round: "Save and schedule", offer: "Save decision", hold: "Save decision", reject: "Reject candidate" };
+const DECISION_ACTION: Record<Decision, string> = { next_round: "Save and schedule", offer: "Save and prepare the offer", hold: "Save decision", reject: "Reject candidate" };
 
 /** A 1 to 4 average as four segments, the last one filled in part. Empty until someone has rated. */
 function ScoreMeter({ label, value }: { label: string; value: number | null }) {
   return <div>
     <div className="flex items-baseline justify-between text-[13px]">
       <span className={muted}>{label}</span>
-      <span className="font-semibold tabular-nums text-slate-900 dark:text-[#f4f1fa]">{value == null ? "–" : <>{value.toFixed(1)}<span className={cn("font-normal", muted)}> / 4</span></>}</span>
+      <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-900">{value == null ? "–" : <>{value.toFixed(1)}<span className={cn("font-normal", muted)}> / 4</span></>}</span>
     </div>
     <div className="mt-1.5 grid grid-cols-4 gap-1" aria-hidden>{[1, 2, 3, 4].map(n => {
       const fill = value == null ? 0 : Math.max(0, Math.min(1, value - (n - 1)));
@@ -251,6 +254,7 @@ function DecisionCard({ view, interviewId, onChange }: { view: FeedbackView; int
   const [error, setError] = useState("");
   const [booking, setBooking] = useState<InterviewOverview | null>(null);
   const [booked, setBooked] = useState("");
+  const [offering, setOffering] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
   const choosing = view.can_decide && (!decision || editing);
   const waiting = view.panel.filter(p => !p.removed && p.status !== "submitted").map(p => p.is_me ? "you" : p.name);
@@ -265,6 +269,7 @@ function DecisionCard({ view, interviewId, onChange }: { view: FeedbackView; int
       onChange(await feedbackApi.decide(interviewId, choice, remark.trim()));
       setEditing(false);
       if (choice === "next_round") setBooking(await interviewApi.overview(view.candidate.application_id));
+      if (choice === "offer") setOffering(true);
     } catch (e) { setError(message(e, "The decision could not be saved.")); }
     finally { setBusy(false); }
   }
@@ -285,7 +290,7 @@ function DecisionCard({ view, interviewId, onChange }: { view: FeedbackView; int
 
   return <section className={cn(card, "p-4")} aria-labelledby="round-decision">
     <div className="flex items-center justify-between gap-2 px-1">
-      <h2 id="round-decision" className="text-[15px] font-semibold text-slate-900 dark:text-[#f4f1fa]">Decision</h2>
+      <h2 id="round-decision" className="text-[15px] font-semibold text-slate-900 dark:text-slate-900">Decision</h2>
       {summary.verdict && <span title="Overall recommendation from the panel's feedback"
         className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", VERDICT_TONE[summary.verdict])}>Recommended: {summary.verdict}</span>}
     </div>
@@ -299,15 +304,17 @@ function DecisionCard({ view, interviewId, onChange }: { view: FeedbackView; int
     {!view.can_decide && !decision && <p className={cn("mt-3 px-1 text-xs", muted)}>{view.open ? "This interview can no longer be decided here." : "Record the decision once the interview has started."}</p>}
 
     {decision && !choosing && <div className="mt-4 rounded-2xl bg-[#f6f3fd] px-3.5 py-3 text-[13px] dark:bg-white/[0.05]">
-      <p className="flex items-center gap-2 font-semibold text-slate-900 dark:text-[#f4f1fa]">
+      <p className="flex items-center gap-2 font-semibold text-slate-900 dark:text-slate-900">
         {(() => { const Icon = DECISION_ICON[decision.decision]; return <Icon aria-hidden className="size-4 text-[#5532c9] dark:text-[#c9bcff]" />; })()}
         {DECISIONS[decision.decision].done}</p>
       <p className={cn("mt-0.5 text-xs", muted)}>{[decision.by, decision.at].filter(Boolean).join(" · ")}</p>
-      {decision.remark && <p className="mt-1.5 whitespace-pre-line text-xs text-slate-700 dark:text-[#d9d3e6]">{decision.remark}</p>}
+      {decision.remark && <p className="mt-1.5 whitespace-pre-line text-xs text-slate-700 dark:text-slate-700">{decision.remark}</p>}
     </div>}
     {decision && !choosing && view.can_decide && <div className="mt-3 flex flex-wrap gap-2">
       {decision.decision === "next_round" && !booked && <button type="button" disabled={busy} onClick={() => void openBooking()} className={buttonClass({ size: "sm" })}>
         {busy ? <Spinner /> : <CalendarPlus data-button-icon aria-hidden />}Schedule the next round</button>}
+      {decision.decision === "offer" && <button type="button" onClick={() => setOffering(true)} className={buttonClass({ size: "sm" })}>
+        <Handshake data-button-icon aria-hidden />Open the offer</button>}
       <button type="button" onClick={edit} className={buttonClass({ variant: "secondary", size: "sm" })}>Change decision</button>
     </div>}
     {booked && <Alert tone="success" className="mt-3">{booked}</Alert>}
@@ -324,7 +331,7 @@ function DecisionCard({ view, interviewId, onChange }: { view: FeedbackView; int
               on ? danger ? "border-[#c0392b] dark:border-[#f3a29c]" : "border-[#5532c9] dark:border-[#a594ff]" : "border-slate-300 dark:border-white/25")}>
               {on && <span className={cn("size-2 rounded-full", danger ? "bg-[#c0392b] dark:bg-[#f3a29c]" : "bg-[#5532c9] dark:bg-[#a594ff]")} />}</span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[13.5px] font-semibold text-slate-900 dark:text-[#f4f1fa]">{DECISIONS[key].label}</span>
+              <span className="block text-[13.5px] font-semibold text-slate-900 dark:text-slate-900">{DECISIONS[key].label}</span>
               <span className={cn("block text-xs leading-5", muted)}>{DECISIONS[key].hint}</span></span>
             <Icon aria-hidden className={cn("size-4 shrink-0", on ? danger ? "text-[#c0392b] dark:text-[#f3a29c]" : "text-[#5532c9] dark:text-[#c9bcff]" : "text-slate-300 dark:text-white/25")} />
           </button>
@@ -342,6 +349,7 @@ function DecisionCard({ view, interviewId, onChange }: { view: FeedbackView; int
     {error && <Alert className="mt-3">{error}</Alert>}
     {booking && <InterviewDialog open applicationId={view.candidate.application_id} overview={booking} interview={null} busy={busy} error={error}
       onClose={() => setBooking(null)} onSave={input => void book(input)} />}
+    {offering && <OfferDialog applicationId={view.candidate.application_id} onClose={() => setOffering(false)} />}
     {confirmDialog}
   </section>;
 }
@@ -350,9 +358,9 @@ function DecisionCard({ view, interviewId, onChange }: { view: FeedbackView; int
 function FormSetup({ view }: { view: FeedbackView }) {
   const { technical, hr } = view.choices!;
   return <section className={cn(card, "p-5")} aria-labelledby="form-setup">
-    <h2 id="form-setup" className="text-[15px] font-semibold text-slate-900 dark:text-[#f4f1fa]">The feedback form isn&apos;t ready yet</h2>
+    <h2 id="form-setup" className="text-[15px] font-semibold text-slate-900 dark:text-slate-900">The feedback form isn&apos;t ready yet</h2>
     <p className={cn("mt-1 max-w-2xl text-sm", muted)}>Interviewers rate the technical questions first, then the behavioural competencies. Both need to be set up for this vacancy.</p>
-    <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-[#d9d3e6]">
+    <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-700">
       {technical.reason && <li>{technical.reason}</li>}
       {hr.reason && <li>{hr.reason}</li>}
     </ul>
@@ -393,7 +401,7 @@ function ShareDialog({ person, interviewId, google, onChange, onClose }: {
     description="A personal link for this interview only. No sign-in is needed, and it shows no contact details or other interviewers' ratings.">
     <div className="space-y-3">
       {url && <div className="flex items-center gap-2 rounded-full border border-[#e7e1f3] bg-[#fcfbfe] py-1 pr-1 pl-4 dark:border-white/10 dark:bg-white/[0.04]">
-        <input readOnly value={url} aria-label="Feedback link" onFocus={e => e.currentTarget.select()} className="min-w-0 flex-1 bg-transparent font-mono text-xs text-slate-600 outline-none dark:text-[#d9d3e6]" />
+        <input readOnly value={url} aria-label="Feedback link" onFocus={e => e.currentTarget.select()} className="min-w-0 flex-1 bg-transparent font-mono text-xs text-slate-600 outline-none dark:text-slate-700" />
         <button type="button" onClick={() => void navigator.clipboard?.writeText(url).then(() => setNote("Copied."))} className={buttonClass({ variant: "secondary", size: "sm" })}><Copy data-button-icon aria-hidden />Copy</button>
       </div>}
       {note && <p className="text-sm text-[#17805a] dark:text-[#7fd8b0]" role="status">{note}</p>}

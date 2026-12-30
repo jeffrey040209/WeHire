@@ -8,30 +8,30 @@ import { interviewApi, type Interview, type InterviewInput, type InterviewOvervi
 
 const durations = [30, 45, 60, 90, 120];
 const durationLabel = (m: number) => m < 60 ? `${m} min` : m === 90 ? "1½ hours" : `${m / 60} hour${m > 60 ? "s" : ""}`;
-const field = cn(inputClass, "h-11 text-[15px]");
+export const field = cn(inputClass, "h-11 text-[15px]");
 const pill = (on: boolean) => cn("inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold ring-1 ring-inset transition",
-  on ? "bg-brand-600 text-white ring-brand-600 dark:bg-[#a594ff] dark:text-[#1c1b21] dark:ring-[#a594ff]" : "bg-white text-slate-700 ring-slate-200 hover:ring-brand-300 dark:bg-white/5 dark:text-white/75 dark:ring-white/15");
+  on ? "bg-brand-600 text-white ring-brand-600 dark:bg-[#a594ff] dark:text-[#1c1b21] dark:ring-[#a594ff]" : "bg-white text-slate-700 ring-slate-200 hover:ring-brand-300 dark:bg-white/5 dark:text-slate-600 dark:ring-white/15");
 
-function Section({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
+export function Section({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
   return <section id={id} className="space-y-3 border-t border-slate-200/70 pt-5 first:border-t-0 first:pt-0 dark:border-white/10">
     <h3 className="text-[13px] font-semibold text-brand-700 dark:text-[#cfc6ff]">{title}</h3>
     {children}
   </section>;
 }
 
-function Label({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
-  return <span className="mb-1.5 flex items-baseline justify-between gap-2 text-[13px] font-medium text-slate-700 dark:text-white/80">{children}{hint && <span className="text-xs font-normal text-slate-400">{hint}</span>}</span>;
+export function Label({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
+  return <span className="mb-1.5 flex items-baseline justify-between gap-2 text-[13px] font-medium text-slate-700 dark:text-slate-600">{children}{hint && <span className="text-xs font-normal text-slate-400">{hint}</span>}</span>;
 }
 
 /** Editable rows, numbered or bulleted, with an add box at the end; Enter adds the typed line. */
-function ListEditor({ items, onChange, numbered, addLabel, label }: { items: string[]; onChange: (items: string[]) => void; numbered?: boolean; addLabel: string; label: string }) {
+export function ListEditor({ items, onChange, numbered, addLabel, label }: { items: string[]; onChange: (items: string[]) => void; numbered?: boolean; addLabel: string; label: string }) {
   const [draft, setDraft] = useState("");
   const add = () => { const value = draft.trim(); if (value) { onChange([...items, value]); setDraft(""); } };
   return <div className="space-y-1.5">
     {items.map((item, i) => <div key={i} className="flex items-start gap-2.5 rounded-2xl bg-white px-3.5 py-2 ring-1 ring-inset ring-slate-200/90 focus-within:ring-brand-300 dark:bg-white/[0.04] dark:ring-white/10">
       <span aria-hidden className="mt-[3px] w-4 shrink-0 text-[13px] font-semibold tabular-nums text-brand-700 dark:text-[#cfc6ff]">{numbered ? `${i + 1}` : "•"}</span>
       <textarea aria-label={`${label} ${i + 1}`} rows={1} value={item} maxLength={400} onChange={e => onChange(items.map((v, j) => j === i ? e.target.value : v))}
-        className="field-sizing-content min-h-6 flex-1 resize-none bg-transparent py-0 text-sm leading-6 text-slate-800 outline-none dark:text-white/85" />
+        className="field-sizing-content min-h-6 flex-1 resize-none bg-transparent py-0 text-sm leading-6 text-slate-800 outline-none dark:text-slate-700" />
       <button type="button" aria-label={`Remove ${label.toLowerCase()} ${i + 1}`} onClick={() => onChange(items.filter((_, j) => j !== i))} className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10"><X className="size-3.5" /></button>
     </div>)}
     <div className="flex gap-2">
@@ -40,6 +40,9 @@ function ListEditor({ items, onChange, numbered, addLabel, label }: { items: str
     </div>
   </div>;
 }
+
+/** The same document, ignoring case and spacing (the server compares documents the same way). */
+const sameDoc = (a: string, b: string) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** Why a typed meeting link cannot be used, or null. A bare "meet.google.com/..." gets https:// added on save. */
 function linkProblem(value: string) {
@@ -93,7 +96,7 @@ function EmailPreview({ applicationId, form, kind, onEdit }: { applicationId: nu
   }, [applicationId, body]);
 
   return <div className="flex min-h-full flex-col gap-3">
-    <p className="flex items-center gap-2 text-[13px] font-semibold text-slate-600 dark:text-white/70">Email preview<span className="font-normal text-slate-400">· updates as you type</span>{loading && <Spinner className="size-3.5 text-brand-500" />}</p>
+    <p className="flex items-center gap-2 text-[13px] font-semibold text-slate-600 dark:text-slate-500">Email preview<span className="font-normal text-slate-400">· updates as you type</span>{loading && <Spinner className="size-3.5 text-brand-500" />}</p>
     <div className="overflow-hidden rounded-2xl bg-white shadow-[0_1px_3px_rgb(0_0_0/0.06)] ring-1 ring-slate-200/70 dark:ring-white/10">
       <p className="border-b border-slate-200/80 px-4 py-2.5 text-xs text-slate-600 dark:border-white/10 dark:bg-[#2b292d]">
         <span className="font-semibold text-slate-800">To</span> {email?.to || "No email on file"}
@@ -124,6 +127,7 @@ export function InterviewDialog({ open, applicationId, overview, interview, busy
   const formPane = useRef<HTMLDivElement>(null);
   const set = <K extends keyof InterviewInput>(key: K, value: InterviewInput[K]) => setForm(f => ({ ...f, [key]: value }));
   const google = overview.google;
+  const received = overview.received_documents ?? [];
   const canCalendar = google.connected && google.calendar;
   const useCalendar = canCalendar && form.calendar;
   const moved = !!interview?.invite_sent_at && (interview.starts_local !== form.starts_at || interview.mode !== form.mode
@@ -187,7 +191,7 @@ export function InterviewDialog({ open, applicationId, overview, interview, busy
             </div>
             {canCalendar && <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-brand-50/70 px-4 py-3 text-[13px] ring-1 ring-inset ring-brand-100 dark:bg-[#a594ff]/10 dark:ring-[#a594ff]/20">
               <input type="checkbox" checked={form.calendar} onChange={e => set("calendar", e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-brand-600" />
-              <span className="leading-5 text-slate-700 dark:text-white/80">{form.calendar
+              <span className="leading-5 text-slate-700 dark:text-slate-600">{form.calendar
                 ? form.mode === "online" && !form.meeting_link.trim() ? "Meet link created with the Google Calendar event, and interviewers invited." : "Added to your Google Calendar, and interviewers invited."
                 : `Add to your Google Calendar (${google.email}) and invite the interviewers.`}</span>
             </label>}
@@ -216,8 +220,19 @@ export function InterviewDialog({ open, applicationId, overview, interview, busy
           </Section>
 
           <Section title="Documents">
+            {!interview && received.length > 0 && <div className="rounded-2xl bg-[#effaf4] px-4 py-3 text-[13px] ring-1 ring-inset ring-[#cdeedd] dark:bg-[#123828]/60 dark:ring-[#1d7a51]/40">
+              <p className="flex items-center gap-1.5 font-semibold text-[#146c47] dark:text-[#8be3b6]"><Check aria-hidden className="size-3.5" strokeWidth={3} />Already received in an earlier round</p>
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-white/60">Not asked for again. Choose one to ask for it again in this round.</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">{received.map(doc => {
+                const asked = form.documents.some(d => sameDoc(d, doc));
+                return <button key={doc} type="button" disabled={asked} onClick={() => set("documents", [...form.documents, doc])} title={asked ? "Already in this round's list" : "Ask for it again"}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-inset ring-[#cdeedd] transition enabled:hover:ring-[#1f9d63] disabled:opacity-55 dark:bg-white/5 dark:text-white/80 dark:ring-white/15">
+                  <span className="truncate">{doc}</span>{asked ? <Check aria-hidden className="size-3 shrink-0" /> : <Plus aria-hidden className="size-3 shrink-0" />}</button>;
+              })}</div>
+            </div>}
+            {form.documents.length === 0 && <p className="text-xs text-slate-500 dark:text-white/55">No documents to ask for in this round. Add one if you need it.</p>}
             <ListEditor label="Document" items={form.documents} onChange={items => set("documents", items)} numbered addLabel="Add document" />
-            {form.documents.length > 0 && <label className="flex items-center gap-3"><span className="shrink-0 text-[13px] font-medium text-slate-700 dark:text-white/80">Submit by</span>
+            {form.documents.length > 0 && <label className="flex items-center gap-3"><span className="shrink-0 text-[13px] font-medium text-slate-700 dark:text-slate-600">Submit by</span>
               <input type="date" value={form.documents_due ?? ""} onChange={e => set("documents_due", e.target.value || null)} className={cn(field, "max-w-[13rem]")} /></label>}
           </Section>
 

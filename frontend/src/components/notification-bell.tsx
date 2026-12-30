@@ -10,7 +10,16 @@ import { adminRequest as request } from "@/lib/admin-api";
 
 type Kind = "application" | "interview" | "feedback" | "decision";
 type Item = { kind: Kind; key: string; application_id: number; vacancy_id: number; vacancy_title: string; candidate: string; text: string;
-  created_at: string; new: boolean; starts_at?: string };
+  created_at: string; new: boolean; starts_at?: string; interview_id?: number };
+
+/** Where each notification opens: new feedback on its feedback page, a reminder on the interview's card, the rest on the
+ * application's review. */
+function itemHref(item: Item) {
+  const review = `/staff/resumes?vacancy_id=${item.vacancy_id}&application_id=${item.application_id}`;
+  if (item.kind === "feedback" && item.interview_id) return `/staff/interviews/${item.interview_id}/feedback`;
+  if (item.kind === "interview" && item.interview_id) return `${review}&interview=${item.interview_id}`;
+  return review;
+}
 type Feed = { unread: number; items: Item[]; muted: Kind[] };
 
 const KIND_ICON = { interview: CalendarClock, feedback: MessageSquareText, decision: ClipboardCheck } as const;
@@ -101,7 +110,7 @@ export function NotificationBell() {
 
   return <div ref={root} className="relative">
     <button ref={button} type="button" aria-expanded={open} aria-controls={panelId} aria-label={label} title={label} onClick={() => void toggle()}
-      className="glass relative grid size-10 place-items-center rounded-full text-slate-600 transition hover:text-slate-900 hover:shadow-lift active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-white/70 dark:hover:text-white">
+      className="glass relative grid size-10 place-items-center rounded-full text-slate-600 transition hover:text-slate-900 hover:shadow-lift active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-slate-500 dark:hover:text-white">
       {/* One small swing when the count goes up; nothing moves otherwise. */}
       <motion.span key={unread} initial={reduce || !unread ? false : { rotate: 0 }} animate={reduce || !unread ? undefined : { rotate: [0, -14, 11, -6, 0] }}
         transition={{ duration: 0.6, ease: "easeOut" }} className="grid origin-top place-items-center">
@@ -122,9 +131,9 @@ export function NotificationBell() {
         <div className="flex items-baseline justify-between gap-3 border-b border-slate-200/70 px-4 pb-3 pt-3.5 dark:border-white/10">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Notifications</h2>
           <span className="flex items-center gap-2.5">
-            {list && <span className="text-xs text-slate-500 dark:text-white/55">{fresh ? `${list.unread} since your last look` : "You're up to date"}</span>}
+            {list && <span className="text-xs text-slate-500 dark:text-slate-400">{fresh ? `${list.unread} since your last look` : "You're up to date"}</span>}
             <Link href="/staff/settings?tab=notifications" onClick={() => setOpen(false)} aria-label="Notification settings" title="Notification settings"
-              className="grid size-7 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:text-white/45 dark:hover:bg-white/[0.06] dark:hover:text-white"><Settings aria-hidden className="size-3.5" /></Link>
+              className="grid size-7 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white"><Settings aria-hidden className="size-3.5" /></Link>
           </span>
         </div>
         {status === "loading" && !list ? <div aria-busy className="space-y-1 py-1">{[0, 1, 2].map(i => <div key={i} className="flex items-center gap-3 px-4 py-3">
@@ -132,35 +141,35 @@ export function NotificationBell() {
             <span className="flex-1 space-y-2"><span className="block h-3 w-3/5 animate-pulse rounded bg-slate-200/80 dark:bg-white/[0.07]" /><span className="block h-2.5 w-2/5 animate-pulse rounded bg-slate-200/60 dark:bg-white/[0.05]" /></span>
           </div>)}<span className="sr-only">Loading notifications</span></div>
           : !list ? <div role="alert" className="flex flex-col items-center px-6 py-8 text-center">
-            <p className="text-sm font-medium text-slate-800 dark:text-white/85">Notifications couldn&apos;t load</p>
-            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-white/50">The server didn&apos;t answer as expected. Try again in a moment.</p>
+            <p className="text-sm font-medium text-slate-800 dark:text-slate-700">Notifications couldn&apos;t load</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">The server didn&apos;t answer as expected. Try again in a moment.</p>
             <button type="button" onClick={() => void refresh()} disabled={status === "loading"}
-              className="mt-3.5 rounded-full border border-slate-200 px-3.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-brand-300 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60 dark:border-white/15 dark:text-white/80 dark:hover:border-white/30 dark:hover:text-white">Try again</button>
+              className="mt-3.5 rounded-full border border-slate-200 px-3.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-brand-300 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60 dark:border-white/15 dark:text-slate-600 dark:hover:border-white/30 dark:hover:text-white">Try again</button>
           </div>
           : list.items.length === 0 ? <div className="flex flex-col items-center px-6 py-9 text-center">
-            <span aria-hidden className="grid size-10 place-items-center rounded-full bg-slate-100 text-slate-400 dark:bg-white/[0.06] dark:text-white/40"><Inbox className="size-[18px]" /></span>
-            <p className="mt-3 text-sm font-medium text-slate-800 dark:text-white/85">{allOff ? "Notifications are off" : "Nothing here yet"}</p>
-            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-white/50">{allOff ? "Turn them on again in Settings." : "Applications, interview reminders, feedback and decisions on your vacancies appear here."}</p>
+            <span aria-hidden className="grid size-10 place-items-center rounded-full bg-slate-100 text-slate-400 dark:bg-white/[0.06] dark:text-slate-400"><Inbox className="size-[18px]" /></span>
+            <p className="mt-3 text-sm font-medium text-slate-800 dark:text-slate-700">{allOff ? "Notifications are off" : "Nothing here yet"}</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{allOff ? "Turn them on again in Settings." : "Applications, interview reminders, feedback and decisions on your vacancies appear here."}</p>
           </div>
           : <ul className="max-h-[22rem] overflow-y-auto overscroll-contain py-1 [scrollbar-color:var(--color-brand-500)_transparent] [scrollbar-width:thin]">
             {list.items.map(item => { const Icon = item.kind === "application" ? null : KIND_ICON[item.kind]; return <li key={item.key}>
-              <Link href={`/staff/resumes?vacancy_id=${item.vacancy_id}&application_id=${item.application_id}`} onClick={() => setOpen(false)}
+              <Link href={itemHref(item)} onClick={() => setOpen(false)}
                 className={cn("flex items-start gap-3 px-4 py-3 transition-colors hover:bg-brand-500/[0.06] focus-visible:bg-brand-500/[0.06] focus-visible:outline-none dark:hover:bg-white/[0.05]",
                   item.new && "bg-brand-500/[0.04] dark:bg-white/[0.03]")}>
                 {Icon ? <span aria-hidden className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-[#f0ebff] text-[#5532c9] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]"><Icon className="size-4" /></span>
                   : <Avatar email={item.candidate} size="sm" className="mt-0.5" />}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-slate-900 dark:text-white">{item.candidate}</span>
-                  <span className="mt-0.5 line-clamp-2 text-xs text-slate-500 dark:text-white/55">{item.text}</span>
+                  <span className="mt-0.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">{item.text}</span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1.5 pt-0.5">
-                  <span className="text-[12px] tabular-nums text-slate-400 dark:text-white/40">{item.kind === "interview" && item.starts_at ? startsIn(item.starts_at) : ago(item.created_at)}</span>
+                  <span className="text-[12px] tabular-nums text-slate-400 dark:text-slate-400">{item.kind === "interview" && item.starts_at ? startsIn(item.starts_at) : ago(item.created_at)}</span>
                   {item.new && <span className="size-2 rounded-full bg-brand-500" aria-label="New" />}
                 </span>
               </Link>
             </li>; })}
           </ul>}
-        {more > 0 && <p className="border-t border-slate-200/70 px-4 py-2.5 text-xs text-slate-500 dark:border-white/10 dark:text-white/50">{more} more new {more === 1 ? "notification" : "notifications"} on your vacancies</p>}
+        {more > 0 && <p className="border-t border-slate-200/70 px-4 py-2.5 text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">{more} more new {more === 1 ? "notification" : "notifications"} on your vacancies</p>}
       </motion.div>}
     </AnimatePresence>
   </div>;

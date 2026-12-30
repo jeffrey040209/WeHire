@@ -30,7 +30,7 @@ async function Content({ params }: { params: Params }) {
 
   return <StaffFrame>
     <main id="main" className="mx-auto w-full max-w-[108rem] px-4 pb-16 pt-6 sm:px-6 lg:px-10">
-      <Link href="/staff/interviews" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-white/70 dark:hover:text-white"><ArrowLeft aria-hidden className="size-4" />Interviews</Link>
+      <Link href={`/staff/interviews?interview=${interviewId}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-500 dark:hover:text-white"><ArrowLeft aria-hidden className="size-4" />Interviews</Link>
       <InterviewFeedback interviewId={Number(interviewId)} />
     </main>
   </StaffFrame>;

@@ -284,7 +284,7 @@ function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
         <div className="mt-3.5 flex items-center gap-3.5">
           <CandidatePhoto applicationId={next.application_id} email={name} size="lg" className="ring-[3px] ring-white/35" />
           <div className="min-w-0">
-            <Link href={`/staff/resumes?vacancy_id=${next.vacancy_id}&application_id=${next.application_id}`} className="block truncate text-[1.3rem] font-semibold tracking-tight hover:underline">{name}</Link>
+            <Link href={`/staff/resumes?vacancy_id=${next.vacancy_id}&application_id=${next.application_id}&interview=${next.id}`} className="block truncate text-[1.3rem] font-semibold tracking-tight hover:underline">{name}</Link>
             <p className="mt-0.5 truncate text-sm text-white/80">{next.vacancy_title} · {next.round_name}</p>
           </div>
         </div>
@@ -334,16 +334,18 @@ function NextInterview({ items, zone }: { items: Upcoming[]; zone: string }) {
 /* ---------------------------------------------------------------- hiring funnel */
 
 // One purple, light to dark down the steps; dark mode steps run from a muted to a bright violet on the dark card.
+/* One purple, deepening step by step (lighter on dark), so later steps read as further along. */
 const FUNNEL_TONES = [
-  "bg-[#d9cdfb] dark:bg-[#4a3d8f]", "bg-[#b9a5f5] dark:bg-[#5b46b8]", "bg-[#9479ee] dark:bg-[#6d55d6]",
-  "bg-[#7253e0] dark:bg-[#8467ec]", "bg-[#4f2fc2] dark:bg-[#a28bff]",
+  "bg-[#d9cdfb] dark:bg-[#3f3578]", "bg-[#bfaef7] dark:bg-[#4b3d9c]", "bg-[#a28ef1] dark:bg-[#5a48bd]", "bg-[#8670e8] dark:bg-[#6a55d4]",
+  "bg-[#6b52db] dark:bg-[#7d66e4]", "bg-[#5134c4] dark:bg-[#937ff0]", "bg-[#3a1f9e] dark:bg-[#ae9fff]",
 ];
 
 /** How far the period's applications got, as one bar per step with the share that moved on from the step before. */
 function Funnel({ data, link }: { data: Metrics; link: Linker }) {
   const steps = data.funnel ?? [];
   const top = steps[0]?.count ?? 0;
-  const href = (key: string) => key === "applications" ? link() : key === "shortlisted" ? link({ decision: "shortlist" }) : "/staff/interviews";
+  const href = (key: string) => key === "applications" ? link() : key === "shortlisted" ? link({ decision: "shortlist" })
+    : key === "offer" || key === "hired" ? "/staff/pipeline" : "/staff/interviews";
   return (
     <Panel title="Hiring funnel" subtitle="Applications in the selected period, and how far each one got">
       {top ? (

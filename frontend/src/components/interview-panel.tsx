@@ -14,7 +14,7 @@ import { InterviewDialog } from "@/components/interview-dialog";
 import { copyFormatted, currentPath, emailLabels, interviewApi, stateLabels, stubParts, type EmailContent, type GoogleStatus, type Interview, type InterviewInput, type InterviewOverview } from "@/lib/interviews";
 
 /** Open a tab inside the click, then point it at a URL fetched afterwards, so pop-up blockers allow it. */
-async function openAfter(load: () => Promise<string>) {
+export async function openAfter(load: () => Promise<string>) {
   const tab = window.open("about:blank", "_blank");
   try {
     const url = await load();
@@ -35,7 +35,7 @@ export function GoogleConnect({ google, compact = false }: { google: GoogleStatu
   return <div className={cn("flex flex-col gap-3 rounded-2xl bg-brand-50/70 p-4 ring-1 ring-inset ring-brand-100 sm:flex-row sm:items-center dark:bg-[#a594ff]/10 dark:ring-[#a594ff]/20", compact && "p-3.5")}>
     <div className="min-w-0 flex-1 text-sm">
       <p className="font-medium text-slate-900 dark:text-white">{partial ? "Allow Gmail and Calendar access" : "Connect your Google account"}</p>
-      <p className="mt-0.5 text-xs leading-5 text-slate-600 dark:text-white/60">{partial
+      <p className="mt-0.5 text-xs leading-5 text-slate-600 dark:text-slate-500">{partial
         ? `Google did not grant every permission for ${google.email}. Connect again and allow Gmail drafts and Calendar events.`
         : "WeHire then saves interview emails as drafts in your Gmail and adds interviews to your Google Calendar with a Meet link. You still press Send yourself."}</p>
       {error && <p role="alert" className="mt-1.5 text-xs text-red-700">{error}</p>}
@@ -48,7 +48,7 @@ const sentTitle = { invite: "Invitation sent", reschedule: "Updated time sent", 
 
 type Busy = "" | "send" | "draft" | "compose" | "copy" | "sent" | "preview" | "card";
 
-const fact = "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-[#faf8ff] px-3 py-1.5 text-[13px] text-slate-700 ring-1 ring-inset ring-slate-200/80 dark:bg-white/5 dark:text-white/80 dark:ring-white/10 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-slate-500";
+const fact = "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-[#faf8ff] px-3 py-1.5 text-[13px] text-slate-700 ring-1 ring-inset ring-slate-200/80 dark:bg-white/5 dark:text-slate-600 dark:ring-white/10 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-slate-500";
 
 /**
  * One interview as a ticket: the date on a tear-off stub, details as pills, and a single "next step" strip
@@ -165,7 +165,7 @@ function InterviewCard({ interview, overview, onChange, onEdit, onNotice }: { in
       {kind && <div className="flex flex-col gap-3 rounded-2xl bg-brand-50 p-3 sm:flex-row sm:items-center sm:pl-4 dark:bg-[#a594ff]/10">
         <div className="min-w-0 flex-1 text-sm">
           <p className="font-semibold text-slate-900 dark:text-white">Send the {emailLabels[kind]} to {candidate || "the candidate"}</p>
-          <p className="mt-0.5 text-xs leading-5 text-slate-600 dark:text-white/60">{canSend
+          <p className="mt-0.5 text-xs leading-5 text-slate-600 dark:text-slate-500">{canSend
             ? interview.gmail_draft ? "A draft is waiting in your Gmail. Send it there and mark it as sent, or send this version now." : `Sent from your Gmail${kind === "cancel" ? "" : ", with the calendar file attached"}.`
             : canDraft ? "There is no email address for this candidate. Copy the email, send it yourself, then mark it as sent."
               : "Copy the formatted email into Gmail and send it, then mark it as sent."}</p>
@@ -177,21 +177,21 @@ function InterviewCard({ interview, overview, onChange, onEdit, onNotice }: { in
             ? <button type="button" disabled={!!busy} onClick={() => void send()} className={buttonClass({ size: "sm" })}>{busy === "send" ? <Spinner /> : <GmailMark bare />}Send from my Gmail</button>
             : <button type="button" disabled={!!busy} onClick={() => void copy()} className={buttonClass({ size: "sm" })}>{busy === "copy" ? <Spinner /> : <Copy data-button-icon aria-hidden />}Copy formatted email</button>}
           <ActionMenu label="More ways to send, and interview actions" actions={actions} disabled={!!busy}
-            triggerClassName="rounded-full bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:text-slate-900 hover:ring-slate-300 dark:bg-white/10 dark:text-white/80 dark:ring-white/15" />
+            triggerClassName="rounded-full bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:text-slate-900 hover:ring-slate-300 dark:bg-white/10 dark:text-slate-600 dark:ring-white/15" />
         </div>
       </div>}
 
       {waitingDocs && <div className={cn("flex flex-col gap-3 rounded-2xl p-3 sm:flex-row sm:items-center sm:pl-4", overdue ? "bg-red-50 dark:bg-red-400/10" : "bg-amber-50/80 dark:bg-amber-400/10")}>
         <div className="min-w-0 flex-1 text-sm">
           <p className="font-semibold text-slate-900 dark:text-white">{overdue ? "Documents overdue" : `Waiting for documents from ${candidate || "the candidate"}`}</p>
-          <p className="mt-0.5 text-xs leading-5 text-slate-600 dark:text-white/60">{interview.documents.join(", ")}{interview.documents_due_display ? ` · ${overdue ? "were due" : "due"} ${interview.documents_due_display}` : ""}</p>
+          <p className="mt-0.5 text-xs leading-5 text-slate-600 dark:text-slate-500">{interview.documents.join(", ")}{interview.documents_due_display ? ` · ${overdue ? "were due" : "due"} ${interview.documents_due_display}` : ""}</p>
         </div>
         <button type="button" disabled={!!busy} onClick={() => void documents(true)} className={buttonClass({ variant: "secondary", size: "sm", className: "self-start sm:self-auto" })}>{busy === "card" ? <Spinner /> : <Check data-button-icon aria-hidden />}Mark as received</button>
       </div>}
 
       {error && <Alert>{error}</Alert>}
       {preview && <div className="overflow-hidden rounded-xl ring-1 ring-slate-200 dark:ring-white/10">
-        <p className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-white/70"><span className="font-medium">To:</span> {preview.to || "No email on file"} <span className="mx-1.5 text-slate-300">|</span><span className="font-medium">Subject:</span> {preview.subject}</p>
+        <p className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-500"><span className="font-medium">To:</span> {preview.to || "No email on file"} <span className="mx-1.5 text-slate-300">|</span><span className="font-medium">Subject:</span> {preview.subject}</p>
         <iframe title="Email preview" sandbox="" srcDoc={preview.html} className="h-[28rem] w-full bg-white" />
       </div>}
     </div>
@@ -215,20 +215,35 @@ export function InterviewPanel({ applicationId, decision }: { applicationId: num
   const load = useCallback(() => interviewApi.overview(applicationId).then(setOverview, e => setError((e as Error).message)), [applicationId]);
   // Reload when the decision changes, so Shortlist shows the Schedule button straight away.
   useEffect(() => { void load(); }, [load, decision]);
-  // Opened from Pipeline with ?interview=ID: scroll to that interview once it is listed, and ring it briefly.
+  // Opened with ?interview=ID (Pipeline, Interviews tab): scroll to that interview once it is listed, and ring it briefly.
+  // The page above keeps loading (resume, screening, reloads of this list), so the position is checked again for a few
+  // seconds and corrected if the card was pushed away, until the user scrolls themselves. The timers are not tied to
+  // the effect, because a reload of the list would otherwise cancel them.
   const focused = useRef(false);
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach(t => window.clearTimeout(t)), []);
   useEffect(() => {
     if (!overview || focused.current) return;
     const wanted = new URLSearchParams(window.location.search).get("interview");
-    const card = wanted ? document.getElementById(`interview-${wanted}`) : null;
-    if (!card) return;
+    if (!wanted || !document.getElementById(`interview-${wanted}`)) return;
     focused.current = true;
-    const timer = window.setTimeout(() => {
-      card.scrollIntoView({ behavior: "smooth", block: "start" });
-      card.classList.add("ring-2", "ring-[#9b85f5]");
-      window.setTimeout(() => card.classList.remove("ring-2", "ring-[#9b85f5]"), 2400);
-    }, 350);
-    return () => window.clearTimeout(timer);
+    let stopped = false;
+    const stop = () => { stopped = true; };
+    for (const type of ["wheel", "touchstart", "keydown"]) window.addEventListener(type, stop, { once: true, passive: true });
+    const card = () => document.getElementById(`interview-${wanted}`);
+    const align = () => {
+      const el = card();
+      // scroll-mt-24 leaves 96px for the sticky header; leave it alone if it is already about there.
+      if (stopped || !el || Math.abs(el.getBoundingClientRect().top - 96) < 48) return;
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    timers.current.push(window.setTimeout(() => {
+      align();
+      const el = card();
+      el?.classList.add("ring-2", "ring-[#9b85f5]");
+      timers.current.push(window.setTimeout(() => card()?.classList.remove("ring-2", "ring-[#9b85f5]"), 2600));
+    }, 300));
+    for (const at of [1200, 2400, 4000]) timers.current.push(window.setTimeout(align, at));
   }, [overview]);
 
   if (error) return <Alert>{error}</Alert>;

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { CalendarClock, CalendarPlus, Check, Copy, MapPin, Video } from "lucide-react";
-import { Alert, Skeleton, Spinner } from "@/components/ui/feedback";
+import { Alert, Badge, Skeleton, Spinner, type BadgeTone } from "@/components/ui/feedback";
 import { useConfirm } from "@/components/ui/dialog";
 import { useCenterNotice, type CenterMessage } from "@/components/ui/center-notice";
 import { FormMark, SheetMark } from "@/components/ui/form-mark";
@@ -53,6 +53,8 @@ function stubFor(local: string, top?: string, bottom?: string): [string, string,
   return [top ?? MONTHS[m - 1].toUpperCase(), String(d), bottom ?? (local.length > 10 ? local.slice(11, 16) : String(y))];
 }
 const reviewHref = (row: Row) => `/staff/resumes?vacancy_id=${row.vacancy_id}&application_id=${row.application_id}`;
+/** The candidate's review page, scrolled to this interview's card (highlighted there). */
+const interviewHref = (row: Row) => `${reviewHref(row)}&interview=${row.id}`;
 const isMeet = (link: string) => /^https:\/\/meet\.google\.com\//i.test(link);
 const nameOf = (row: Row) => row.candidate.name || `Application ${row.application_id}`;
 
@@ -99,10 +101,10 @@ function tasksFor(rows: Row[]): Task[] {
   return tasks.sort((a, b) => a.rank - b.rank || a.row.starts_at.localeCompare(b.row.starts_at));
 }
 
-const taskTone: Record<Tone, { stub: string; tag: string }> = {
-  brand: { stub: "from-[#7b5cf0] to-[#4c2fb8]", tag: "bg-brand-50 text-brand-700 dark:bg-[#a594ff]/15 dark:text-[#cfc6ff]" },
-  amber: { stub: "from-[#f3a63b] to-[#c46c06]", tag: "bg-amber-50 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300" },
-  red: { stub: "from-[#ec6b5f] to-[#b3261e]", tag: "bg-red-50 text-red-700 dark:bg-red-400/15 dark:text-red-300" },
+const taskTone: Record<Tone, { stub: string; badge: BadgeTone }> = {
+  brand: { stub: "from-[#7b5cf0] to-[#4c2fb8]", badge: "brand" },
+  amber: { stub: "from-[#f3a63b] to-[#c46c06]", badge: "warning" },
+  red: { stub: "from-[#ec6b5f] to-[#b3261e]", badge: "danger" },
 };
 const SHOWN = 6;
 
@@ -179,8 +181,8 @@ function TaskCard({ task, google, onDone, onNotice, onBooked }: { task: Task; go
       <span className="text-[11px] font-semibold tabular-nums text-white/90">{bottom}</span>
     </div>
     <div className="flex min-w-0 flex-col p-3.5 pl-4">
-      <span className={cn("self-start rounded-full px-2.5 py-0.5 text-xs font-semibold", taskTone[task.tone].tag)}>{task.title}</span>
-      <Link href={reviewHref(row)} className="mt-1.5 truncate text-[15px] font-semibold text-slate-900 hover:underline dark:text-white">{nameOf(row)}</Link>
+      <Badge tone={taskTone[task.tone].badge} className="self-start whitespace-normal">{task.title}</Badge>
+      <Link href={interviewHref(row)} className="mt-1.5 truncate text-[15px] font-semibold text-slate-900 hover:underline dark:text-white">{nameOf(row)}</Link>
       <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-slate-500">{task.detail}</p>
       <p className="sr-only">{shortWhen(row.starts_local)}</p>
       <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
@@ -195,7 +197,7 @@ function TaskCard({ task, google, onDone, onNotice, onBooked }: { task: Task; go
         {task.kind === "soon" && <>
           {row.mode === "online" && row.meeting_link
             ? <a href={row.meeting_link} target="_blank" rel="noreferrer" className={buttonClass({ variant: "secondary", size: "sm" })}>{isMeet(row.meeting_link) ? <><GoogleMeetMark />Join Meet</> : <><Video data-button-icon aria-hidden />Join meeting</>}</a>
-            : row.location && <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-slate-600 dark:text-white/70"><MapPin aria-hidden className="size-3.5 shrink-0" /><span className="truncate">{row.location}</span></span>}
+            : row.location && <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-slate-600 dark:text-slate-500"><MapPin aria-hidden className="size-3.5 shrink-0" /><span className="truncate">{row.location}</span></span>}
           {docsOpen ? <DocumentsButton row={row} onDone={onDone} /> : <Link href={reviewHref(row)} className={buttonClass({ variant: "ghost", size: "sm" })}>Open review</Link>}
         </>}
       </div>
@@ -260,7 +262,7 @@ function Progress({ row }: { row: Row }) {
     // Feedback and the decision are only waited on once the interview is over.
     const now = i === current && (i < 3 || held);
     return <li key={step.label} title={step.title} className="flex min-w-0 flex-1 items-center last:flex-none">
-      <span className={cn("flex shrink-0 items-center gap-1.5 text-[11.5px] font-semibold", step.done ? "text-emerald-700 dark:text-emerald-300" : now ? "text-brand-700 dark:text-[#cfc6ff]" : "text-slate-400 dark:text-white/35")}>
+      <span className={cn("flex shrink-0 items-center gap-1.5 text-[11.5px] font-semibold", step.done ? "text-emerald-700 dark:text-emerald-300" : now ? "text-brand-700 dark:text-[#cfc6ff]" : "text-slate-400 dark:text-slate-400")}>
         <span aria-hidden className={cn("grid size-[18px] place-items-center rounded-full text-[10px]", step.done ? "bg-emerald-600 text-white" : now ? "bg-brand-600 text-white ring-4 ring-brand-100 dark:bg-[#a594ff] dark:text-[#1c1b21] dark:ring-[#a594ff]/20" : "bg-slate-100 text-slate-400 dark:bg-white/10")}>
           {step.done ? <Check className="size-2.5" strokeWidth={3.5} /> : i + 1}</span>
         <span className="hidden sm:inline">{step.label}</span><span className="sr-only">{step.done ? " done" : now ? " current" : ""}</span>
@@ -281,7 +283,7 @@ function GoogleAccount({ google, onChange }: { google: GoogleStatus; onChange: (
   }
   return <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/50 px-4 py-3 text-sm ring-1 ring-inset ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">
     <GoogleMark className="size-[18px]" />
-    <span className="min-w-0 flex-1 text-slate-600 dark:text-white/70">Google connected as <span className="font-medium text-slate-900 dark:text-white">{google.email}</span>. Interview emails are sent from your Gmail.</span>
+    <span className="min-w-0 flex-1 text-slate-600 dark:text-slate-500">Google connected as <span className="font-medium text-slate-900 dark:text-white">{google.email}</span>. Interview emails are sent from your Gmail.</span>
     {error && <span role="alert" className="text-xs text-red-700">{error}</span>}
     <button type="button" disabled={busy} onClick={() => void disconnect()} className={buttonClass({ variant: "ghost", size: "sm" })}>{busy && <Spinner />}Disconnect</button>
   </div>;
@@ -294,7 +296,7 @@ const lists = [
 ] as const;
 
 function Heading({ children, count }: { children: ReactNode; count?: number }) {
-  return <p className="mb-2.5 flex items-center gap-2 px-0.5 text-xs font-semibold text-slate-500 dark:text-white/55">{children}{count !== undefined && <span className="rounded-full bg-slate-100 px-1.5 tabular-nums dark:bg-white/10">{count}</span>}</p>;
+  return <p className="mb-2.5 flex items-center gap-2 px-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">{children}{count !== undefined && <span className="rounded-full bg-slate-100 px-1.5 tabular-nums dark:bg-label-neutral">{count}</span>}</p>;
 }
 
 /** The Interviews tab: what needs doing now on top, then every interview with its progress. */
@@ -307,10 +309,22 @@ export function InterviewsBoard() {
   const [list, setList] = useState<(typeof lists)[number]["key"]>("upcoming");
   const [allTasks, setAllTasks] = useState(false);
 
-  const load = useCallback(() => request<Listing>("/staff/interviews").then(setData, e => setError((e as Error).message)), []);
-  useEffect(() => { void load(); }, [load]);
-  // Opened with ?interview=ID (from Home): scroll to that interview's task, else its row, and ring it briefly.
+  // Opened with ?interview=ID (Home, notifications, the prep and feedback pages): show that interview's task, else open
+  // the list it is in (Upcoming, Held or Cancelled), then scroll to it and ring it briefly.
   const wanted = params.get("interview");
+  const picked = useRef(false);
+  const load = useCallback(() => request<Listing>("/staff/interviews").then(next => {
+    setData(next);
+    if (!wanted || picked.current) return;
+    picked.current = true;
+    const id = Number(wanted);
+    const at = tasksFor(next.items).findIndex(task => task.row.id === id);
+    if (at >= SHOWN) setAllTasks(true);
+    const row = at < 0 ? next.items.find(r => r.id === id) : undefined;
+    const home = row && lists.find(l => l.match(row));
+    if (home) setList(home.key);
+  }, e => setError((e as Error).message)), [wanted]);
+  useEffect(() => { void load(); }, [load]);
   const focused = useRef(false);
   useEffect(() => {
     if (!data || !wanted || focused.current) return;
@@ -319,9 +333,8 @@ export function InterviewsBoard() {
     focused.current = true;
     target.scrollIntoView({ behavior: "smooth", block: "center" });
     target.classList.add("ring-2", "ring-[#9b85f5]");
-    const timer = window.setTimeout(() => target.classList.remove("ring-2", "ring-[#9b85f5]"), 2400);
-    return () => window.clearTimeout(timer);
-  }, [data, wanted]);
+    window.setTimeout(() => target.classList.remove("ring-2", "ring-[#9b85f5]"), 2400);
+  }, [data, wanted, list, allTasks]);
 
   const tasks = useMemo(() => data ? tasksFor(data.items) : [], [data]);
   const counts = useMemo(() => Object.fromEntries(lists.map(l => [l.key, data ? data.items.filter(l.match).length : 0])), [data]);
@@ -365,8 +378,8 @@ export function InterviewsBoard() {
           <div>
             <div role="tablist" aria-label="Interview list" className="mb-1 flex flex-wrap gap-1.5">
               {lists.map(l => <button key={l.key} type="button" role="tab" aria-selected={list === l.key} onClick={() => setList(l.key)}
-                className={cn("inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition", list === l.key ? "bg-[#1c171d] text-white dark:bg-white dark:text-[#1c171d]" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-white")}>
-                {l.label}<span className={cn("min-w-5 rounded-full px-1.5 text-xs tabular-nums", list === l.key ? "bg-white/20 dark:bg-black/10" : "bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-white/60")}>{counts[l.key]}</span>
+                className={cn("inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition", list === l.key ? "bg-[#1c171d] text-white dark:bg-white dark:text-[#1c171d]" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-500 dark:hover:bg-white/10 dark:hover:text-white")}>
+                {l.label}<span className={cn("min-w-5 rounded-full px-1.5 text-xs tabular-nums", list === l.key ? "bg-white/20 dark:bg-label-brand" : "bg-slate-100 text-slate-500 dark:bg-label-neutral dark:text-slate-500")}>{counts[l.key]}</span>
               </button>)}
             </div>
             {rows.length === 0 ? <p className="px-1 py-8 text-center text-sm text-slate-500">No {lists.find(l => l.key === list)!.label.toLowerCase()} interviews.</p>
@@ -374,18 +387,18 @@ export function InterviewsBoard() {
                   const label = dayLabel(group.day, today);
                   return <section key={group.day} aria-label={`${label ? `${label}, ` : ""}${shortWhen(group.day + "T00:00", false)}`}>
                     <h3 className="mt-4 mb-1 flex items-center gap-2.5 text-[13px] font-semibold text-slate-900 after:h-px after:flex-1 after:bg-slate-200/80 dark:text-white dark:after:bg-white/[0.08]">
-                      {label}<span className="font-normal text-slate-500 dark:text-white/50">{shortWhen(group.day + "T00:00", false)}</span></h3>
+                      {label}<span className="font-normal text-slate-500 dark:text-slate-400">{shortWhen(group.day + "T00:00", false)}</span></h3>
                     <ul>{group.rows.map(row => {
                       const live = row.status === "scheduled" && row.state !== "held";
                       return <li key={row.id} data-interview={row.id} className="grid scroll-mt-24 items-center gap-x-6 gap-y-3 rounded-2xl px-2 py-3 transition hover:bg-slate-50/70 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_auto] dark:hover:bg-white/[0.03]">
                         <div className="flex min-w-0 items-center gap-4">
                           <div className={cn("w-24 shrink-0 border-l-[3px] pl-3", live ? "border-brand-400 dark:border-[#a594ff]" : "border-slate-300 dark:border-white/20")}>
                             <p className="text-[15px] font-semibold tabular-nums whitespace-nowrap text-slate-900 dark:text-white">{timeOf(row.starts_local)}</p>
-                            <p className="text-xs whitespace-nowrap text-slate-500 dark:text-white/50">{row.duration_minutes} min · {row.mode === "online" ? "Online" : "In person"}</p>
+                            <p className="text-xs whitespace-nowrap text-slate-500 dark:text-slate-400">{row.duration_minutes} min · {row.mode === "online" ? "Online" : "In person"}</p>
                           </div>
                           <div className="min-w-0">
-                            <Link href={reviewHref(row)} className="block truncate text-[15px] font-semibold text-slate-900 hover:underline dark:text-white">{nameOf(row)}</Link>
-                            <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-white/55">{[row.round_name, row.vacancy.title, row.interviewers.map(p => p.name).join(", "), row.mode === "in_person" ? row.location : ""].filter(Boolean).join(" · ")}</p>
+                            <Link href={interviewHref(row)} className="block truncate text-[15px] font-semibold text-slate-900 hover:underline dark:text-white">{nameOf(row)}</Link>
+                            <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{[row.round_name, row.vacancy.title, row.interviewers.map(p => p.name).join(", "), row.mode === "in_person" ? row.location : ""].filter(Boolean).join(" · ")}</p>
                           </div>
                         </div>
                         {row.status === "cancelled"
@@ -394,7 +407,7 @@ export function InterviewsBoard() {
                         <div className="flex gap-1.5 justify-self-start md:justify-self-end">
                           {row.status === "scheduled" && <Link href={`/staff/interviews/${row.id}/prep`} className={buttonClass({ variant: "lavender", size: "sm" })}><SheetMark />Prep sheet</Link>}
                           {row.status === "scheduled" && <Link href={`/staff/interviews/${row.id}/feedback`} className={buttonClass({ variant: "lavender", size: "sm" })}><FormMark />{row.state === "held" ? "Feedback & decision" : "Feedback"}</Link>}
-                          <Link href={reviewHref(row)} className={buttonClass({ variant: "secondary", size: "sm" })}>Open</Link>
+                          <Link href={interviewHref(row)} className={buttonClass({ variant: "secondary", size: "sm" })}>Open</Link>
                         </div>
                       </li>;
                     })}</ul>

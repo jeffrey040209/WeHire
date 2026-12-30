@@ -9,9 +9,11 @@ import { useCenterNotice } from "@/components/ui/center-notice";
 import { buttonClass, cn, inputClass } from "@/components/ui/styles";
 import { muted } from "@/components/candidate-profile";
 import { InterviewDialog } from "@/components/interview-dialog";
+import { OfferDialog, useRoleFilled } from "@/components/offer-dialog";
 import { PipelineBoard } from "@/components/pipeline-board";
 import { feedbackApi } from "@/lib/interview-feedback";
 import { interviewApi, type Interview, type InterviewInput, type InterviewOverview } from "@/lib/interviews";
+import { offerApi } from "@/lib/offers";
 import { OUTCOME_FOR, pipelineApi, type Board, type Outcome, type PipelineCard, type Stage } from "@/lib/pipeline";
 import { setSearchParams } from "@/lib/url-state";
 
@@ -59,6 +61,8 @@ export function PipelineView() {
   const [confirm, confirmDialog] = useConfirm();
   const [stopping, setStopping] = useState<Stopping | null>(null);
   const [notify, noticeWindow] = useCenterNotice();
+  const [offering, setOffering] = useState<PipelineCard | null>(null);
+  const [askFilled, filledDialog] = useRoleFilled(setError);
 
   const load = useCallback(() => pipelineApi.board(vacancy || undefined).then(data => { setBoard(data); setError(""); },
     e => setError(e instanceof Error ? e.message : "The pipeline could not be loaded.")), [vacancy]);
@@ -82,6 +86,7 @@ export function PipelineView() {
       return;
     }
     if (to === "offer") { await offer(card); return; }
+    if (to === "hired") { await accept(card); return; }
     const outcome = OUTCOME_FOR[to];
     if (!outcome) return;
     // Holding or rejecting someone with an interview still booked: offer to cancel it too.
@@ -125,8 +130,26 @@ export function PipelineView() {
     setBoard(b => b && { ...b, items: b.items.map(c => c.application_id === card.application_id ? { ...c, stage: "offer", next_step: "offer" } : c) });
     try {
       await feedbackApi.decide(card.interview_id, "offer", "");
-      notify({ title: `Offer decided for ${card.name}`, text: `For ${card.vacancy}.` });
+      setOffering(card); // prepare the offer straight away; closing it keeps the card in Offer as "Offer to prepare"
     } catch (e) { setError(e instanceof Error ? e.message : "The decision could not be saved."); }
+    finally { setBusy(null); void load(); }
+  }
+
+  /** Hired: the candidate accepted the sent offer. Then offer to close the vacancy's intake. */
+  async function accept(card: PipelineCard) {
+    if (!card.offer) return;
+    const ok = await confirm({ title: `Mark ${card.name} as hired?`, confirmLabel: "Offer accepted",
+      message: `This records that ${card.name} accepted the offer for ${card.vacancy}, under your name. The candidate is not notified.` });
+    if (!ok) return;
+    setBusy(card.application_id);
+    setBoard(b => b && { ...b, items: b.items.map(c => c.application_id === card.application_id ? { ...c, stage: "hired" } : c) });
+    try {
+      await offerApi.respond(card.offer.id, "accepted");
+      setBusy(null);
+      void load();
+      const done = await askFilled(card.vacancy_id, card.vacancy);
+      notify({ title: `${card.name} hired`, text: `For ${card.vacancy}.${done === "close" ? " Intake closed." : done === "archive" ? " Vacancy archived." : ""}` });
+    } catch (e) { setError(e instanceof Error ? e.message : "The answer could not be saved."); }
     finally { setBusy(null); void load(); }
   }
 
@@ -169,7 +192,7 @@ export function PipelineView() {
       {board === null ? <div className="grid grid-cols-5 gap-3">{[0, 1, 2, 3, 4].map(i => <Skeleton key={i} className="h-[34rem] rounded-[1.4rem]" />)}</div>
         : board.vacancies.length === 0 ? <p className={cn("rounded-[1.4rem] bg-white px-6 py-14 text-center text-sm ring-1 ring-slate-200/70 dark:bg-[#18161d] dark:ring-white/10", muted)}>
           The pipeline shows applications for the live vacancies you are assigned to. You are not assigned to any yet.</p>
-        : <PipelineBoard items={shown} busy={busy} onMove={(card, to) => void move(card, to)} />}
+        : <PipelineBoard items={shown} busy={busy} onMove={(card, to) => void move(card, to)} onOffer={setOffering} />}
     </div>
     {board?.limited && <p className={cn("mt-3 text-xs", muted)}>Showing the newest 500 applications. Choose a vacancy to see all of its applications.</p>}
 
@@ -177,7 +200,10 @@ export function PipelineView() {
       busy={saving} error={saveError} onClose={() => setScheduling(null)} onSave={input => void schedule(input)} />}
     <StopDialog key={stopping?.card.application_id ?? 0} stopping={stopping} onClose={() => setStopping(null)}
       onConfirm={cancel => { const s = stopping; setStopping(null); if (s) void record(s.card, s.to, s.outcome, cancel ? s.upcoming : []); }} />
+    {offering && <OfferDialog key={offering.application_id} applicationId={offering.application_id}
+      onClose={() => { setOffering(null); void load(); }} onChange={() => void load()} />}
     {confirmDialog}
+    {filledDialog}
     {noticeWindow}
   </div>;
 }

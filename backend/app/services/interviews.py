@@ -118,16 +118,40 @@ def google_status(db, auth):
         "gmail": google.GMAIL_SCOPE in scopes, "calendar": google.CALENDAR_SCOPE in scopes}
 
 
+def _document_key(name):
+    return " ".join(str(name).split()).casefold()
+
+
+def received_documents(rows):
+    """Documents the candidate already sent for an earlier round (that round's documents were marked received),
+    in the order first asked for. A cancelled round still counts: the documents arrived."""
+    seen, out = set(), []
+    for row in rows:
+        if row.documents_received_at is None:
+            continue
+        for name in row.documents or []:
+            if _document_key(name) not in seen:
+                seen.add(_document_key(name))
+                out.append(name)
+    return out
+
+
 def overview(db, auth, app_id):
     application, vacancy = _scope(db, auth, app_id)
     name, email, phone = store.candidate(db, application)
     decision = store.latest_decision(db, app_id)
     now = _now()
-    return {"items": [view(db, row, auth, now) for row in store.for_application(db, app_id)],
+    rows = store.for_application(db, app_id)
+    # A new round only asks for the documents not received in an earlier round.
+    received = received_documents(rows)
+    have = {_document_key(doc) for doc in received}
+    defaults = mail.defaults()
+    defaults = {**defaults, "documents": [doc for doc in defaults["documents"] if _document_key(doc) not in have]}
+    return {"items": [view(db, row, auth, now) for row in rows],
         "decision": decision, "can_schedule": decision == "shortlist" and vacancy.status != "archived",
         "candidate": {"name": name, "email": email, "phone": phone}, "role": vacancy.title,
-        "defaults": mail.defaults(), "staff": staff_options(db, vacancy.id), "signature": signature_for(db, auth.user),
-        "google": google_status(db, auth)}
+        "defaults": defaults, "received_documents": received, "staff": staff_options(db, vacancy.id),
+        "signature": signature_for(db, auth.user), "google": google_status(db, auth)}
 
 
 def _google(db, auth, scope):

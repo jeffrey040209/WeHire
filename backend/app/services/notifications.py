@@ -103,7 +103,7 @@ def _names(db, user_ids):
 
 def _feedback(db, user_id, since, limit):
     base = (select(InterviewFeedback.id, InterviewFeedback.interviewer_name, InterviewFeedback.submitted_at,
-                   Interview.round_name, Application.id.label("application_id"), Application.vacancy_id, Vacancy.title, *_person())
+                   Interview.id.label("interview_id"), Interview.round_name, Application.id.label("application_id"), Application.vacancy_id, Vacancy.title, *_person())
             .join(Interview, Interview.id == InterviewFeedback.interview_id)
             .join(Application, Application.id == Interview.application_id)
             .join(Vacancy, Vacancy.id == Application.vacancy_id).outerjoin(User, User.id == Application.candidate_user_id)
@@ -111,7 +111,7 @@ def _feedback(db, user_id, since, limit):
                    (InterviewFeedback.user_id.is_(None)) | (InterviewFeedback.user_id != user_id)))
     unread = db.scalar(select(func.count()).select_from(base.where(InterviewFeedback.submitted_at > since).subquery()))
     rows = db.execute(base.order_by(InterviewFeedback.submitted_at.desc()).limit(limit)).all()
-    return unread, [{"kind": "feedback", "key": f"feedback:{row.id}", "application_id": row.application_id,
+    return unread, [{"kind": "feedback", "key": f"feedback:{row.id}", "application_id": row.application_id, "interview_id": row.interview_id,
                      "vacancy_id": row.vacancy_id, "vacancy_title": row.title,
                      "candidate": _candidate(row.first_name, row.last_name, row.email, row.external_name),
                      "text": f"{row.interviewer_name} submitted feedback for the {row.round_name} interview",
@@ -136,7 +136,7 @@ def _interviews(db, user_id, since, limit):
         if row.created_by_id != user_id and email not in panel:
             continue
         at = max(aware(row.starts_at) - REMINDER, aware(row.created_at))
-        items.append({"kind": "interview", "key": f"interview:{row.id}", "application_id": row.application_id,
+        items.append({"kind": "interview", "key": f"interview:{row.id}", "application_id": row.application_id, "interview_id": row.id,
                       "vacancy_id": row.vacancy_id, "vacancy_title": row.title, "starts_at": aware(row.starts_at).isoformat(),
                       "candidate": _candidate(row.first_name, row.last_name, row.email, row.external_name),
                       "text": f"{row.round_name} interview for {row.title}", "created_at": at.isoformat(), "new": at > since})

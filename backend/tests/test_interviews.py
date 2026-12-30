@@ -13,6 +13,8 @@ from pydantic import SecretStr, ValidationError
 from app.core.config import Settings
 from app.schemas.interview import InterviewInput
 from app.services import google_workspace as google, interview_email as mail, interviews
+from test_auth import harness  # noqa: F401
+from test_interview_feedback import interview, signed_in
 
 START = datetime(2026, 5, 18, 8, 0, tzinfo=UTC)  # 04:00 PM in Kuala Lumpur
 
@@ -308,3 +310,26 @@ def test_interview_form_errors_say_what_to_fix():
     finally:
         app.dependency_overrides.clear()
     assert response.status_code == 422 and response.json() == {"detail": "Use an https:// meeting link"}
+
+
+def test_documents_received_once_count_for_later_rounds():
+    sent = SimpleNamespace(documents=["Photocopy of Identity Card (IC) or Passport", "Portfolio"], documents_received_at=datetime.now(UTC))
+    waiting = SimpleNamespace(documents=["Offer references"], documents_received_at=None)
+    again = SimpleNamespace(documents=["  photocopy of identity card (ic)   or passport "], documents_received_at=datetime.now(UTC))
+    assert interviews.received_documents([sent, waiting, again]) == ["Photocopy of Identity Card (IC) or Passport", "Portfolio"]
+
+
+def test_the_next_round_only_asks_for_documents_not_received_yet(harness):
+    h = harness
+    signed_in(h)
+    app_id = h.applications["bob"].id
+    first = interview(h, round_name="First interview")
+    first.documents = [mail.DEFAULT_DOCUMENTS[0]]
+    h.db.commit()
+    url = f"/staff/applications/{app_id}/interviews"
+    assert h.client.get(url).json()["defaults"]["documents"] == mail.DEFAULT_DOCUMENTS  # asked for, not received yet
+    first.documents_received_at = datetime.now(UTC)
+    h.db.commit()
+    data = h.client.get(url).json()
+    assert data["defaults"]["documents"] == mail.DEFAULT_DOCUMENTS[1:]
+    assert data["received_documents"] == [mail.DEFAULT_DOCUMENTS[0]]

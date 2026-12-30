@@ -68,9 +68,9 @@
   --color-accent-glow: rgb(124 58 237 / 0.45);
 
   /* Solid Tint pairs each badge fill with text and a matching dot. */
-  --color-badge-neutral: #eeeaf1;
+  --color-badge-neutral: #e2dde9;
   --color-badge-neutral-ink: #211a26;
-  --color-badge-brand: #ece2fd;
+  --color-badge-brand: #dbcbfb;
   --color-badge-brand-ink: #30184f;
   --color-badge-success: #d6f3e7;
   --color-badge-success-ink: #0c3024;
@@ -78,7 +78,7 @@
   --color-badge-warning-ink: #3e2406;
   --color-badge-danger: #ffe1e7;
   --color-badge-danger-ink: #4e1324;
-  --color-badge-info: #dcefff;
+  --color-badge-info: #cbe4fb;
   --color-badge-info-ink: #102d47;
 
   /* Quiet dark fills shared with counters and other supporting UI. */

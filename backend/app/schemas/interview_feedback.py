@@ -53,6 +53,11 @@ class LinkTarget(Input):
     interviewer: InterviewerKey
 
 
+class LinkSettings(Input):
+    """How many days a new personal feedback link works (admins only)."""
+    days: int = Field(ge=1, le=90, strict=True)
+
+
 class DecisionChoice(Input):
     """What happens after the round, with an optional reason staff can read later."""
     decision: Decision

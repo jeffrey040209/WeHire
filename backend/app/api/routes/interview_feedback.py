@@ -5,10 +5,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request
 from sqlalchemy.orm import Session
 
-from app.core.permissions import require_staff
+from app.core.permissions import require_admin, require_admin_mutation, require_staff
 from app.core.security import AuthContext, require_csrf
 from app.db.session import get_db_session
-from app.schemas.interview_feedback import DecisionChoice, FeedbackEdit, FormChoice, LinkTarget, StaffFeedbackEdit
+from app.schemas.interview_feedback import DecisionChoice, FeedbackEdit, FormChoice, LinkSettings, LinkTarget, StaffFeedbackEdit
 from app.services import interview_feedback as service
 from app.services.interviews import InterviewError
 
@@ -82,3 +82,15 @@ def public_view(x_feedback_link: LinkToken, db: Session = Depends(get_db_session
 @router.put("/interview-feedback")
 def public_save(payload: FeedbackEdit, x_feedback_link: LinkToken, db: Session = Depends(get_db_session)):
     return call(service.public_save, db, x_feedback_link, payload)
+
+
+@router.get("/admin/feedback-links", dependencies=[Depends(require_admin)])
+def link_settings(db: Session = Depends(get_db_session)):
+    """How long new personal feedback links work, set by admins for the whole company."""
+    return service.link_settings_view(db)
+
+
+@router.put("/admin/feedback-links")
+def save_link_settings(payload: LinkSettings, auth: AuthContext = Depends(require_admin_mutation),
+                       db: Session = Depends(get_db_session)):
+    return call(service.save_link_settings, db, auth, payload.days)

@@ -1,423 +1,414 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { feedback, interview, makeKit, monument, offer, scoring, screening, vacancy, type Station } from "@/components/landing/stations";
+import { PLACE, STOPS } from "@/components/landing/stops";
+import { beamTexture, groundTexture, Painter, roadTextures, scanTexture } from "@/components/landing/textures";
 
 /*
- * The landing page's 3D world. Every applicant is a small resume card; scrolling moves the same
- * cards from one formation to the next (pool → screening → scores → shortlist → pipeline → hired),
- * while one peach card — the person who is hired — is followed the whole way.
+ * The landing page's world: a glowing road with a station for each stage of a hire. Scrolling (or the arrow keys)
+ * drives the camera along the road from station to station, then up to an overview of the whole road.
+ * Applicants flow along the road as points of light and leave it at each stage, until one reaches the end.
  */
 
-export const SCENE_COUNT = 6;
-const CARDS = 160;
-const SCORE_COUNTS = [26, 43, 46, 30, 15];
-export const LANES = [
-  { name: "Applied", count: 112 },
-  { name: "Screened", count: 36 },
-  { name: "Interview", count: 9 },
-  { name: "Offer", count: 2 },
-  { name: "Hired", count: 1 },
-];
-export const LABELS = [
-  ...SCORE_COUNTS.map((count, index) => ({ scene: 2, title: `Score ${index + 1}`, detail: `${count}` })),
-  ...LANES.map(lane => ({ scene: 4, title: lane.name, detail: `${lane.count}` })),
-];
+/** Stops with a station on the road (all but the overview). */
+const STATIONS = 7;
+/** A label floats above every station: the start, then one per stage. */
+export const MILESTONES = STOPS.slice(0, STATIONS);
 
-const REAR: [number, number][] = [[12.5, 9], [16.1, 9], [19.5, 18.15], [22.9, 9], [26.5, 9], [21.3, 23], [17.7, 23]];
-const FRONT: [number, number][] = [[5.5, 9], [9.1, 9], [12.5, 18.15], [15.9, 9], [19.5, 9], [14.3, 23], [10.7, 23]];
-
-const UP = new THREE.Vector3(0, 1, 0);
-const ORIGIN = new THREE.Vector3();
-const FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
-
-function random(seed: number) {
-  return () => {
-    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+const ROAD: [number, number][] = [[0, 10], [0, 2], [-3, -6], [1, -14], [7, -21], [6, -30], [0, -36], [-6, -44], [-4, -53], [2, -60], [6, -68], [4, -78]];
+const AT = [0.07, 0.2, 0.33, 0.46, 0.59, 0.72, 0.85];
+/** Which side of the road each station stands on (1 = right, travelling forward). */
+const SIDE = [0, -1, 1, -1, 1, -1, 1];
+/** Applicants leave the road at these stops: most at screening, fewer at each stage after. */
+const LEAVE = [[2, 34], [3, 18], [4, 10], [5, 5], [6, 2]] as const;
+const PULSES = 70;
 
 const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value));
 const ease = (t: number) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-/** How present scene k is at scroll position p: 1 on the scene, 0 half a scene away. */
-export const presence = (p: number, k: number) => clamp(1 - Math.abs(p - k) * 2.2);
+const damp = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt));
+export const presence = (p: number, k: number) => clamp(1 - Math.abs(p - k) * 1.6);
+const UP = new THREE.Vector3(0, 1, 0);
 
-type Card = { r: number[]; score: number; rank: number; inScore: number; lane: number; inLane: number; cell: number; stagger: number };
-type Pose = { p: THREE.Vector3; q: THREE.Quaternion; s: number; c: THREE.Color };
-const pose = (): Pose => ({ p: new THREE.Vector3(), q: new THREE.Quaternion(), s: 1, c: new THREE.Color() });
+export type LandingScene = { dispose: () => void };
+type Options = {
+  progress: () => number; still: boolean; labels: HTMLElement[];
+  /** A station was clicked. */
+  onSelect: (stop: number) => void;
+  /** The camera arrived at a stop (its copy can show), or left it (null). */
+  onStop: (stop: number | null) => void;
+};
 
-/** Who each card is: its score, its place in the ranking, its pipeline lane and its grid cell. */
-function cast(): Card[] {
-  const rand = random(20261230);
-  const cards: Card[] = Array.from({ length: CARDS }, () => ({ r: [rand(), rand(), rand(), rand()], score: 1, rank: 0, inScore: 0, lane: 0, inLane: 0, cell: 0, stagger: rand() }));
-  // Scores: the hired card (index 0) is a 5, the rest follow the distribution.
-  const pool = cards.slice(1).map((_, index) => index + 1).sort(() => rand() - 0.5);
-  let cursor = 0;
-  [...SCORE_COUNTS].reverse().forEach((count, offset) => {
-    const score = 5 - offset;
-    for (let n = 0; n < count - (score === 5 ? 1 : 0); n++) cards[pool[cursor++]].score = score;
-  });
-  cards[0].score = 5;
-  const ranked = cards.map((_, index) => index).sort((a, b) => a === 0 ? -1 : b === 0 ? 1 : cards[b].score - cards[a].score || cards[a].r[3] - cards[b].r[3]);
-  const seen = [0, 0, 0, 0, 0, 0];
-  ranked.forEach((index, rank) => { cards[index].rank = rank; cards[index].inScore = seen[cards[index].score]++; });
-  // Lanes by rank: 1 hired, 2 offers, 9 interviewing, 36 screened, everyone else applied.
-  const bounds = [1, 3, 12, 48];
-  const laneSeen = [0, 0, 0, 0, 0];
-  ranked.forEach((index, rank) => {
-    const step = bounds.findIndex(bound => rank < bound);
-    const lane = step === -1 ? 0 : 4 - step;
-    cards[index].lane = lane; cards[index].inLane = laneSeen[lane]++;
-  });
-  const cells = cards.map((_, index) => index).sort(() => rand() - 0.5);
-  cells.forEach((index, cell) => { cards[index].cell = cell; });
-  return cards;
-}
-
-/** A resume face: photo, name bar and lines of text, tinted per card by its instance colour. */
-function resumeTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 192; canvas.height = 256;
-  const g = canvas.getContext("2d")!;
-  g.fillStyle = "#ffffff"; g.fillRect(0, 0, 192, 256);
-  g.fillStyle = "#cfc6e8";
-  g.beginPath(); g.arc(40, 42, 18, 0, Math.PI * 2); g.fill();
-  g.fillStyle = "#b5a9dc"; g.fillRect(68, 30, 92, 11); g.fillRect(68, 48, 58, 7);
-  g.fillStyle = "#ddd6f0";
-  [[84, 140], [100, 124], [116, 150], [140, 110], [156, 146], [172, 132], [196, 120], [212, 150], [228, 96]].forEach(([y, w]) => g.fillRect(22, y, w, 6));
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
-}
-
-function chevron(points: [number, number][]) {
-  const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2((x - 16) * 0.2, (16 - y) * 0.2)));
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.55, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.07, bevelSegments: 5, curveSegments: 4 });
-  geometry.translate(0, 0, -0.275);
+/** A flat ribbon following the road, `width` wide, with texture repeating every `stretch` world units along it. */
+function ribbon(curve: THREE.Curve<THREE.Vector3>, width: number, y: number, stretch: number, across = false) {
+  const samples = 700, length = curve.getLength();
+  const positions: number[] = [], uvs: number[] = [], index: number[] = [];
+  const point = new THREE.Vector3(), tangent = new THREE.Vector3(), side = new THREE.Vector3();
+  for (let i = 0; i < samples; i++) {
+    const u = i / (samples - 1);
+    curve.getPointAt(u, point);
+    curve.getTangentAt(u, tangent);
+    side.crossVectors(tangent, UP).normalize().multiplyScalar(width / 2);
+    positions.push(point.x - side.x, y, point.z - side.z, point.x + side.x, y, point.z + side.z);
+    const v = (u * length) / stretch;
+    if (across) uvs.push(v, 0, v, 1); else uvs.push(0, v, 1, v);
+    if (i < samples - 1) { const a = i * 2; index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
   return geometry;
 }
 
-function glowTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 4; canvas.height = 128;
-  const g = canvas.getContext("2d")!;
-  const gradient = g.createLinearGradient(0, 0, 0, 128);
-  gradient.addColorStop(0, "rgba(139,92,246,0)");
-  gradient.addColorStop(0.5, "rgba(196,181,253,1)");
-  gradient.addColorStop(1, "rgba(139,92,246,0)");
-  g.fillStyle = gradient; g.fillRect(0, 0, 4, 128);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-const C = (hex: string) => new THREE.Color(hex);
-const SCORE_TINT = ["#3b2d63", "#4f3f86", "#6a58a8", "#9584d6", "#ddd2ff"].map(C);
-const LANE_TINT = ["#4a3b7c", "#7a66b8", "#b3a2f0", "#e4dcff", "#f6d9c8"].map(C);
-const POOL_A = C("#5b4a94"), POOL_B = C("#c1b2f7"), SHEET = C("#8a7acb"), LIT = C("#f1ecff"), SHORT = C("#e4dcff"), REST = C("#2a2047"), FINAL_A = C("#6a58a8"), FINAL_B = C("#d6caff");
-
-type Key = { pos: [number, number, number]; look: [number, number, number] };
-const CAMERA: Key[] = [
-  { pos: [0, 0.6, 15], look: [0, 0, 0] },
-  { pos: [0, 9, 12.5], look: [0, -1, 0] },
-  { pos: [5.2, 3.4, 12.5], look: [0, 0, 0] },
-  { pos: [0, 1.4, 14.5], look: [0, 0.1, 0] },
-  { pos: [0.6, 4.2, 14.5], look: [0, -0.3, 0] },
-  { pos: [0, 0.4, 16.5], look: [0, 0, 0] },
-];
-const MARK: { pos: [number, number, number]; scale: number; spin: number }[] = [
-  { pos: [0, 0.1, 0], scale: 0.88, spin: 0 },
-  // Between the first and last scenes the W steps back and out of the way of the cards.
-  { pos: [0, 5.5, -6], scale: 0.001, spin: 1 },
-  { pos: [0, 5.5, -6], scale: 0.001, spin: 2 },
-  { pos: [0, 5.5, -6], scale: 0.001, spin: 3 },
-  { pos: [0, 5.5, -6], scale: 0.001, spin: 4 },
-  { pos: [0, 0, 0], scale: 0.95, spin: 2 * Math.PI },
-];
-
-export type LandingScene = { dispose: () => void };
-
-/** Mounts the scene on `canvas`. `progress()` returns the scroll position in scenes (0 … 5). */
-export function createLandingScene(canvas: HTMLCanvasElement, options: { progress: () => number; still: boolean; labels: HTMLElement[] }): LandingScene {
+export function createLandingScene(canvas: HTMLCanvasElement, options: Options): LandingScene {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  const fog = new THREE.Fog("#0d0820", 16, 36);
+  const fog = new THREE.Fog("#0d0820", 12, 46);
   scene.fog = fog;
   const pmrem = new THREE.PMREMGenerator(renderer);
   const environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = environment;
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 0.5;
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 700);
 
-  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 80);
-  const root = new THREE.Group();
-  scene.add(root);
+  scene.add(new THREE.HemisphereLight("#bfaeff", "#120a26", 0.6));
+  const key = new THREE.DirectionalLight("#ffe3d2", 1.9);
+  key.position.set(10, 16, 8);
+  const follow = new THREE.PointLight("#b9a6ff", 14, 16, 1.6);
+  scene.add(key, follow);
 
-  const key = new THREE.DirectionalLight("#ffe1cf", 2.2);
-  key.position.set(6, 9, 8);
-  const rim = new THREE.PointLight("#8b5cf6", 60, 30, 1.6);
-  rim.position.set(-6, 2, -5);
-  const fill = new THREE.PointLight("#c4b5fd", 18, 24, 1.8);
-  fill.position.set(4, -3, 6);
-  scene.add(key, rim, fill);
+  const painter = new Painter(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+  let disposed = false;
+  void document.fonts?.ready.then(() => { if (!disposed) painter.repaint(); });
 
-  // The W: a lacquered violet front chevron and a glass rear one.
-  const mark = new THREE.Group();
-  const frontGeometry = chevron(FRONT), rearGeometry = chevron(REAR);
-  const frontMaterial = new THREE.MeshPhysicalMaterial({ color: "#8b5cf6", metalness: 0.15, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.06, iridescence: 0.4, iridescenceIOR: 1.6 });
-  const rearMaterial = new THREE.MeshPhysicalMaterial({ color: "#e9e2ff", metalness: 0, roughness: 0.06, transmission: 1, thickness: 1.1, ior: 1.5, attenuationColor: new THREE.Color("#8b5cf6"), attenuationDistance: 1.6, clearcoat: 1 });
-  const front = new THREE.Mesh(frontGeometry, frontMaterial);
-  const rear = new THREE.Mesh(rearGeometry, rearMaterial);
-  front.position.z = 0.32; rear.position.z = -0.32;
-  mark.add(rear, front);
-  root.add(mark);
+  // Ground: a dark plane with a faint dot grid that fades into the fog.
+  const dots = groundTexture(painter);
+  dots.repeat.set(160, 160);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), new THREE.MeshStandardMaterial({ map: dots, roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, 0, -34);
+  ground.raycast = () => {};
+  scene.add(ground);
 
-  // The applicants.
-  const cards = cast();
-  const cardGeometry = new RoundedBoxGeometry(0.36, 0.48, 0.035, 2, 0.03);
-  const face = resumeTexture();
-  const cardMaterial = new THREE.MeshPhysicalMaterial({ color: "#ffffff", map: face, roughness: 0.42, metalness: 0.02, clearcoat: 0.5, clearcoatRoughness: 0.3 });
-  const pool = new THREE.InstancedMesh(cardGeometry, cardMaterial, CARDS - 1);
-  pool.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  pool.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((CARDS - 1) * 3), 3);
-  pool.instanceColor.setUsage(THREE.DynamicDrawUsage);
-  pool.frustumCulled = false;
-  root.add(pool);
+  // The road, its glow and its flowing centre line.
+  const road = new THREE.CatmullRomCurve3(ROAD.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, "centripetal");
+  const length = road.getLength();
+  const lanes = roadTextures(painter);
+  const roadMaterial = new THREE.MeshStandardMaterial({ map: lanes.map, emissiveMap: lanes.glow, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 1.1, roughness: 0.35, metalness: 0.2 });
+  const roadMesh = new THREE.Mesh(ribbon(road, 1.5, 0.02, 3), roadMaterial);
+  const glowMaterial = new THREE.MeshBasicMaterial({ map: scanTexture(painter), transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false });
+  const glowMesh = new THREE.Mesh(ribbon(road, 5, 0.012, 10, true), glowMaterial);
+  roadMesh.raycast = () => {};
+  glowMesh.raycast = () => {};
+  scene.add(glowMesh, roadMesh);
 
-  const heroMaterial = new THREE.MeshPhysicalMaterial({ color: "#fff1e8", map: face, emissive: new THREE.Color("#f2a27c"), emissiveIntensity: 0.2, roughness: 0.35, clearcoat: 1 });
-  const hero = new THREE.Mesh(cardGeometry, heroMaterial);
-  const heroLight = new THREE.PointLight("#ffb48f", 0, 6, 2);
-  hero.add(heroLight);
-  root.add(hero);
+  const point = new THREE.Vector3(), tangent = new THREE.Vector3(), side = new THREE.Vector3();
+  const frameAt = (u: number) => {
+    road.getPointAt(clamp(u), point);
+    road.getTangentAt(clamp(u), tangent);
+    side.crossVectors(tangent, UP).normalize();
+    return { point: point.clone(), tangent: tangent.clone(), side: side.clone() };
+  };
 
-  // Screening: a reading line sweeping the sheet of resumes.
-  const glow = glowTexture();
-  const scanMaterial = new THREE.MeshBasicMaterial({ map: glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 });
-  const scanGeometry = new THREE.PlaneGeometry(8.2, 1);
-  const scan = new THREE.Mesh(scanGeometry, scanMaterial);
-  scan.quaternion.copy(FLAT);
-  root.add(scan);
-
-  // Interviews: hiring managers circling the shortlisted candidate.
-  const raterGeometry = new THREE.SphereGeometry(0.11, 24, 16);
-  const raterMaterial = new THREE.MeshPhysicalMaterial({ color: "#c4b5fd", emissive: new THREE.Color("#8b5cf6"), emissiveIntensity: 0.9, roughness: 0.2, clearcoat: 1, transparent: true, opacity: 0 });
-  const raters = [0, 1, 2].map(() => { const mesh = new THREE.Mesh(raterGeometry, raterMaterial); root.add(mesh); return mesh; });
-
-  const a = pose(), b = pose(), out = pose();
-  const m4 = new THREE.Matrix4(), v = new THREE.Vector3(), e = new THREE.Euler(), q = new THREE.Quaternion(), toCamera = new THREE.Vector3(0, 1, 18);
-  let scanZ = 0;
-
-  /** Where card i sits in scene k at time t. */
-  function place(k: number, i: number, t: number, into: Pose) {
-    const card = cards[i];
-    const [r0, r1, r2, r3] = card.r;
-    into.s = 1;
-    if (k === 0) {
-      const angle = (i / CARDS) * Math.PI * 2 + r0 * 0.4 + t * (0.05 + r3 * 0.03);
-      const radius = 2.9 + r1 * 1.5;
-      v.set(Math.cos(angle) * radius, (r2 - 0.5) * 1.1, Math.sin(angle) * radius);
-      v.applyEuler(e.set(0.42, 0, -0.2));
-      into.p.copy(v);
-      into.q.setFromEuler(e.set(r0 * Math.PI + t * 0.2 * (r1 - 0.5), -angle + Math.PI / 2, r2 * 0.6));
-      into.c.copy(POOL_A).lerp(POOL_B, r1);
-      if (i === 0) into.s = 1.35;
-    } else if (k === 1) {
-      const col = card.cell % 16, row = Math.floor(card.cell / 16);
-      const z = -2.6 + row * 0.58;
-      const lift = Math.exp(-((z - scanZ) ** 2) / 0.18);
-      into.p.set(-3.3 + col * 0.44, -1 + lift * 0.32, z);
-      into.q.copy(FLAT).multiply(q.setFromEuler(e.set(lift * 0.9, 0, 0)));
-      into.c.copy(SHEET).lerp(LIT, lift);
-    } else if (k === 2) {
-      const height = SCORE_COUNTS[card.score - 1] - 1 - card.inScore;
-      into.p.set((card.score - 3) * 1.2 + (r0 - 0.5) * 0.06, -1.9 + height * 0.072, (r1 - 0.5) * 0.06);
-      into.q.copy(FLAT).premultiply(q.setFromAxisAngle(UP, (r2 - 0.5) * 0.5));
-      into.s = 1.3;
-      into.c.copy(SCORE_TINT[card.score - 1]);
-    } else if (k === 3) {
-      if (card.rank === 0) {
-        into.p.set(0, 0.05 + Math.sin(t * 0.8) * 0.06, 2.1);
-        into.q.setFromEuler(e.set(0, Math.sin(t * 0.5) * 0.18, 0));
-        into.s = 2.3;
-      } else if (card.rank < 12) {
-        const top = card.rank <= 6;
-        const slot = top ? card.rank - 1 : card.rank - 7;
-        const span = top ? 6 : 5;
-        const theta = (slot / (span - 1) - 0.5) * (top ? 1.9 : 1.5);
-        into.p.set(Math.sin(theta) * 3.5, top ? 0.85 : -0.6, -1.3 + (1 - Math.cos(theta)) * 1.6);
-        m4.lookAt(toCamera, into.p, UP);
-        into.q.setFromRotationMatrix(m4);
-        into.s = 1.7;
-        into.c.copy(SHORT);
-      } else {
-        into.p.set((r0 - 0.5) * 13, -2.75, -7.5 + r1 * 7.5);
-        into.q.copy(FLAT).premultiply(q.setFromAxisAngle(UP, r2 * Math.PI));
-        into.s = 0.95;
-        into.c.copy(REST);
-      }
-    } else if (k === 4) {
-      const lane = card.lane;
-      const x = -3.5 + lane * 1.6;
-      if (lane === 4) {
-        into.p.set(x, -0.55 + Math.sin(t * 0.9) * 0.06, 0.2);
-        into.q.setFromEuler(e.set(-0.12, Math.sin(t * 0.6) * 0.35, 0));
-        into.s = 2.1;
-      } else {
-        const columns = Math.max(1, Math.ceil(LANES[lane].count / 40));
-        const column = card.inLane % columns, level = Math.floor(card.inLane / columns);
-        into.p.set(x + (column - (columns - 1) / 2) * 0.62 + (r0 - 0.5) * 0.05, -1.75 + level * 0.07, (r1 - 0.5) * 0.06);
-        into.q.copy(FLAT).premultiply(q.setFromAxisAngle(UP, (r2 - 0.5) * 0.4));
-        into.s = 1.3;
-        into.c.copy(LANE_TINT[lane]);
-      }
+  // Stations, and where the camera stands to look at each.
+  const kit = makeKit(painter);
+  const builders = [monument, vacancy, screening, scoring, interview, feedback, offer];
+  const stations: Station[] = builders.map(build => build(kit));
+  const cameraKeys: THREE.Vector3[] = [], lookKeys: THREE.Vector3[] = [], labelTops: THREE.Vector3[] = [];
+  const back = 6.6 / length;
+  stations.forEach((station, index) => {
+    const here = frameAt(AT[index]);
+    const spot = here.point.clone().addScaledVector(here.side, SIDE[index] * 3.1);
+    station.group.position.copy(spot);
+    station.group.userData.stop = index;
+    let eye: THREE.Vector3, look: THREE.Vector3;
+    if (index === 0) {
+      eye = here.point.clone().addScaledVector(here.tangent, -11.5).addScaledVector(UP, 2.6);
+      look = here.point.clone().addScaledVector(here.tangent, 2).addScaledVector(UP, 1.7);
     } else {
-      if (i === 0) {
-        into.p.set(2.1, -1.05 + Math.sin(t * 0.8) * 0.06, 1.6);
-        into.q.setFromEuler(e.set(0, -0.35 + Math.sin(t * 0.5) * 0.12, 0.08));
-        into.s = 1.9;
-      } else {
-        // Evenly spread on a slowly turning sphere, each card facing out.
-        const y = 1 - ((i - 0.5) / (CARDS - 1)) * 2;
-        const ring = Math.sqrt(1 - y * y);
-        const phi = i * Math.PI * (3 - Math.sqrt(5)) + t * 0.06;
-        into.p.set(Math.cos(phi) * ring, y, Math.sin(phi) * ring).multiplyScalar(3.6);
-        m4.lookAt(into.p, ORIGIN, UP);
-        into.q.setFromRotationMatrix(m4);
-        into.c.copy(FINAL_A).lerp(FINAL_B, r2);
-      }
+      // Look in from the road, a little behind the station: the same distance and height at every station,
+      // whichever way the road bends there.
+      const behind = frameAt(AT[index] - back);
+      const from = behind.point.clone().addScaledVector(behind.side, -SIDE[index] * 1.3).sub(spot).setY(0).normalize();
+      eye = spot.clone().addScaledVector(from, 7.6).addScaledVector(UP, 3.6);
+      look = spot.clone().addScaledVector(UP, 1.2);
     }
+    station.group.lookAt(eye.x, spot.y, eye.z);
+    labelTops.push(spot.clone().setY(index === 0 ? 4.4 : 3.9));
+    cameraKeys.push(eye);
+    lookKeys.push(look);
+    scene.add(station.group);
+  });
+  // The overview looks down on the whole road, start to offer; resize() sets how far back it stands so it all fits.
+  const middle = stations.reduce((sum, station) => sum.add(station.group.position), new THREE.Vector3()).divideScalar(STATIONS);
+  const overviewFrom = new THREE.Vector3(30, 52, 40).normalize();
+  // What must be on screen in the overview: each platform's rim and the label above it.
+  const overviewBounds = stations.flatMap((station, index) => {
+    const at = station.group.position;
+    return [[-2.8, 0, 0], [2.8, 0, 0], [0, 0, -2.8], [0, 0, 2.8]].map(([x, y, z]) => at.clone().add(new THREE.Vector3(x, y, z))).concat(labelTops[index].clone().setY(labelTops[index].y + 1.6));
+  });
+  cameraKeys.push(middle.clone().addScaledVector(overviewFrom, 90));
+  lookKeys.push(middle.clone());
+  const cameraPath = new THREE.CatmullRomCurve3(cameraKeys, false, "centripetal");
+  const lookPath = new THREE.CatmullRomCurve3(lookKeys, false, "centripetal");
+
+  // Milestones: a ring on the road and a beam of light at every station after the start.
+  const beam = beamTexture(painter);
+  const rings: THREE.Mesh[] = [];
+  const beams: THREE.Mesh[] = [];
+  for (let index = 1; index < STATIONS; index++) {
+    const here = frameAt(AT[index]);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.66, 56), new THREE.MeshBasicMaterial({ color: "#c4b5fd", transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.copy(here.point).setY(0.035);
+    const light = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 4.6, 12, 1, true), new THREE.MeshBasicMaterial({ map: beam, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    light.position.copy(here.point).setY(2.3);
+    ring.raycast = () => {};
+    light.raycast = () => {};
+    scene.add(ring, light);
+    rings.push(ring);
+    beams.push(light);
   }
 
-  let width = 1, height = 1, distance = 1;
+  // The route, drawn as a glowing line so it reads from high above in the overview.
+  const route = new THREE.Mesh(new THREE.TubeGeometry(road, 600, 0.16, 8), new THREE.MeshBasicMaterial({ color: "#c4b5fd", transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  route.position.y = 0.06;
+  route.raycast = () => {};
+  route.visible = false;
+  scene.add(route);
+
+  // Applicants: points of light travelling the road; each leaves at its stage, one reaches the end.
+  const pulses = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ toneMapped: false }), PULSES);
+  pulses.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PULSES * 3), 3);
+  pulses.raycast = () => {};
+  pulses.frustumCulled = false;
+  const pulseState = Array.from({ length: PULSES }, (_, i) => {
+    let stop = 7, seen = 0;
+    for (const [at, count] of LEAVE) { if (i < seen + count) { stop = at; break; } seen += count; }
+    return { s: ((i * 0.618) % 1) * 0.9, speed: 0.016 + ((i * 0.37) % 1) * 0.01, lane: (((i * 0.731) % 1) - 0.5) * 0.9, leave: stop < 7 ? AT[stop] + 0.004 : 0.985 };
+  });
+  const lilac = new THREE.Color("#ddd3ff"), peachColor = new THREE.Color("#ffc4a3");
+  pulseState.forEach((_, i) => pulses.setColorAt(i, i === PULSES - 1 ? peachColor : lilac));
+  scene.add(pulses);
+
+  // Dust in the air.
+  const dust = new Float32Array(600 * 3);
+  for (let i = 0; i < 600; i++) {
+    dust[i * 3] = Math.sin(i * 12.9898) * 17;
+    dust[i * 3 + 1] = 0.4 + ((i * 0.7548) % 1) * 9;
+    dust[i * 3 + 2] = 12 - ((i * 0.5698) % 1) * 96;
+  }
+  const dustGeometry = new THREE.BufferGeometry();
+  dustGeometry.setAttribute("position", new THREE.BufferAttribute(dust, 3));
+  const motes = new THREE.Points(dustGeometry, new THREE.PointsMaterial({ color: "#b9a6ff", size: 0.06, transparent: true, opacity: 0.55, depthWrite: false }));
+  motes.raycast = () => {};
+  scene.add(motes);
+
+  // Sizing: the picture's centre moves beside the copy (wide) or above it (tall).
+  let width = 1, height = 1, wide = true, reach = 1;
+  let progress = clamp(options.progress(), 0, STOPS.length - 1);
+  let clock = 0, last = performance.now(), awake = performance.now() + 1500, frame = 0;
   function resize() {
     const box = canvas.parentElement?.getBoundingClientRect();
     width = Math.max(1, box?.width ?? window.innerWidth);
     height = Math.max(1, box?.height ?? window.innerHeight);
     renderer.setSize(width, height, false);
-    const aspect = width / height;
-    camera.aspect = aspect;
-    camera.updateProjectionMatrix();
-    const wide = aspect >= 1.05;
-    // Fit the formations: beside the copy on wide screens, above it on tall ones.
-    distance = wide ? Math.max(1.12, 1.95 / aspect) : Math.max(1, 1.1 / aspect);
-    fog.near = 16 * distance; fog.far = 36 * distance;
-    // Shift the picture's centre (not the camera's aim): right of the copy, or above it.
-    camera.setViewOffset(width, height, wide ? -width * 0.2 : 0, wide ? 0 : height * 0.16, width, height);
-    dirty = true;
+    camera.aspect = width / height;
+    wide = camera.aspect >= 1.05;
+    reach = wide ? Math.max(1, 1.75 / camera.aspect) : Math.max(1.15, 1.25 / camera.aspect);
+    fitOverview();
+    awake = performance.now() + 500;
   }
+  /** Moves the overview camera back until the whole road, start to offer, sits in the space beside (or above) its copy. */
+  const fitter = new THREE.PerspectiveCamera(35, 1, 0.1, 400), probe = new THREE.Vector3();
+  let overviewDistance = 90;
+  function fitOverview() {
+    const last = STOPS.length - 1, [sx, sy] = shiftFor(last), left = PLACE[last] === "left";
+    fitter.aspect = camera.aspect;
+    fitter.setViewOffset(width, height, -sx * width, sy * height, width, height);
+    // The screen area the road may use (NDC): clear of the copy, the header and the rail.
+    const [minX, maxX, minY, maxY] = wide ? (left ? [-0.12, 0.84, -0.86, 0.74] : [-0.86, 0.12, -0.86, 0.74]) : [-0.94, 0.94, 0.1, 0.8];
+    const fits = (distance: number) => {
+      fitter.position.copy(middle).addScaledVector(overviewFrom, distance);
+      fitter.lookAt(middle);
+      fitter.updateMatrixWorld();
+      fitter.updateProjectionMatrix();
+      return overviewBounds.every(bound => {
+        probe.copy(bound).project(fitter);
+        return probe.x >= minX && probe.x <= maxX && probe.y >= minY && probe.y <= maxY;
+      });
+    };
+    let near = 20, far = 360;
+    for (let i = 0; i < 24; i++) { const mid = (near + far) / 2; if (fits(mid)) far = mid; else near = mid; }
+    // The journey scales every camera's distance by reach; undo that here so the overview lands exactly.
+    cameraPath.points[last].copy(middle).addScaledVector(overviewFrom, far / reach);
+    overviewDistance = far;
+  }
+  const shiftFor = (stop: number): [number, number] => {
+    if (!wide) return [0, 0.17];
+    const place = PLACE[stop];
+    return place === "left" ? [0.21, 0] : [-0.24, 0];
+  };
 
-  const pointer = new THREE.Vector2(), pointerTarget = new THREE.Vector2();
-  function follow(event: PointerEvent) {
+  // Pointer and hover.
+  const pointer = new THREE.Vector2(), raycaster = new THREE.Raycaster();
+  let pointerInside = false, hovered = -1, hit: THREE.Intersection | null = null;
+  // Orbit: the pointer swings the camera around what it is looking at (left and right, high and low);
+  // dragging spins it all the way round, easing back once released.
+  const orbit = new THREE.Vector2(), spherical = new THREE.Spherical(), offset = new THREE.Vector3();
+  let spin = 0, dragFrom: { x: number; spin: number } | null = null, dragged = false, reported: number | null | undefined;
+  const hovers = new Array(STATIONS).fill(0);
+  const targets = stations.map(station => station.group);
+  const stopOf = (object: THREE.Object3D | null) => {
+    while (object) { if (typeof object.userData.stop === "number") return object.userData.stop as number; object = object.parent; }
+    return -1;
+  };
+  const aim = (clientX: number, clientY: number) => {
+    const rect = canvas.getBoundingClientRect();
+    pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+  };
+  function move(event: PointerEvent) {
     if (event.pointerType !== "mouse") return;
-    pointerTarget.set((event.clientX / window.innerWidth) * 2 - 1, (event.clientY / window.innerHeight) * 2 - 1);
+    pointerInside = true;
+    aim(event.clientX, event.clientY);
+    awake = performance.now() + 1500;
+  }
+  function leave() { pointerInside = false; }
+  function press(event: PointerEvent) {
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
+    dragFrom = { x: event.clientX, spin };
+    dragged = false;
+  }
+  function drag(event: PointerEvent) {
+    if (!dragFrom) return;
+    const dx = event.clientX - dragFrom.x;
+    if (Math.abs(dx) > 5) dragged = true;
+    spin = dragFrom.spin + dx * 0.009;
+    awake = performance.now() + 1500;
+  }
+  function release() { dragFrom = null; }
+  function click(event: MouseEvent) {
+    if (dragged) { dragged = false; return; }
+    aim(event.clientX, event.clientY);
+    raycaster.setFromCamera(pointer, camera);
+    const found = raycaster.intersectObjects(targets, true)[0];
+    const stop = found ? stopOf(found.object) : -1;
+    if (stop >= 0) options.onSelect(stop);
   }
 
-  const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), lookA = new THREE.Vector3(), lookB = new THREE.Vector3(), posA = new THREE.Vector3(), posB = new THREE.Vector3();
-  const projected = new THREE.Vector3();
-  const labelPoints = [
-    ...SCORE_COUNTS.map((_, index) => new THREE.Vector3((index - 2) * 1.2, -2.35, 0.5)),
-    ...LANES.map((_, lane) => new THREE.Vector3(-3.5 + lane * 1.6, -2.25, 0.6)),
-  ];
-
-  let progress = options.progress();
-  let last = performance.now();
-  let clock = 0;
-  let dirty = true;
-  let lastTarget = progress;
-  let frame = 0;
+  const pos = new THREE.Vector3(), look = new THREE.Vector3(), projected = new THREE.Vector3(), toPoint = new THREE.Vector3(), forward = new THREE.Vector3();
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), size = new THREE.Vector3();
 
   function render(now: number) {
     frame = requestAnimationFrame(render);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    const target = clamp(options.progress(), 0, SCENE_COUNT - 1);
-    if (options.still) {
-      if (!dirty && target === lastTarget) return;
-      progress = target;
-    } else {
+    const target = clamp(options.progress(), 0, STOPS.length - 1);
+    if (Math.abs(target - progress) > 0.0005) awake = now + 1200;
+    if (options.still && now > awake) return;
+    if (options.still) progress = target;
+    else {
       clock += dt;
-      progress += (target - progress) * (1 - Math.exp(-dt * 4.5));
-      if (Math.abs(target - progress) < 0.0005) progress = target;
-      pointer.lerp(pointerTarget, 1 - Math.exp(-dt * 3));
+      progress = Math.abs(target - progress) < 0.0005 ? target : damp(progress, target, 3.2, dt);
     }
-    lastTarget = target;
-    dirty = false;
     const t = clock;
 
-    const k = Math.min(SCENE_COUNT - 2, Math.floor(progress));
-    const f = progress - k;
-    const g = ease(f);
-    scanZ = -3 + ((t * 0.23) % 1) * 6;
+    // Camera along the journey.
+    const k = Math.min(STOPS.length - 2, Math.floor(progress));
+    const g = ease(progress - k);
+    const along = progress / (STOPS.length - 1);
+    cameraPath.getPoint(along, pos);
+    lookPath.getPoint(along, look);
+    pos.sub(look).multiplyScalar(reach).add(look);
+    // Pointer right swings round to the right; pointer up rises to look down, pointer down drops low to look up.
+    const follows = pointerInside && !options.still;
+    // Gentler over the overview, so the whole road stays in frame.
+    const sway = 1 - presence(progress, STOPS.length - 1) * 0.7;
+    orbit.x = damp(orbit.x, follows ? pointer.x * 0.55 * sway : 0, 1.6, dt);
+    orbit.y = damp(orbit.y, follows ? pointer.y * 0.36 * sway : 0, 1.6, dt);
+    if (!dragFrom) spin = damp(spin, 0, 1.4, dt);
+    offset.copy(pos).sub(look);
+    spherical.setFromVector3(offset);
+    spherical.theta += orbit.x + spin;
+    spherical.phi = clamp(spherical.phi - orbit.y, 0.22, 1.8);
+    pos.copy(look).add(offset.setFromSpherical(spherical));
+    pos.y = Math.max(pos.y, 0.3);
+    camera.position.copy(pos);
+    camera.lookAt(look);
+    const [ax, ay] = shiftFor(k), [bx, by] = shiftFor(k + 1);
+    camera.setViewOffset(width, height, -THREE.MathUtils.lerp(ax, bx, g) * width, THREE.MathUtils.lerp(ay, by, g) * height, width, height);
+    camera.updateMatrixWorld();
+    camera.getWorldDirection(forward);
+    follow.position.copy(look).addScaledVector(UP, 3.5).addScaledVector(forward, -2);
+    const overview = presence(progress, STOPS.length - 1);
+    // Fog follows the camera's distance, so the overview stays clear however far back it has to stand.
+    fog.near = THREE.MathUtils.lerp(12 * reach, overviewDistance * 0.85, overview);
+    fog.far = THREE.MathUtils.lerp(46 * reach, overviewDistance * 2, overview);
 
-    // Camera.
-    posA.fromArray(CAMERA[k].pos); posB.fromArray(CAMERA[k + 1].pos);
-    lookA.fromArray(CAMERA[k].look); lookB.fromArray(CAMERA[k + 1].look);
-    camPos.lerpVectors(posA, posB, g).multiplyScalar(distance);
-    camLook.lerpVectors(lookA, lookB, g);
-    camera.position.set(camPos.x + pointer.x * 0.7, camPos.y - pointer.y * 0.45, camPos.z);
-    camera.lookAt(camLook);
-
-    // The W.
-    const ma = MARK[k], mb = MARK[k + 1];
-    mark.position.set(...ma.pos).lerp(v.set(...mb.pos), g);
-    mark.scale.setScalar(THREE.MathUtils.lerp(ma.scale, mb.scale, g));
-    mark.rotation.set(-pointer.y * 0.12 + Math.sin(t * 0.5) * 0.05, THREE.MathUtils.lerp(ma.spin, mb.spin, g) + Math.sin(t * 0.35) * 0.28 + pointer.x * 0.25, 0);
-
-    // The cards, each leaving a little after or before its neighbours.
-    for (let i = 0; i < CARDS; i++) {
-      const local = ease(clamp((f - cards[i].stagger * 0.3) / 0.7));
-      place(k, i, t, a);
-      place(k + 1, i, t, b);
-      out.p.lerpVectors(a.p, b.p, local);
-      out.q.slerpQuaternions(a.q, b.q, local);
-      out.s = THREE.MathUtils.lerp(a.s, b.s, local);
-      if (i === 0) {
-        hero.position.copy(out.p);
-        hero.quaternion.copy(out.q);
-        hero.scale.setScalar(out.s);
-        continue;
-      }
-      out.c.copy(a.c).lerp(b.c, local);
-      m4.compose(out.p, out.q, v.setScalar(out.s));
-      pool.setMatrixAt(i - 1, m4);
-      pool.setColorAt(i - 1, out.c);
+    // Hover.
+    hit = null; hovered = -1;
+    if (pointerInside) {
+      raycaster.setFromCamera(pointer, camera);
+      hit = raycaster.intersectObjects(targets, true)[0] ?? null;
+      hovered = hit ? stopOf(hit.object) : -1;
     }
-    pool.instanceMatrix.needsUpdate = true;
-    if (pool.instanceColor) pool.instanceColor.needsUpdate = true;
+    canvas.style.cursor = dragFrom && dragged ? "grabbing" : hovered >= 0 ? "pointer" : "grab";
 
-    const heroGlow = [0.12, 0.15, 0.35, 0.7, 1, 0.85];
-    const glowNow = THREE.MathUtils.lerp(heroGlow[k], heroGlow[k + 1], g);
-    heroMaterial.emissiveIntensity = glowNow * 0.55;
-    heroLight.intensity = glowNow * 5;
+    // Copy shows once the camera has arrived at a stop, so it never sits over the station it is leaving.
+    const nearest = Math.round(progress);
+    const arrived = Math.abs(progress - nearest) < 0.14 ? nearest : null;
+    if (arrived !== reported) { reported = arrived; options.onStop(arrived); }
 
-    const screening = presence(progress, 1);
-    scanMaterial.opacity = screening * 0.85;
-    scan.position.set(0, -0.93, scanZ);
-    scan.visible = screening > 0.01;
-
-    const interviewing = presence(progress, 3);
-    raterMaterial.opacity = interviewing;
-    raters.forEach((rater, index) => {
-      const angle = t * 0.7 + (index / 3) * Math.PI * 2;
-      rater.position.set(hero.position.x + Math.cos(angle) * 1.05, hero.position.y + Math.sin(angle * 1.3) * 0.25 + 0.15, hero.position.z + Math.sin(angle) * 0.7);
-      rater.visible = interviewing > 0.01;
+    stations.forEach((station, index) => {
+      hovers[index] = damp(hovers[index], index === hovered ? 1 : 0, 7, dt);
+      station.update({ t, dt, hover: hovers[index], focus: presence(progress, index), pointer, hit: index === hovered ? hit : null, camera });
     });
 
-    // Labels under the score columns and the pipeline lanes.
+    // The road flows toward the end.
+    lanes.map.offset.y = lanes.glow.offset.y = -t * 0.35;
+    // From high above the road needs more light to read as a route.
+    roadMaterial.emissiveIntensity = 1.1 + overview * 1.6;
+    glowMaterial.opacity = 0.28 + overview * 0.6;
+    route.visible = overview > 0.01;
+    (route.material as THREE.MeshBasicMaterial).opacity = overview * 0.85;
+    rings.forEach((ring, index) => {
+      const here = presence(progress, index + 1);
+      ring.scale.setScalar(1 + here * 0.25 + Math.sin(t * 2 + index) * 0.03);
+      // Rings and beams right beside the camera would fill the view, so near ones fade out.
+      const near = clamp((ring.position.distanceTo(camera.position) - 8) / 6);
+      (ring.material as THREE.MeshBasicMaterial).opacity = (0.45 + here * 0.5) * near;
+      (beams[index].material as THREE.MeshBasicMaterial).opacity = clamp((beams[index].position.distanceTo(camera.position) - 9) / 10);
+    });
+
+    pulseState.forEach((pulse, i) => {
+      if (!options.still) pulse.s += pulse.speed * dt * 0.5;
+      if (pulse.s > pulse.leave + 0.008) pulse.s = 0;
+      const here = frameAt(Math.min(pulse.s, 1));
+      here.point.addScaledVector(here.side, pulse.lane).setY(0.14);
+      const fade = clamp((pulse.leave - pulse.s) / 0.012) * clamp(pulse.s / 0.02) * clamp((here.point.distanceTo(camera.position) - 6) / 6);
+      m.compose(here.point, q, size.setScalar(Math.max(0.001, fade * (i === PULSES - 1 ? 1.8 : 1))));
+      pulses.setMatrixAt(i, m);
+    });
+    pulses.instanceMatrix.needsUpdate = true;
+
+    // Labels over the stations ahead; all of them, the start included, in the overview.
     options.labels.forEach((element, index) => {
-      const weight = presence(progress, LABELS[index].scene);
-      if (weight < 0.01) { element.style.opacity = "0"; return; }
-      projected.copy(labelPoints[index]);
-      root.localToWorld(projected).project(camera);
-      element.style.opacity = String(weight);
-      element.style.transform = `translate3d(${((projected.x + 1) / 2) * width}px, ${((1 - projected.y) / 2) * height}px, 0) translate(-50%, 0)`;
+      const top = labelTops[index];
+      toPoint.copy(top).sub(camera.position);
+      const distance = toPoint.length();
+      const ahead = toPoint.dot(forward) > 0;
+      const weight = !ahead ? 0 : index === 0 ? overview : Math.max(overview, (1 - presence(progress, index) * 1.4) * clamp((40 - distance) / 12));
+      if (weight < 0.02) { element.style.opacity = "0"; element.style.pointerEvents = "none"; return; }
+      projected.copy(top).project(camera);
+      element.style.opacity = String(clamp(weight));
+      element.style.pointerEvents = weight > 0.4 ? "auto" : "none";
+      element.style.transform = `translate3d(${((projected.x + 1) / 2) * width}px, ${((1 - projected.y) / 2) * height}px, 0) translate(-50%, -100%)`;
     });
 
     renderer.render(scene, camera);
@@ -426,18 +417,38 @@ export function createLandingScene(canvas: HTMLCanvasElement, options: { progres
   resize();
   const observer = new ResizeObserver(resize);
   if (canvas.parentElement) observer.observe(canvas.parentElement);
-  window.addEventListener("pointermove", follow);
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointermove", drag);
+  window.addEventListener("pointerup", release);
+  canvas.addEventListener("pointerdown", press);
+  document.documentElement.addEventListener("pointerleave", leave);
+  canvas.addEventListener("click", click);
   frame = requestAnimationFrame(render);
 
   return {
     dispose() {
+      disposed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
-      window.removeEventListener("pointermove", follow);
-      [frontGeometry, rearGeometry, cardGeometry, scanGeometry, raterGeometry].forEach(item => item.dispose());
-      [frontMaterial, rearMaterial, cardMaterial, heroMaterial, scanMaterial, raterMaterial].forEach(item => item.dispose());
-      [face, glow, environment].forEach(item => item.dispose());
-      pool.dispose();
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointermove", drag);
+      window.removeEventListener("pointerup", release);
+      canvas.removeEventListener("pointerdown", press);
+      document.documentElement.removeEventListener("pointerleave", leave);
+      canvas.removeEventListener("click", click);
+      const textures = new Set<THREE.Texture>();
+      scene.traverse(object => {
+        const mesh = object as THREE.Mesh;
+        mesh.geometry?.dispose();
+        const materials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+        materials.forEach(material => {
+          Object.values(material).forEach(value => { if (value instanceof THREE.Texture) textures.add(value); });
+          material.dispose();
+        });
+      });
+      textures.forEach(texture => texture.dispose());
+      kit.card.dispose();
+      environment.dispose();
       pmrem.dispose();
       renderer.dispose();
     },

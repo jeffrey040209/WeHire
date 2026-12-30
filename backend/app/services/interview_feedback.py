@@ -8,8 +8,8 @@ interview. Once someone saves feedback the copy is fixed, and staff are told if 
 their own; one without a login uses a personal link HR shares (copied, or emailed from HR's own Gmail), and staff can
 enter feedback for anyone, marked as entered by them. Only hiring managers (every interviewer whose role is not HR)
 give feedback and are counted; HR interviewers view everyone's but cannot rate. An interviewer sees no one
-else's ratings until they submit their own, and submitted feedback is read-only. Links last LINK_DAYS days and stop working when replaced, turned
-off, or the interview is cancelled.
+else's ratings until they submit their own, and submitted feedback is read-only. Links last as many days as admins set
+(link_days; 14 until they change it) and stop working when replaced, turned off, or the interview is cancelled.
 """
 import html
 import secrets
@@ -21,12 +21,15 @@ from sqlalchemy import select
 
 from app.core.security import hash_token
 from app.crud import interviews as store, review as review_store
-from app.models import Application, InterviewFeedback, InterviewFeedbackForm, Vacancy
+from app.models import AppSetting, Application, InterviewFeedback, InterviewFeedbackForm, User, Vacancy
 from app.schemas.interview_feedback import MAX_ITEMS, MAX_POINTS
 from app.services import audit, google_workspace as google, interview_competencies as competencies
 from app.services import interview_email as mail, interview_questions, interviews, pipeline, review
 
-LINK_DAYS = 14
+# How long a new personal link works: admins choose it in Administration; links already sent keep their own date.
+LINK_DAYS_KEY = "interview.feedback_link_days"
+DEFAULT_LINK_DAYS = 14
+MIN_LINK_DAYS, MAX_LINK_DAYS = 1, 90
 SECTION_PREFIX = {"technical": "t", "hr": "h"}
 # The staff decision each choice after a round records on the application: another round or an offer keeps the
 # candidate shortlisted (and moves them back if they had been held or rejected).
@@ -367,6 +370,7 @@ def view(db, auth, interview_id):
         "can_manage": live,
         "summary": _summary(rows, panel), "decision": _decision(db, row), "can_decide": live and opened,
         "google": interviews.google_status(db, auth),
+        "link_days": link_days(db),
     }
 
 
@@ -471,6 +475,40 @@ def save(db, auth, interview_id, payload):
 
 # ---------- personal links ----------
 
+def _link_setting(db):
+    return db.scalar(select(AppSetting).where(AppSetting.key == LINK_DAYS_KEY))
+
+
+def link_days(db):
+    """Days a new personal link works: the admins' choice, or 14 if none was saved (or it is out of range)."""
+    setting = _link_setting(db)
+    days = setting.value.get("days") if setting is not None and isinstance(setting.value, dict) else None
+    valid = isinstance(days, int) and not isinstance(days, bool) and MIN_LINK_DAYS <= days <= MAX_LINK_DAYS
+    return days if valid else DEFAULT_LINK_DAYS
+
+
+def link_settings_view(db):
+    setting = _link_setting(db)
+    who = db.get(User, setting.updated_by_id) if setting is not None and setting.updated_by_id else None
+    name = (" ".join(p for p in (who.first_name, who.last_name) if p) or who.email.split("@")[0]) if who else None
+    return {"days": link_days(db), "default": DEFAULT_LINK_DAYS, "min": MIN_LINK_DAYS, "max": MAX_LINK_DAYS,
+            "built_in": setting is None, "changed_by": name, "changed_at": _stamp(setting.updated_at) if setting else None}
+
+
+def save_link_settings(db, auth, days):
+    """Admins only. Applies to links created from now on; links already sent keep the date they were given."""
+    if not auth.is_admin:
+        raise interviews.InterviewError(403, "Only admins can change how long feedback links last.")
+    setting = _link_setting(db)
+    if setting is None:
+        db.add(AppSetting(key=LINK_DAYS_KEY, value={"days": days}, updated_by_id=auth.user.id))
+    else:
+        setting.value, setting.updated_by_id = {"days": days}, auth.user.id
+    audit.record(db, "interview.feedback_link_days_changed", actor_id=auth.user.id)
+    db.commit()
+    return link_settings_view(db)
+
+
 def _new_link(db, auth, row, rows, person):
     """A fresh link for one interviewer, replacing any earlier one; returns the token, shown once."""
     fb = rows.get(person["key"])
@@ -483,7 +521,7 @@ def _new_link(db, auth, row, rows, person):
         db.add(fb)
     token = secrets.token_urlsafe(32)
     fb.link_hash, fb.link_created_by_id = hash_token(token), auth.user.id
-    fb.link_expires_at, fb.link_revoked_at, fb.link_emailed_at = _now() + timedelta(days=LINK_DAYS), None, None
+    fb.link_expires_at, fb.link_revoked_at, fb.link_emailed_at = _now() + timedelta(days=link_days(db)), None, None
     return fb, token
 
 

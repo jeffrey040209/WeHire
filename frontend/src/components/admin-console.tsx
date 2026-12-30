@@ -15,7 +15,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SubmitEvent } from "react";
 import { ApplicationArtifacts } from "@/components/assessment-results";
 import { JobTitleField } from "@/components/job-title-field";
-import { SignOut } from "@/components/sign-out";
 import { Brand, LogoMark } from "@/components/ui/brand";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
 import { Alert, Badge, Skeleton, Spinner } from "@/components/ui/feedback";
@@ -23,10 +22,13 @@ import { FormMessage, PasswordField, TextField } from "@/components/ui/form";
 import { ActionMenu, type MenuAction } from "@/components/ui/menu";
 import { RollingGroup, RollingNumber, ease, popHidden, popShown, popSpring, popTransition } from "@/components/ui/motion";
 import { buttonClass, cardClass, cn, inputClass } from "@/components/ui/styles";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { ThemeButton } from "@/components/ui/theme-toggle";
 import { TonePill, decisionTones, humanise, recommendationText, recommendationTones, scorePillClass, scoreText } from "@/components/ui/tones";
 import { Avatar, UserMenu } from "@/components/user-menu";
 import { CandidatePhoto } from "@/components/ui/candidate-photo";
+import { FeedbackLinkSetting } from "@/components/feedback-link-setting";
+import { StaffDateAndBell } from "@/components/staff-frame";
+import { isRail, setRail, subscribeRail } from "@/lib/sidebar";
 import { CompetencyDefaults } from "@/components/interview-competencies";
 import { adminRequest } from "@/lib/admin-api";
 import { API_URL } from "@/lib/api";
@@ -143,20 +145,18 @@ function ApplicationTones({ row, className }: { row: Row; className?: string }) 
 type Mode = "user" | "password" | "roles" | "vacancy" | "edit-vacancy";
 type FormState = { mode: Mode; row?: Row };
 const sections: Section[] = ["users", "vacancies", "applications", "interview"];
-const labels: Record<Section, string> = { users: "Team & accounts", vacancies: "Vacancies", applications: "Applications", interview: "Behavioural competencies" };
+const labels: Record<Section, string> = { users: "Team & accounts", vacancies: "Vacancies", applications: "Applications", interview: "Interview settings" };
 const descriptions: Record<Section, string> = {
   users: "Create accounts and control roles and account status. HR can open everything; a hiring manager only the vacancies they create.",
   vacancies: "Every vacancy in the organisation. Use the vacancy studio for full job descriptions, scorecards and approval.",
   applications: "Review candidate-submitted applications and retain or archive their records.",
-  interview: "The behavioural competencies every new vacancy starts from. Vacancies that already saved their competencies keep their own list.",
+  interview: "Company-wide interview settings: how long feedback links work, and the behavioural competencies every new vacancy starts from.",
 };
-const NAV_KEY = "wehire-admin-nav";
-const navListeners = new Set<() => void>();
 /** Rail expanded or collapsed, remembered per browser; the server renders it collapsed. */
 function useNavExpanded(): [boolean, (next: boolean) => void] {
-  const expanded = useSyncExternalStore(change => { navListeners.add(change); return () => { navListeners.delete(change); }; },
-    () => localStorage.getItem(NAV_KEY) === "expanded", () => false);
-  return [expanded, next => { localStorage.setItem(NAV_KEY, next ? "expanded" : "collapsed"); navListeners.forEach(change => change()); }];
+  // Shares the staff workspace's sidebar preference, so the account card's rail styles match this sidebar's width.
+  const rail = useSyncExternalStore(subscribeRail, isRail, () => false);
+  return [!rail, next => setRail(!next)];
 }
 const railLabels: Record<Section, string> = { users: "Team", vacancies: "Vacancies", applications: "Apps", interview: "Interview" };
 /** Tooltip beside an admin rail item; shown on hover or keyboard focus of the parent `group`. */
@@ -480,6 +480,8 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
     <span className={cn("relative rounded-md px-1.5 py-0.5 text-xs tabular-nums", section === item ? "bg-brand-50 text-brand-700" : "bg-slate-100 text-slate-500")}>{summary[item] === undefined ? "—" : <RollingNumber key={`${section}-badge-${item}`} value={summary[item]} delay={500} />}</span>
   </button>;
 
+  const staffLink = [{ href: "/staff", label: "Staff workspace", icon: <LayoutDashboard /> }];
+
   const railButton = (item: Section) => {
     const active = section === item, count = summary[item];
     const badge = count === undefined ? null : count > 999 ? "999+" : count;
@@ -520,7 +522,10 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
         <Link href="/staff" className="flex items-center gap-3 rounded-full py-1.5 pl-1.5 pr-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-white/[0.06]">
           <span aria-hidden className="grid size-9 place-items-center rounded-full text-slate-500 [&_svg]:size-[18px]"><ArrowLeftRight /></span>Staff workspace
         </Link>
-        <SignOut variant="menu" className="[&>button]:gap-[1.375rem] [&>button]:rounded-full [&>button]:py-2.5 [&>button]:pl-4" />
+        <div className="flex items-center gap-2 pt-2">
+          <div className="min-w-0 flex-1"><UserMenu user={user} variant="card" bell={false} links={staffLink} /></div>
+          <ThemeButton />
+        </div>
       </div> : <div className="mt-auto flex flex-col items-center gap-1.5">
         <button type="button" onClick={() => setNavExpanded(true)} aria-expanded="false" aria-label="Expand menu" className="group relative grid size-11 place-items-center rounded-2xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-white/[0.07] dark:hover:text-white [&_svg]:size-[18px]">
           <PanelLeftOpen aria-hidden /><RailTip>Expand menu</RailTip>
@@ -528,7 +533,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
         <Link href="/staff" aria-label="Staff workspace" className="group relative grid size-11 place-items-center rounded-2xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-white/[0.07] dark:hover:text-white [&_svg]:size-[18px]">
           <ArrowLeftRight aria-hidden /><RailTip>Staff workspace</RailTip>
         </Link>
-        <SignOut variant="icon" />
+        <div className="mt-2 flex w-full flex-col items-center gap-2"><ThemeButton /><div className="w-full"><UserMenu user={user} variant="card" bell={false} links={staffLink} /></div></div>
       </div>}
     </div></aside>
 
@@ -537,7 +542,8 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
         <div className="flex h-16 items-center justify-between gap-4 pl-4 pr-2.5 sm:pl-5">
           <Link href="/staff" className="rounded-xl lg:hidden"><Brand caption="Administration" /></Link>
           <nav aria-label="Breadcrumb" className="hidden items-center gap-2 text-sm lg:flex"><span className="text-slate-400">Administration</span><ChevronRight aria-hidden className="size-4 text-slate-300" /><span aria-current="page" className="font-medium text-slate-800">{labels[section]}</span></nav>
-          <div className="flex items-center gap-2"><span className="hidden sm:contents"><ThemeToggle /></span><UserMenu user={user} links={[{ href: "/staff", label: "Staff workspace", icon: <LayoutDashboard /> }]} /></div>
+          <div className="hidden lg:block"><StaffDateAndBell /></div>
+          <div className="flex items-center gap-2 lg:hidden"><ThemeButton className="hidden sm:grid" /><UserMenu user={user} links={staffLink} /></div>
         </div>
         <nav aria-label="Administration sections" className="scrollbar-none flex gap-1 overflow-x-auto border-t border-slate-200/70 px-3 py-2 lg:hidden">{sections.map(item => navButton(item, "tab"))}</nav>
       </div></header>
@@ -568,7 +574,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
           <Alert tone="danger" className="mt-6" action={<button onClick={() => void load()} className={buttonClass({ variant: "secondary", size: "sm" })}><RefreshCw aria-hidden />Retry</button>}>{error}</Alert>
         </motion.div>}</AnimatePresence>
 
-        {section === "interview" ? <CompetencyDefaults /> : <section aria-label={`${labels[section]} records`} className={cn(cardClass, "relative mt-6 overflow-hidden")}>
+        {section === "interview" ? <><FeedbackLinkSetting /><CompetencyDefaults /></> : <section aria-label={`${labels[section]} records`} className={cn(cardClass, "relative mt-6 overflow-hidden")}>
           <AnimatePresence>{loading && rows.length > 0 && <motion.div aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-brand-100"><motion.div className="h-full w-1/3 rounded-full bg-gradient-to-r from-transparent via-brand-500 to-transparent" animate={{ x: ["-100%", "300%"] }} transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }} /></motion.div>}</AnimatePresence>
 
           <div className={cn("flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5", section === "applications" ? "sm:px-6 sm:pt-5 sm:pb-1" : "border-b border-slate-200/70")}>

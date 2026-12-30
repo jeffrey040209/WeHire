@@ -28,6 +28,25 @@ export function headlineText(profile: Pick<CandidateProfile, "headline">) {
   return h.current ? role : `Most recently ${role.replace(/^At /, "at ")}`;
 }
 
+// Abbreviations a sentence never ends on, so "e.g. Gemini" or "Sdn. Bhd." stay in one point.
+const ABBREVIATION = /(?:\b(?:e\.g|i\.e|etc|vs|incl|approx|no|dr|mr|mrs|ms|sdn|bhd|inc|ltd|co|corp|jr|sr|st)|\b[A-Z])\.$/i;
+
+/**
+ * A job description as points. Lines or bullets the resume already used are kept; one long paragraph is split into
+ * its sentences. A description of a single sentence stays one point.
+ */
+export function descriptionPoints(text: string) {
+  const lines = text.split(/\n+|\s*[•▪●◦]\s+/).map(line => line.trim().replace(/^[-–*]\s+/, "")).filter(Boolean);
+  if (lines.length > 1) return lines;
+  const points: string[] = [];
+  for (const piece of text.trim().split(/(?<=[.!?])\s+(?=[A-Z(“"])/)) {
+    const previous = points[points.length - 1];
+    if (previous && ABBREVIATION.test(previous)) points[points.length - 1] = `${previous} ${piece}`;
+    else points.push(piece);
+  }
+  return points;
+}
+
 export function RecommendationBadge({ value }: { value?: string | null }) {
   const tone = value ? recommendationTones[value] : undefined;
   return tone ? <Badge tone={tone.badge}>{tone.label}</Badge> : null;
@@ -53,8 +72,8 @@ export function ScreenedFor({ items }: { items: CandidateApplication[] }) {
   </ul>;
 }
 
-function Box({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section className="rounded-[1.25rem] bg-[#faf8fd] p-4 dark:bg-white/[0.04]">
+function Box({ title, section, children }: { title: string; section?: string; children: React.ReactNode }) {
+  return <section data-section={section} data-section-aside={section ? "" : undefined} className="rounded-[1.25rem] bg-[#faf8fd] p-4 dark:bg-white/[0.04]">
     <h2 className="mb-3 text-[13.5px] font-semibold text-slate-900 dark:text-white">{title}</h2>
     {children}
   </section>;
@@ -84,7 +103,8 @@ export function ProfileView({ profile, scope, band, actions, lead, inPanel = fal
   const cgpa = gradeParts(graded?.grade ?? null);
   const skills = allSkills ? profile.skills : profile.skills.slice(0, 18);
   const email = profile.email ?? profile.name;
-  return <article className={cn("overflow-hidden bg-white dark:bg-[#1d1b22]", !inPanel && "rounded-[1.75rem] ring-1 ring-inset ring-slate-200/80 dark:ring-white/10")}>
+  // The full page lists its parts under Candidates in the sidebar; a profile shown inside a panel doesn't.
+  return <article data-sections={inPanel ? undefined : ""} className={cn("overflow-hidden bg-white dark:bg-[#1d1b22]", !inPanel && "rounded-[1.75rem] ring-1 ring-inset ring-slate-200/80 dark:ring-white/10")}>
     <div className="bg-linear-120 from-[#6d4ae0] via-[#4c2fb8] to-[#3a2391] px-6 pt-5 pb-16 text-white sm:px-8">{band}</div>
     <div className="relative -mt-11 grid gap-4 px-6 sm:grid-cols-[auto_1fr_auto] sm:items-end sm:px-8">
       <CandidatePhoto applicationId={profile.id} email={email} scope={scope} size="xl" className="rounded-full ring-[5px] ring-white dark:ring-[#1d1b22]" />
@@ -97,7 +117,7 @@ export function ProfileView({ profile, scope, band, actions, lead, inPanel = fal
 
     <div className="grid gap-7 p-6 sm:p-8 lg:grid-cols-[18.5rem_minmax(0,1fr)]">
       <div className="space-y-4">
-        <Box title="Contact">
+        <Box title="Contact" section="Contact">
           <ul className="space-y-2.5 text-[13px] text-slate-700 dark:text-slate-700 [&_svg]:text-slate-500">
             <li className="flex min-w-0 items-center gap-2.5"><GmailMark bare />{profile.email ? <EmailLink email={profile.email} className="truncate" /> : <span className={muted}>No email on the resume</span>}</li>
             <li className="flex items-center gap-2.5"><WhatsAppMark />{profile.phone ? <PhoneLink phone={profile.phone} /> : <span className={muted}>No number on the resume</span>}</li>
@@ -105,19 +125,19 @@ export function ProfileView({ profile, scope, band, actions, lead, inPanel = fal
               <a href={link.url} target="_blank" rel="noopener noreferrer" className="truncate hover:text-brand-700 hover:underline dark:hover:text-[#ddd3ff]">{link.url.replace(/^https?:\/\/(www\.)?/, "")}</a></li>)}
           </ul>
         </Box>
-        <Box title={`Skills · ${profile.skills.length}`}>
+        <Box title={`Skills · ${profile.skills.length}`} section="Skills">
           {profile.skills.length === 0 ? <p className={cn("text-[13px]", muted)}>No skills listed.</p> : <div className="flex flex-wrap gap-1.5">
             {skills.map(skill => <Badge key={skill} tone="brand" className="whitespace-normal break-words">{skill}</Badge>)}
             {profile.skills.length > 18 && <button type="button" onClick={() => setAllSkills(!allSkills)} className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-brand-700 hover:bg-white dark:text-[#cfc6ff] dark:hover:bg-white/5">{allSkills ? "Show fewer" : `+${profile.skills.length - 18} more`}</button>}
           </div>}
         </Box>
-        <Box title="Screened for"><ScreenedFor items={profile.applications} /></Box>
+        <Box title="Screened for" section="Screened for"><ScreenedFor items={profile.applications} /></Box>
       </div>
 
       <div className="min-w-0">
         {lead}
         {!profile.read && <Alert tone="warning" className="mb-5">This resume has not been read yet, so jobs, education and skills are not available. Open the resume review to screen it again.</Alert>}
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div data-section="Overview" className="grid gap-3 sm:grid-cols-3">
           <Stat label="Experience in field" value={profile.field_years != null ? `${yearsText(profile.field_years)} yrs` : "–"}
             sub={!profile.read ? "Resume not read yet" : profile.field_years == null ? `Not judged for ${profile.years_for} yet`
               : `For ${profile.years_for}${profile.total_years != null ? ` · ${yearsText(profile.total_years)} yrs total` : ""}`}
@@ -126,33 +146,37 @@ export function ProfileView({ profile, scope, band, actions, lead, inPanel = fal
           <Stat label="CGPA" value={cgpa?.value ?? graded?.grade ?? "–"} sub={cgpa?.scale ? `out of ${cgpa.scale}` : graded ? "As written on the resume" : "Not stated on the resume"} />
         </div>
 
-        <h2 className="mt-8 mb-4 flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white"><BriefcaseBusiness aria-hidden className="size-4 text-[#7b5cf0]" />Career</h2>
+        <div data-section="Career"><h2 className="mt-8 mb-4 flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white"><BriefcaseBusiness aria-hidden className="size-4 text-[#7b5cf0]" />Career</h2>
         {profile.jobs.length === 0 ? <p className={cn("text-[13px]", muted)}>No jobs listed on the resume.</p>
           : <ol className="relative space-y-6 pl-7 before:absolute before:top-1.5 before:bottom-1.5 before:left-[7px] before:w-0.5 before:bg-[#e6ddff] dark:before:bg-white/10">
             {profile.jobs.map((job, index) => <li key={index} className="relative">
               <span aria-hidden className={cn("absolute top-1 -left-7 size-4 rounded-full ring-[3px] ring-inset ring-[#7b5cf0]", job.current ? "bg-[#7b5cf0]" : "bg-white dark:bg-[#1d1b22]")} />
               <p className="text-[14.5px]"><span className="font-semibold text-slate-900 dark:text-white">{job.title || "Role not stated"}</span>{job.employer && <span className={muted}> · {job.employer}</span>}</p>
               <p className={cn("mt-0.5 text-xs", muted)}>{[[job.start, job.end].filter(Boolean).join(" – "), duration(job.months), job.type ? job.type.replace("_", " ").replace(/^\w/, c => c.toUpperCase()) : ""].filter(Boolean).join(" · ")}</p>
-              {job.description && <p className="mt-1.5 text-[13.5px] leading-6 text-slate-700 dark:text-slate-700">{job.description}</p>}
+              {job.description && <ul className="mt-2 space-y-1.5 text-[13.5px] leading-6 text-slate-700 dark:text-slate-700">
+                {descriptionPoints(job.description).map((point, at) => <li key={at} className="relative pl-4">
+                  <span aria-hidden className="absolute left-0 top-[0.62rem] size-1.5 rounded-full bg-[#b9a4fb] dark:bg-[#8f7ae6]" />{point}
+                </li>)}
+              </ul>}
             </li>)}
-          </ol>}
+          </ol>}</div>
 
-        <h2 className="mt-9 mb-3 flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white"><GraduationCap aria-hidden className="size-4 text-[#7b5cf0]" />Education</h2>
+        <div data-section="Education"><h2 className="mt-9 mb-3 flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white"><GraduationCap aria-hidden className="size-4 text-[#7b5cf0]" />Education</h2>
         {profile.education.length === 0 ? <p className={cn("text-[13px]", muted)}>No education listed on the resume.</p>
           : <div className="grid gap-3 sm:grid-cols-2">{profile.education.map((study, index) => <div key={index} className="rounded-[1.1rem] p-4 ring-1 ring-inset ring-slate-200/80 dark:ring-white/10">
             <p className="text-[14px] font-semibold text-slate-900 dark:text-white">{study.qualification || "Qualification not stated"}</p>
             <p className={cn("mt-0.5 text-[12.5px] leading-5", muted)}>{[study.institution, [study.start, study.end].filter(Boolean).join(" – ")].filter(Boolean).join(" · ")}</p>
             {study.grade && <Badge tone="success" className="mt-2">{gradeLabel(study.grade)}</Badge>}
-          </div>)}</div>}
+          </div>)}</div>}</div>
 
-        {profile.projects.length > 0 && <>
+        {profile.projects.length > 0 && <div data-section="Projects">
           <h2 className="mt-9 mb-3 text-base font-semibold text-slate-900 dark:text-white">Projects</h2>
           <ul className="space-y-3">{profile.projects.map((project, index) => <li key={index} className="border-t border-slate-200/80 pt-3 first:border-t-0 first:pt-0 dark:border-white/10">
             <p className="text-[14px] font-semibold text-slate-900 dark:text-white">{project.name || "Project"}</p>
             {project.description && <p className="mt-0.5 text-[13px] leading-6 text-slate-700 dark:text-slate-700">{project.description}</p>}
             {project.technologies.length > 0 && <p className={cn("mt-1 text-xs", muted)}>{project.technologies.join(", ")}</p>}
           </li>)}</ul>
-        </>}
+        </div>}
       </div>
     </div>
   </article>;

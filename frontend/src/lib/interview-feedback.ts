@@ -42,6 +42,8 @@ export type FeedbackView = {
   can_change_form: boolean;
   open: boolean; opens_at: string;
   panel: PanelMember[]; me: string | null; hidden: number; can_manage: boolean;
+  /** Days a new personal link works, as admins set it in Administration. */
+  link_days: number;
   /** The panel's submitted feedback at a glance: the overall view and the average 1 to 4 rating of each part. */
   summary: { submitted: number; total: number; verdict: string | null; technical: number | null; behavioural: number | null };
   decision: RoundDecision | null;
@@ -62,6 +64,13 @@ export const DECISIONS: Record<Decision, { label: string; done: string; hint: st
 export type FeedbackEdit = { revision: number; answers: Record<string, Answer>; recommendation: Recommendation | null; summary: string; submit: boolean };
 
 const base = (interviewId: number) => `/staff/interviews/${interviewId}/feedback`;
+
+/** How long new personal feedback links work, for the whole company (Administration, admins only). */
+export type LinkSettings = { days: number; default: number; min: number; max: number; built_in: boolean; changed_by: string | null; changed_at: string | null };
+export const linkSettingsApi = {
+  get: () => request<LinkSettings>("/admin/feedback-links"),
+  save: (days: number) => request<LinkSettings>("/admin/feedback-links", "PUT", { days }),
+};
 
 export const feedbackApi = {
   get: (interviewId: number) => request<FeedbackView>(base(interviewId)),

@@ -123,7 +123,7 @@ export function InterviewFeedback({ interviewId }: { interviewId: number }) {
       </div>
     </div>}
 
-    {sharing && <ShareDialog key={sharing.key} person={sharing} interviewId={interviewId} google={view.google}
+    {sharing && <ShareDialog key={sharing.key} person={sharing} interviewId={interviewId} google={view.google} days={view.link_days}
       onChange={next => { setView(next); setSharing(next.panel.find(p => p.key === sharing.key) ?? null); }} onClose={() => setSharing(null)} />}
     {leaveDialog}
   </div>;
@@ -376,8 +376,8 @@ function FormSetup({ view }: { view: FeedbackView }) {
   </section>;
 }
 
-function ShareDialog({ person, interviewId, google, onChange, onClose }: {
-  person: PanelMember; interviewId: number; google: GoogleStatus; onChange: (view: FeedbackView) => void; onClose: () => void;
+function ShareDialog({ person, interviewId, google, days, onChange, onClose }: {
+  person: PanelMember; interviewId: number; google: GoogleStatus; days: number; onChange: (view: FeedbackView) => void; onClose: () => void;
 }) {
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState<"link" | "email" | "revoke" | null>(null);
@@ -431,7 +431,7 @@ function ShareDialog({ person, interviewId, google, onChange, onClose }: {
       <p className={cn("text-xs leading-5", muted)}>
         {!person.email ? `There is no email address for ${person.name}, so copy the link and send it yourself. `
           : !google.connected || !google.gmail ? "Connect Google on the Interviews page to send from your Gmail. " : `Sends from your Gmail to ${person.email}. `}
-        A new link works for 14 days and turns off any earlier one. Once {person.name} submits, it becomes read-only.
+        A new link works for {days === 1 ? "1 day" : `${days} days`} and turns off any earlier one. Once {person.name} submits, it becomes read-only.
       </p>
     </div>
     {confirmDialog}

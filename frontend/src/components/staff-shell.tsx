@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Suspense, createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
-import { ReviewSubnav } from "@/components/review-subnav";
+import { InterviewSubnav, SectionSubnav } from "@/components/section-subnav";
 import { UserMenu } from "@/components/user-menu";
 import { Brand, LogoMark } from "@/components/ui/brand";
 import { cn } from "@/components/ui/styles";
@@ -59,7 +59,7 @@ export function StaffShell({ account, mobileAccount, children }: { account: Reac
   // they show without a highlight instead of holding up the rest of the page.
   const tabs = (mobile: boolean) => <Suspense fallback={<Tabs mobile={mobile} current={null} go={go} />}><LiveTabs mobile={mobile} pending={pending} settle={settle} go={go} /></Suspense>;
 
-  return <div className="min-h-dvh text-slate-900 transition-[grid-template-columns] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:grid lg:grid-cols-[18.5rem_minmax(0,1fr)] lg:[[data-sidebar=rail]_&]:grid-cols-[5.5rem_minmax(0,1fr)] print:block">
+  return <div className="min-h-dvh text-slate-900 transition-[grid-template-columns] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:grid lg:grid-cols-[18.5rem_minmax(0,1fr)] lg:[[data-sidebar=rail]_&]:grid-cols-[6.75rem_minmax(0,1fr)] print:block">
     <TipContext.Provider value={{ rail, show, hide }}>
     <aside aria-label="Workspace" className="sticky top-0 z-40 hidden h-dvh p-4 pr-0 lg:block print:hidden">
       <div className="glass flex h-full flex-col rounded-[1.75rem] px-3.5 pb-3.5 pt-5 [[data-sidebar=rail]_&]:px-2.5 [@media(max-height:820px)]:pt-4">
@@ -127,7 +127,9 @@ function Tabs({ mobile, current, go }: { mobile: boolean; current: Section | nul
       {/* In the rail, a short rule stands in for the group's name. */}
       {group.name && <span aria-hidden className="mx-auto mb-2 hidden h-px w-6 bg-slate-200 [[data-sidebar=rail]_&]:block dark:bg-white/10" />}
       <ul className="space-y-0.5">{group.items.map(item => <li key={item.href}><SideLink item={item} onClick={e => go(e, item.href)} />
-        {item.href === "/staff/resumes" && item.current && <ReviewSubnav />}</li>)}</ul>
+        {item.current && item.href === "/staff/resumes" && <SectionSubnav label="Application sections" />}
+        {item.current && item.href === "/staff/candidates" && <SectionSubnav label="Profile sections" />}
+        {item.current && item.href === "/staff/interviews" && <InterviewSubnav />}</li>)}</ul>
     </div>)}
   </nav>;
 }

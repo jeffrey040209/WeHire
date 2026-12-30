@@ -336,6 +336,37 @@ def test_links_open_at_the_interview_time_and_stop_when_replaced_revoked_expired
     assert h.client.get("/interview-feedback", headers={"X-Feedback-Link": "short"}).status_code == 422
 
 
+def test_admins_set_how_long_new_links_last_and_links_already_sent_keep_their_date(harness):
+    h = harness
+    assert h.login(who="manager").status_code == 200
+    manager = {"Origin": ORIGIN, "X-CSRF-Token": h.client.get("/auth/csrf").json()["csrf_token"]}
+    assert h.client.get("/admin/feedback-links").status_code == 403
+    assert h.client.put("/admin/feedback-links", json={"days": 3}, headers=manager).status_code == 403
+
+    headers = signed_in(h)
+    built_in = h.client.get("/admin/feedback-links").json()
+    assert built_in["days"] == 14 and built_in["built_in"] is True and (built_in["min"], built_in["max"]) == (1, 90)
+    row = interview(h)
+    url = f"/staff/interviews/{row.id}/feedback"
+    assert h.client.put(f"{url}/form", json={"kind": "hr"}, headers=headers).status_code == 200
+    assert h.client.get(url).json()["link_days"] == 14
+    h.client.post(f"{url}/link", json={"interviewer": "aisyah@example.com"}, headers=headers)
+    sent = h.db.query(InterviewFeedback).filter_by(interviewer_key="aisyah@example.com").one().link_expires_at
+
+    for days in (0, 91, "7", 7.5, None):
+        assert h.client.put("/admin/feedback-links", json={"days": days}, headers=headers).status_code == 422
+    saved = h.client.put("/admin/feedback-links", json={"days": 3}, headers=headers).json()
+    assert saved["days"] == 3 and saved["built_in"] is False and saved["changed_by"]
+    assert h.client.get(url).json()["link_days"] == 3
+    h.db.expire_all()
+    assert h.db.query(InterviewFeedback).filter_by(interviewer_key="aisyah@example.com").one().link_expires_at == sent
+
+    assert h.client.post(f"{url}/link", json={"interviewer": "name:marcus lim"}, headers=headers).status_code == 200
+    marcus = h.db.query(InterviewFeedback).filter(InterviewFeedback.interviewer_key != "aisyah@example.com").one()
+    left = service._aware(marcus.link_expires_at) - datetime.now(UTC)
+    assert timedelta(days=2, hours=23) < left <= timedelta(days=3)
+
+
 def test_a_link_is_emailed_from_the_users_gmail_and_a_failed_send_changes_nothing(harness, monkeypatch):
     h = harness
     headers = signed_in(h)

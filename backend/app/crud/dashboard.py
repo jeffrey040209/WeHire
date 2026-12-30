@@ -3,6 +3,7 @@
 from sqlalchemy import select, func
 from app.models import Vacancy, VacancyAssignment, Application, ProcessingJob, ScreeningDecision
 from app.models.interview import Interview
+from app.models.offer import Offer
 from app.models.vacancy import VacancyConfiguration, VacancyLifecycle
 from app.crud.application_overview import labels, contradicted_applications
 
@@ -55,13 +56,16 @@ def scope(user_id, start, end, identifier=None):
 
 
 def funnel_rows(db, user_id, start, end, identifier=None):
-    """The period's applications ever shortlisted, and their interviews that were not cancelled."""
+    """The period's applications ever shortlisted, their interviews that were not cancelled, and their offers that
+    were sent, as {application_id: status}."""
     _, apps = scope(user_id, start, end, identifier)
     shortlisted = set(db.scalars(select(ScreeningDecision.application_id).where(
         ScreeningDecision.application_id.in_(apps), ScreeningDecision.outcome == "shortlist")))
     interviews = list(db.scalars(select(Interview).where(
         Interview.application_id.in_(apps), Interview.status != "cancelled")))
-    return shortlisted, interviews
+    offers = dict(db.execute(select(Offer.application_id, Offer.status).where(
+        Offer.application_id.in_(apps), Offer.sent_at.is_not(None))).all())
+    return shortlisted, interviews, offers
 
 
 def upcoming(db, user_id, since, until, identifier=None):

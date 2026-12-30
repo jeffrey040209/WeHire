@@ -20,6 +20,7 @@ from app.api.routes.drafting import router as drafting_router
 from app.api.routes.library import router as library_router
 from app.api.routes.review import router as review_router
 from app.api.routes.interviews import router as interviews_router
+from app.api.routes.offers import router as offers_router
 from app.api.routes.candidate_profiles import router as candidate_profiles_router
 from app.api.routes.pipeline import router as pipeline_router
 from app.api.routes.matching import router as matching_router
@@ -91,6 +92,7 @@ app.include_router(matching_router)
 app.include_router(pipeline_router)
 app.include_router(review_router)
 app.include_router(interviews_router)
+app.include_router(offers_router)
 app.include_router(candidate_profiles_router)
 app.include_router(library_router)
 app.include_router(assistant_router)
@@ -113,6 +115,12 @@ async def safe_validation_error(request: Request, exc: RequestValidationError):
         # Interview forms: say which rule failed (our own messages, never the typed value).
         reasons = [e["msg"].removeprefix("Value error, ") for e in exc.errors() if e.get("type") == "value_error"]
         return JSONResponse({"detail": reasons[0] if reasons else "Check the interview details and try again."}, status_code=422)
+    if "/offer" in request.url.path:
+        fields = {str(part) for e in exc.errors() for part in e.get("loc", ())}
+        hint = ("Check the CC email addresses." if "cc" in fields
+                else "Check the salary: numbers only, up to 2 decimal places." if "salary" in fields
+                else "Check the offer details and try again.")
+        return JSONResponse({"detail": hint}, status_code=422)
     if request.url.path.startswith(("/auth/", "/admin/", "/setup/", "/staff/vacancies", "/staff/jobs", "/applications/", "/candidate/", "/staff/applications/", "/staff/documents", "/staff/candidate-evidence", "/staff/assistant", "/staff/dashboard", "/assessment-invite")):
         return JSONResponse({"detail": "Invalid request data"}, status_code=422)
     return await request_validation_exception_handler(request, exc)

@@ -41,6 +41,11 @@ DEFAULT_AGENDA = [
 ROUND_SUGGESTIONS = ["First interview", "Technical interview", "Final interview"]
 
 
+def logo_data_url() -> str:
+    """The logo inline, for previews (sent messages attach it and reference it by Content-ID)."""
+    return f"data:image/png;base64,{b64encode(LOGO_PATH.read_bytes()).decode('ascii')}"
+
+
 def defaults():
     return {"documents": DEFAULT_DOCUMENTS, "additional_info": DEFAULT_ADDITIONAL_INFO, "preparation": DEFAULT_PREPARATION,
         "agenda": DEFAULT_AGENDA, "rounds": ROUND_SUGGESTIONS, "duration_minutes": 60}
@@ -225,7 +230,7 @@ def html(invite: Invite, *, highlight: bool = False, logo_cid: str | None = None
     else:
         parts.append(f"<p {p}>{escape(intro[1])}</p>")
     parts.append('<p style="margin:18px 0 0">Warmest Regards,<br>' + "<br>".join(escape(line) for line in _signature_lines(invite)) + "</p>")
-    logo_src = f"cid:{logo_cid}" if logo_cid else f"data:image/png;base64,{b64encode(LOGO_PATH.read_bytes()).decode('ascii')}"
+    logo_src = f"cid:{logo_cid}" if logo_cid else logo_data_url()
     parts.append(f'<p style="margin:12px 0 0"><img src="{escape(logo_src)}" alt="WeHire" width="36" height="36"'
                  ' style="display:block;width:36px;height:36px"></p>')
     parts.append("</div>")

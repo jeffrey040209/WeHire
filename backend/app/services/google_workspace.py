@@ -19,6 +19,7 @@ AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
+GMAIL_UPLOAD = "https://gmail.googleapis.com/upload/gmail/v1/users/me"
 CALENDAR = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.compose"
 CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events"
@@ -157,7 +158,8 @@ def revoke(refresh_token: str, transport=None) -> None:
 def _call(method: str, url: str, token: str, transport=None, *, allow=(), **kwargs) -> httpx.Response:
     try:
         with _client(transport) as client:
-            response = client.request(method, url, headers={"Authorization": f"Bearer {token}"}, **kwargs)
+            headers = {"Authorization": f"Bearer {token}", **kwargs.pop("headers_extra", {})}
+            response = client.request(method, url, headers=headers, **kwargs)
     except httpx.HTTPError:
         raise GoogleError(502, "Google did not respond. Try again.") from None
     if response.status_code in allow or response.is_success:
@@ -186,6 +188,13 @@ def save_draft(token: str, raw: bytes, draft_id: str | None = None, transport=No
 def send_message(token: str, raw: bytes, transport=None) -> str:
     """Send the email from the user's own Gmail; it lands in their Sent folder. Returns the message id."""
     return _call("POST", f"{GMAIL}/messages/send", token, transport, json={"raw": _b64(raw)}).json()["id"]
+
+
+def send_upload(token: str, raw: bytes, transport=None) -> str:
+    """Send a message with attachments through Gmail's upload endpoint, which takes the raw message as it is
+    (the JSON route has a smaller size limit). Returns the message id."""
+    return _call("POST", f"{GMAIL_UPLOAD}/messages/send?uploadType=media", token, transport,
+                 content=raw, headers_extra={"Content-Type": "message/rfc822"}).json()["id"]
 
 
 def delete_draft(token: str, draft_id: str, transport=None) -> None:

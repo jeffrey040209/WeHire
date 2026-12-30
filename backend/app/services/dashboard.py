@@ -64,9 +64,9 @@ def _ends(row):
 
 def funnel(db, user_id, low, high, identifier, applications, now):
     """How far the period's applications got. Each step counts applications that reached it, so a candidate rejected
-    after an interview still counts as shortlisted and interviewed. Feedback is complete when everyone on the panel
-    of every held interview has submitted."""
-    shortlisted, rows = store.funnel_rows(db, user_id, low, high, identifier)
+    after an interview still counts as shortlisted and interviewed, and a declined offer still counts as sent. Feedback
+    is complete when everyone on the panel of every held interview has submitted. Hired is an accepted offer."""
+    shortlisted, rows, offers = store.funnel_rows(db, user_id, low, high, identifier)
     scheduled = {row.application_id for row in rows}
     held_rows = [row for row in rows if _ends(row) <= now]
     progress = interview_feedback.progress(db, held_rows)
@@ -82,6 +82,8 @@ def funnel(db, user_id, low, high, identifier, applications, now):
         {"key": "scheduled", "label": "Interview scheduled", "count": len(scheduled)},
         {"key": "held", "label": "Interview held", "count": len(held)},
         {"key": "feedback", "label": "Feedback complete", "count": len(held - outstanding)},
+        {"key": "offer", "label": "Offer sent", "count": len(offers)},
+        {"key": "hired", "label": "Hired", "count": sum(status == "accepted" for status in offers.values())},
     ]
 
 

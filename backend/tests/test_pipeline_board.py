@@ -61,3 +61,12 @@ def test_next_step_follows_the_latest_held_round():
     assert pipeline.next_step([SimpleNamespace(id=4, starts_at=first.starts_at, decision="offer")], None, now) == "offer"
     assert pipeline.next_step([SimpleNamespace(id=5, starts_at=first.starts_at, decision="hold")], None, now) is None
     assert pipeline.next_step([], None, now) is None
+
+
+def test_an_accepted_offer_is_hired_and_a_prepared_offer_waits_in_offer():
+    assert pipeline.stage("shortlist", "priority_review", False, True, None, "accepted") == "hired"
+    assert pipeline.stage("shortlist", "priority_review", True, True, None, "accepted") == "hired"
+    assert pipeline.stage("shortlist", "priority_review", False, True, None, "draft") == "offer"
+    assert pipeline.stage("shortlist", "priority_review", False, True, "decide", "sent") == "offer"
+    assert pipeline.stage("reject", "priority_review", False, True, None, "declined") == "rejected"
+    assert pipeline.stage("reject", "priority_review", False, True, None, "accepted") == "rejected"  # a later staff decision wins

@@ -12,12 +12,11 @@ import { useUnsavedWork } from "@/components/unsaved-work";
 import { levelLabel } from "@/lib/vacancies";
 import { ANSWER_LEVELS, BATCH, CODING_DIFFICULTIES, MAX_QUESTIONS, MAX_WRITE, QUESTION_TYPES, jobRunning, questionApi, type BankQuestion, type CodingDifficulty, type QuestionBankView, type QuestionType } from "@/lib/interview-questions";
 
-const muted = "text-slate-500 dark:text-[#a9a3b5]";
-const label = "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-[#d9d3e6]";
+const muted = "text-slate-500 dark:text-slate-500";
+const label = "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-700";
 const field = cn(inputClass, "h-11");
-const subhead = "text-[13px] font-bold text-[#17122b] dark:text-[#f4f1fa]";
-const chip = "rounded-full bg-[#f0ebff] px-2.5 py-0.5 text-[12px] font-semibold text-[#4c2fb8] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]";
-const body = "text-[14.5px] leading-7 text-[#2b2540] dark:text-[#ddd7e8]";
+const subhead = "text-[13px] font-bold text-[#17122b] dark:text-slate-900";
+const body = "text-[14.5px] leading-7 text-[#2b2540] dark:text-slate-700";
 
 const blank = (): BankQuestion => ({ skill: "", type: "scenario", question: "", answer: "", solution: "", key_points: [],
   answer_levels: [], red_flags: [], follow_ups: [], source: "staff" });
@@ -121,14 +120,14 @@ export function QuestionBankPanel({ vacancyId, level, lead }: { vacancyId: numbe
       {lead}
       {view?.can_write && <div className="ml-auto flex flex-wrap items-center gap-2">
         <select value={count} disabled={locked} onChange={e => setCount(Number(e.target.value))} aria-label="How many questions to write"
-          className="h-9 !min-h-9 cursor-pointer rounded-full border border-[#e7e1f3] bg-white pl-3.5 text-[13px] font-semibold text-slate-800 outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-[#26232e] dark:text-[#ece8f3]">
+          className="h-9 !min-h-9 cursor-pointer rounded-full border border-[#e7e1f3] bg-white pl-3.5 text-[13px] font-semibold text-slate-800 outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-[#26232e] dark:text-slate-800">
           {Array.from({ length: MAX_WRITE }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} {n === 1 ? "question" : "questions"}</option>)}</select>
-        <label title="Include one coding question if the role writes code" className="flex cursor-pointer items-center gap-2 px-1.5 text-[13px] font-medium text-slate-700 dark:text-[#d9d3e6]">
+        <label title="Include one coding question if the role writes code" className="flex cursor-pointer items-center gap-2 px-1.5 text-[13px] font-medium text-slate-700 dark:text-slate-700">
           <input type="checkbox" checked={coding} disabled={locked} onChange={e => setCoding(e.target.checked)} className="size-4 accent-[#6d4ae0]" />Coding</label>
         {coding && <CodingLanguagePicker value={languageText} onChange={setLanguage} disabled={locked} label={`${name ? `${name} ` : ""}coding language`} />}
         {coding && <select value={difficultyValue} disabled={locked} onChange={e => setDifficulty(e.target.value as CodingDifficulty)}
           aria-label={`${name ? `${name} ` : ""}coding difficulty`} title={CODING_DIFFICULTIES[difficultyValue].hint}
-          className="h-9 !min-h-9 cursor-pointer rounded-full border border-[#e7e1f3] bg-white pl-3.5 text-[13px] font-semibold text-slate-800 outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-[#26232e] dark:text-[#ece8f3]">
+          className="h-9 !min-h-9 cursor-pointer rounded-full border border-[#e7e1f3] bg-white pl-3.5 text-[13px] font-semibold text-slate-800 outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-[#26232e] dark:text-slate-800">
           {(Object.keys(CODING_DIFFICULTIES) as CodingDifficulty[]).map(key => <option key={key} value={key}>{CODING_DIFFICULTIES[key].label}</option>)}</select>}
         <button type="button" disabled={locked} onClick={() => void write()} title={settingsDirty ? "Saves the coding settings, then writes the questions" : undefined}
           className={buttonClass({ size: "sm", className: "h-9 px-4 text-[13px]" })}>
@@ -172,7 +171,7 @@ const LEVEL_TONES = [
 
 function Box({ title, dot, children }: { title: string; dot: string; children: ReactNode }) {
   return <div className="min-w-0 rounded-[1.25rem] border border-[#e7e1f3] p-4 dark:border-white/10">
-    <p className="mb-2.5 flex items-center gap-2 text-[13px] font-bold text-[#17122b] dark:text-[#f4f1fa]"><span aria-hidden className={cn("size-2 rounded-full", dot)} />{title}</p>
+    <p className="mb-2.5 flex items-center gap-2 text-[13px] font-bold text-[#17122b] dark:text-slate-900"><span aria-hidden className={cn("size-2 rounded-full", dot)} />{title}</p>
     {children}
   </div>;
 }
@@ -188,11 +187,11 @@ function QuestionView({ q, number, editable, disabled, onEdit, onRemove }: {
   const pre = "mt-1.5 overflow-x-auto rounded-2xl bg-[#1d1b22] px-4 py-3 font-mono text-[13px] leading-6 text-[#e9e4f5] [color-scheme:dark] dark:bg-[#141218] dark:ring-1 dark:ring-white/10";
   return <details className="group/q">
     <summary className="group grid cursor-pointer list-none grid-cols-[2rem_1fr_auto] items-start gap-3.5 rounded-2xl px-1 py-4 outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] [&::-webkit-details-marker]:hidden">
-      <span className="grid size-8 place-items-center rounded-full bg-[#f0ebff] text-sm font-bold text-[#4c2fb8] tabular-nums dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">{number}</span>
+      <span className="grid size-8 place-items-center rounded-full bg-[#f0ebff] text-sm font-bold text-[#4c2fb8] tabular-nums dark:bg-label-brand dark:text-[#d6ceff]">{number}</span>
       <span className="min-w-0">
-        <span className="block text-[15.5px] leading-7 whitespace-pre-line text-[#17122b] dark:text-[#f4f1fa]">{q.question}</span>
+        <span className="block text-[15.5px] leading-7 whitespace-pre-line text-[#17122b] dark:text-slate-900">{q.question}</span>
         <span className="mt-2 flex flex-wrap gap-1.5">
-          {q.skill && <span className={chip}>{q.skill}</span>}
+          {q.skill && <Badge tone="brand">{q.skill}</Badge>}
           <Badge tone={code ? "info" : "neutral"}>{QUESTION_TYPES[q.type]}</Badge>
           {q.source === "staff" && <Badge>Added by staff</Badge>}</span></span>
       <span className="flex items-center gap-1">
@@ -214,17 +213,17 @@ function QuestionView({ q, number, editable, disabled, onEdit, onRemove }: {
           <ol className={cn("mt-1.5 grid gap-2", !left && "lg:grid-cols-2")}>{q.answer_levels.map((text, i) => <li key={i}
             className={cn("grid grid-cols-[6.25rem_1fr] items-start gap-3 rounded-2xl px-3.5 py-2.5", LEVEL_TONES[i].row)}>
             <span className={cn("text-[13.5px] font-bold", LEVEL_TONES[i].label)}>{i + 1} · {ANSWER_LEVELS[i]}</span>
-            <span className="text-[14px] leading-6 text-[#17122b] dark:text-[#ece8f3]">{text}</span></li>)}</ol></div>}
+            <span className="text-[14px] leading-6 text-[#17122b] dark:text-slate-800">{text}</span></li>)}</ol></div>}
       </div>}
       {boxes.length > 0 && <div className={cn("grid gap-3.5", boxes.length === 2 ? "md:grid-cols-2" : boxes.length === 3 && "md:grid-cols-3")}>
         {q.key_points.length > 0 && <Box title="Key points" dot="bg-[#0f8a5f] dark:bg-[#4fc995]">
-          <ul className="space-y-2">{q.key_points.map((p, i) => <li key={i} className="flex gap-2.5 text-[14px] leading-6 text-[#17122b] dark:text-[#ece8f3]">
+          <ul className="space-y-2">{q.key_points.map((p, i) => <li key={i} className="flex gap-2.5 text-[14px] leading-6 text-[#17122b] dark:text-slate-800">
             <span aria-hidden className="mt-1 size-4 shrink-0 rounded-[5px] border-[1.5px] border-[#9fd9bf] bg-[#e7f7ef] dark:border-[#4fc995]/50 dark:bg-[#4fc995]/10" />{p}</li>)}</ul></Box>}
         {q.red_flags.length > 0 && <Box title="Red flags" dot="bg-[#c2352b] dark:bg-[#ff8a7f]">
           <ul className="space-y-2">{q.red_flags.map((p, i) => <li key={i} className="flex gap-2.5 text-[14px] leading-6 text-[#a32020] dark:text-[#ffaaa2]">
             <span aria-hidden className="mt-1 grid size-4 shrink-0 place-items-center rounded-full bg-[#fdecea] text-[10.5px] font-extrabold dark:bg-[#d9473b]/20">!</span>{p}</li>)}</ul></Box>}
         {q.follow_ups.length > 0 && <Box title="Follow-ups" dot="bg-[#5b3bd0] dark:bg-[#a594ff]">
-          <ul className="space-y-2">{q.follow_ups.map((p, i) => <li key={i} className="rounded-[1rem_1rem_1rem_0.3rem] bg-[#f3effe] px-3.5 py-2.5 text-[14px] leading-6 text-[#17122b] dark:bg-[#a594ff]/12 dark:text-[#ece8f3]">{p}</li>)}</ul></Box>}
+          <ul className="space-y-2">{q.follow_ups.map((p, i) => <li key={i} className="rounded-[1rem_1rem_1rem_0.3rem] bg-[#f3effe] px-3.5 py-2.5 text-[14px] leading-6 text-[#17122b] dark:bg-[#a594ff]/12 dark:text-slate-800">{p}</li>)}</ul></Box>}
       </div>}
       {editable && <div className="flex gap-2">
         <button type="button" disabled={disabled} onClick={onEdit} className={buttonClass({ variant: "secondary", size: "sm" })}><Pencil data-button-icon aria-hidden />Edit</button>

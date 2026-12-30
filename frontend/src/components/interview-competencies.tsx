@@ -11,8 +11,8 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { useUnsavedWork } from "@/components/unsaved-work";
 import { competencyApi, type Competency, type CompetencyDefaultsView, type LibraryCompetency, type CompetenciesEdit, type CompetenciesView } from "@/lib/interview-competencies";
 
-const muted = "text-slate-500 dark:text-[#a9a3b5]";
-const label = "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-[#d9d3e6]";
+const muted = "text-slate-500 dark:text-slate-500";
+const label = "mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-700";
 const field = cn(inputClass, "h-11");
 const MAX_COMPETENCIES = 8;
 
@@ -114,7 +114,7 @@ export function InterviewPanel({ vacancyId, title = "Interview", bankLink = fals
       <div role="tablist" aria-label="Interview type" className="inline-flex rounded-full bg-[#f1eef6] p-1 dark:bg-white/5">
         {([["technical", "Technical", null], ["behavioural", "Behavioural", edit.competencies.length]] as const).map(([value, text, count]) =>
           <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)} className={segment(tab === value)}>
-            {text}{count !== null && <span className="rounded-full bg-[#f0ebff] px-1.5 text-[11px] text-[#4c2fb8] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">{count}</span>}</button>)}
+            {text}{count !== null && <span className="rounded-full bg-[#f0ebff] px-1.5 text-[11px] text-[#4c2fb8] dark:bg-label-brand dark:text-[#d6ceff]">{count}</span>}</button>)}
       </div>
     </div>
     {!view.can_edit && <Alert tone="info" className="mt-4">This vacancy is archived, so its interview set-up is read-only.</Alert>}
@@ -144,8 +144,8 @@ export function InterviewPanel({ vacancyId, title = "Interview", bankLink = fals
   </section>;
 }
 
-const ink = "text-[#17122b] dark:text-[#f4f1fa]";
-const iconButton = "grid size-9 place-items-center rounded-full text-[#5d5772] outline-none hover:bg-[#f3effe] hover:text-[#17122b] focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:opacity-50 dark:text-[#b9b2c8] dark:hover:bg-white/[0.06] dark:hover:text-white";
+const ink = "text-[#17122b] dark:text-slate-900";
+const iconButton = "grid size-9 place-items-center rounded-full text-[#5d5772] outline-none hover:bg-[#f3effe] hover:text-[#17122b] focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:opacity-50 dark:text-slate-500 dark:hover:bg-white/[0.06] dark:hover:text-white";
 
 /** Behavioural competencies as cards: name, what it means and the question to ask, read first and edited one card at a
  * time. Also used for the company defaults in Administration. Typing a name suggests competencies from the library,
@@ -205,7 +205,7 @@ export function CompetencyEditor({ items, library, disabled, editable = true, co
               </div>
             : <div className="min-w-0 flex-1">
                 <p className={cn("text-[17px] font-semibold tracking-tight", ink)}>{item.name}</p>
-                {item.description && <p className="mt-1 text-[14.5px] leading-6 text-[#2b2540] dark:text-[#ddd7e8]">{item.description}</p>}
+                {item.description && <p className="mt-1 text-[14.5px] leading-6 text-[#2b2540] dark:text-slate-700">{item.description}</p>}
               </div>}
           {editable && !editing && <div className="-mt-1 -mr-1 flex shrink-0">
             <button type="button" disabled={disabled} onClick={() => setOpen(current => ({ ...current, [key]: { ...item } }))}
@@ -215,7 +215,7 @@ export function CompetencyEditor({ items, library, disabled, editable = true, co
           </div>}
         </div>
         {!editing && (item.question
-          ? <div className="group mt-3.5 rounded-[1rem_1rem_1rem_0.35rem] bg-[#f3effe] px-4 py-3 text-[14.5px] leading-6 text-[#17122b] dark:bg-[#a594ff]/12 dark:text-[#ece8f3]">
+          ? <div className="group mt-3.5 rounded-[1rem_1rem_1rem_0.35rem] bg-[#f3effe] px-4 py-3 text-[14.5px] leading-6 text-[#17122b] dark:bg-[#a594ff]/12 dark:text-slate-800">
               <span className="flex items-center justify-between gap-2 text-[12px] font-bold text-[#4527b0] dark:text-[#c9bcff]">Ask
                 {copyable && <CopyButton text={item.question} label={`Copy the ${item.name} question`} className="-my-1.5 -mr-2" />}</span>
               <p>{item.question}</p></div>

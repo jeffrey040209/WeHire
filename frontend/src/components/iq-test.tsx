@@ -193,7 +193,7 @@ function Intro({ definition, busy, onStart }: { definition: Definition; busy: bo
   return <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_15rem] lg:items-start">
     <div>
       <p className="text-sm leading-7 text-slate-600">{definition.instruction}</p>
-      <ul className="mt-4 space-y-2.5">{rules.map(rule => <li key={rule} className="flex gap-3 text-sm leading-6 text-slate-700 dark:text-white/80"><Check aria-hidden className="mt-1 size-4 shrink-0 text-brand-500" />{rule}</li>)}</ul>
+      <ul className="mt-4 space-y-2.5">{rules.map(rule => <li key={rule} className="flex gap-3 text-sm leading-6 text-slate-700 dark:text-slate-600"><Check aria-hidden className="mt-1 size-4 shrink-0 text-brand-500" />{rule}</li>)}</ul>
       <button type="button" disabled={busy} onClick={onStart} className={buttonClass({ size: "lg", className: "mt-6" })}>{busy ? <Spinner /> : <Clock3 aria-hidden />}{busy ? "Starting…" : `Start the ${minutes}-minute test`}</button>
       <p className="mt-3 text-xs text-slate-500">Find a quiet place first. Pen and paper are fine; please work alone.</p>
     </div>

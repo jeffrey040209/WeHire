@@ -3,13 +3,13 @@ import { EmailLink } from "@/components/ui/email-link";
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, FileText, Inbox, Layers, Link2, Minus, PauseCircle, RefreshCw, RotateCcw, ScanSearch, Trash2, UploadCloud, X } from "lucide-react";
+import { ArrowRight, Check, FileText, Inbox, Link2, Minus, PauseCircle, RefreshCw, RotateCcw, ScanSearch, Trash2, UploadCloud, X } from "lucide-react";
 import { LEVELS, levelLabel } from "@/lib/vacancies";
 import { experienceText } from "@/components/level-tag";
 import { API_URL } from "@/lib/api";
 import { adminRequest } from "@/lib/admin-api";
 import { formatDate, formatTime } from "@/lib/datetime";
-import { Alert } from "@/components/ui/feedback";
+import { Alert, Badge, type BadgeTone } from "@/components/ui/feedback";
 import { AssessmentInviteLink } from "@/components/assessment-invite-link";
 import { useConfirm } from "@/components/ui/dialog";
 import { scorePillClass, scoreText } from "@/components/ui/tones";
@@ -22,21 +22,20 @@ const LIMIT = 20;
 const ACCEPT = [".pdf", ".docx"];
 const RESUME_COLUMNS = "@2xl:grid-cols-[1rem_minmax(0,1fr)_8.75rem_6.25rem_6rem_6rem_13rem] @2xl:gap-x-3";
 const TONES = {
-  idle: "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-white/75",
-  queued: "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-white/75",
-  active: "bg-brand-100 text-brand-700 dark:bg-brand-500/[0.18] dark:text-brand-700",
-  done: "bg-emerald-50 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-1 dark:ring-inset dark:ring-emerald-400/25",
-  attention: "bg-amber-50 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-1 dark:ring-inset dark:ring-amber-400/25",
-};
-const DOTS = { idle: "bg-slate-400", queued: "bg-slate-400", active: "bg-brand-500", done: "bg-emerald-500", attention: "bg-amber-500" };
+  idle: "neutral",
+  queued: "neutral",
+  active: "brand",
+  done: "success",
+  attention: "warning",
+} satisfies Record<string, BadgeTone>;
 
 /** The row's next step: one purple pill, so it stands out in a long list. */
 const PRIMARY = "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-b from-[#8b5cf6] to-[#6d28d9] pl-2.5 pr-3.5 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_6px_16px_-8px_rgb(109_40_217/0.7)] transition hover:-translate-y-px hover:to-[#7c3aed] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_6px_16px_-8px_rgb(139_92_246/0.6)] dark:focus-visible:ring-offset-[#26222a]";
-const ROUND = "peer grid size-8 place-items-center rounded-full bg-white text-slate-500 ring-1 ring-inset ring-slate-200 transition hover:-translate-y-px hover:text-brand-700 hover:ring-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 dark:bg-white/[0.05] dark:text-white/65 dark:ring-white/10 dark:hover:text-[#ddd3ff] dark:hover:ring-brand-400/30 [&_svg]:size-3.5";
+const ROUND = "peer grid size-8 place-items-center rounded-full bg-white text-slate-500 ring-1 ring-inset ring-slate-200 transition hover:-translate-y-px hover:text-brand-700 hover:ring-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 dark:bg-white/[0.05] dark:text-slate-500 dark:ring-white/10 dark:hover:text-[#ddd3ff] dark:hover:ring-brand-400/30 [&_svg]:size-3.5";
 
 /** Round icon action with its name in a tooltip on hover and keyboard focus. */
 function IconAction({ label, onClick, href, danger, disabled, children }: { label: string; onClick?: () => void; href?: string; danger?: boolean; disabled?: boolean; children: React.ReactNode }) {
-  const className = cn(ROUND, danger && "text-slate-400 hover:bg-red-50 hover:text-red-600 hover:ring-red-200 dark:text-white/50 dark:hover:bg-red-500/15 dark:hover:text-red-300 dark:hover:ring-red-400/30");
+  const className = cn(ROUND, danger && "text-slate-400 hover:bg-red-50 hover:text-red-600 hover:ring-red-200 dark:text-slate-400 dark:hover:bg-red-500/15 dark:hover:text-red-300 dark:hover:ring-red-400/30");
   return <span className="relative inline-flex">
     {href ? <Link href={href} aria-label={label} className={className}>{children}</Link>
       : <button type="button" aria-label={label} disabled={disabled} onClick={onClick} className={className}>{children}</button>}
@@ -236,16 +235,16 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
     {intro}
     <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Upload resumes received through LinkedIn, JobStreet or any other source, then screen them against this vacancy&apos;s scorecard. Results appear in Applications. Candidates can complete optional DISC and IQ assessments through their assessment link.</p>
 
-    {!approved ? <div className="mt-6 rounded-2xl bg-slate-50 px-5 py-4 text-sm leading-6 text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-white/5 dark:text-white/75 dark:ring-white/10">Approve this vacancy and its scorecard first. Uploading opens once the configuration is approved.</div> : <>
+    {!approved ? <div className="mt-6 rounded-2xl bg-slate-50 px-5 py-4 text-sm leading-6 text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-white/5 dark:text-slate-600 dark:ring-white/10">Approve this vacancy and its scorecard first. Uploading opens once the configuration is approved.</div> : <>
       {intakeClosed && <Alert tone="info" className="mt-6"><strong>Intake closed.</strong> You can still screen and review resumes already uploaded.</Alert>}
-      {paused ? <div role="status" className="mt-6 flex gap-3.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-5 py-4 text-sm leading-6 text-slate-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-white/80">
+      {paused ? <div role="status" className="mt-6 flex gap-3.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-5 py-4 text-sm leading-6 text-slate-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-slate-600">
         <PauseCircle aria-hidden className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-300" />
         <div><p className="font-semibold text-slate-900 dark:text-white">Uploads are paused while version {versions.draft} is a draft</p>
           <p className="mt-0.5">New resumes would still be scored with {versions.scorecard != null ? `Scorecard ${versions.scorecard} (version ${versions.screening})` : `the version ${versions.screening} scorecard`}. Approve version {versions.draft}{versions.next != null && ` (it becomes Scorecard ${versions.next})`} or discard it to upload and screen again. Resumes below keep their results.</p></div>
       </div> : !intakeClosed && <div {...dropzone} className={cn("mt-6 flex flex-col items-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors",
         drag ? "border-brand-500 bg-brand-100/60 dark:bg-brand-500/15" : "border-brand-200 bg-brand-50/40 hover:border-brand-300 dark:border-brand-500/30 dark:bg-brand-500/5")}>
         <span aria-hidden className="grid size-12 place-items-center rounded-2xl bg-white text-brand-600 shadow-[0_6px_16px_-8px_var(--color-accent-glow)] ring-1 ring-brand-200 dark:bg-white/10 dark:text-brand-300 dark:ring-brand-500/30"><UploadCloud className="size-5" /></span>
-        <p className="mt-4 text-sm font-medium text-slate-800 dark:text-white/90">Drop resumes here, or <button type="button" disabled={busy} onClick={() => input.current?.click()} className="font-semibold text-brand-700 underline-offset-4 hover:underline focus-visible:underline disabled:opacity-50 dark:text-brand-300">browse files</button></p>
+        <p className="mt-4 text-sm font-medium text-slate-800 dark:text-slate-800">Drop resumes here, or <button type="button" disabled={busy} onClick={() => input.current?.click()} className="font-semibold text-brand-700 underline-offset-4 hover:underline focus-visible:underline disabled:opacity-50 dark:text-brand-300">browse files</button></p>
         <p className="mt-1 text-xs text-slate-500">PDF or DOCX · up to {LIMIT} per batch</p>
         <input ref={input} type="file" accept={ACCEPT.join(",")} multiple hidden aria-label="Choose resumes to upload" onChange={event => { take(event.target.files); event.target.value = ""; }} />
       </div>}
@@ -285,7 +284,7 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
       </Alert>}
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-        <div><h3 className="font-semibold tracking-tight">Uploaded resumes{rows.length > 0 && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600 dark:bg-white/10 dark:text-white/80">{rows.length}</span>}</h3>
+        <div><h3 className="font-semibold tracking-tight">Uploaded resumes{rows.length > 0 && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600 dark:bg-label-neutral dark:text-slate-600">{rows.length}</span>}</h3>
           {versions.screening != null && !paused && <p className="mt-0.5 text-xs text-slate-500">New resumes are scored with {versions.scorecard != null ? `Scorecard ${versions.scorecard} (version ${versions.screening})` : `the approved version ${versions.screening} scorecard`}.</p>}</div>
         <div className="flex items-center gap-2">
           <button type="button" disabled={busy} onClick={() => void load()} aria-label="Refresh screening progress" className={buttonClass({ variant: "ghost", size: "sm" })}><RefreshCw aria-hidden /></button>
@@ -294,8 +293,8 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
       </div>
 
       {levelOptions.length > 0 && <div role="group" aria-label="Filter by level" className="mt-3 flex flex-wrap gap-1.5">{["all", ...levelOptions].map(value => { const on = levelFilter === value;
-        return <button key={value} type="button" aria-pressed={on} onClick={() => setLevelFilter(value)} className={cn("inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium ring-1 transition", on ? "bg-[#1c171d] text-white ring-[#1c171d] dark:bg-white dark:text-[#1c171d] dark:ring-white" : "bg-white/70 text-slate-600 ring-slate-200 hover:ring-brand-300 dark:bg-white/5 dark:text-white/70 dark:ring-white/10")}>
-          {value === "all" ? "All levels" : levelLabel(value)}<span className="tabular-nums opacity-60">{value === "all" ? rows.length : rows.filter(row => row.level === value).length}</span></button>; })}</div>}
+        return <button key={value} type="button" aria-pressed={on} onClick={() => setLevelFilter(value)} className={cn("inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium ring-1 transition", on ? "bg-[#1c171d] text-white ring-[#1c171d] dark:bg-white dark:text-[#1c171d] dark:ring-white" : "bg-white/70 text-slate-600 ring-slate-200 hover:ring-brand-300 dark:bg-white/5 dark:text-slate-500 dark:ring-white/10")}>
+          {value === "all" ? "All levels" : levelLabel(value)}<span className={cn("tabular-nums", on ? "text-white dark:text-[#302832]" : "text-slate-500 dark:text-slate-400")}>{value === "all" ? rows.length : rows.filter(row => row.level === value).length}</span></button>; })}</div>}
       <div className="@container mt-3 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/60 dark:border-white/10 dark:bg-white/5">
         {rows.length > 0 ? <>
           <div className={cn("flex items-center gap-4 border-b border-slate-200/70 bg-slate-50/70 px-4 py-2 text-xs font-medium text-slate-500 dark:border-white/10 dark:bg-white/5 @2xl:grid", RESUME_COLUMNS)}>
@@ -324,17 +323,17 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
                 onChange={event => setSelected(values => event.target.checked ? [...values, row.application_id] : values.filter(id => id !== row.application_id))} className="size-4 accent-brand-600 disabled:opacity-30" />
               <div className="col-span-2 min-w-0 @2xl:col-span-1">
                 <p className="flex min-w-0 items-center gap-2"><span className="truncate text-sm font-medium" title={row.name}>{row.name}</span>
-                  {row.version != null && <span title={`Scored with the version ${row.version} scorecard`} className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-600 ring-1 ring-inset ring-slate-200/80 dark:bg-white/[0.06] dark:text-white/70 dark:ring-white/10">Scorecard {row.scorecard ?? `v${row.version}`}</span>}</p>
-                {row.email && <p className="mt-0.5 truncate text-xs text-slate-600 dark:text-white/70"><EmailLink email={row.email} /></p>}
-                {fileOnly(row) && <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-slate-400 dark:text-white/45" title={row.document!.original_filename}><FileText aria-hidden className="size-3 shrink-0" /><span className="truncate">{row.document!.original_filename}</span></p>}
+                  {row.version != null && <Badge title={`Scored with the version ${row.version} scorecard`} className="shrink-0 tabular-nums">Scorecard {row.scorecard ?? `v${row.version}`}</Badge>}</p>
+                {row.email && <p className="mt-0.5 truncate text-xs text-slate-600 dark:text-slate-500"><EmailLink email={row.email} /></p>}
+                {fileOnly(row) && <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-slate-400 dark:text-slate-400" title={row.document!.original_filename}><FileText aria-hidden className="size-3 shrink-0" /><span className="truncate">{row.document!.original_filename}</span></p>}
                 <p className={cn("mt-0.5 text-xs", state.tone === "attention" ? "text-amber-700 dark:text-amber-300" : "text-slate-500")}>{state.detail}</p>
-                {row.level && <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-white/55"><span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 font-medium text-brand-800 ring-1 ring-inset ring-brand-100 dark:bg-brand-500/15 dark:text-[#ddd3ff] dark:ring-brand-400/20"><Layers aria-hidden className="size-3" />{levelLabel(row.level)}</span>{row.level_source === "staff" ? "Set by staff" : row.field_years != null && row.experience_years != null ? `By specialist experience: ${row.experience_years} of ${experienceText(row.field_years)} in field` : `By experience: ${experienceText(row.experience_years ?? null)}`}</p>}
+                {row.level && <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400"><Badge tone="brand">{levelLabel(row.level)}</Badge>{row.level_source === "staff" ? "Set by staff" : row.field_years != null && row.experience_years != null ? `By specialist experience: ${row.experience_years} of ${experienceText(row.field_years)} in field` : `By experience: ${experienceText(row.experience_years ?? null)}`}</p>}
               </div>
-              <span className="col-start-2 @2xl:col-start-auto"><span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", TONES[state.tone], state.tone === "active" && "strong-blink")}><span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOTS[state.tone])} />{state.label}</span></span>
+              <span className="col-start-2 @2xl:col-start-auto"><Badge tone={TONES[state.tone]} dot className={state.tone === "active" ? "strong-blink" : undefined}>{state.label}</Badge></span>
               <span className={cn("col-span-2 col-start-2 flex items-center whitespace-nowrap text-sm tabular-nums @2xl:col-span-1 @2xl:col-start-auto @2xl:flex-col @2xl:items-start @2xl:gap-1", score == null && "hidden text-slate-500 @2xl:flex")}>
                 {score == null ? "—" : <><span className="mr-2 text-xs font-medium text-slate-500 @2xl:sr-only">Screening score</span>
                   <span title="Out of 100" aria-label={`${scoreText(Number(score))} out of 100${row.level ? ` on the ${levelLabel(row.level)} scorecard` : ""}`} className={scorePillClass(Number(score))}>{scoreText(Number(score))}</span>
-                  {row.level && <span aria-hidden className="ml-2 text-[11px] leading-4 text-slate-500 @2xl:ml-0 dark:text-white/55">{levelLabel(row.level)} scorecard</span>}</>}
+                  {row.level && <span aria-hidden className="ml-2 text-[11px] leading-4 text-slate-500 @2xl:ml-0 dark:text-slate-400">{levelLabel(row.level)} scorecard</span>}</>}
               </span>
               <TimeCell label="Uploaded at" value={uploadedAt} />
               <TimeCell label="Screened at" value={row.screened_at} />
@@ -343,7 +342,7 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
                 {!row.progress && <button type="button" disabled={busy || paused} title={paused ? `Paused while version ${versions.draft} is a draft` : undefined} onClick={() => void screen(row.application_id)}
                   aria-label={`Screen ${row.document?.original_filename ?? row.name}`} className={PRIMARY}><ScanSearch aria-hidden className="size-3.5" />Screen</button>}
                 {state.tone === "attention" && row.progress && <button type="button" disabled={busy} onClick={() => void retry(row.progress!.id)} className={PRIMARY}><RotateCcw aria-hidden className="size-3.5" />Retry</button>}
-                {row.progress && state.tone !== "attention" && <Link href={`/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}`} className="group inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full bg-white/80 pl-3 pr-2.5 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgb(28_23_29/0.06)] ring-1 ring-inset ring-slate-200 transition hover:-translate-y-px hover:text-slate-900 hover:ring-slate-300 hover:shadow-[0_6px_14px_-8px_rgb(28_23_29/0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 active:translate-y-0 dark:bg-white/[0.06] dark:text-white/85 dark:ring-white/15 dark:hover:bg-white/[0.1] dark:hover:text-white">View results<ArrowRight data-button-icon aria-hidden className="size-3.5 transition-transform group-hover:translate-x-0.5" /></Link>}
+                {row.progress && state.tone !== "attention" && <Link href={`/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}`} className="group inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full bg-white/80 pl-3 pr-2.5 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgb(28_23_29/0.06)] ring-1 ring-inset ring-slate-200 transition hover:-translate-y-px hover:text-slate-900 hover:ring-slate-300 hover:shadow-[0_6px_14px_-8px_rgb(28_23_29/0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 active:translate-y-0 dark:bg-white/[0.06] dark:text-slate-700 dark:ring-white/15 dark:hover:bg-white/[0.1] dark:hover:text-white">View results<ArrowRight data-button-icon aria-hidden className="size-3.5 transition-transform group-hover:translate-x-0.5" /></Link>}
                 {state.tone === "attention" && row.progress && <IconAction label="View results" href={`/staff/resumes?vacancy_id=${vacancyId}&application_id=${row.application_id}`}><ArrowRight aria-hidden /></IconAction>}
                 <AssessmentInviteLink applicationId={row.application_id} trigger={open => <IconAction label="Assessment link" onClick={open}><Link2 aria-hidden /></IconAction>} />
                 {removeButton}
@@ -358,7 +357,7 @@ export function ExternalScreening({ vacancyId, approved, initiallyClosed = false
           })}</ul>
         </> : <div className="flex flex-col items-center px-6 py-12 text-center">
           <span aria-hidden className="grid size-11 place-items-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-white/10"><Inbox className="size-5" /></span>
-          <p className="mt-3 text-sm font-medium text-slate-700 dark:text-white/85">No resumes uploaded yet</p>
+          <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-700">No resumes uploaded yet</p>
           <p className="mt-1 text-xs text-slate-500">Uploaded files appear here, ready to screen.</p>
         </div>}
       </div>

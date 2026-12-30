@@ -105,7 +105,7 @@ export function AdminVacancyDetail({ user, vacancyId }: { user: Identity; vacanc
             onClick={() => setTab(value)} className={cn("relative flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium transition-colors", tab === value ? "text-slate-900" : "text-slate-500 hover:text-slate-900")}>
             {tab === value && <motion.span aria-hidden layoutId="admin-vacancy-tab" transition={{ type: "spring", stiffness: 480, damping: 36 }} className="absolute inset-0 rounded-full bg-white shadow-sm ring-1 ring-black/5 dark:bg-white/10 dark:ring-white/10" />}
             <Icon aria-hidden className="relative size-4" /><span className="relative">{label}</span>
-            {count && <span className="relative rounded-full bg-slate-100 px-1.5 py-px text-[12px] tabular-nums text-slate-500 dark:bg-white/10">{count}</span>}
+            {count && <span className="relative rounded-full bg-slate-100 px-1.5 py-px text-[12px] tabular-nums text-slate-500 dark:bg-label-neutral">{count}</span>}
           </button>)}
         </div>
 

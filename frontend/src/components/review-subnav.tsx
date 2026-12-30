@@ -59,7 +59,7 @@ export function ReviewSubnav() {
         <button type="button" onClick={() => jump(part.selector)} aria-current={on ? "location" : undefined}
           className={cn("relative flex w-full items-center rounded-xl px-2.5 py-1.5 text-left text-[13.5px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
             on ? "bg-white/70 font-semibold text-[#4527b0] shadow-[0_1px_3px_rgb(40_10_90/0.08)] dark:bg-white/[0.07] dark:text-[#e2dbff]"
-              : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-white/65 dark:hover:bg-white/[0.05] dark:hover:text-white")}>
+              : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-500 dark:hover:bg-white/[0.05] dark:hover:text-white")}>
           <span aria-hidden className={cn("absolute -left-[0.72rem] top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-full transition-colors", on ? "bg-[#6d4ae0] dark:bg-[#a594ff]" : "bg-transparent")} />
           {part.label}
         </button>

@@ -74,7 +74,7 @@ async function CandidateApplications() {
                 <span aria-hidden className={cn("grid size-5 shrink-0 place-items-center rounded-full",
                   step.done ? "bg-emerald-500 text-white" : "border-[1.5px] border-dashed border-slate-300 dark:border-white/30")}>{step.done && <Check className="size-3" strokeWidth={3} />}</span>
                 <span className="min-w-0">
-                  <span className="block text-xs font-semibold leading-snug text-slate-800 dark:text-white/90">{step.label}</span>
+                  <span className="block text-xs font-semibold leading-snug text-slate-800 dark:text-slate-800">{step.label}</span>
                   <span className={cn("block text-[0.76rem]", step.done ? "text-emerald-700 dark:text-emerald-300" : "text-slate-500")}>{step.done ? "Submitted" : "To do"}</span>
                 </span>
               </li>)}

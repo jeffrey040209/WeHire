@@ -6,7 +6,7 @@ import { Bell, Camera, Check, Download, KeyRound, Laptop, Link2, LogOut, Monitor
 import { Dialog, useConfirm } from "@/components/ui/dialog";
 import { Badge, Skeleton, Spinner } from "@/components/ui/feedback";
 import { FormMessage, PasswordField, TextField } from "@/components/ui/form";
-import { GmailMark, GoogleCalendarMark, GoogleMark } from "@/components/ui/google-mark";
+import { GoogleMark } from "@/components/ui/google-mark";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 import { useThemePreference } from "@/components/ui/theme-toggle";
 import { Avatar } from "@/components/user-menu";
@@ -29,7 +29,7 @@ const TABS: { key: Tab; label: string; icon: typeof UserRound; staff?: boolean; 
   { key: "privacy", label: "Privacy", icon: KeyRound, candidate: true },
 ];
 
-const muted = "text-slate-500 dark:text-[#a59fb3]";
+const muted = "text-slate-500 dark:text-slate-500";
 const panel = cn(cardClass, "p-5 sm:p-6");
 
 function errorText(error: unknown, fallback: string) {
@@ -69,7 +69,7 @@ export function AccountSettings({ user: initial }: { user: Identity }) {
           <button type="button" onClick={() => choose(key)} aria-current={tab === key ? "page" : undefined}
             className={cn("flex w-full items-center gap-2.5 whitespace-nowrap rounded-full px-4 py-2.5 text-left text-sm font-medium transition",
               tab === key ? "bg-[#ece6ff] text-[#3f2596] dark:bg-[#a594ff]/15 dark:text-[#e4ddff]"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#bdb6cc] dark:hover:bg-white/[0.06] dark:hover:text-white")}>
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-500 dark:hover:bg-white/[0.06] dark:hover:text-white")}>
             <Icon aria-hidden className="size-4 shrink-0" />{label}
           </button>
         </li>)}
@@ -342,9 +342,9 @@ function ConnectedSection({ flag }: { flag: string | null }) {
           <p className={cn("mt-1 text-sm leading-6", muted)}>Send interview invitations from your Gmail and add interviews to your Google Calendar, with a Meet link for online interviews.</p>
           {status === null && !error ? <Skeleton className="mt-3 h-4 w-56" />
             : status?.connected ? <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-medium text-slate-800 dark:text-white/90">{status.email}</span>
-                <Badge tone={status.gmail ? "brand" : "warning"} className="py-1 pl-2"><GmailMark bare className="size-3.5" />{status.gmail ? "Gmail allowed" : "Gmail not allowed"}</Badge>
-                <Badge tone={status.calendar ? "brand" : "warning"} className="py-1 pl-2"><GoogleCalendarMark className="size-3.5 rounded-[3px]" />{status.calendar ? "Calendar allowed" : "Calendar not allowed"}</Badge>
+                <span className="font-medium text-slate-800 dark:text-slate-800">{status.email}</span>
+                <Badge tone={status.gmail ? "brand" : "warning"} className="py-1 pl-2">{status.gmail ? "Gmail allowed" : "Gmail not allowed"}</Badge>
+                <Badge tone={status.calendar ? "brand" : "warning"} className="py-1 pl-2">{status.calendar ? "Calendar allowed" : "Calendar not allowed"}</Badge>
               </div>
             : status && !status.configured ? <p className={cn("mt-3 text-sm", muted)}>Google isn&apos;t set up for WeHire yet. Ask your administrator to add the Google sign-in settings.</p>
             : null}
@@ -397,7 +397,7 @@ function NotificationsSection() {
     <header><h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">Notifications</h2>
       <p className={cn("mt-1 text-sm", muted)}>Choose what appears in your notification bell. Changes save straight away.</p></header>
     <section className={panel}>
-      <div className="hidden grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-end gap-3 border-b border-slate-200/70 pb-3 text-xs font-semibold text-slate-500 sm:grid dark:border-white/10 dark:text-[#a59fb3]">
+      <div className="hidden grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-end gap-3 border-b border-slate-200/70 pb-3 text-xs font-semibold text-slate-500 sm:grid dark:border-white/10 dark:text-slate-500">
         <span>Notify me when</span><span className="text-center">In app</span><span className="text-center">Email</span>
       </div>
       <ul className="divide-y divide-slate-200/70 dark:divide-white/10">
@@ -513,7 +513,7 @@ function PrivacySection() {
     <Dialog open={open} onClose={dismiss} dismissible={!busy} title="Close your account?" description="This can't be undone. Enter your password to confirm.">
       <form onSubmit={close} className="space-y-4">
         <PasswordField label="Password" autoComplete="current-password" onValueChange={value => { setPassword(value); setError(""); }} />
-        <label className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-white/85">
+        <label className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-700">
           <input type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)} className="mt-0.5 size-4 accent-[#dc2626]" />
           I understand my account will be closed and my details removed.
         </label>

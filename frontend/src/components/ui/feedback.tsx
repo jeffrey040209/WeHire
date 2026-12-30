@@ -1,27 +1,30 @@
 import { AlertCircle, CheckCircle2, Info, LoaderCircle, TriangleAlert } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { cn } from "@/components/ui/styles";
 
 export function Spinner({ className }: { className?: string }) {
   return <LoaderCircle aria-hidden data-spinner="" className={cn("size-4 motion-safe:animate-spin", className)} />;
 }
 
-type Tone = "neutral" | "brand" | "success" | "warning" | "danger" | "info";
+export type BadgeTone = "neutral" | "brand" | "success" | "warning" | "danger" | "info";
 
-const badgeTones: Record<Tone, string> = {
-  neutral: "bg-slate-100 text-slate-600 ring-slate-200/70",
-  brand: "bg-brand-50 text-brand-700 ring-brand-200/70",
-  success: "bg-emerald-50 text-emerald-700 ring-emerald-200/70",
-  warning: "bg-amber-50 text-amber-800 ring-amber-200/70",
-  danger: "bg-red-50 text-red-700 ring-red-200/70",
-  info: "bg-sky-50 text-sky-700 ring-sky-200/70",
+const badgeTones: Record<BadgeTone, string> = {
+  neutral: "bg-badge-neutral text-badge-neutral-ink",
+  brand: "bg-badge-brand text-badge-brand-ink",
+  success: "bg-badge-success text-badge-success-ink",
+  warning: "bg-badge-warning text-badge-warning-ink",
+  danger: "bg-badge-danger text-badge-danger-ink",
+  info: "bg-badge-info text-badge-info-ink",
 };
 
-export function Badge({ tone = "neutral", dot = false, children, className }: { tone?: Tone; dot?: boolean; children: ReactNode; className?: string }) {
-  return <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset", badgeTones[tone], className)}>
-    {dot && <span aria-hidden className="size-1.5 rounded-full bg-current opacity-80" />}
-    {children}
-  </span>;
+export const badgeDotClass = "before:size-[5px] before:shrink-0 before:rounded-full before:bg-current";
+
+export function badgeClass(tone: BadgeTone, className?: string) {
+  return cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold leading-4", badgeTones[tone], className);
+}
+
+export function Badge({ tone = "neutral", dot = true, children, className, ...props }: ComponentPropsWithoutRef<"span"> & { tone?: BadgeTone; dot?: boolean }) {
+  return <span {...props} data-badge="" className={badgeClass(tone, cn(dot && badgeDotClass, className))}>{children}</span>;
 }
 
 const alertTones = {

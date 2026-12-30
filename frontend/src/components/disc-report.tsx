@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { adminRequest as request } from "@/lib/admin-api";
-import { Alert, Spinner } from "@/components/ui/feedback";
+import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { EmphasizedText } from "@/components/ui/emphasized-text";
 import { buttonClass } from "@/components/ui/styles";
 import { DiscRoleFit, type RoleFitValue } from "@/components/disc-role-fit";
@@ -73,16 +73,16 @@ function ProfileSummary({scores,label,title,text,note}:{scores:DiscScores;label:
  return <section aria-label={label} className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white/70 p-5 shadow-[0_1px_2px_rgb(15_23_42/0.04)] sm:p-6 dark:border-white/10 dark:bg-white/5">
   <span aria-hidden className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-brand-400/10 blur-3xl dark:bg-brand-400/15"/>
   <div className="relative flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-   {leading.map(item=><span key={item.factor} className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-200 dark:bg-white/10 dark:text-white/85 dark:ring-white/15"><span aria-hidden className="size-1.5 rounded-full" style={{backgroundColor:COLORS[item.factor]}}/>{item.name}</span>)}
-   {scores.balanced&&<span className="inline-flex items-center rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-200 dark:bg-white/10 dark:text-white/85 dark:ring-white/15">Balanced profile</span>}
-   <span className="text-sm font-medium text-slate-500 dark:text-white/60">{label}</span>
+   {leading.map(item=><Badge key={item.factor} dot={false}><span aria-hidden className="size-1.5 rounded-full" style={{backgroundColor:COLORS[item.factor]}}/>{item.name}</Badge>)}
+   {scores.balanced&&<Badge>Balanced profile</Badge>}
+   <span className="text-sm font-medium text-slate-500 dark:text-slate-500">{label}</span>
   </div>
   <h3 className="relative mt-2 text-2xl font-bold tracking-tight text-slate-950 dark:text-white">{title}</h3>
   <div className="relative mt-4 flex gap-4">
    <span aria-hidden className="w-1 shrink-0 rounded-full opacity-80" style={{background:bar}}/>
-   <p className="max-w-3xl whitespace-pre-wrap text-[16px] leading-7 text-slate-700 dark:text-white/80"><EmphasizedText text={text} highlights={scores.factors.map(item=>item.name)}/></p>
+   <p className="max-w-3xl whitespace-pre-wrap text-[16px] leading-7 text-slate-700 dark:text-slate-600"><EmphasizedText text={text} highlights={scores.factors.map(item=>item.name)}/></p>
   </div>
-  {note&&<p className="relative mt-4 text-xs text-slate-500 dark:text-white/50">{note}</p>}
+  {note&&<p className="relative mt-4 text-xs text-slate-500 dark:text-slate-400">{note}</p>}
  </section>;
 }
 

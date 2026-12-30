@@ -42,13 +42,14 @@
   --color-slate-100: #f3eff2;
   --color-slate-200: #e7e1e6;
   --color-slate-300: #d3cbd2;
-  --color-slate-400: #a1979f;
-  --color-slate-500: #6e646d;
-  --color-slate-600: #554c55;
-  --color-slate-700: #423a43;
-  --color-slate-800: #2c252d;
-  --color-slate-900: #1c171d;
-  --color-slate-950: #100c11;
+  /* Near-black ink for secondary copy through headings. */
+  --color-slate-400: #3f3741;
+  --color-slate-500: #302832;
+  --color-slate-600: #261f28;
+  --color-slate-700: #1e1820;
+  --color-slate-800: #19141b;
+  --color-slate-900: #130f15;
+  --color-slate-950: #0c090e;
 
   /* Workspace accent: purple. */
   --color-brand-50: #f6f3ff;
@@ -65,6 +66,25 @@
   --color-accent: #7c3aed;
   --color-accent-deep: #5226b0;
   --color-accent-glow: rgb(124 58 237 / 0.45);
+
+  /* Solid Tint pairs each badge fill with text and a matching dot. */
+  --color-badge-neutral: #eeeaf1;
+  --color-badge-neutral-ink: #211a26;
+  --color-badge-brand: #ece2fd;
+  --color-badge-brand-ink: #30184f;
+  --color-badge-success: #d6f3e7;
+  --color-badge-success-ink: #0c3024;
+  --color-badge-warning: #ffebc2;
+  --color-badge-warning-ink: #3e2406;
+  --color-badge-danger: #ffe1e7;
+  --color-badge-danger-ink: #4e1324;
+  --color-badge-info: #dcefff;
+  --color-badge-info-ink: #102d47;
+
+  /* Quiet dark fills shared with counters and other supporting UI. */
+  --color-label-neutral: #3a393f;
+  --color-label-brand: #433760;
+  --color-label-warning: #503812;
 
   /* Surfaces. */
   --color-canvas: #f6f2f4;
@@ -103,14 +123,27 @@
   --color-slate-100: rgb(255 255 255 / 0.065);
   --color-slate-200: rgb(255 255 255 / 0.11);
   --color-slate-300: rgb(255 255 255 / 0.2);
-  /* Neutral greys like ChatGPT's dark theme: no purple cast in text. */
-  --color-slate-400: #9b9b9b;
-  --color-slate-500: #b4b4b4;
-  --color-slate-600: #c5c5c5;
-  --color-slate-700: #d4d4d4;
-  --color-slate-800: #e3e3e3;
-  --color-slate-900: #ececec;
+  /* Near-white ink for secondary copy through headings. */
+  --color-slate-400: #e7e7e7;
+  --color-slate-500: #efefef;
+  --color-slate-600: #f5f5f5;
+  --color-slate-700: #f8f8f8;
+  --color-slate-800: #fbfbfb;
+  --color-slate-900: #fdfdfd;
   --color-slate-950: #ffffff;
+
+  --color-badge-neutral: var(--color-label-neutral);
+  --color-badge-neutral-ink: #f8f3fa;
+  --color-badge-brand: var(--color-label-brand);
+  --color-badge-brand-ink: #f5edff;
+  --color-badge-success: #154536;
+  --color-badge-success-ink: #e5fff3;
+  --color-badge-warning: var(--color-label-warning);
+  --color-badge-warning-ink: #fff5dc;
+  --color-badge-danger: #54252c;
+  --color-badge-danger-ink: #ffeef2;
+  --color-badge-info: #173c52;
+  --color-badge-info-ink: #e9f8ff;
 
   --color-brand-50: rgb(183 160 252 / 0.12);
   --color-brand-100: rgb(183 160 252 / 0.19);
@@ -147,8 +180,8 @@
   --color-sky-200: oklch(68.5% 0.169 237.323 / 0.32);
   --color-sky-700: oklch(82.8% 0.111 230.318);
 
-  /* Black theme (ChatGPT-like): neutral #212121 page, #2f2f2f raised surfaces. */
-  --color-canvas: #212121;
+  /* Pure black canvas with neutral raised surfaces. */
+  --color-canvas: #000;
   --color-surface: rgb(255 255 255 / 0.04);
   --color-surface-solid: rgb(47 47 47 / 0.98);
   --color-field: rgb(255 255 255 / 0.055);
@@ -247,8 +280,8 @@
   [data-mode="dark"] .glass {
     border-color: rgb(255 255 255 / 0.085);
     box-shadow: var(--shadow-card);
-    /* Plain neutral card on the black page; no colour backdrop to blur. */
-    background: rgb(255 255 255 / 0.035);
+    /* Keep cards distinct from the black canvas. */
+    background: #292929;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -747,14 +780,8 @@ select:disabled {
 /* ---- Dark mode: black theme (unlayered so it overrides utilities such as text-white) ---- */
 [data-mode="dark"] .btn-accent { color: #171717; }
 
-/* The assistant keeps its own dark design: restore the earlier dark tokens and surfaces inside it. */
+/* The assistant keeps its own dark surfaces. */
 [data-mode="dark"] [data-assistant] {
-  --color-slate-400: #aba3ad;
-  --color-slate-500: #bdb6c0;
-  --color-slate-600: #cbc5ce;
-  --color-slate-700: #d5cfd8;
-  --color-slate-800: #e8e3ea;
-  --color-slate-900: #f5f2f6;
   --color-canvas: #13111c;
   --color-surface: rgb(255 255 255 / 0.045);
   --color-surface-solid: rgb(30 27 40 / 0.97);
@@ -855,11 +882,11 @@ select:disabled {
 .soft-blink { animation: soft-blink 2.4s ease-in-out infinite; }
 @keyframes soft-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .soft-blink { animation: none; } }
-/* Stronger slow blink for live "Screening" status pills: deep fade with a soft brand glow at full strength. */
+/* Pulse the rim of the live Screening label while keeping the fill opaque. */
 .strong-blink { animation: strong-blink 2s ease-in-out infinite; }
 @keyframes strong-blink {
-  0%, 100% { opacity: 1; box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-brand-500) 35%, transparent); }
-  50% { opacity: 0.25; box-shadow: 0 0 0 0 transparent; }
+  0%, 100% { box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-brand-500) 35%, transparent); }
+  50% { box-shadow: 0 0 0 0 transparent; }
 }
 @media (prefers-reduced-motion: reduce) { .strong-blink { animation: none; } }
 

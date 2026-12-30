@@ -14,7 +14,7 @@ import { buttonClass, cn } from "@/components/ui/styles";
 import { levelLabel } from "@/lib/vacancies";
 import { candidateApi, duration, gradeLabel, gradeParts, listHref, reviewHref, shortDate, yearsText, type CandidateApplication, type CandidateLink, type CandidateProfile, type CandidateScope } from "@/lib/candidates";
 
-export const muted = "text-slate-500 dark:text-[#a9a3b5]";
+export const muted = "text-slate-500 dark:text-slate-500";
 
 export function LinkIcon({ link }: { link: CandidateLink }) {
   return link.kind === "linkedin" ? <LinkedInMark /> : link.kind === "github" ? <GitHubMark /> : <Globe aria-hidden className="size-4 shrink-0" />;
@@ -40,10 +40,10 @@ export function ScreenedFor({ items }: { items: CandidateApplication[] }) {
   return <ul className="space-y-1">
     {items.map(item => {
       const body = <>
-        <span className="min-w-0 font-medium break-words text-slate-800 dark:text-[#ece8f3]">{item.vacancy}</span>
+        <span className="min-w-0 font-medium break-words text-slate-800 dark:text-slate-800">{item.vacancy}</span>
         {item.archived ? <Badge>Archived</Badge> : <RecommendationBadge value={item.recommendation} />}
         <span className={cn("text-xs", muted)}>{[item.level ? levelLabel(item.level) : "", item.score != null ? `${Math.round(item.score)} / 100` : "", shortDate(item.uploaded)].filter(Boolean).join(" · ")}</span>
-        {item.field_years != null && <span className={cn("col-span-2 text-xs", muted)}><b className="font-semibold text-slate-700 dark:text-[#d9d3e6]">{yearsText(item.field_years)} yrs</b> in field · <b className="font-semibold text-slate-700 dark:text-[#d9d3e6]">{yearsText(item.specialist_years)} yrs</b> specialist</span>}
+        {item.field_years != null && <span className={cn("col-span-2 text-xs", muted)}><b className="font-semibold text-slate-700 dark:text-slate-700">{yearsText(item.field_years)} yrs</b> in field · <b className="font-semibold text-slate-700 dark:text-slate-700">{yearsText(item.specialist_years)} yrs</b> specialist</span>}
       </>;
       return <li key={item.application_id}>
         {item.archived ? <div className={row} title="This vacancy is archived, so its review is read-only history">{body}</div>
@@ -98,7 +98,7 @@ export function ProfileView({ profile, scope, band, actions, lead, inPanel = fal
     <div className="grid gap-7 p-6 sm:p-8 lg:grid-cols-[18.5rem_minmax(0,1fr)]">
       <div className="space-y-4">
         <Box title="Contact">
-          <ul className="space-y-2.5 text-[13px] text-slate-700 dark:text-[#d9d4e2] [&_svg]:text-slate-500">
+          <ul className="space-y-2.5 text-[13px] text-slate-700 dark:text-slate-700 [&_svg]:text-slate-500">
             <li className="flex min-w-0 items-center gap-2.5"><GmailMark bare />{profile.email ? <EmailLink email={profile.email} className="truncate" /> : <span className={muted}>No email on the resume</span>}</li>
             <li className="flex items-center gap-2.5"><WhatsAppMark />{profile.phone ? <PhoneLink phone={profile.phone} /> : <span className={muted}>No number on the resume</span>}</li>
             {profile.links.map(link => <li key={link.url} className="flex min-w-0 items-center gap-2.5"><LinkIcon link={link} />
@@ -107,7 +107,7 @@ export function ProfileView({ profile, scope, band, actions, lead, inPanel = fal
         </Box>
         <Box title={`Skills · ${profile.skills.length}`}>
           {profile.skills.length === 0 ? <p className={cn("text-[13px]", muted)}>No skills listed.</p> : <div className="flex flex-wrap gap-1.5">
-            {skills.map(skill => <span key={skill} className="rounded-full bg-[#f0ebff] px-2.5 py-0.5 text-xs font-medium text-[#4c2fb8] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">{skill}</span>)}
+            {skills.map(skill => <Badge key={skill} tone="brand" className="whitespace-normal break-words">{skill}</Badge>)}
             {profile.skills.length > 18 && <button type="button" onClick={() => setAllSkills(!allSkills)} className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-brand-700 hover:bg-white dark:text-[#cfc6ff] dark:hover:bg-white/5">{allSkills ? "Show fewer" : `+${profile.skills.length - 18} more`}</button>}
           </div>}
         </Box>
@@ -133,7 +133,7 @@ export function ProfileView({ profile, scope, band, actions, lead, inPanel = fal
               <span aria-hidden className={cn("absolute top-1 -left-7 size-4 rounded-full ring-[3px] ring-inset ring-[#7b5cf0]", job.current ? "bg-[#7b5cf0]" : "bg-white dark:bg-[#1d1b22]")} />
               <p className="text-[14.5px]"><span className="font-semibold text-slate-900 dark:text-white">{job.title || "Role not stated"}</span>{job.employer && <span className={muted}> · {job.employer}</span>}</p>
               <p className={cn("mt-0.5 text-xs", muted)}>{[[job.start, job.end].filter(Boolean).join(" – "), duration(job.months), job.type ? job.type.replace("_", " ").replace(/^\w/, c => c.toUpperCase()) : ""].filter(Boolean).join(" · ")}</p>
-              {job.description && <p className="mt-1.5 text-[13.5px] leading-6 text-slate-700 dark:text-[#d9d4e2]">{job.description}</p>}
+              {job.description && <p className="mt-1.5 text-[13.5px] leading-6 text-slate-700 dark:text-slate-700">{job.description}</p>}
             </li>)}
           </ol>}
 
@@ -142,14 +142,14 @@ export function ProfileView({ profile, scope, band, actions, lead, inPanel = fal
           : <div className="grid gap-3 sm:grid-cols-2">{profile.education.map((study, index) => <div key={index} className="rounded-[1.1rem] p-4 ring-1 ring-inset ring-slate-200/80 dark:ring-white/10">
             <p className="text-[14px] font-semibold text-slate-900 dark:text-white">{study.qualification || "Qualification not stated"}</p>
             <p className={cn("mt-0.5 text-[12.5px] leading-5", muted)}>{[study.institution, [study.start, study.end].filter(Boolean).join(" – ")].filter(Boolean).join(" · ")}</p>
-            {study.grade && <p className="mt-2 inline-flex rounded-full bg-[#e6f6ee] px-2.5 py-0.5 text-xs font-semibold text-[#1f7a50] dark:bg-[#1f7a50]/25 dark:text-[#8fdcb4]">{gradeLabel(study.grade)}</p>}
+            {study.grade && <Badge tone="success" className="mt-2">{gradeLabel(study.grade)}</Badge>}
           </div>)}</div>}
 
         {profile.projects.length > 0 && <>
           <h2 className="mt-9 mb-3 text-base font-semibold text-slate-900 dark:text-white">Projects</h2>
           <ul className="space-y-3">{profile.projects.map((project, index) => <li key={index} className="border-t border-slate-200/80 pt-3 first:border-t-0 first:pt-0 dark:border-white/10">
             <p className="text-[14px] font-semibold text-slate-900 dark:text-white">{project.name || "Project"}</p>
-            {project.description && <p className="mt-0.5 text-[13px] leading-6 text-slate-700 dark:text-[#d9d4e2]">{project.description}</p>}
+            {project.description && <p className="mt-0.5 text-[13px] leading-6 text-slate-700 dark:text-slate-700">{project.description}</p>}
             {project.technologies.length > 0 && <p className={cn("mt-1 text-xs", muted)}>{project.technologies.join(", ")}</p>}
           </li>)}</ul>
         </>}

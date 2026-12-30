@@ -98,12 +98,12 @@ export function ScreeningStepper({ startedAt, steps, offset, plan = SCREENING_ST
             state === "done" ? "bg-brand-600 text-white ring-brand-600 dark:bg-brand-500 dark:ring-brand-500"
               : state === "active" ? "bg-white text-brand-600 ring-brand-300 dark:bg-[#2b2533] dark:text-[#c4b5fd] dark:ring-brand-400/50"
                 : waiting ? "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/30"
-                  : "bg-white text-slate-400 ring-slate-200 dark:bg-[#252229] dark:text-white/30 dark:ring-white/10")}>
+                  : "bg-white text-slate-400 ring-slate-200 dark:bg-[#252229] dark:text-slate-400 dark:ring-white/10")}>
             {state === "done" ? <Check aria-hidden /> : waiting ? <Hourglass aria-hidden /> : <span aria-hidden className="contents">{step.icon}</span>}
           </span>
         </span>
-        <span aria-hidden className={cn("mt-1.5 hidden px-1 text-[11.5px] leading-4 @xl:block", state === "todo" ? "text-slate-400 dark:text-white/35" : "font-medium text-slate-700 dark:text-white/85")}>{step.label}</span>
-        <span aria-hidden className={cn("mt-0.5 min-h-4 px-0.5 text-[11px] tabular-nums", waiting ? "text-amber-700 dark:text-amber-200" : state === "active" ? "text-brand-600 dark:text-[#c4b5fd]" : "text-slate-400 dark:text-white/40")}>
+        <span aria-hidden className={cn("mt-1.5 hidden px-1 text-[11.5px] leading-4 @xl:block", state === "todo" ? "text-slate-400 dark:text-slate-400" : "font-medium text-slate-700 dark:text-slate-700")}>{step.label}</span>
+        <span aria-hidden className={cn("mt-0.5 min-h-4 px-0.5 text-[11px] tabular-nums", waiting ? "text-amber-700 dark:text-amber-200" : state === "active" ? "text-brand-600 dark:text-[#c4b5fd]" : "text-slate-400 dark:text-slate-400")}>
           {waiting && i > 0 ? ["Waiting", shown].filter(Boolean).join(" · ") : shown}
         </span>
         <span className="sr-only">{step.label}, {state === "done" ? `done${shown ? ` in ${shown}` : ""}` : waiting ? `waiting for a worker${shown ? ` for ${shown}` : ""}` : state === "active" ? "in progress" : "pending"}</span>

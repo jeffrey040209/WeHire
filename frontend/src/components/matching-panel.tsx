@@ -66,7 +66,7 @@ export function MatchingPanel({ applicationId, documentId, extractionId, enabled
       <div role="status" aria-live="polite" className="min-w-0 text-sm">
         {job ? <span className="flex flex-wrap items-center gap-2">
           <Badge tone={jobTone[job.status] ?? "neutral"} dot>{jobLabel[job.status] ?? job.status}</Badge>
-          <span className="text-xs text-slate-500 dark:text-white/55">Attempt {job.attempts}/{job.max_attempts}{result && ` · Resume v${result.document_version} · ${formatDateTime(result.created_at)}`}</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">Attempt {job.attempts}/{job.max_attempts}{result && ` · Resume v${result.document_version} · ${formatDateTime(result.created_at)}`}</span>
         </span> : <span className="text-xs text-slate-500">{history ? "No matching request yet." : error ? "Matching history is unavailable." : "Loading matching history…"}</span>}
         {job?.failure_reason && <p className="mt-1.5 text-xs leading-5 text-red-700 dark:text-red-300">{job.failure_reason}. Any saved result below belongs to an earlier successful request.</p>}
       </div>
@@ -83,17 +83,17 @@ export function MatchingPanel({ applicationId, documentId, extractionId, enabled
       {result.status === "partial" && <Alert tone="info">This older result has unrated criteria ({result.unresolved_weight}% of the weight), so no final score is shown. Reassess matching to rate every criterion (missing evidence now rates 0 / 4).</Alert>}
       {criteria.map(c => <article key={c.criterion_id} id={`criterion-${c.criterion_id}`} className="scroll-mt-24 rounded-2xl border border-slate-200/80 bg-white/70 p-5 dark:border-white/10 dark:bg-white/[0.03]">
         <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0 flex-1"><h5 className="text-base font-semibold tracking-tight">{c.name}</h5><p className="mt-1 text-sm leading-6 text-slate-500 dark:text-white/55">{c.description}</p></div>
+          <div className="min-w-0 flex-1"><h5 className="text-base font-semibold tracking-tight">{c.name}</h5><p className="mt-1 text-sm leading-6 text-slate-500 dark:text-slate-400">{c.description}</p></div>
           <Badge className="shrink-0" tone={c.rating === null || c.rating === 0 ? "warning" : "success"}>{c.rating === null ? "Not rated" : `Rating ${c.rating} / 4`}</Badge>
         </div>
-        <p className="mt-4 text-sm leading-7 text-slate-700 dark:text-white/80"><EmphasizedText text={c.explanation}/></p>
+        <p className="mt-4 text-sm leading-7 text-slate-700 dark:text-slate-600"><EmphasizedText text={c.explanation}/></p>
         <p className="mt-4 inline-flex rounded-lg bg-slate-50 px-3 py-1.5 text-sm font-medium tabular-nums ring-1 ring-inset ring-slate-200/70 dark:bg-white/5 dark:ring-white/10">{c.points === null ? `${c.weight}% weight · not rated` : `${c.weight} × ${c.rating} ÷ 4 = ${c.points} points`}</p>
-        <details className="group mt-4 text-sm"><summary className="inline-flex cursor-pointer list-none items-center gap-1 font-medium text-slate-600 hover:text-brand-600 dark:text-white/70 [&::-webkit-details-marker]:hidden"><ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90" />Approved rating anchors</summary>
-          <ul className="mt-3 space-y-2 leading-6">{[...c.anchors, ...(c.rating !== null && !Number.isInteger(c.rating) ? [{ rating: c.rating, description: halfStepText(c.rating) }] : [])].sort((a, b) => a.rating - b.rating).map(a => <li key={a.rating} className={cn(a.rating === c.rating ? "font-semibold text-brand-700 dark:text-[#cfc6ff]" : "text-slate-500 dark:text-white/55")}>{a.rating}: {a.description}</li>)}</ul>
+        <details className="group mt-4 text-sm"><summary className="inline-flex cursor-pointer list-none items-center gap-1 font-medium text-slate-600 hover:text-brand-600 dark:text-slate-500 [&::-webkit-details-marker]:hidden"><ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90" />Approved rating anchors</summary>
+          <ul className="mt-3 space-y-2 leading-6">{[...c.anchors, ...(c.rating !== null && !Number.isInteger(c.rating) ? [{ rating: c.rating, description: halfStepText(c.rating) }] : [])].sort((a, b) => a.rating - b.rating).map(a => <li key={a.rating} className={cn(a.rating === c.rating ? "font-semibold text-brand-700 dark:text-[#cfc6ff]" : "text-slate-500 dark:text-slate-400")}>{a.rating}: {a.description}</li>)}</ul>
         </details>
         {c.citations.length > 0 && <CitedEvidence className="mt-5 border-t border-slate-200/70 pt-4 dark:border-white/10" count={c.citations.length} preview={c.citations[0].quote}>{c.citations.map((cite, i) => { const source = result.sources.find(s => s.source_id === cite.source_id); return <Citation key={i} evidenceId={cite.evidence_id} location={source?.location} quote={cite.quote} sourceText={source?.text} />; })}</CitedEvidence>}
       </article>)}
-      <p className="text-xs leading-5 text-slate-500 dark:text-white/50">Citations confirm source support, not semantic accuracy or truth. Review the separate Quality check findings before making a human decision.</p>
+      <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">Citations confirm source support, not semantic accuracy or truth. Review the separate Quality check findings before making a human decision.</p>
     </>}
   </div>;
 }

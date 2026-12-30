@@ -1,9 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, ChevronDown, GitCompareArrows, GraduationCap, Layers, RotateCcw } from "lucide-react";
+import { Check, ChevronDown, GitCompareArrows, Layers, RotateCcw } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
-import { Spinner } from "@/components/ui/feedback";
+import { Badge, badgeClass, badgeDotClass, Spinner } from "@/components/ui/feedback";
 import { ScreeningStepper, comparisonSteps, type ScreeningStep } from "@/components/screening-stepper";
 import { buttonClass, cn } from "@/components/ui/styles";
 import { scoreText } from "@/components/ui/tones";
@@ -101,26 +101,25 @@ export function LevelTag({ applicationId, value, currentScore, disabled, onChang
   return <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
     <button type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`Choose scorecard. Screening level: ${levelLabel(shown)}`}
       disabled={locked} onClick={() => { setError(""); setSelected(null); setOpen(true); }}
-      className="inline-flex h-6 items-center gap-1.5 rounded-full bg-brand-50 px-2 text-xs font-medium text-brand-800 ring-1 ring-inset ring-brand-100 transition enabled:hover:ring-brand-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:bg-brand-500/15 dark:text-[#ddd3ff] dark:ring-brand-400/20">
-      <Layers aria-hidden className="size-3" />{levelLabel(shown)}
+      className={badgeClass("brand", cn(badgeDotClass, "h-6 transition enabled:hover:ring-1 enabled:hover:ring-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"))}>
+      {levelLabel(shown)}
       {busy ? <span className="grid [&_svg]:size-3"><Spinner /></span> : <ChevronDown aria-hidden className="size-3" />}
     </button>
-    <span className="text-xs text-slate-500 dark:text-white/55">{why}</span>
+    <span className="text-xs text-slate-500 dark:text-slate-400">{why}</span>
     {/* With relevance judged, the review's "Experience counted" list shows internships and whether they counted. */}
     {!value.pending && value.source === "experience" && value.relevant_years == null && value.internships?.map((item, index) =>
-      <span key={index} title={[item.title, item.employer].filter(Boolean).join(" · ")} className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full bg-slate-100 px-2.5 text-xs text-slate-600 ring-1 ring-inset ring-slate-200/80 dark:bg-white/[0.06] dark:text-white/70 dark:ring-white/10">
-        <GraduationCap aria-hidden className="size-3 shrink-0" />
+      <Badge key={index} title={[item.title, item.employer].filter(Boolean).join(" · ")} className="h-6 max-w-full">
         <span className="font-medium">Includes internship</span>
         <span className="truncate tabular-nums">{item.period} · {item.months} {item.months === 1 ? "month" : "months"}{item.employer && ` at ${item.employer}`}</span>
-      </span>)}
+      </Badge>)}
     {comparable.map(level => {
       const item = compared.get(level), score = item?.final_total ?? item?.earned_points;
       const chip = "inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs ring-1 ring-inset";
       if (item && comparisonIsActive(item))
-        return <span key={level} role="status" className={cn(chip, "bg-white/70 text-slate-600 ring-slate-200 dark:bg-white/5 dark:text-white/70 dark:ring-white/10 [&_svg]:size-3")}>{item.status === "running" && <Spinner />}{item.status === "queued" ? `Queued for ${levelLabel(level)} comparison` : `Scoring as ${levelLabel(level)}…`}</span>;
+        return <Badge key={level} role="status" dot={item.status !== "running"} className="h-6">{item.status === "running" && <Spinner className="size-3" />}{item.status === "queued" ? `Queued for ${levelLabel(level)} comparison` : `Scoring as ${levelLabel(level)}…`}</Badge>;
       if (item?.status === "succeeded" && score != null)
-        return <span key={level} title={`Not the current result: this application is scored as ${levelLabel(value.level)}. Switching to this level in the level menu reuses this score.`} className={cn(chip, "bg-white/70 text-slate-700 ring-slate-200 dark:bg-white/5 dark:text-white/80 dark:ring-white/10")}>
-          <GitCompareArrows aria-hidden className="size-3 shrink-0 text-slate-400" />{levelLabel(level)} scorecard <span className="font-semibold tabular-nums">{Number(score).toLocaleString("en-GB", { maximumFractionDigits: 2 })}</span></span>;
+        return <Badge key={level} title={`Not the current result: this application is scored as ${levelLabel(value.level)}. Switching to this level in the level menu reuses this score.`} className="h-6">
+          {levelLabel(level)} scorecard <span className="tabular-nums">{scoreText(Number(score))}</span></Badge>;
       const failed = item?.status === "failed";
       return <button key={level} type="button" disabled={!canChoose(level)} onClick={() => void compare(level)}
         title={`Score this resume against the ${levelLabel(level)} scorecard too, keeping the ${levelLabel(value.level)} result`}
@@ -151,12 +150,12 @@ export function LevelTag({ applicationId, value, currentScore, disabled, onChang
           const content = <>
             <span className="flex items-start justify-between gap-3">
               <span className="min-w-0"><span className="block text-sm font-semibold text-slate-900">{levelLabel(level)}</span>
-                {range && <span className="mt-0.5 block text-xs text-slate-600 dark:text-white/65">{range}</span>}
+                {range && <span className="mt-0.5 block text-xs text-slate-600 dark:text-slate-500">{range}</span>}
               </span>
               {score != null && <span className="shrink-0 text-right tabular-nums"><span className="block text-sm font-semibold text-slate-900">{scoreText(Number(score))}</span><span className="text-xs text-slate-500">/ 100</span></span>}
             </span>
-            <span className={cn("mt-auto inline-flex items-center gap-1.5 text-xs font-medium", chosen ? "text-brand-800 dark:text-[#ddd3ff]" : "text-slate-600 dark:text-white/70")}>
-              {current && <Check aria-hidden className="size-3.5 text-slate-500 dark:text-white/60" />}
+            <span className={cn("mt-auto inline-flex items-center gap-1.5 text-xs font-medium", chosen ? "text-brand-800 dark:text-[#ddd3ff]" : "text-slate-600 dark:text-slate-500")}>
+              {current && <Check aria-hidden className="size-3.5 text-slate-500 dark:text-slate-500" />}
               {comparing && <span className="grid text-brand-600 [&_svg]:size-3.5"><Spinner /></span>}{status}</span>
           </>;
           return current ? <div key={level} className={className}>{content}</div>
@@ -166,7 +165,7 @@ export function LevelTag({ applicationId, value, currentScore, disabled, onChang
         })}
       </div>
       {selected && !comparisonIsActive(earlier) && <div className="mt-4 border-t border-slate-200/70 pt-4 dark:border-white/10">
-        <p className="text-sm leading-6 text-slate-600 dark:text-white/70">{confirmMessage}</p>
+        <p className="text-sm leading-6 text-slate-600 dark:text-slate-500">{confirmMessage}</p>
         <div className="mt-3 flex flex-wrap justify-end gap-2">
           <button type="button" disabled={busy} onClick={() => { setSelected(null); setError(""); }} className={buttonClass({ variant: "secondary", size: "sm" })}>Cancel</button>
           <button type="button" disabled={!canChoose(selected)} onClick={() => void change(selected)} className={buttonClass({ size: "sm" })}>{busy && <Spinner />}{confirmLabel}</button>

@@ -15,10 +15,10 @@ import { levelLabel } from "@/lib/vacancies";
 import { ANSWER_LEVELS } from "@/lib/interview-questions";
 import { prepApi, stubParts, type PrepConfirm, type PrepGap, type PrepQuestion, type PrepSheet } from "@/lib/interviews";
 
-const fact = "prep-fact inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-[#faf8ff] px-3 py-1.5 text-[13px] text-slate-700 ring-1 ring-inset ring-slate-200/80 dark:bg-white/5 dark:text-white/80 dark:ring-white/10 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-slate-500 print:bg-white";
+const fact = "prep-fact inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-[#faf8ff] px-3 py-1.5 text-[13px] text-slate-700 ring-1 ring-inset ring-slate-200/80 dark:bg-white/5 dark:text-slate-600 dark:ring-white/10 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-slate-500 print:bg-white";
 const box = "rounded-[1.75rem] bg-white ring-1 ring-inset ring-slate-200/80 dark:bg-[#1d1b22] dark:ring-white/10 print:rounded-none print:ring-0";
 const heading = "flex flex-wrap items-center gap-x-3 gap-y-1 text-base font-semibold tracking-tight text-slate-900 dark:text-white";
-const muted = "prep-muted text-slate-500 dark:text-[#a9a3b5]";
+const muted = "prep-muted text-slate-500 dark:text-slate-500";
 
 const ALIGNMENT: Record<string, string> = { strong: "Strong alignment", partial: "Partial alignment", limited: "Limited alignment" };
 const CONFIRM_TONE: Record<string, "warning" | "danger" | "brand"> = { not_stated: "warning", unclear: "warning", no_evidence: "brand", below: "danger", declined: "danger", contradicted: "danger" };
@@ -69,7 +69,7 @@ function ConfirmList({ items }: { items: PrepConfirm[] }) {
         {(item.required || item.found) && <p className={cn("mt-1 text-[13px] leading-5", muted)}>
           {item.required && <>Needs: {item.required}</>}{item.required && item.found && <br />}{item.found && <>Found: {item.found}</>}
         </p>}
-        <p className="mt-2.5 flex gap-2 text-[14px] leading-6 text-slate-800 dark:text-[#ece8f3]"><CircleHelp aria-hidden className="mt-1 size-4 shrink-0 text-[#b07a12] dark:text-[#e2b765]" />{item.question}</p>
+        <p className="mt-2.5 flex gap-2 text-[14px] leading-6 text-slate-800 dark:text-slate-800"><CircleHelp aria-hidden className="mt-1 size-4 shrink-0 text-[#b07a12] dark:text-[#e2b765]" />{item.question}</p>
         {item.note && <p className={cn("mt-1 pl-6 text-xs", muted)}>{item.note}</p>}
       </li>)}
     </ul>
@@ -80,9 +80,9 @@ type Draft = Record<number, PrepQuestion[]>;
 
 function QuestionRow({ q, index }: { q: PrepQuestion; index: number }) {
   return <li className="prep-question grid grid-cols-[1.5rem_1fr] gap-2.5 border-t border-dashed border-slate-200 py-2.5 text-[14px] leading-6 dark:border-white/10">
-    <span className="mt-0.5 grid size-[22px] place-items-center rounded-full bg-[#f3efff] text-[11.5px] font-bold text-[#4c2fb8] dark:bg-[#a594ff]/15 dark:text-[#cfc6ff]">{index + 1}</span>
+    <span className="mt-0.5 grid size-[22px] place-items-center rounded-full bg-[#f3efff] text-[11.5px] font-bold text-[#4c2fb8] dark:bg-label-brand dark:text-[#cfc6ff]">{index + 1}</span>
     <div className="min-w-0">
-      <p className="text-slate-800 dark:text-[#ece8f3]">{q.question}{q.source === "staff" && <span className={cn("ml-2 text-xs", muted)}>Added by staff</span>}</p>
+      <p className="text-slate-800 dark:text-slate-800">{q.question}{q.source === "staff" && <span className={cn("ml-2 text-xs", muted)}>Added by staff</span>}</p>
       {q.look_for && <p className={cn("mt-0.5 text-[12.5px] leading-5", muted)}>Listen for: {q.look_for}</p>}
     </div>
   </li>;
@@ -111,7 +111,7 @@ function GapCard({ gap, editing, draft, onDraft }: { gap: PrepGap; editing: bool
       {gap.significance === "significant" && <Badge tone="danger">Significant gap</Badge>}
     </div>
     {gap.why && <p className={cn("mt-1.5 text-[13px] leading-5", muted)}><EmphasizedText text={gap.why} /></p>}
-    {gap.quotes[0] && <blockquote className="mt-2 border-l-2 border-[#b9a6f5] py-0.5 pl-2.5 text-[12.5px] leading-5 text-slate-600 dark:text-[#c9c3d4]">&ldquo;{gap.quotes[0]}&rdquo;</blockquote>}
+    {gap.quotes[0] && <blockquote className="mt-2 border-l-2 border-[#b9a6f5] py-0.5 pl-2.5 text-[12.5px] leading-5 text-slate-600 dark:text-slate-600">&ldquo;{gap.quotes[0]}&rdquo;</blockquote>}
     {editing
       ? <QuestionEditor questions={draft} onChange={onDraft} />
       : gap.questions.length > 0 && <ol className="mt-2.5">{gap.questions.map((q, index) => <QuestionRow key={index} q={q} index={index} />)}</ol>}
@@ -197,13 +197,13 @@ function RoleQuestions({ sheet }: { sheet: PrepSheet }) {
     <ol className="mt-2">
       {shown.map((q, index) => <li key={index} className="prep-question break-inside-avoid border-t border-slate-200/80 py-3 first:border-t-0 dark:border-white/10">
         <details className="group" open>
-          <summary className="grid cursor-pointer list-none grid-cols-[1.75rem_1fr_auto] gap-1.5 text-[14px] leading-6 text-slate-800 dark:text-[#ece8f3] [&::-webkit-details-marker]:hidden">
+          <summary className="grid cursor-pointer list-none grid-cols-[1.75rem_1fr_auto] gap-1.5 text-[14px] leading-6 text-slate-800 dark:text-slate-800 [&::-webkit-details-marker]:hidden">
             <span className={cn("font-semibold tabular-nums", muted)}>{index + 1}.</span>{q.question}
             {q.topic && <span className={cn("hidden text-xs sm:inline", muted)}>{q.topic}</span>}
           </summary>
           {q.look_for.length > 0 && <ul className={cn("mt-1.5 ml-8 list-disc space-y-0.5 pl-4 text-[12.5px]", muted)}>{q.look_for.map((item, i) => <li key={i}>{item}</li>)}</ul>}
           {q.solution && <pre className="mt-2 ml-8 overflow-x-auto rounded-xl bg-[#1d1b22] px-3 py-2 font-mono text-[12px] leading-5 text-[#e9e4f5] dark:bg-[#141218] dark:ring-1 dark:ring-white/10">{q.solution}</pre>}
-          {q.answer && <p className="mt-2 ml-8 text-[12.5px] leading-5 text-slate-700 dark:text-[#d9d4e2]"><span className="font-semibold">{q.solution ? "Why it works. " : "Model answer. "}</span>{q.answer}</p>}
+          {q.answer && <p className="mt-2 ml-8 text-[12.5px] leading-5 text-slate-700 dark:text-slate-700"><span className="font-semibold">{q.solution ? "Why it works. " : "Model answer. "}</span>{q.answer}</p>}
           {q.answer_levels?.length === 4 && <ol className="mt-2 ml-8 grid gap-1 text-[12px] leading-5 sm:grid-cols-2">{q.answer_levels.map((text, i) =>
             <li key={i} className={muted}><span className="font-semibold text-[#4c2fb8] dark:text-[#d6ceff]">{i + 1} · {ANSWER_LEVELS[i]}</span> {text}</li>)}</ol>}
           {(q.follow_ups?.length ?? 0) > 0 && <p className={cn("mt-2 ml-8 text-[12.5px] leading-5", muted)}><span className="font-semibold">Follow up: </span>{(q.follow_ups ?? []).join(" ")}</p>}
@@ -223,17 +223,17 @@ function Side({ sheet }: { sheet: PrepSheet }) {
           <span className="mt-0.5 grid size-[22px] place-items-center rounded-full bg-[#e6f6ee] text-[#1f7a50] dark:bg-[#1f7a50]/25 dark:text-[#8fdcb4]"><Check aria-hidden className="size-3.5" /></span>
           <div className="min-w-0">
             <p className="text-[13.5px] font-semibold text-slate-900 dark:text-white">{s.name} <span className={cn("text-xs font-normal tabular-nums", muted)}>{s.rating} / 4</span></p>
-            {s.quote && <blockquote className="mt-1 border-l-2 border-[#b9a6f5] py-0.5 pl-2.5 text-[12.5px] leading-5 text-slate-600 dark:text-[#c9c3d4]">&ldquo;{s.quote}&rdquo;</blockquote>}
+            {s.quote && <blockquote className="mt-1 border-l-2 border-[#b9a6f5] py-0.5 pl-2.5 text-[12.5px] leading-5 text-slate-600 dark:text-slate-600">&ldquo;{s.quote}&rdquo;</blockquote>}
           </div>
         </li>)}</ul>}
     </section>
     {sheet.disc && <section aria-labelledby="prep-disc">
       <h2 id="prep-disc" className={heading}>Working style {sheet.disc.alignment && <Badge tone="brand">{ALIGNMENT[sheet.disc.alignment] ?? sheet.disc.alignment}</Badge>}</h2>
       <p className={cn("mt-1 text-xs", muted)}>From the DISC questionnaire. Advisory only; never a reason to reject.</p>
-      {sheet.disc.considerations.length > 0 && <ul className="mt-2.5 list-disc space-y-1 pl-4 text-[13px] leading-5 text-slate-700 dark:text-[#d9d4e2]">{sheet.disc.considerations.map((c, i) => <li key={i}>{c.replace(/\*\*/g, "")}</li>)}</ul>}
+      {sheet.disc.considerations.length > 0 && <ul className="mt-2.5 list-disc space-y-1 pl-4 text-[13px] leading-5 text-slate-700 dark:text-slate-700">{sheet.disc.considerations.map((c, i) => <li key={i}>{c.replace(/\*\*/g, "")}</li>)}</ul>}
       {sheet.disc.questions.length > 0 && <>
         <p className="mt-3.5 text-[13px] font-semibold text-slate-900 dark:text-white">Questions to explore it</p>
-        <ul className="mt-1.5 space-y-1.5 text-[13px] leading-5 text-slate-700 dark:text-[#d9d4e2]">{sheet.disc.questions.map((q, i) => <li key={i} className="flex gap-2"><CircleHelp aria-hidden className="mt-0.5 size-3.5 shrink-0 text-[#7b5cf0]" />{q.replace(/\*\*/g, "")}</li>)}</ul>
+        <ul className="mt-1.5 space-y-1.5 text-[13px] leading-5 text-slate-700 dark:text-slate-700">{sheet.disc.questions.map((q, i) => <li key={i} className="flex gap-2"><CircleHelp aria-hidden className="mt-0.5 size-3.5 shrink-0 text-[#7b5cf0]" />{q.replace(/\*\*/g, "")}</li>)}</ul>
       </>}
     </section>}
   </aside>;
@@ -266,8 +266,8 @@ export function InterviewPrep({ interviewId }: { interviewId: number }) {
 type RoleQuestion = PrepSheet["role_questions"][number];
 type Topic = { key: string; label: string; meta: string };
 
-const ink = "text-[#17122b] dark:text-[#f4f1fa]";
-const body = "text-[#2b2540] dark:text-[#ddd7e8]";
+const ink = "text-[#17122b] dark:text-slate-900";
+const body = "text-[#2b2540] dark:text-slate-700";
 const listen = "flex items-start gap-2 text-[14px] leading-6 text-[#0f7a55] dark:text-[#7fd9ad]";
 const isMeet = (link: string) => /^https:\/\/meet\.google\.com\//i.test(link);
 const roleTopic = (q: RoleQuestion) => q.topic || "Other questions";
@@ -282,7 +282,7 @@ function Listen({ text }: { text: string }) {
 }
 
 function Evidence({ quote }: { quote: string }) {
-  return <blockquote className="mt-4 max-w-[56rem] border-l-[3px] border-[#d9cffb] py-0.5 pl-3.5 text-[14px] leading-6 text-[#5d5772] dark:border-[#a594ff]/40 dark:text-[#b9b2c8]">&ldquo;{quote}&rdquo;</blockquote>;
+  return <blockquote className="mt-4 max-w-[56rem] border-l-[3px] border-[#d9cffb] py-0.5 pl-3.5 text-[14px] leading-6 text-slate-500 dark:border-[#a594ff]/40">&ldquo;{quote}&rdquo;</blockquote>;
 }
 
 function TopicTitle({ tag, title, actions }: { tag: ReactNode; title: string; actions?: ReactNode }) {
@@ -366,7 +366,7 @@ function ConfirmView({ items }: { items: PrepConfirm[] }) {
     <TopicTitle title="Requirements to confirm" tag={<Badge tone="warning">From the requirement checks</Badge>} />
     <p className={cn("mt-2 max-w-[56rem] text-[15.5px] leading-7", body)}>The resume or answers left these unclear. Ask each one.</p>
     <ol className="mt-4 max-w-[60rem]">{items.map((item, i) => <li key={i} className="grid grid-cols-[26px_1fr] gap-x-3.5 gap-y-1.5 border-t border-[#e7e1f3] py-4 dark:border-white/10">
-      <span aria-hidden className="mt-0.5 grid size-[26px] place-items-center rounded-full bg-[#fff1d6] text-[12.5px] font-bold text-[#8a5a00] dark:bg-[#e2b765]/20 dark:text-[#f0cf8a]">{i + 1}</span>
+      <span aria-hidden className="mt-0.5 grid size-[26px] place-items-center rounded-full bg-[#fff1d6] text-[12.5px] font-bold text-[#8a5a00] dark:bg-label-warning dark:text-[#f0cf8a]">{i + 1}</span>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2"><p className={cn("text-[15px] font-semibold", ink)}>{item.title}</p><Badge tone={CONFIRM_TONE[item.state] ?? "warning"}>{CONFIRM_TAG[item.state] ?? "Check"}</Badge></div>
         {(item.required || item.found) && <p className={cn("mt-1 text-[13.5px] leading-6", muted)}>{item.required && <>Needs: {item.required}</>}{item.required && item.found && " · "}{item.found && <>Found: {item.found}</>}</p>}
@@ -406,7 +406,7 @@ function RailItem({ topic, on, onPick }: { topic: Topic; on: boolean; onPick: (k
 function TopBar({ sheet }: { sheet: PrepSheet }) {
   const { interview, glance } = sheet;
   const reviewHref = `/staff/resumes?vacancy_id=${interview.vacancy_id}&application_id=${interview.application_id}`;
-  const pill = "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[13px] font-medium ring-1 ring-inset ring-[#e7e1f3] dark:bg-white/[0.04] dark:ring-white/10 [&>svg]:size-3.5 [&>svg]:shrink-0";
+  const pill = "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[13px] font-medium ring-1 ring-inset ring-[#e7e1f3] dark:bg-label-neutral dark:ring-white/10 [&>svg]:size-3.5 [&>svg]:shrink-0";
   const category = glance.category ? recommendationTones[glance.category]?.label : null;
   const stats = [glance.score != null ? `${Math.round(glance.score)}/100${category ? ` · ${category}` : ""}` : null,
     sheet.role.level ? levelLabel(sheet.role.level) : null, glance.relevant_years != null ? `${years(glance.relevant_years)} yrs` : null].filter(Boolean).join(" · ");

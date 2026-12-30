@@ -48,7 +48,7 @@ export function BellCurve({ value, compact = false }: { value: IqOutcome; compac
     {Math.abs(you - 137.5) > 12 && <text x={x(137.5)} y={y(137.5) - 14} textAnchor="middle" className="fill-brand-700 text-[12px] font-medium dark:fill-brand-300">Top 2%</text>}
     {ticks.map(tick => <g key={tick}>
       <line x1={x(tick)} x2={x(tick)} y1={base} y2={base + 5} strokeWidth={1} className="stroke-slate-300 dark:stroke-white/25" />
-      <text x={x(tick)} y={base + 20} textAnchor="middle" className="fill-slate-700 text-[13px] font-semibold tabular-nums dark:fill-white/80">{tick}</text>
+      <text x={x(tick)} y={base + 20} textAnchor="middle" className="fill-slate-700 text-[13px] font-semibold tabular-nums dark:fill-slate-700">{tick}</text>
       <text x={x(tick)} y={base + 36} textAnchor="middle" className="fill-slate-400 text-[12px] tabular-nums">{tick === mean ? "mean" : `${tick > mean ? "+" : "−"}${Math.abs((tick - mean) / sd)}σ`}</text>
     </g>)}
     <line x1={x(you)} x2={x(you)} y1={base} y2={Math.min(y(you), base - 20) - 12} strokeWidth={2} className="stroke-red-600 dark:stroke-red-400" />

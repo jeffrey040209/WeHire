@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useId, useRef } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Brain, Check, ClipboardList, FileText, Fingerprint, X } from "lucide-react";
+import { Brain, ClipboardList, FileText, Fingerprint, X } from "lucide-react";
+import { badgeClass, badgeDotClass } from "@/components/ui/feedback";
 import { buttonClass } from "@/components/ui/styles";
 
 const serif = { fontFamily: 'Georgia, "Times New Roman", ui-serif, serif' } as const;
@@ -79,8 +80,8 @@ function Surface({ onClose, applicationId, roleTitle, mandatoryAnswersSubmitted 
                   <span className="flex-1 text-sm font-medium text-slate-700">{label}</span>
                   <motion.span initial={{ opacity: 0, scale: reduce ? 1 : 0.6 }} animate={{ opacity: 1, scale: 1 }}
                     transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 20, delay: 0.75 + i * 0.12 }}
-                    className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[12px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200/70 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/20">
-                    <Check aria-hidden strokeWidth={3} className="size-3" />{status}
+                    className={badgeClass("success", badgeDotClass)}>
+                    {status}
                   </motion.span>
                 </li>
               ))}

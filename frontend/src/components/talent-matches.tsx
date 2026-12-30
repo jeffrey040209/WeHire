@@ -29,7 +29,7 @@ export type MatchDetail = MatchRun & { items: MatchItem[]; progress: { total: nu
 export const FITS: Record<Fit, { label: string; text: string; stroke: string; bar: string }> = {
   strong_potential: { label: "Strong potential", text: "text-[#146c47] dark:text-[#8be3b6]", stroke: "stroke-[#1e9a63] dark:stroke-[#4cc98f]", bar: "bg-[#1e9a63]" },
   potential_fit: { label: "Potential fit", text: "text-[#5532c9] dark:text-[#c9bcff]", stroke: "stroke-[#6d4ae0] dark:stroke-[#a594ff]", bar: "bg-[#6d4ae0]" },
-  limited_fit: { label: "Limited fit", text: "text-slate-600 dark:text-[#a99fc0]", stroke: "stroke-slate-400 dark:stroke-[#8f88a0]", bar: "bg-slate-400" },
+  limited_fit: { label: "Limited fit", text: "text-slate-600 dark:text-slate-500", stroke: "stroke-slate-400 dark:stroke-[#8f88a0]", bar: "bg-slate-400" },
 };
 const RING_RADIUS = 15;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
@@ -200,7 +200,7 @@ export function MatchBar({ target, matches, fit, onFit, counts, total, pool }: {
       {(["all", "strong_potential", "potential_fit", "limited_fit"] as const).map(key => {
         const active = fit === key;
         return <button key={key} type="button" aria-pressed={active} onClick={() => onFit(key)}
-          className={cn("inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] transition", active ? "bg-[#1c171d] font-semibold text-white dark:bg-white dark:text-[#1c171d]" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900 dark:bg-transparent dark:text-[#a99fc0] dark:ring-white/10 dark:hover:text-white")}>
+          className={cn("inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] transition", active ? "bg-[#1c171d] font-semibold text-white dark:bg-white dark:text-[#1c171d]" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900 dark:bg-transparent dark:text-slate-500 dark:ring-white/10 dark:hover:text-white")}>
           {key === "all" ? "All matches" : FITS[key].label}
           <span className={cn("tabular-nums text-xs", active ? "opacity-80" : "opacity-70")}>{key === "all" ? total : counts[key]}</span>
         </button>;
@@ -219,7 +219,7 @@ export function WhyMatch({ item, title }: { item: MatchItem; title: string }) {
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1">
         <p className="text-[12px] font-semibold text-[#5b3bd0] dark:text-[#c9bcff]">Why this match for {title}</p>
-        {item.data ? <p className="mt-1 text-[15px] leading-6 text-slate-800 dark:text-[#ece8f3]"><EmphasizedText text={item.data.summary} /></p>
+        {item.data ? <p className="mt-1 text-[15px] leading-6 text-slate-800 dark:text-slate-800"><EmphasizedText text={item.data.summary} /></p>
           : <p className={cn("mt-1 flex items-center gap-2 text-sm", muted)}><CircleDashed aria-hidden className="size-4 shrink-0" />{item.status === "pending" ? "This resume is still being checked against the scorecard." : item.failure_reason ?? "This resume could not be checked."}</p>}
       </div>
       <FitPill item={item} />
@@ -228,11 +228,11 @@ export function WhyMatch({ item, title }: { item: MatchItem; title: string }) {
     {item.data && <ul className="mt-5 space-y-4">{item.data.calculation.criteria.map(criterion => <li key={criterion.criterion_id}>
       <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
         <span className="font-semibold text-slate-900 dark:text-white">{criterion.name} <span className={cn("font-normal", muted)}>· {Number(criterion.weight)}%</span></span>
-        <span className="shrink-0 tabular-nums text-xs font-semibold text-slate-700 dark:text-[#ece8f3]">{criterion.rating != null ? `${criterion.rating} / 4` : "Not shown"}</span>
+        <span className="shrink-0 tabular-nums text-xs font-semibold text-slate-700 dark:text-slate-800">{criterion.rating != null ? `${criterion.rating} / 4` : "Not shown"}</span>
       </div>
       <div aria-hidden className="mt-1.5 flex gap-1">{[1, 2, 3, 4].map(n => <span key={n} className={cn("h-1.5 flex-1 rounded-full", criterion.rating != null && n <= criterion.rating ? bar : "bg-slate-200 dark:bg-white/10")} />)}</div>
       <p className={cn("mt-2 text-[13.5px] leading-6", muted)}><EmphasizedText text={criterion.explanation} /></p>
-      {criterion.citations.slice(0, 2).map((cite, n) => <blockquote key={n} className="mt-1.5 border-l-[3px] border-[#d9cffb] pl-3 text-[13px] leading-6 text-[#5d5772] dark:border-[#a594ff]/40 dark:text-[#cfc6e6]">“{cite.quote}”</blockquote>)}
+      {criterion.citations.slice(0, 2).map((cite, n) => <blockquote key={n} className="mt-1.5 border-l-[3px] border-[#d9cffb] pl-3 text-[13px] leading-6 text-slate-500 dark:border-[#a594ff]/40 dark:text-slate-500">“{cite.quote}”</blockquote>)}
     </li>)}</ul>}
     {item.data && item.data.gaps.length > 0 && <div className="mt-5 rounded-2xl bg-[#fff8e6] px-4 py-3 text-[13px] leading-6 text-[#7a4a00] dark:bg-[#33270f] dark:text-[#f3d58e]">
       <p className="font-semibold">Not shown on the resume</p>

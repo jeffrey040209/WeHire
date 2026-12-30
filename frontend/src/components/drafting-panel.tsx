@@ -51,7 +51,7 @@ function ProposalDetails({ proposal, version }: { proposal: VacancyProposal; ver
   const salary = proposal.salary_range;
   const staffSalary = version.salary_min != null || version.salary_max != null;
   if (!salary) return null;
-  const chip = "inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-200";
+  const chip = "inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-200 dark:bg-label-neutral";
   return <ul aria-label="Proposed role details" className="mt-3 flex flex-wrap gap-2">
     {salary && <li className={chip}><Wallet aria-hidden className="size-3.5 text-brand-500" /><span className="text-slate-500">{staffSalary ? "Saved salary" : "Historical unsourced estimate — not applied"}</span>{formatSalary({ salary_min: salary.minimum, salary_max: salary.maximum, salary_currency: salary.currency, salary_period: salary.period })}</li>}
   </ul>;

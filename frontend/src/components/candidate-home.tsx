@@ -119,7 +119,7 @@ export function CandidateHome({ user, applications, listing }: { user: Identity;
           {JOURNEY.map((stage, index) => <li key={stage.title} className="relative flex gap-4 lg:block">
             <span aria-hidden className="relative grid size-8 shrink-0 place-items-center rounded-full bg-white text-sm font-semibold tabular-nums text-brand-700 shadow-sm ring-1 ring-brand-200 dark:bg-[#2a2140] dark:text-[#c4b5fd] dark:ring-[#a78bfa]/40">{index + 1}</span>
             <div className="lg:mt-4">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white/90">{stage.title}</h3>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-800">{stage.title}</h3>
               <p className="mt-1 text-sm leading-6 text-slate-500">{stage.text}</p>
             </div>
           </li>)}
@@ -164,7 +164,7 @@ function Meter({ done, total, complete }: { done: number; total: number; complet
     <span aria-hidden className="hidden h-1.5 w-16 overflow-hidden sm:block rounded-full bg-slate-200/80 dark:bg-white/10">
       <span className={cn("block h-full rounded-full", complete ? "bg-emerald-500" : "bg-gradient-to-r from-brand-500 to-brand-400")} style={{ width: `${(done / total) * 100}%` }} />
     </span>
-    <span className={cn("w-8 text-xs font-medium tabular-nums", complete ? "text-emerald-700 dark:text-emerald-300" : "text-slate-600 dark:text-white/70")}>{done}/{total}</span>
+    <span className={cn("w-8 text-xs font-medium tabular-nums", complete ? "text-emerald-700 dark:text-emerald-300" : "text-slate-600 dark:text-slate-500")}>{done}/{total}</span>
   </span>;
 }
 
@@ -173,7 +173,7 @@ function Panel({ title, count, href, linkLabel, children }: { title: string; cou
     <header className="flex items-center justify-between gap-3 px-5 pb-3 pt-5 sm:px-6">
       <h2 className="flex items-center gap-2 font-semibold tracking-tight">
         {title}
-        {count != null && count > 0 && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium tabular-nums text-brand-700 dark:bg-white/10 dark:text-white/80">{count}</span>}
+        {count != null && count > 0 && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium tabular-nums text-brand-700 dark:bg-label-neutral dark:text-slate-600">{count}</span>}
       </h2>
       <Link href={href} className="rounded-full px-2.5 py-1 text-xs font-semibold text-brand-700 transition hover:bg-brand-50 dark:text-[#c4b5fd] dark:hover:bg-white/10">{linkLabel}</Link>
     </header>
@@ -185,9 +185,9 @@ function Row({ href, icon, label, title, detail, sub, aside }: { href: string; i
   return <Link href={href} aria-label={label} className="group flex items-center gap-4 rounded-2xl px-3 py-3.5 transition-colors hover:bg-brand-50/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-500 dark:hover:bg-white/5 sm:px-4">
     <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-[#7c3aed]/20 dark:text-[#c4b5fd] dark:ring-[#a78bfa]/25 [&_svg]:size-[1.125rem]">{icon}</span>
     <span className="min-w-0 flex-1">
-      <span className="block truncate text-sm font-semibold text-slate-900 dark:text-white/90">{title}</span>
+      <span className="block truncate text-sm font-semibold text-slate-900 dark:text-slate-800">{title}</span>
       <span className="mt-0.5 block truncate text-xs text-slate-500">{detail}</span>
-      {sub && <span className="mt-0.5 block truncate text-xs font-medium text-slate-600 dark:text-white/70">{sub}</span>}
+      {sub && <span className="mt-0.5 block truncate text-xs font-medium text-slate-600 dark:text-slate-500">{sub}</span>}
     </span>
     {aside && <span className="shrink-0">{aside}</span>}
     <ChevronRight aria-hidden className="size-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-600" />

@@ -93,7 +93,7 @@ type Line = { key: string; row: CandidateRow | null; item: MatchItem | null };
 /** A long vacancy name fades out before the chevron, in the field's colour as it shows on a card (white; the dark
  *  field over the dark card). The fade covers the select's own chevron, so it draws the same one. */
 function SelectFade() {
-  return <span aria-hidden className="pointer-events-none absolute inset-y-px right-px flex w-[5.5rem] items-center justify-end rounded-r-full bg-linear-to-r from-white/0 via-white via-50% to-white pr-[calc(1.05rem-1px)] text-[#46404d] dark:from-[#29282e]/0 dark:via-[#29282e] dark:to-[#29282e] dark:text-[#cfc7d6]">
+  return <span aria-hidden className="pointer-events-none absolute inset-y-px right-px flex w-[5.5rem] items-center justify-end rounded-r-full bg-linear-to-r from-white/0 via-white via-50% to-white pr-[calc(1.05rem-1px)] text-[#46404d] dark:from-[#29282e]/0 dark:via-[#29282e] dark:to-[#29282e] dark:text-slate-600">
     <ChevronDown className="size-[1.1rem]" strokeWidth={2.2} />
   </span>;
 }
@@ -130,9 +130,9 @@ function DirectoryCells({ row }: { row: CandidateRow }) {
     <td className="px-4 py-3 tabular-nums" title={row.field_years != null ? `Years in the field of ${row.years_for}` : `Not judged for ${row.years_for} yet`}><span className="font-semibold text-slate-900 dark:text-white">{yearsText(row.field_years)}</span>{row.field_years != null && <span className={cn("ml-1 text-xs", muted)}>yrs</span>}</td>
     <td className="max-w-[15rem] px-4 py-3"><p className="truncate font-semibold text-slate-900 dark:text-white">{row.education?.institution || <span className={cn("font-normal", muted)}>–</span>}</p>
       {row.education?.qualification && <p className={cn("truncate text-xs", muted)}>{row.education.qualification}</p>}</td>
-    <td className="max-w-[14rem] px-4 py-3"><p className="truncate font-medium text-slate-800 dark:text-[#ece8f3]">{row.skills.slice(0, 3).join(", ") || <span className={cn("font-normal", muted)}>–</span>}</p>
+    <td className="max-w-[14rem] px-4 py-3"><p className="truncate font-medium text-slate-800 dark:text-slate-800">{row.skills.slice(0, 3).join(", ") || <span className={cn("font-normal", muted)}>–</span>}</p>
       {row.skills.length > 3 && <p className={cn("text-xs", muted)}>+{row.skills.length - 3} more</p>}</td>
-    <td className="px-4 py-3 whitespace-nowrap"><p className="font-medium tabular-nums text-slate-800 dark:text-[#ece8f3]">{shortDate(row.last_screened)}</p><RecommendationBadge value={row.recommendation} /></td>
+    <td className="px-4 py-3 whitespace-nowrap"><p className="font-medium tabular-nums text-slate-800 dark:text-slate-800">{shortDate(row.last_screened)}</p><RecommendationBadge value={row.recommendation} /></td>
   </>;
 }
 
@@ -233,7 +233,7 @@ export function CandidatesDirectory({ scope = "staff" }: { scope?: CandidateScop
           </tr></thead>
           <tbody>
             {shownMatches.map(line => <tr key={line.key} onClick={() => setOpen(line.key)} className={rowClass(open === line.key)}>
-              <td className="py-3 pl-5 font-semibold tabular-nums text-slate-400 dark:text-[#8f88a0]">{rank.get(line.key)}</td>
+              <td className="py-3 pl-5 font-semibold tabular-nums text-slate-400 dark:text-slate-400">{rank.get(line.key)}</td>
               <NameCell line={line} scope={scope} sub={source(line.row)} onOpen={() => setOpen(line.key)} />
               <td className="px-4 py-3">{line.item && <FitPill item={line.item} />}</td>
               {line.row ? <RoleCell row={line.row} /> : <td className={cn("px-4 py-3 text-xs", muted)}>Not an uploaded resume</td>}

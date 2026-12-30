@@ -11,7 +11,7 @@ import { buttonClass, cn } from "@/components/ui/styles";
 import { LEAVE, linkRequest, type FeedbackEdit, type PublicFeedbackView } from "@/lib/interview-feedback";
 import { useLeaveGuard } from "@/lib/use-leave-guard";
 
-const muted = "text-slate-500 dark:text-[#a9a3b5]";
+const muted = "text-slate-500 dark:text-slate-500";
 const card = "rounded-3xl border border-[#e7e1f3] bg-white dark:border-white/10 dark:bg-[#1d1b22]";
 
 /** The feedback form an interviewer without a WeHire login opens from their personal link. */
@@ -22,7 +22,7 @@ export function PublicFeedback({ token }: { token: string }) {
     e => setError(e instanceof Error ? e.message : "The feedback form could not be loaded.")), [token]);
   useEffect(() => { void load(); }, [load]);
 
-  return <div className="min-h-dvh text-slate-900 dark:text-[#f4f1fa]">
+  return <div className="min-h-dvh text-slate-900 dark:text-slate-900">
     <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 pt-5 sm:px-6">
       <Brand />
       <span className={cn("flex items-center gap-2 text-sm", muted)}><FormMark className="size-[18px]" />Interview feedback</span>
@@ -76,7 +76,7 @@ function Form({ view, token, onSaved }: { view: PublicFeedbackView; token: strin
         <p className={cn("text-sm", muted)}>{view.role.title} · {view.interview.round_name}</p>
         <p className={cn("mt-1 flex items-center gap-1.5 text-[13px]", muted)}><Clock aria-hidden className="size-4" />{view.interview.starts_display}</p>
       </div>
-      <div className="max-w-md rounded-2xl bg-[#f6f3fd] px-4 py-3 text-[13px] leading-5 text-slate-700 dark:bg-white/[0.05] dark:text-[#d9d3e6]">
+      <div className="max-w-md rounded-2xl bg-[#f6f3fd] px-4 py-3 text-[13px] leading-5 text-slate-700 dark:bg-white/[0.05] dark:text-slate-700">
         Hi {first}, this form is just for you. Others&apos; ratings stay hidden{view.expires ? `, and the link works until ${view.expires}` : ""}.
       </div>
     </section>

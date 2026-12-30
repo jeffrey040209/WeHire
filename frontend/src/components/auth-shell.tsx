@@ -64,7 +64,7 @@ function AuthStoryPanel({ caption, eyebrow, headline, lead, highlights, footnote
             </Item>
         </Stagger>
 
-        <p className="relative text-sm text-white/55">{footnote}</p>
+        <p className="relative text-sm text-white/90 dark:text-slate-400">{footnote}</p>
       </section>
     </div>;
 }

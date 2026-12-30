@@ -1,8 +1,8 @@
 "use client";
 
 import { useId, useState, type CSSProperties } from "react";
-import { ChevronDown, ClipboardCheck, LockKeyhole } from "lucide-react";
-import { Alert } from "@/components/ui/feedback";
+import { ChevronDown, ClipboardCheck } from "lucide-react";
+import { Alert, Badge } from "@/components/ui/feedback";
 import { cn } from "@/components/ui/styles";
 import { HALF_STEP_RULE, levelLabel, levelRange, ratingScale, type Configuration } from "@/lib/vacancies";
 
@@ -38,10 +38,7 @@ export function ScorecardReview({ version, dirty = false }: { version?: Configur
         <h2 id={headingId} className="mt-1.5 text-2xl font-semibold text-slate-900">Saved scorecard</h2>
         <p className="mt-1.5 max-w-xl text-sm leading-6 text-slate-500">{levels.length ? "Each level has its own criteria and weights. A resume is scored against the level its years of experience fall in." : "How applications to this version are screened. AI proposals that were not applied are kept separately."}</p>
       </div>
-      {hasScorecard && <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium",
-        approved ? "border-emerald-200 text-emerald-700 dark:border-emerald-400/25 dark:text-emerald-300" : "border-slate-200 text-slate-600")}>
-        {approved ? <><LockKeyhole aria-hidden className="size-3" />Approved · read-only</> : "Draft"}
-      </span>}
+      {hasScorecard && <Badge tone={approved ? "success" : "neutral"}>{approved ? "Approved · read-only" : "Draft"}</Badge>}
     </header>
 
     {!hasScorecard && <div className="rounded-2xl border border-dashed border-slate-300 px-6 py-10 text-center">
@@ -54,7 +51,7 @@ export function ScorecardReview({ version, dirty = false }: { version?: Configur
     {hasScorecard && version && <>
       {levels.length > 0 && <div role="tablist" aria-label="Scorecard level" className="inline-flex flex-wrap rounded-full bg-slate-100 p-1 ring-1 ring-slate-200/70 dark:bg-white/5 dark:ring-white/10">
         {levels.map(band => <button key={band.level} type="button" role="tab" aria-selected={level === band.level} onClick={() => { setPicked(band.level); setFocus(null); }}
-          className={cn("h-9 rounded-full px-4 text-sm font-medium transition", level === band.level ? "bg-[#1c171d] text-white shadow dark:bg-white dark:text-[#1c171d]" : "text-slate-600 hover:text-slate-900 dark:text-white/65 dark:hover:text-white")}>
+          className={cn("h-9 rounded-full px-4 text-sm font-medium transition", level === band.level ? "bg-[#1c171d] text-white shadow dark:bg-white dark:text-[#1c171d]" : "text-slate-600 hover:text-slate-900 dark:text-slate-500 dark:hover:text-white")}>
           {levelLabel(band.level)} scorecard<span className="sr-only">, {levelRange(band)}</span></button>)}
       </div>}
       <dl className="grid grid-cols-3 divide-x divide-slate-200/80 border-y border-slate-200/80">
@@ -109,7 +106,7 @@ export function ScorecardReview({ version, dirty = false }: { version?: Configur
                 {c.anchors.length > 0 && <><ol aria-label={`Rating guide for ${c.name}`} className="mt-4 space-y-1.5">
                   {ratingScale(c.anchors, c.weight).map(a => (
                     <li key={a.rating} className={cn("flex items-start gap-3 rounded-xl px-3.5 py-3", a.half ? "bg-slate-50/40 dark:bg-white/[0.015]" : "bg-slate-50/80 dark:bg-white/[0.03]")}>
-                      <span aria-label={`Rating ${a.rating}`} className={cn("grid size-6 shrink-0 place-items-center rounded-full bg-surface text-xs font-semibold tabular-nums ring-1 ring-inset ring-slate-200", a.half ? "text-slate-500" : "text-slate-700")}>{a.rating}</span>
+                      <span aria-label={`Rating ${a.rating}`} className={cn("grid size-6 shrink-0 place-items-center rounded-full bg-surface text-xs font-semibold tabular-nums ring-1 ring-inset ring-slate-200 dark:bg-label-neutral", a.half ? "text-slate-500" : "text-slate-700")}>{a.rating}</span>
                       <p className={cn("min-w-0 flex-1 break-words pt-0.5 text-sm leading-6", a.half ? "text-slate-500" : "text-slate-600")}>{a.description}</p>
                       {a.points && <span className="shrink-0 pt-0.5 text-xs leading-6 tabular-nums text-slate-400">{Number(a.points)} pts</span>}
                     </li>

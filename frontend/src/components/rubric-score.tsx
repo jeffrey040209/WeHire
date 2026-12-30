@@ -2,6 +2,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown, TriangleAlert } from "lucide-react";
 import { halfStepText, levelLabel } from "@/lib/vacancies";
+import { Badge } from "@/components/ui/feedback";
 import { cn } from "@/components/ui/styles";
 
 export type ScoreCriterion = {
@@ -13,9 +14,9 @@ export type ScoreCalculation = {
 };
 
 const DETAIL_OPEN_KEY = "wehire:scoring-detail-open";
-const gapPill: Record<string, { label: string; className: string }> = {
-  significant: { label: "Significant gap", className: "bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-400/10 dark:ring-amber-300/25" },
-  moderate: { label: "Moderate gap", className: "bg-amber-50/70 text-amber-800 ring-amber-200/80 dark:bg-amber-400/10 dark:ring-amber-300/20" },
+const gapLabels: Record<string, string> = {
+  significant: "Significant gap",
+  moderate: "Moderate gap",
 };
 /** "30.00" reads as "30"; "26.25" stays as it is. */
 const plain = (value: string) => String(Number(value));
@@ -56,15 +57,15 @@ export function RubricScore({ calculation, gaps, level, children }: { calculatio
     <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 size-64 rounded-full bg-brand-400/10 blur-3xl dark:bg-brand-400/15" />
     <div className="relative flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p className="text-sm font-medium text-slate-500 dark:text-white/60">{!calculation ? "Rubric score" : partial ? "Partial earned points" : "Final rubric points"}{calculation && level && <span className="text-slate-400 dark:text-white/45"> · {levelLabel(level)} scorecard</span>}</p>
+        <p className="text-sm font-medium text-slate-500 dark:text-slate-500">{!calculation ? "Rubric score" : partial ? "Partial earned points" : "Final rubric points"}{calculation && level && <span className="text-slate-400 dark:text-slate-400"> · {levelLabel(level)} scorecard</span>}</p>
         {calculation ? <p className="mt-1.5 flex items-baseline gap-1.5">
           <span className="text-[2.75rem] font-semibold leading-none tracking-tight tabular-nums text-slate-950 dark:text-white">{calculation.final_total ?? calculation.earned_points}</span>
-          <span className="text-lg font-medium text-slate-400 dark:text-white/40">/ 100</span>
-        </p> : <p className="mt-1.5 text-sm text-slate-600 dark:text-white/70">No score yet. It appears here once resume matching finishes.</p>}
+          <span className="text-lg font-medium text-slate-400 dark:text-slate-400">/ 100</span>
+        </p> : <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-500">No score yet. It appears here once resume matching finishes.</p>}
       </div>
       {criteria.length > 0 && <div className="flex flex-wrap gap-1.5 text-xs">
-        <span className="rounded-full bg-white/80 px-2.5 py-1 font-medium text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-white/5 dark:text-white/70 dark:ring-white/10">{criteria.length} criteria</span>
-        {gapCount > 0 && <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-1 font-medium text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-white/5 dark:text-white/70 dark:ring-white/10"><span aria-hidden className="size-1.5 rounded-full bg-amber-400" />{gapCount} with gaps</span>}
+        <Badge>{criteria.length} criteria</Badge>
+        {gapCount > 0 && <Badge tone="warning" dot>{gapCount} with gaps</Badge>}
       </div>}
     </div>
 
@@ -75,24 +76,24 @@ export function RubricScore({ calculation, gaps, level, children }: { calculatio
           <span className={cn("score-fill absolute inset-y-0 left-0 rounded-full", warm(c.criterion_id) ? "bg-amber-400" : "bg-brand-500 dark:bg-brand-400")} style={{ width: `${(c.rating ?? 0) * 25}%`, animationDelay: `${100 + i * 50}ms` }} />
         </span>)}
       </div>
-      <p className="relative mt-2.5 text-xs text-slate-500 dark:text-white/50">Rubric points from the resume, not a hiring probability.</p>
+      <p className="relative mt-2.5 text-xs text-slate-500 dark:text-slate-400">Rubric points from the resume, not a hiring probability.</p>
     </>}
     {partial && <p className="relative mt-3 flex items-start gap-2 rounded-xl bg-amber-50/80 px-3 py-2 text-xs leading-5 text-amber-900 ring-1 ring-inset ring-amber-200/70 dark:bg-amber-400/10 dark:ring-amber-300/20"><TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />{plain(calculation.unresolved_weight)}% of the weight is not rated in this older result, so there is no final score. Reassess matching to rate every criterion.</p>}
 
     {criteria.length > 0 && <div className="@container relative mt-5">
-      <div aria-hidden className="hidden grid-cols-[minmax(0,15rem)_minmax(0,1fr)_6.5rem] gap-x-6 px-3 pb-1 text-[12px] font-medium text-slate-400 @xl:grid dark:text-white/40">
+      <div aria-hidden className="hidden grid-cols-[minmax(0,15rem)_minmax(0,1fr)_6.5rem] gap-x-6 px-3 pb-1 text-[12px] font-medium text-slate-400 @xl:grid dark:text-slate-400">
         <span>Criterion</span>
         <span className="relative h-4">{[0, 1, 2, 3, 4].map(step => <span key={step} className="absolute -translate-x-1/2 tabular-nums" style={{ left: `${step * 25}%` }}>{step}</span>)}</span>
         <span className="text-right">Points</span>
       </div>
       <ol className="divide-y divide-slate-200/60 dark:divide-white/[0.07]">{criteria.map((c, i) => {
-        const gap = gaps[c.criterion_id], pill = gap ? gapPill[gap] : undefined, rated = c.rating !== null, amber = warm(c.criterion_id);
+        const gap = gaps[c.criterion_id], gapLabel = gap ? gapLabels[gap] : undefined, rated = c.rating !== null, amber = warm(c.criterion_id);
         const delay = { animationDelay: `${150 + i * 60}ms` };
         return <li key={c.criterion_id}><button type="button" onClick={() => openCriterion(c.criterion_id)} title={meaning(c)} aria-controls="scoring-detail"
           className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2.5 rounded-xl px-3 py-3 text-left transition-colors hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 @xl:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_6.5rem] dark:hover:bg-white/[0.05]">
           <span className="min-w-0">
-            <span className="block text-sm font-medium leading-5 text-slate-800 transition-colors group-hover:text-brand-700 dark:text-white/90 dark:group-hover:text-[#cfc6ff]">{c.name}</span>
-            <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-white/50">Weight {plain(c.weight)}%{pill && <span className={cn("rounded-full px-2 py-px font-medium ring-1 ring-inset", pill.className)}>{pill.label}</span>}</span>
+            <span className="block text-sm font-medium leading-5 text-slate-800 transition-colors group-hover:text-brand-700 dark:text-slate-800 dark:group-hover:text-[#cfc6ff]">{c.name}</span>
+            <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">Weight {plain(c.weight)}%{gapLabel && <Badge tone="warning">{gapLabel}</Badge>}</span>
           </span>
           <span className="relative order-last col-span-2 block h-6 @xl:order-none @xl:col-span-1">
             <span className={cn("absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full", rated ? "bg-slate-200/70 dark:bg-white/10" : "border border-dashed border-slate-300 dark:border-white/20")} />
@@ -101,8 +102,8 @@ export function RubricScore({ calculation, gaps, level, children }: { calculatio
             {rated && <span className={cn("score-dot absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-[3px] ring-white transition-transform group-hover:scale-110 dark:ring-white/15", amber ? "bg-amber-500 shadow-[0_2px_8px_rgb(217_119_6/0.35)]" : "bg-brand-600 shadow-[0_2px_8px_rgb(91_76_196/0.4)] dark:bg-brand-400")} style={{ left: `${c.rating! * 25}%`, ...delay }} />}
           </span>
           <span className="text-right">
-            <span className="block whitespace-nowrap text-sm"><span className="font-semibold tabular-nums text-slate-900 dark:text-white">{c.points ?? "–"}</span><span className="text-xs text-slate-400 dark:text-white/40"> / {plain(c.weight)}</span></span>
-            <span className="block text-xs text-slate-500 dark:text-white/50">{rated ? `Rated ${c.rating} / 4` : "Not rated"}</span>
+            <span className="block whitespace-nowrap text-sm"><span className="font-semibold tabular-nums text-slate-900 dark:text-white">{c.points ?? "–"}</span><span className="text-xs text-slate-400 dark:text-slate-400"> / {plain(c.weight)}</span></span>
+            <span className="block text-xs text-slate-500 dark:text-slate-400">{rated ? `Rated ${c.rating} / 4` : "Not rated"}</span>
           </span>
         </button></li>;
       })}</ol>
@@ -112,9 +113,9 @@ export function RubricScore({ calculation, gaps, level, children }: { calculatio
       <h4><button type="button" aria-expanded={open} aria-controls="scoring-detail" onClick={() => show(!open)} className="group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:hover:bg-white/[0.05]">
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-slate-900 dark:text-white">How each criterion was scored</span>
-          <span className="mt-0.5 block text-xs text-slate-500 dark:text-white/50">Explanations, resume quotes, rating anchors and reassessment</span>
+          <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">Explanations, resume quotes, rating anchors and reassessment</span>
         </span>
-        <span className="shrink-0 text-xs font-medium text-slate-500 dark:text-white/55">{open ? "Hide" : "Show"}</span>
+        <span className="shrink-0 text-xs font-medium text-slate-500 dark:text-slate-400">{open ? "Hide" : "Show"}</span>
         <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-slate-400 transition-transform duration-200", open && "rotate-180 text-brand-500")} />
       </button></h4>
       <div id="scoring-detail" ref={detail} hidden={!open} className="scroll-mt-24 px-1 pb-1 pt-3">{children}</div>

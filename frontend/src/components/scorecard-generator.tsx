@@ -117,7 +117,7 @@ export function ScorecardGenerator({ vacancyId, version, dirty, locked, onApplie
   </section>;
 }
 
-const muted = "text-slate-500 dark:text-[#a9a3b5]";
+const muted = "text-slate-500 dark:text-slate-500";
 const weightText = (weight: string | number) => `${Number(weight)}%`;
 
 /** Each level's scorecard as a column, at most three in a row (a fourth and fifth level wrap to a second row), with
@@ -141,15 +141,15 @@ function ProposedCriteria({ criteria }: { criteria: Criterion[] }) {
           className="rounded-3xl border border-[#e7e1f3] bg-white p-4 dark:border-white/10 dark:bg-white/[0.04]">
           <div className="flex items-center gap-2 px-2 pb-2">
             <h3 className="text-base font-semibold">{level ? levelLabel(level) : "Criteria"}</h3>
-            <span className="rounded-full bg-[#f0ebff] px-2.5 py-0.5 text-xs font-semibold text-[#4c2fb8] dark:bg-[#a594ff]/15 dark:text-[#d6ceff]">{shown.length} criteria</span>
-            <span className={cn("ml-auto text-xs tabular-nums", muted)}>Total <strong className="font-semibold text-slate-700 dark:text-[#ece8f3]">{weightText(total)}</strong></span>
+            <Badge tone="brand">{shown.length} criteria</Badge>
+            <span className={cn("ml-auto text-xs tabular-nums", muted)}>Total <strong className="font-semibold text-slate-700 dark:text-slate-800">{weightText(total)}</strong></span>
           </div>
           <ul className="space-y-1">{shown.map(c => {
             const on = c === chosen;
             return <li key={c.name}><button type="button" aria-pressed={on} aria-controls="criterion-ladder" onClick={() => { setPicked({ level, name: c.name }); reveal(); }}
               className={cn("grid w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 rounded-2xl px-3 py-2.5 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5]",
                 on ? "bg-[#f0ebff] dark:bg-[#a594ff]/15" : "hover:bg-[#faf8fd] dark:hover:bg-white/[0.04]")}>
-              <span className="min-w-0 text-[13.5px] leading-5 font-semibold text-slate-800 dark:text-[#ece8f3]">{c.name}</span>
+              <span className="min-w-0 text-[13.5px] leading-5 font-semibold text-slate-800 dark:text-slate-800">{c.name}</span>
               <span className="text-[13px] font-bold tabular-nums text-[#4c2fb8] dark:text-[#d6ceff]">{weightText(c.weight)}</span>
               <span aria-hidden className="col-span-2 h-1.5 overflow-hidden rounded-full bg-[#ece6f8] dark:bg-white/10">
                 <span className="block h-full rounded-full bg-[linear-gradient(90deg,#8d72f0,#5b3bd0)] dark:bg-[linear-gradient(90deg,#a594ff,#8d72f0)]" style={{ width: `${Number(c.weight) / heaviest * 100}%` }} />
@@ -159,16 +159,16 @@ function ProposedCriteria({ criteria }: { criteria: Criterion[] }) {
         </section>;
       })}
     </div>
-    <div id="criterion-ladder" aria-live="polite" className="rounded-3xl border border-[#e7e1f3] bg-[#f6f3fd] px-5 py-5 text-slate-900 sm:px-6 dark:border-white/10 dark:bg-[#1b1922] dark:text-[#f4f1fa]">
+    <div id="criterion-ladder" aria-live="polite" className="rounded-3xl border border-[#e7e1f3] bg-[#f6f3fd] px-5 py-5 text-slate-900 sm:px-6 dark:border-white/10 dark:bg-[#1b1922] dark:text-slate-900">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-base font-semibold">{chosen.name}</h3>
         <span className="rounded-full bg-[#ebe5ff] px-2.5 py-0.5 text-xs font-semibold text-[#4c2fb8] dark:bg-[#2f2945] dark:text-[#d6ceff]">{chosenLevel ? `${levelLabel(chosenLevel)} · ` : ""}{weightText(chosen.weight)}</span>
       </div>
       {chosen.description && <p className="mt-1.5 max-w-3xl text-[13.5px] leading-5 text-[#4b445e] dark:text-[#d4cde2]">{chosen.description}</p>}
       <ol className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">{ratingScale(chosen.anchors).filter(a => !a.half).map(a =>
-        <li key={a.rating} className="rounded-2xl border border-[#ece6f8] bg-white p-3 text-[13px] leading-5 text-[#2a2438] dark:border-white/[0.06] dark:bg-[#26232e] dark:text-[#ece8f3]">
+        <li key={a.rating} className="rounded-2xl border border-[#ece6f8] bg-white p-3 text-[13px] leading-5 text-[#2a2438] dark:border-white/[0.06] dark:bg-[#26232e] dark:text-slate-800">
           <span className="mb-1 block text-lg font-bold text-[#5b3bd0] tabular-nums dark:text-[#c9b8ff]">{a.rating}</span>{a.description}</li>)}</ol>
-      <p className="mt-3 text-xs text-[#5f5873] dark:text-[#bdb5cf]">{HALF_STEP_RULE}</p>
+      <p className="mt-3 text-xs text-slate-500">{HALF_STEP_RULE}</p>
     </div>
   </div>;
 }
@@ -176,11 +176,10 @@ function ProposedCriteria({ criteria }: { criteria: Criterion[] }) {
 /** Mandatory rules and the requirements the AI can't check: one chip each when there are none. */
 function ReviewNotes({ proposal }: { proposal: Pick<Proposal, "unsupported_requirements" | "mandatory_rules"> }) {
   const rules = proposal.mandatory_rules, unsupported = proposal.unsupported_requirements;
-  const chip = "rounded-full bg-[#f1eef6] px-3 py-1 text-xs font-semibold text-[#4b445e] dark:bg-white/[0.06] dark:text-[#d9d3e6]";
   return <div className="space-y-3">
     {(!rules.length || !unsupported.length) && <div className="flex flex-wrap gap-2">
-      {!rules.length && <span className={chip}>Mandatory rules · none</span>}
-      {!unsupported.length && <span className={chip} title="A person still reviews every shortlist.">Requirements the AI can&apos;t check · none</span>}
+      {!rules.length && <Badge>Mandatory rules · none</Badge>}
+      {!unsupported.length && <Badge title="A person still reviews every shortlist." className="whitespace-normal">Requirements the AI can&apos;t check · none</Badge>}
     </div>}
     {rules.length > 0 && <div><h3 className="text-sm font-semibold">Mandatory rules</h3>
       <div className="mt-2 grid gap-2 md:grid-cols-2">{rules.map(r => <div key={r.name} className="rounded-2xl border border-[#e7e1f3] bg-white p-3.5 text-sm dark:border-white/10 dark:bg-white/[0.04]">

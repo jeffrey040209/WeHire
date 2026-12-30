@@ -9,9 +9,13 @@
   body:has(.interview-prep-page),
   .interview-prep-page {
     color-scheme: light;
-    color: #26212c;
+    color: #141118;
     background: #fff !important;
     min-height: 0;
+  }
+
+  .prep-sheet [data-badge] {
+    background: #fff !important;
   }
 
   .interview-prep-page main {
@@ -21,7 +25,7 @@
 
   .prep-sheet,
   .prep-sheet * {
-    color: #26212c !important;
+    color: #141118 !important;
     border-color: #d4ced9 !important;
     box-shadow: none !important;
     text-shadow: none !important;
@@ -67,7 +71,7 @@
 
   .prep-sheet .prep-muted,
   .prep-sheet blockquote {
-    color: #51495a !important;
+    color: #302832 !important;
   }
 
   .prep-header {

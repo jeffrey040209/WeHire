@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/components/ui/styles";
 
 const tones = {
-  neutral: "text-slate-500 dark:text-white/55",
+  neutral: "text-slate-500 dark:text-slate-400",
   success: "text-emerald-700",
   warning: "text-amber-700",
   danger: "text-red-700",

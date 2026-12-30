@@ -166,7 +166,7 @@ function EvidenceCards({ run }: { run: EvidenceRun }) {
       <span className="min-w-0 flex-1">
         <span className="block text-xl font-semibold tracking-tight text-slate-900">Latest saved evidence</span>
         <span className="mt-1 block text-sm leading-6 text-slate-600">Review the latest completed extraction and its source evidence.</span>
-        <span className="mt-2 block truncate text-xs text-slate-500"><span className="font-medium tabular-nums text-slate-700 dark:text-white/80">{run.evidence.length} items</span> · {counts.map(([key, count]) => `${labels[key]} ${count}`).join(" · ")}</span>
+        <span className="mt-2 block truncate text-xs text-slate-500"><span className="font-medium tabular-nums text-slate-700 dark:text-slate-600">{run.evidence.length} items</span> · {counts.map(([key, count]) => `${labels[key]} ${count}`).join(" · ")}</span>
       </span>
       <span className="shrink-0 text-xs font-medium text-slate-500">{shown ? "Hide" : "Show"}</span>
       <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-slate-400 transition-transform duration-200", shown && "rotate-180 text-brand-500")} />

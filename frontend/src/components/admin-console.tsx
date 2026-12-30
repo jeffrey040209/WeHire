@@ -88,7 +88,7 @@ function ApplicantSummary({ row }: { row: Row }) {
     <div className="min-w-0 flex-1">
       {href ? <Link href={href} aria-label={`View screening results for ${name}`} className="block truncate rounded font-semibold text-slate-900 underline-offset-4 hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{name}</Link>
         : <p className="truncate font-semibold text-slate-900">{name}</p>}
-      <ContactLine row={row} className="mt-0.5 truncate text-[13px] text-slate-600 dark:text-white/70" />
+      <ContactLine row={row} className="mt-0.5 truncate text-[13px] text-slate-600 dark:text-slate-500" />
       <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-slate-500">
         <span className="tabular-nums">Application {row.id}</span>
         {row.vacancy_title && <><span aria-hidden className="text-slate-300 dark:text-white/20">/</span><span className="break-words">{row.vacancy_title}</span></>}
@@ -123,10 +123,10 @@ function AccountTabs({ value, counts, disabled, onChange }: { value: AccountKind
   return <div role="group" aria-label="Show accounts" className="inline-flex shrink-0 items-center gap-0.5 self-start rounded-full bg-slate-100 p-1 ring-1 ring-slate-200/70 sm:self-auto dark:bg-[#1b1626] dark:ring-[#2e2640]">
     {accountTabs.map(([kind, label]) => {
       const active = value === kind;
-      return <button key={kind} type="button" aria-pressed={active} disabled={disabled} onClick={() => onChange(kind)} className={cn("relative inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600", active ? "font-semibold text-brand-700 dark:text-[#f1ebff]" : "font-medium text-slate-500 hover:text-slate-800 dark:text-[#a99fc0] dark:hover:text-white")}>
+      return <button key={kind} type="button" aria-pressed={active} disabled={disabled} onClick={() => onChange(kind)} className={cn("relative inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600", active ? "font-semibold text-brand-700 dark:text-[#f1ebff]" : "font-medium text-slate-500 hover:text-slate-800 dark:text-slate-500 dark:hover:text-white")}>
         {active && <motion.span layoutId="account-tab" aria-hidden transition={{ type: "spring", stiffness: 520, damping: 38 }} className="absolute inset-0 rounded-full bg-white shadow-sm ring-1 ring-brand-200/80 dark:bg-[#3a2d5c] dark:ring-[#5b4890]" />}
         <span className="relative">{label}</span>
-        <span className={cn("relative min-w-5 rounded-full px-1.5 text-center text-xs tabular-nums", active ? "bg-brand-100 text-brand-700 dark:bg-[#5b4890] dark:text-white" : "bg-slate-200/80 text-slate-500 dark:bg-[#2a2338] dark:text-[#a99fc0]")}>{counts[kind] ?? "–"}</span>
+        <span className={cn("relative min-w-5 rounded-full px-1.5 text-center text-xs tabular-nums", active ? "bg-brand-100 text-brand-700 dark:bg-[#5b4890] dark:text-white" : "bg-slate-200/80 text-slate-500 dark:bg-[#2a2338] dark:text-slate-500")}>{counts[kind] ?? "–"}</span>
       </button>;
     })}
   </div>;
@@ -254,7 +254,7 @@ function PersonDetails({ row, onClose }: { row: Row | null; onClose: () => void 
   const [shown, setShown] = useState(row);
   if (row && row !== shown) setShown(row);
   const person = row ?? shown;
-  const missing = <span className="text-slate-400 dark:text-white/40">Not provided</span>;
+  const missing = <span className="text-slate-400 dark:text-slate-400">Not provided</span>;
   const fields: [ReactNode, string, ReactNode][] = person ? [
     [<UserRound key="i" />, "Name", person.name || missing],
     [<GmailMark key="i" bare />, "Email", person.email ? <EmailLink email={person.email} className="break-all" /> : missing],
@@ -275,8 +275,8 @@ function PersonDetails({ row, onClose }: { row: Row | null; onClose: () => void 
       </div>
       <dl className="divide-y divide-slate-200/70 overflow-hidden rounded-2xl ring-1 ring-slate-200/80 dark:divide-white/10 dark:ring-white/10">
         {fields.map(([icon, label, value]) => <div key={label} className="grid grid-cols-[1.25rem_7.5rem_1fr] items-start gap-x-3 px-4 py-3 text-sm max-sm:grid-cols-[1.25rem_1fr]">
-          <span aria-hidden className="mt-0.5 text-slate-400 dark:text-white/40 [&_svg]:size-4">{icon}</span>
-          <dt className="text-slate-500 dark:text-white/55">{label}</dt>
+          <span aria-hidden className="mt-0.5 text-slate-400 dark:text-slate-400 [&_svg]:size-4">{icon}</span>
+          <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
           <dd className="min-w-0 font-medium text-slate-900 max-sm:col-start-2">{value}</dd>
         </div>)}
       </dl>
@@ -311,7 +311,7 @@ function RecordSummary({ row, section, onOpen }: { row: Row; section: Section; o
 
       </> : section === "applications" && recordHref(row, section) ? <Link href={recordHref(row, section)!} aria-label={`View screening results for ${row.name || row.email || `application ${row.id}`}`} className="rounded font-medium text-slate-900 underline-offset-4 [overflow-wrap:anywhere] hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{row.name || row.email || `Application ${row.id}`}</Link> : section === "users" && onOpen ? <button type="button" onClick={onOpen} aria-label={`View personal details for ${row.name || row.email}`} className="rounded text-left font-medium text-slate-900 underline-offset-4 [overflow-wrap:anywhere] hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">{row.name || row.email}</button>
         : <p className="font-medium text-slate-900 [overflow-wrap:anywhere]">{row.name || row.email || row.title}</p>}
-      {section !== "vacancies" && <ContactLine row={row} withPhone={section === "users"} className="mt-0.5 text-xs text-slate-600 [overflow-wrap:anywhere] dark:text-white/70" />}
+      {section !== "vacancies" && <ContactLine row={row} withPhone={section === "users"} className="mt-0.5 text-xs text-slate-600 [overflow-wrap:anywhere] dark:text-slate-500" />}
       {row.vacancy_title && <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-700"><BriefcaseBusiness aria-hidden className="size-3.5 shrink-0" /><span className="break-words">{row.vacancy_title}</span>{row.vacancy_id != null && <RecordId value={row.vacancy_id} className="text-[0.74rem]" />}</p>}
       {(row.is_external || row.vacancy_archived) && <div className="mt-1.5 flex flex-wrap gap-1">
         {row.is_external && <Badge tone="neutral" className="text-[0.76rem]">External screening</Badge>}
@@ -497,7 +497,7 @@ export function AdminConsole({ user, initialSection }: { user: Identity; initial
         active ? "bg-[#1c171d] text-white shadow-[0_10px_22px_-10px_rgb(28_23_29/0.7)] dark:bg-white dark:text-[#1c171d]" : "text-slate-500 group-hover:bg-slate-100 group-hover:text-slate-900 dark:group-hover:bg-white/[0.07] dark:group-hover:text-white")}>
         {icons[item]}
         {badge !== null && <span aria-hidden className={cn("absolute -right-1.5 -top-1.5 min-w-5 rounded-full px-1 text-center text-[10px] font-semibold leading-5 tabular-nums ring-2 ring-white dark:ring-[#1d1a20]",
-          active ? "bg-[#7c5cff] text-white" : "bg-slate-200 text-slate-600 dark:bg-white/15 dark:text-white/80")}>{badge}</span>}
+          active ? "bg-[#7c5cff] text-white" : "bg-slate-200 text-slate-600 dark:bg-label-neutral dark:text-slate-600")}>{badge}</span>}
       </span>
       <span aria-hidden className={cn("text-[11px] leading-none", active ? "font-semibold text-slate-900" : "text-slate-500")}>{railLabels[item]}</span>
       <RailTip>{labels[item]}</RailTip>

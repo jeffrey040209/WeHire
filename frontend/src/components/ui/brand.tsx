@@ -28,7 +28,7 @@ export function Brand({ inverted = false, caption, className, largeWordmark = fa
     <LogoMark inverted={inverted} />
     <span className="leading-none">
       <span className={cn("block tracking-[-0.03em]", largeWordmark ? "text-[1.6445rem] font-bold" : "text-[1.15rem] font-semibold", inverted ? "text-white" : "text-slate-900")}>We<span className={inverted ? "text-[#C4B5FD]" : "text-brand-600"}>Hire</span></span>
-      {caption && <span className={cn("mt-1 block text-[0.62rem] font-medium uppercase tracking-[0.18em]", inverted ? "text-white/55" : "text-slate-500")}>{caption}</span>}
+      {caption && <span className={cn("mt-1 block text-[0.62rem] font-medium uppercase tracking-[0.18em]", inverted ? "text-white/90 dark:text-slate-400" : "text-slate-500")}>{caption}</span>}
     </span>
   </span>;
 }

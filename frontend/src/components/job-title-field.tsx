@@ -103,10 +103,10 @@ export function JobTitleField({ label, value, onChange, source, hint, autoFocus,
         {suggestions.map((title, index) => <li key={title} id={`${id}-option-${index}`} role="option"
           aria-selected={index === activeIndex} onMouseDown={event => event.preventDefault()}
           onMouseMove={() => { if (highlight !== title) setHighlight(title); }} onClick={() => choose(title)}
-          className={cn("flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 text-[0.93rem] text-slate-600 transition-colors duration-100 dark:text-white/70",
-            index === activeIndex && "bg-brand-500/[0.07] text-slate-800 dark:bg-white/[0.06] dark:text-white/85")}>
+          className={cn("flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 text-[0.93rem] text-slate-600 transition-colors duration-100 dark:text-slate-500",
+            index === activeIndex && "bg-brand-500/[0.07] text-slate-800 dark:bg-white/[0.06] dark:text-slate-700")}>
           <span className="min-w-0 flex-1 break-words"><Matched title={title} query={query} /></span>
-          {existing.has(fold(title)) && <span className="shrink-0 text-xs text-slate-400 dark:text-white/40">Existing vacancy</span>}
+          {existing.has(fold(title)) && <span className="shrink-0 text-xs text-slate-400 dark:text-slate-400">Existing vacancy</span>}
         </li>)}
       </ul>}
     </div>

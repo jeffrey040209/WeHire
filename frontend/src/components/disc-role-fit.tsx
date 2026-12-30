@@ -98,7 +98,7 @@ export function DiscRoleFit({ applicationId, value, canRequest, onRefresh }: {
 
   const heading = <div className="flex flex-wrap items-end justify-between gap-3">
     <div className="min-w-0">
-      <span className="text-sm font-medium text-slate-500 dark:text-white/60">Work-style fit</span>
+      <span className="text-sm font-medium text-slate-500 dark:text-slate-500">Work-style fit</span>
       <h3 className="mt-1 text-2xl font-bold tracking-tight text-slate-950 dark:text-white">{role}</h3>
     </div>
     {fit && <AlignmentLabel alignment={fit.alignment} />}
@@ -119,7 +119,7 @@ export function DiscRoleFit({ applicationId, value, canRequest, onRefresh }: {
 
   return <section aria-label="DISC role fit" className="rounded-2xl border border-slate-200/80 bg-white/60 p-5 sm:p-6 dark:border-white/10 dark:bg-white/5"><RevealScope active={reveal} revealKey={fit.summary}>
     {heading}
-    <p className="mt-3 text-sm leading-7 text-slate-700 dark:text-white/85"><TypedText text={fit.summary} slot={plan[0]} /></p>
+    <p className="mt-3 text-sm leading-7 text-slate-700 dark:text-slate-700"><TypedText text={fit.summary} slot={plan[0]} /></p>
     <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
       <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Suits the role</h4>
       {!paired && checks.length > 1 && <CopyButton text={checks.map((q, i) => `${i + 1}. ${q}`).join("\n")} label="Copy all questions" caption="Copy all" />}
@@ -150,7 +150,7 @@ function Questions({ questions, slots }: { questions: string[]; slots: RevealSlo
       <h4 className="flex items-center gap-2 text-sm font-semibold"><MessageSquareText aria-hidden className="size-4 text-brand-600 dark:text-[#c4b5fd]" />Questions for the interview</h4>
       {questions.length > 1 && <CopyButton text={questions.map((question, index) => `${index + 1}. ${question}`).join("\n")} label="Copy all questions" caption="Copy all" />}
     </div>
-    <ol className="mt-3 space-y-2">{questions.map((question, index) => <RevealIn as="li" key={index} at={slots[index]} className="group flex items-start gap-3 rounded-xl border border-slate-200/70 bg-white/60 py-3 pl-4 pr-2 text-sm leading-6 text-slate-700 transition-colors hover:border-brand-200 dark:border-white/10 dark:bg-white/5 dark:text-white/85 dark:hover:border-white/20">
+    <ol className="mt-3 space-y-2">{questions.map((question, index) => <RevealIn as="li" key={index} at={slots[index]} className="group flex items-start gap-3 rounded-xl border border-slate-200/70 bg-white/60 py-3 pl-4 pr-2 text-sm leading-6 text-slate-700 transition-colors hover:border-brand-200 dark:border-white/10 dark:bg-white/5 dark:text-slate-700 dark:hover:border-white/20">
       <span aria-hidden className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[0.76rem] font-semibold leading-none tabular-nums text-brand-700 dark:bg-white/10 dark:text-[#c4b5fd]">{index + 1}</span>
       <span className="min-w-0 flex-1 select-text"><TypedText text={question} slot={slots[index]} /></span>
       <CopyButton text={question} label={`Copy question ${index + 1}`} />
@@ -180,9 +180,9 @@ function TopicCard({ title, icon: Icon, text, at, className, tone, ask }: {
 }): ReactNode {
   return <RevealIn at={at} className={cn("flex min-w-0 flex-col rounded-2xl p-4 ring-1 ring-inset", className)}>
     <p className={cn("flex items-center gap-2 text-[13px] font-semibold", tone)}><Icon aria-hidden className="size-4 shrink-0" />{title}</p>
-    <p className="mt-1.5 text-[13.5px] leading-6 text-slate-700 dark:text-white/80"><TypedText text={text} slot={at} /></p>
+    <p className="mt-1.5 text-[13.5px] leading-6 text-slate-700 dark:text-slate-600"><TypedText text={text} slot={at} /></p>
     {ask && <RevealIn at={ask.at} className="group mt-3 flex flex-1 items-start gap-2 rounded-xl bg-[#f3effe] p-3 dark:bg-[#a594ff]/12">
-      <p className="min-w-0 flex-1 select-text text-[13.5px] leading-6 text-slate-800 dark:text-[#ece8f3]">
+      <p className="min-w-0 flex-1 select-text text-[13.5px] leading-6 text-slate-800 dark:text-slate-800">
         <span className="block text-[11px] font-bold text-[#4527b0] dark:text-[#c9bcff]">Ask</span><TypedText text={ask.question} slot={ask.at} /></p>
       <CopyButton text={ask.question} label={`Copy question ${ask.number}`} className="-mt-1 -mr-1" />
     </RevealIn>}

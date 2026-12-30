@@ -100,7 +100,7 @@ function MessageTime({ value, className }: { value?: string; className?: string 
   const label = diff === 0 ? time : diff === 1 ? `Yesterday ${time}`
     : `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}) })}, ${time}`;
   return <time dateTime={value.replace(" ", "T")} title={date.toLocaleString("en-GB", { dateStyle: "full", timeStyle: "short" })}
-    className={cn("text-[0.76rem] tabular-nums text-slate-400 dark:text-white/40", className)}>{label}</time>;
+    className={cn("text-[0.76rem] tabular-nums text-slate-400 dark:text-slate-400", className)}>{label}</time>;
 }
 
 export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }: { message: ChatMessage; delay?: number; onAnnounce: (text: string) => void; onActionChange: (action: AssistantAction) => void }) {
@@ -113,7 +113,7 @@ export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }
     className="flex flex-col" style={{ transformOrigin: "100% 100%" }}>
     <p className="btn-ink ml-12 max-w-full self-end whitespace-pre-wrap break-words rounded-[1.3rem] rounded-br-md px-4 py-2.5 text-sm leading-6 text-white shadow-[0_10px_24px_-14px_rgb(0_0_0/0.55),inset_0_1px_0_rgb(255_255_255/0.12)] ring-1 ring-inset ring-[rgb(217_186_127/0.22)]">{message.text}</p>
     <MessageTime value={message.at} className="mt-1.5 self-end pr-1" />
-    {message.stopped && <p className="mt-3 flex items-center gap-3 text-xs italic text-slate-500 dark:text-white/50">
+    {message.stopped && <p className="mt-3 flex items-center gap-3 text-xs italic text-slate-500 dark:text-slate-400">
       <span aria-hidden className="h-px flex-1 bg-slate-200 dark:bg-white/10" />You stopped this response<span aria-hidden className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
     </p>}
   </motion.li>;
@@ -129,7 +129,7 @@ export function MessageBubble({ message, delay = 0, onAnnounce, onActionChange }
       {!!message.results?.length && <ResultCharts results={message.results} />}
       {!!message.attachments?.length && <AttachmentCards attachments={message.attachments} />}
       {!!message.actions?.length && <ActionCards actions={message.actions} onChange={onActionChange} />}
-      {!!message.references?.length&&<ul aria-label="Answer sources" className="mt-3 flex flex-wrap gap-2">{message.references.map(ref=><li key={ref.id}>{/^\/staff(?:[/?]|$)/.test(ref.url)&&!ref.url.includes("\\")&&<a href={referenceHref(ref)} className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-800 underline decoration-slate-300 underline-offset-2 dark:bg-white/10 dark:text-white/90">{ref.label}</a>}</li>)}</ul>}
+      {!!message.references?.length&&<ul aria-label="Answer sources" className="mt-3 flex flex-wrap gap-2">{message.references.map(ref=><li key={ref.id}>{/^\/staff(?:[/?]|$)/.test(ref.url)&&!ref.url.includes("\\")&&<a href={referenceHref(ref)} className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-800 underline decoration-slate-300 underline-offset-2 dark:bg-white/10 dark:text-slate-800">{ref.label}</a>}</li>)}</ul>}
       {message.status === "streaming" && <span aria-hidden className="ml-0.5 inline-block h-4 w-[3px] translate-y-[3px] rounded-full bg-slate-800 motion-safe:animate-pulse dark:bg-white/80" />}
     </div>
     {message.status !== "streaming" && <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay: 0.05 }}
@@ -161,14 +161,14 @@ export function ThinkingIndicator({ thinking }: { thinking: Thinking | null }) {
     <AssistantAvatar />
     <div className="min-w-0 pt-1">
       <p role="status" className="flex items-baseline gap-2 text-[0.84rem]">
-        <span className={cn("font-medium", reduce ? "text-slate-600 dark:text-white/75"
+        <span className={cn("font-medium", reduce ? "text-slate-600 dark:text-slate-600"
           : "bg-[linear-gradient(90deg,#64748b_0%,#64748b_35%,#a78bfa_50%,#64748b_65%,#64748b_100%)] bg-[length:200%_100%] bg-clip-text text-transparent animate-shimmer dark:bg-[linear-gradient(90deg,#cbd5e1_0%,#cbd5e1_35%,#ddd3ff_50%,#cbd5e1_65%,#cbd5e1_100%)]")}>{current}…</span>
         {seconds >= 2 && <span aria-hidden className="text-[0.76rem] tabular-nums text-slate-400">{seconds}s</span>}
       </p>
       {done.length > 0 && <ol aria-label="Steps completed" className="mt-2 space-y-1 border-l border-slate-200/80 pl-3 dark:border-white/10">
         <AnimatePresence initial={false}>{done.map((step, index) => <motion.li key={`${index}-${step.label}`} layout={!reduce}
           initial={reduce ? false : { opacity: 0, x: -4 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2 }}
-          className={cn("flex items-center gap-1.5 text-[0.75rem] leading-5", step.failed ? "text-amber-700 dark:text-amber-300" : "text-slate-500 dark:text-white/55")}>
+          className={cn("flex items-center gap-1.5 text-[0.75rem] leading-5", step.failed ? "text-amber-700 dark:text-amber-300" : "text-slate-500 dark:text-slate-400")}>
           {step.failed ? <CircleAlert aria-hidden className="size-3 shrink-0" /> : <Check aria-hidden strokeWidth={2.5} className="size-3 shrink-0 text-brand-500 dark:text-[#b9a5ff]" />}
           {step.label}{step.count > 1 && <span className="tabular-nums text-slate-400"> ×{step.count}</span>}
         </motion.li>)}</AnimatePresence>

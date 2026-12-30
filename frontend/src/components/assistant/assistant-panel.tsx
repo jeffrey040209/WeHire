@@ -60,7 +60,7 @@ function ConversationBar({ history }: { history: ConversationHistory }) {
     <div className="flex items-center gap-2">
       <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} aria-controls={menuId} disabled={history.disabled || !history.items.length} onClick={() => setOpen(value => !value)}
         className={cn("group flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-2 text-left transition-colors hover:bg-slate-100/80 disabled:cursor-default disabled:hover:bg-transparent dark:hover:bg-white/[0.05]", open && "bg-slate-100/80 dark:bg-white/[0.05]")}>
-        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-xl bg-slate-900/[0.04] text-slate-700 ring-1 ring-inset ring-slate-900/10 dark:bg-white/[0.06] dark:text-white/80 dark:ring-white/10">
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-xl bg-slate-900/[0.04] text-slate-700 ring-1 ring-inset ring-slate-900/10 dark:bg-white/[0.06] dark:text-slate-600 dark:ring-white/10">
           {current ? <MessageSquareText className="size-4" /> : <SquarePen className="size-4" />}
         </span>
         <span className="min-w-0 flex-1">
@@ -268,7 +268,7 @@ export function AssistantPanel(props: PanelProps) {
             </span>
             <div className="min-w-0">
               <h2 id={titleId} className="truncate text-[1rem] font-semibold tracking-tight text-white">WeHire Assistant</h2>
-              <p className="truncate text-xs text-white/60">Recruitment assistant · you confirm every action</p>
+              <p className="truncate text-xs text-white/90 dark:text-slate-500">Recruitment assistant · you confirm every action</p>
             </div>
           </div>
           <div className={cn("flex shrink-0 items-center gap-0.5 rounded-full bg-white/[0.06] p-0.5 ring-1 ring-inset ring-white/10 backdrop-blur", sheet && "mt-2")}>

@@ -65,7 +65,7 @@ function Window({ message, onClose }: { message: Shown; onClose: () => void }) {
         </motion.span>
       </span>
       <p id={`notice-${message.id}`} className="mt-4 text-lg font-semibold tracking-tight text-slate-900 dark:text-white">{message.title}</p>
-      {message.text && <p id={`notice-text-${message.id}`} className="mt-1.5 text-sm leading-6 text-slate-600 dark:text-white/70">{message.text}</p>}
+      {message.text && <p id={`notice-text-${message.id}`} className="mt-1.5 text-sm leading-6 text-slate-600 dark:text-slate-500">{message.text}</p>}
       <button ref={done} type="button" onClick={onClose}
         className="mt-5 inline-flex h-10 min-w-28 items-center justify-center rounded-full bg-[#1c171d] px-5 text-sm font-semibold text-white transition hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:bg-white dark:text-[#1c171d] dark:hover:bg-white/90">Done</button>
       <button type="button" onClick={onClose} aria-label="Close" className="absolute top-3 right-3 grid size-9 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white">

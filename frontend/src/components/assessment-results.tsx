@@ -121,7 +121,7 @@ export function ApplicationArtifacts({applicationId}:{applicationId:number}){
      aria-label={`${name}: ${CHIP_NOTE[s]}${missing||s==="loading"?"":". Open"}`} title={missing?`${name} not uploaded yet`:`Open ${name}`}
      className={cn("group/chip inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-100",
       s==="loading"&&"w-[4.75rem] animate-pulse border-slate-200/70 bg-slate-100/70 dark:border-white/10 dark:bg-white/5",
-      missing&&"cursor-not-allowed border-dashed border-slate-300 bg-transparent text-slate-400 dark:border-white/20 dark:text-white/40",
+      missing&&"cursor-not-allowed border-dashed border-slate-300 bg-transparent text-slate-400 dark:border-white/20 dark:text-slate-400",
       !missing&&s!=="loading"&&"border-slate-200/90 bg-surface text-slate-700 shadow-[0_1px_2px_rgb(28_23_29/0.05)] hover:-translate-y-px hover:border-brand-300 hover:text-slate-900 hover:shadow-[0_6px_16px_-8px_var(--color-accent-glow)] dark:border-white/10 dark:hover:border-brand-400/50")}>
      {s!=="loading"&&<>
       <span>{name}</span>

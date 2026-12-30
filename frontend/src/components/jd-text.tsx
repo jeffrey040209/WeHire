@@ -63,7 +63,7 @@ export function TechStack({ project, common, legacy = [], candidate = false, cla
         ? "bg-brand-600 text-white shadow-[0_6px_14px_-6px_var(--color-accent-glow)] hover:bg-brand-700 dark:bg-brand-500 dark:text-[#1b1233] dark:shadow-none dark:hover:bg-brand-600"
         : "bg-brand-100 text-brand-700 hover:bg-brand-200 dark:bg-brand-500/[0.18] dark:text-brand-700 dark:ring-1 dark:ring-inset dark:ring-brand-500/25 dark:hover:bg-brand-500/[0.28]")}>
         <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", sourced ? "bg-white dark:bg-[#1b1233]" : "bg-brand-500 dark:bg-brand-400")} />
-        <span>{term}{examples && <span className={cn("ml-1 font-normal", sourced ? "text-white/70 dark:text-[#1b1233]/70" : "text-brand-500 dark:text-white/60")}>{examples}</span>}</span>
+        <span>{term}{examples && <span className={cn("ml-1 font-normal", sourced ? "text-white/70 dark:text-[#1b1233]/70" : "text-brand-500 dark:text-slate-500")}>{examples}</span>}</span>
       </li>;
     })}</ul>
   </div> : null;
@@ -107,7 +107,7 @@ function blocks(text: string): Block[] {
 export function JdText({ text, candidate = false, className, empty }: { text: string; candidate?: boolean; className?: string; empty?: ReactNode }) {
   const parsed = blocks(text);
   if (!parsed.length) return <>{empty ?? null}</>;
-  return <div className={cn("space-y-3 break-words text-sm leading-7 text-slate-700 dark:text-white/80", className)}>{parsed.map((block, index) => {
+  return <div className={cn("space-y-3 break-words text-sm leading-7 text-slate-700 dark:text-slate-600", className)}>{parsed.map((block, index) => {
     // The chip card carries its own "Tech Stack" title.
     if (block.kind === "heading" && parsed[index + 1]?.kind === "tech" && block.text.toLowerCase() === "tech stack") return null;
     if (block.kind === "heading") return <h4 key={index} className={cn("font-semibold text-slate-900 dark:text-white", index > 0 && "pt-2")}>{block.text}</h4>;

@@ -3,15 +3,16 @@
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, type AnimationPlaybackControls } from "motion/react";
 import { useEffect, useRef, type FocusEvent } from "react";
 import { BellOff, History, X } from "lucide-react";
+import { Badge, type BadgeTone } from "@/components/ui/feedback";
 
 export type DecisionOutcome = "shortlist" | "hold" | "reject";
 export type DecisionNotice = { id: number; outcome: DecisionOutcome; candidate: string; remark?: string | null };
 
 const DURATION = 3000;
-const tones: Record<DecisionOutcome, { title: string; label: string; from: string; to: string; glyph: string[]; chip: string; quote: string }> = {
-  shortlist: { title: "Candidate shortlisted", label: "Shortlist", from: "#10b981", to: "#0d9488", glyph: ["M6.5 12.5l3.6 3.6L17.5 8.5"], chip: "bg-emerald-50 text-emerald-700 ring-emerald-200/80", quote: "border-emerald-400" },
-  hold: { title: "Candidate placed on hold", label: "Hold", from: "#f59e0b", to: "#ea580c", glyph: ["M9.5 8v8", "M14.5 8v8"], chip: "bg-amber-50 text-amber-800 ring-amber-200/80", quote: "border-amber-400" },
-  reject: { title: "Candidate rejected", label: "Reject", from: "#f43f5e", to: "#db2777", glyph: ["M8 8l8 8", "M16 8l-8 8"], chip: "bg-red-50 text-red-700 ring-red-200/80", quote: "border-red-400" },
+const tones: Record<DecisionOutcome, { title: string; label: string; from: string; to: string; glyph: string[]; badge: BadgeTone; quote: string }> = {
+  shortlist: { title: "Candidate shortlisted", label: "Shortlist", from: "#10b981", to: "#0d9488", glyph: ["M6.5 12.5l3.6 3.6L17.5 8.5"], badge: "success", quote: "border-emerald-400" },
+  hold: { title: "Candidate placed on hold", label: "Hold", from: "#f59e0b", to: "#ea580c", glyph: ["M9.5 8v8", "M14.5 8v8"], badge: "warning", quote: "border-amber-400" },
+  reject: { title: "Candidate rejected", label: "Reject", from: "#f43f5e", to: "#db2777", glyph: ["M8 8l8 8", "M16 8l-8 8"], badge: "danger", quote: "border-red-400" },
 };
 // Fixed burst geometry keeps rendering pure (no randomness during render).
 const SPARKS = Array.from({ length: 14 }, (_, i) => {
@@ -62,7 +63,7 @@ function Toast({ notice, onDismiss }: { notice: DecisionNotice; onDismiss: () =>
       <motion.div className="min-w-0 flex-1" initial="hidden" animate="shown" variants={{ shown: { transition: { staggerChildren: 0.06, delayChildren: 0.16 } } }}>
         <motion.div variants={item} className="flex flex-wrap items-center gap-2">
           <p className="text-[1rem] font-semibold tracking-tight text-slate-900">{tone.title}</p>
-          <span className={`rounded-full px-2 py-px text-[0.74rem] font-semibold uppercase tracking-wider ring-1 ring-inset ${tone.chip}`}>{tone.label}</span>
+          <Badge tone={tone.badge} className="text-[0.74rem] uppercase tracking-wider">{tone.label}</Badge>
         </motion.div>
         <motion.p variants={item} className="mt-0.5 truncate text-sm text-slate-500" title={notice.candidate}>{notice.candidate}</motion.p>
         {notice.remark && <motion.p variants={item} className={`mt-3 line-clamp-2 rounded-r-xl border-l-2 bg-slate-50/80 px-3 py-2 text-sm leading-5 text-slate-700 ${tone.quote}`}>

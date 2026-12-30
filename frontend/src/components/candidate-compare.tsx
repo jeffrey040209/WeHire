@@ -64,11 +64,11 @@ function separation(items: CompareItem[], criteria: ScoreCriterion[]) {
 
 function Experience({ item }: { item: CompareItem }) {
   const e = item.experience;
-  if (!e) return <p className="text-sm text-slate-500 dark:text-white/50">Not counted</p>;
+  if (!e) return <p className="text-sm text-slate-500 dark:text-slate-400">Not counted</p>;
   if (e.field_years != null && e.relevant_years != null) {
     const field = Math.max(e.field_years, e.relevant_years);
     return <div>
-      <p className="text-sm text-slate-600 dark:text-white/70"><strong className="text-[15px] font-semibold tabular-nums text-slate-900 dark:text-white">{e.relevant_years}</strong> specialist of <strong className="text-[15px] font-semibold tabular-nums text-slate-900 dark:text-white">{e.field_years}</strong> years in field</p>
+      <p className="text-sm text-slate-600 dark:text-slate-500"><strong className="text-[15px] font-semibold tabular-nums text-slate-900 dark:text-white">{e.relevant_years}</strong> specialist of <strong className="text-[15px] font-semibold tabular-nums text-slate-900 dark:text-white">{e.field_years}</strong> years in field</p>
       {field > 0 && <div aria-hidden className="mt-2 flex h-1.5 gap-[3px]">
         {e.relevant_years > 0 && <span className="rounded-full bg-brand-500 dark:bg-[#a594ff]" style={{ flexGrow: e.relevant_years, flexBasis: 0 }} />}
         {field - e.relevant_years > 0 && <span className="rounded-full bg-brand-200 dark:bg-[#a594ff]/30" style={{ flexGrow: field - e.relevant_years, flexBasis: 0 }} />}
@@ -76,8 +76,8 @@ function Experience({ item }: { item: CompareItem }) {
     </div>;
   }
   return <div>
-    <p className="text-sm text-slate-600 dark:text-white/70"><strong className="text-[15px] font-semibold tabular-nums text-slate-900 dark:text-white">{e.total_years ?? 0}</strong> years counted{e.relevant_years != null && <> · {e.relevant_years} relevant</>}</p>
-    <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-white/45">Older screening without the field and specialist split. Reassess matching to compare like for like.</p>
+    <p className="text-sm text-slate-600 dark:text-slate-500"><strong className="text-[15px] font-semibold tabular-nums text-slate-900 dark:text-white">{e.total_years ?? 0}</strong> years counted{e.relevant_years != null && <> · {e.relevant_years} relevant</>}</p>
+    <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Older screening without the field and specialist split. Reassess matching to compare like for like.</p>
   </div>;
 }
 
@@ -94,13 +94,13 @@ export function CandidateCompare({ items, onBack, onOpen }: { items: CompareItem
   const level = items[0]?.level?.level;
   const columns = { gridTemplateColumns: `minmax(11rem,14rem) repeat(${items.length}, minmax(0, 1fr))` };
   const row = "grid items-center gap-x-3 border-t border-slate-200/70 py-3 first:border-t-0 dark:border-white/[0.07]";
-  const label = (title: string, hint?: string) => <div className="min-w-0 pr-2"><p className="text-sm font-medium text-slate-800 dark:text-white/90">{title}</p>{hint && <p className="mt-0.5 text-xs text-slate-500 dark:text-white/45">{hint}</p>}</div>;
+  const label = (title: string, hint?: string) => <div className="min-w-0 pr-2"><p className="text-sm font-medium text-slate-800 dark:text-slate-800">{title}</p>{hint && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{hint}</p>}</div>;
 
   return <div className="mt-6 space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">
         <h2 className="text-xl font-semibold tracking-tight">Compare candidates</h2>
-        <p className="mt-1 text-sm text-slate-500 dark:text-white/55">{level ? `${levelLabel(level)} scorecard · ` : ""}Rubric points from resumes, not a hiring probability.</p>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{level ? `${levelLabel(level)} scorecard · ` : ""}Rubric points from resumes, not a hiring probability.</p>
       </div>
       <button type="button" onClick={onBack} className={buttonClass({ variant: "secondary", size: "sm" })}><ArrowLeft aria-hidden />Back to applications</button>
     </div>
@@ -110,19 +110,19 @@ export function CandidateCompare({ items, onBack, onOpen }: { items: CompareItem
       <div className="min-w-[46rem] space-y-4">
         {/* Who is compared: pinned while the rows scroll. */}
         <section aria-label="Compared candidates" className={cn(cardClass, "z-10 grid gap-x-3 p-4 sm:p-5 lg:sticky lg:top-24")} style={columns}>
-          <p className="self-end pr-2 text-xs leading-5 text-slate-500 dark:text-white/45">Same scorecard, weights and 0–4 scale for everyone.</p>
+          <p className="self-end pr-2 text-xs leading-5 text-slate-500 dark:text-slate-400">Same scorecard, weights and 0–4 scale for everyone.</p>
           {items.map(i => {
             const tied = items.filter(o => total(o) === total(i)).length > 1;
             const tone = recommendationTones[i.category ?? ""], decision = decisionTones[i.decisions[0]?.outcome ?? "not_reviewed"];
             return <div key={i.application_id} className="min-w-0 border-l border-slate-200/70 pl-3 dark:border-white/10">
               <div className="flex min-w-0 items-center gap-2.5">
                 <CandidatePhoto applicationId={i.application_id} email={nameOf(i)} size="md" />
-                <div className="min-w-0"><p className="truncate text-sm font-semibold">{nameOf(i)}</p><p className="truncate text-xs text-slate-500 dark:text-white/45">Application {i.application_id} · {formatDate(i.created_at)}{i.is_external ? " · External" : ""}</p></div>
+                <div className="min-w-0"><p className="truncate text-sm font-semibold">{nameOf(i)}</p><p className="truncate text-xs text-slate-500 dark:text-slate-400">Application {i.application_id} · {formatDate(i.created_at)}{i.is_external ? " · External" : ""}</p></div>
               </div>
               <p className="mt-3 flex items-baseline gap-1.5">
                 <span className="text-3xl font-semibold tracking-tight tabular-nums">{num(total(i))}</span>
-                <span className="text-sm text-slate-400 dark:text-white/40">/ 100</span>
-                {tied && total(i) === top && <span className="ml-1 rounded-full bg-brand-50 px-2 py-px text-[11px] font-medium text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-[#a594ff]/15 dark:text-[#cfc6ff] dark:ring-[#a594ff]/25">Tied</span>}
+                <span className="text-sm text-slate-400 dark:text-slate-400">/ 100</span>
+                {tied && total(i) === top && <Badge tone="brand" className="ml-1">Tied</Badge>}
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Badge tone={tone?.badge ?? "neutral"}>{tone?.label ?? "No recommendation"}</Badge>
@@ -136,14 +136,14 @@ export function CandidateCompare({ items, onBack, onOpen }: { items: CompareItem
         <section aria-label="What separates them" className={cn(cardClass, "p-4 sm:p-5")}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white">What separates them</h3>
-            <span className="rounded-full bg-white/70 px-2.5 py-0.5 text-[11px] font-medium text-slate-500 ring-1 ring-inset ring-slate-200 dark:bg-white/5 dark:text-white/55 dark:ring-white/10">Worked out from the ratings</span>
+            <Badge>Worked out from the ratings</Badge>
           </div>
-          <ul className="mt-3 space-y-1.5 border-t border-slate-200/70 pt-3 text-sm leading-6 text-slate-600 dark:border-white/[0.07] dark:text-white/70">{separation(items, criteria).map((line, n) => <li key={n} className="flex gap-2.5"><span aria-hidden className="mt-[0.6rem] size-1.5 shrink-0 rounded-full bg-brand-300 dark:bg-[#a594ff]/60" /><span className="min-w-0">{line}</span></li>)}</ul>
+          <ul className="mt-3 space-y-1.5 border-t border-slate-200/70 pt-3 text-sm leading-6 text-slate-600 dark:border-white/[0.07] dark:text-slate-500">{separation(items, criteria).map((line, n) => <li key={n} className="flex gap-2.5"><span aria-hidden className="mt-[0.6rem] size-1.5 shrink-0 rounded-full bg-brand-300 dark:bg-[#a594ff]/60" /><span className="min-w-0">{line}</span></li>)}</ul>
         </section>
 
         <section aria-label="Score per criterion" className={cn(cardClass, "p-4 sm:p-5")}>
           <h3 className="text-sm font-semibold">Score per criterion</h3>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-white/45">Sorted by weight. The highest rating in each row is highlighted; amber marks a gap named by the recommendation.</p>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Sorted by weight. The highest rating in each row is highlighted; amber marks a gap named by the recommendation.</p>
           <div className="mt-3">
             {criteria.map(k => {
               const ratings = items.map(i => criterionOf(i, k.criterion_id)?.rating ?? null);
@@ -155,14 +155,14 @@ export function CandidateCompare({ items, onBack, onOpen }: { items: CompareItem
                   const c = criterionOf(i, k.criterion_id), rating = ratings[n], gap = gapsOf(i)[k.criterion_id], win = differs && rating === best;
                   return <div key={i.application_id} className={cn("min-w-0 rounded-xl px-3 py-2", win && "bg-brand-50/80 ring-1 ring-inset ring-brand-100 dark:bg-[#a594ff]/10 dark:ring-[#a594ff]/20")}>
                     <p className="flex items-baseline justify-between gap-2 text-sm">
-                      <span><strong className="font-semibold tabular-nums">{c?.points ?? "–"}</strong><span className="text-xs text-slate-400 dark:text-white/40"> / {num(Number(k.weight))}</span></span>
-                      <span className="text-xs text-slate-500 dark:text-white/50">{win && <span className="font-semibold text-brand-700 dark:text-[#cfc6ff]">Highest · </span>}{rating == null ? "Not rated" : `Rated ${rating}`}</span>
+                      <span><strong className="font-semibold tabular-nums">{c?.points ?? "–"}</strong><span className="text-xs text-slate-400 dark:text-slate-400"> / {num(Number(k.weight))}</span></span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">{win && <span className="font-semibold text-brand-700 dark:text-[#cfc6ff]">Highest · </span>}{rating == null ? "Not rated" : `Rated ${rating}`}</span>
                     </p>
                     <span aria-hidden className="relative mt-2 block h-1.5 rounded-full bg-slate-200/70 dark:bg-white/10">
                       {rating != null && <span className={cn("absolute inset-y-0 left-0 rounded-full bg-gradient-to-r", gap ? "from-amber-200 to-amber-400 dark:from-[#fbbf24]/40 dark:to-[#fbbf24]" : "from-brand-300 to-brand-600 dark:from-[#a594ff]/50 dark:to-[#a594ff]")} style={{ width: `${rating * 25}%` }} />}
                       {rating != null && <span className={cn("absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white dark:ring-[#26242d]", gap ? "bg-amber-500 dark:bg-[#fbbf24]" : "bg-brand-600 dark:bg-[#a594ff]")} style={{ left: `${rating * 25}%` }} />}
                     </span>
-                    {gap && <span className="mt-2 inline-flex rounded-full bg-amber-50 px-2 py-px text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-[#fbbf24]/10 dark:text-[#fcd34d] dark:ring-[#fcd34d]/25">{gap === "significant" ? "Significant gap" : "Moderate gap"}</span>}
+                    {gap && <Badge tone="warning" className="mt-2">{gap === "significant" ? "Significant gap" : "Moderate gap"}</Badge>}
                   </div>;
                 })}
               </div>;
@@ -171,7 +171,7 @@ export function CandidateCompare({ items, onBack, onOpen }: { items: CompareItem
               {label("Total", "Sum of points")}
               {items.map(i => <div key={i.application_id} className="flex items-baseline justify-between gap-2 px-3 text-sm">
                 <strong className="text-base font-semibold tabular-nums">{num(total(i))}</strong>
-                <span className="text-xs text-slate-500 dark:text-white/50">{total(i) === top ? (items.filter(o => total(o) === top).length > 1 ? "Tied for first" : "Highest") : `${num(top - total(i))} behind`}</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">{total(i) === top ? (items.filter(o => total(o) === top).length > 1 ? "Tied for first" : "Highest") : `${num(top - total(i))} behind`}</span>
               </div>)}
             </div>
           </div>
@@ -179,20 +179,20 @@ export function CandidateCompare({ items, onBack, onOpen }: { items: CompareItem
 
         <section aria-label="Experience and evidence" className={cn(cardClass, "p-4 sm:p-5")}>
           <h3 className="text-sm font-semibold">Experience and evidence</h3>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-white/45">Years are counted from jobs and internships, never projects. Strengths and gaps come from each AI recommendation.</p>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Years are counted from jobs and internships, never projects. Strengths and gaps come from each AI recommendation.</p>
           <div className="mt-3">
             <div className={row} style={columns}>{label("Experience", "Field and specialist years")}{items.map(i => <div key={i.application_id} className="min-w-0 px-3"><Experience item={i} /></div>)}</div>
             <div className={row} style={columns}>{label("Resume checks", "Vacancy minimums")}{items.map(i => <div key={i.application_id} className="flex min-w-0 flex-wrap gap-1.5 px-3">
-              {(i.resume_checks ?? []).length ? i.resume_checks!.map(c => <Badge key={c.check} tone={checkState[c.state][0]}>{checkName[c.check]}: {checkState[c.state][1]}</Badge>) : <span className="text-sm text-slate-500 dark:text-white/50">None set</span>}
+              {(i.resume_checks ?? []).length ? i.resume_checks!.map(c => <Badge key={c.check} tone={checkState[c.state][0]}>{checkName[c.check]}: {checkState[c.state][1]}</Badge>) : <span className="text-sm text-slate-500 dark:text-slate-400">None set</span>}
             </div>)}</div>
             <div className={cn(row, "items-start")} style={columns}>{label("Strengths", "Top three")}{items.map(i => <div key={i.application_id} className="min-w-0 px-3">
-              {i.recommendation?.strengths.length ? <ul className="list-disc space-y-1 pl-4 text-sm leading-5 text-slate-600 marker:text-brand-300 dark:text-white/70">{i.recommendation.strengths.slice(0, 3).map((s, n) => <li key={n}>{s.title || s.explanation}</li>)}</ul> : <span className="text-sm text-slate-500 dark:text-white/50">None listed</span>}
+              {i.recommendation?.strengths.length ? <ul className="list-disc space-y-1 pl-4 text-sm leading-5 text-slate-600 marker:text-brand-300 dark:text-slate-500">{i.recommendation.strengths.slice(0, 3).map((s, n) => <li key={n}>{s.title || s.explanation}</li>)}</ul> : <span className="text-sm text-slate-500 dark:text-slate-400">None listed</span>}
               {i.outdated && <Badge tone="warning" className="mt-2">Recommendation outdated</Badge>}
             </div>)}</div>
             <div className={cn(row, "items-start")} style={columns}>{label("Gaps", "Moderate or significant")}{items.map(i => {
               const gaps = gapsOf(i);
               const names = criteria.filter(k => gaps[k.criterion_id]);
-              return <div key={i.application_id} className="flex min-w-0 flex-wrap gap-1.5 px-3">{names.length ? names.map(k => <span key={k.criterion_id} className="rounded-2xl bg-amber-50 px-2.5 py-0.5 text-xs font-medium leading-5 text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-[#fbbf24]/10 dark:text-[#fcd34d] dark:ring-[#fcd34d]/25">{k.name} · {gaps[k.criterion_id]}</span>) : <span className="text-sm text-slate-500 dark:text-white/50">No gaps named</span>}</div>;
+              return <div key={i.application_id} className="flex min-w-0 flex-wrap gap-1.5 px-3">{names.length ? names.map(k => <span key={k.criterion_id} className="rounded-2xl bg-amber-50 px-2.5 py-0.5 text-xs font-medium leading-5 text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-[#fbbf24]/10 dark:text-[#fcd34d] dark:ring-[#fcd34d]/25">{k.name} · {gaps[k.criterion_id]}</span>) : <span className="text-sm text-slate-500 dark:text-slate-400">No gaps named</span>}</div>;
             })}</div>
           </div>
         </section>

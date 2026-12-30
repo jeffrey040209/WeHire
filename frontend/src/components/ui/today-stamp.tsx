@@ -29,7 +29,7 @@ function FlipDigit({ value }: { value: string }) {
 }
 
 const Pair = ({ value }: { value: string }) => <span className="flex gap-[3px]"><FlipDigit value={value[0]} /><FlipDigit value={value[1]} /></span>;
-const Colon = () => <span className="px-[3px] pb-0.5 text-sm font-semibold text-slate-400 dark:text-white/40">:</span>;
+const Colon = () => <span className="px-[3px] pb-0.5 text-sm font-semibold text-slate-400 dark:text-slate-400">:</span>;
 
 /** Today's date for the top bar (a large day number with weekday and month), then a split-flap clock with seconds. */
 export function TodayStamp({ className, clock = "wide" }: { className?: string;

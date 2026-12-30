@@ -67,7 +67,7 @@ export function CvUpload({ initialVacancy }: { initialVacancy?: number }) {
                 !active && state !== "open" && "text-slate-500")}>
               <span aria-hidden className={cn("size-2 shrink-0 rounded-full", active && state === "open" ? "bg-emerald-300" : DOTS[state])} />
               <span className="min-w-0 flex-1 truncate">{v.title}</span>
-              {state !== "open" && <span className={cn("shrink-0 text-xs", active ? "text-white/70" : "text-slate-400")}>{state === "paused" ? "Paused" : "Closed"}</span>}
+              {state !== "open" && <span className={cn("shrink-0 text-xs", active ? "text-white dark:text-slate-500" : "text-slate-400")}>{state === "paused" ? "Paused" : "Closed"}</span>}
             </button>
           </li>;
         })}

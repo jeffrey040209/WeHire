@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type DragEvent } from "react"
 import { Download, FileUp, LockKeyhole, RotateCw, Trash2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { Dialog } from "@/components/ui/dialog";
-import { Alert, Skeleton } from "@/components/ui/feedback";
+import { Alert, Badge, Skeleton } from "@/components/ui/feedback";
 import { ActionMenu, type MenuAction } from "@/components/ui/menu";
 import { buttonClass, cardClass, cn } from "@/components/ui/styles";
 import { adminRequest as request } from "@/lib/admin-api";
@@ -101,7 +101,6 @@ function Status({ item, editable, busy, onRetry, percent, finishing, fresh }: {
 }) {
   const reduce = useReducedMotion();
   if (finishing && item.state === "ready") return <Progress label="Done" percent={100} done />;
-  const pill = "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset";
   switch (item.state) {
     case "ready":
       return <motion.span initial={fresh && !reduce ? { opacity: 0, y: 4 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: "easeOut" }}
@@ -113,8 +112,8 @@ function Status({ item, editable, busy, onRetry, percent, finishing, fresh }: {
           <span className="size-2.5 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgb(16_185_129/0.18)] dark:bg-[#34d399]" />
         </span>
         <span className="leading-tight">
-          <span className="block text-[0.8rem] font-semibold text-slate-800 dark:text-[#ecebf7]">Ready</span>
-          {item.sections ? <span className="block text-[0.7rem] text-slate-500 dark:text-[#8f8ca8]">
+          <Badge tone="success" dot={false}>Ready</Badge>
+          {item.sections ? <span className="block text-[0.7rem] text-slate-500 dark:text-slate-400">
             Read into {item.sections} {item.sections === 1 ? "section" : "sections"}
           </span> : null}
         </span>
@@ -122,12 +121,10 @@ function Status({ item, editable, busy, onRetry, percent, finishing, fresh }: {
     case "reading":
       return <Progress label={item.reading?.stage === "running" ? "Reading" : "Waiting to read"} percent={percent} />;
     case "unavailable":
-      return <span className={cn(pill, "bg-slate-100 text-slate-600 ring-slate-200/70")}>Removed by its owner</span>;
+      return <Badge>Removed by its owner</Badge>;
     default:
       return <span className="inline-flex items-center gap-1">
-        <span className={cn(pill, "bg-red-50 text-red-700 ring-red-200/70 dark:bg-[#3a1518] dark:text-[#fca5a5] dark:ring-[#5c2328]")}>
-          {item.state === "needs_ocr" ? "No readable text" : "Couldn't read"}
-        </span>
+        <Badge tone="danger">{item.state === "needs_ocr" ? "No readable text" : "Couldn't read"}</Badge>
         {editable && item.state === "failed" && <button type="button" onClick={onRetry} disabled={busy}
           className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50 disabled:opacity-50 dark:text-[#c4b5fd] dark:hover:bg-[#272044]">
           <RotateCw className={cn("size-3.5", busy && "animate-spin motion-reduce:animate-none")} />Retry
@@ -304,7 +301,7 @@ export function KnowledgeBase({ initialVacancy }: { initialVacancy?: number }) {
                 active ? "bg-slate-900 font-medium text-white dark:bg-[#3b3166] dark:text-white" : "text-slate-700 hover:bg-slate-100 dark:hover:bg-[#2a2840]")}>
               <span aria-hidden className={cn("size-2 shrink-0 rounded-full", active && v.status === "approved" ? "bg-brand-300" : DOTS[v.status] ?? DOTS.draft)} />
               <span className="min-w-0 flex-1 truncate">{v.title}</span>
-              <span className={cn("tabular-nums text-xs", active ? "text-white/70" : "text-slate-400")}>{v.count}</span>
+              <span className={cn("tabular-nums text-xs", active ? "text-white dark:text-slate-500" : "text-slate-400")}>{v.count}</span>
               {v.status === "archived" && <span className="sr-only">(archived)</span>}
             </button>
           </li>;

@@ -529,7 +529,7 @@ function VacancyEditor({ id, focus, onBack }: { id: number; focus?: Focus; onBac
                 <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold tabular-nums ring-1 ring-inset", active ? "bg-[linear-gradient(155deg,#2e2640,#17121f)] text-white ring-white/10" : "bg-white text-slate-500 ring-slate-200 dark:bg-white/5")}>v{v.version}</span>
                 <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-slate-900">Version {v.version}</span>
                   <span className={cn("mt-0.5 inline-flex items-center gap-1 text-[12px] font-medium", approved ? "text-emerald-700" : "text-slate-500")}>{approved ? <><Check aria-hidden className="size-3" />Approved</> : <><Pencil aria-hidden className="size-3" />Draft</>}</span></span>
-                {active ? <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-white/10"><Eye aria-hidden className="size-3" />Viewing</span>
+                {active ? <Badge tone="brand" className="text-[11px] uppercase tracking-wider">Viewing</Badge>
                   : <ChevronRight aria-hidden className="size-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500" />}
               </button>
             </li>; })}
@@ -646,14 +646,14 @@ function DockedTabs({ tab, onSelect, onTop, external = false }: { external?: boo
       {EDITOR_TABS.filter(([key]) => external ? key !== "questions" : key !== "external").map(([value, label, Icon]) => {
         const active = tab === value;
         return <motion.button key={value} type="button" variants={item} onClick={() => onSelect(value)} aria-label={label} aria-current={active ? "page" : undefined}
-          className={cn(button, active ? "text-white dark:text-[#111114]" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-white")}>
+          className={cn(button, active ? "text-white dark:text-[#111114]" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-600 dark:hover:bg-white/10 dark:hover:text-white")}>
           {active && <motion.span aria-hidden layoutId="vacancy-rail-active" transition={{ type: "spring", stiffness: 480, damping: 36 }} className="btn-ink absolute inset-0 rounded-full shadow-[0_8px_18px_-8px_rgb(0_0_0/0.6)] ring-1 ring-white/10 dark:bg-white dark:[background-image:none] dark:shadow-[0_8px_20px_-8px_rgb(255_255_255/0.35)]" />}
           <Icon aria-hidden className="relative size-[18px] transition-transform duration-300 group-hover:scale-110" />
           <span aria-hidden className={tip}>{label}</span>
         </motion.button>;
       })}
       <motion.span aria-hidden variants={item} className={cn("shrink-0 self-center bg-slate-200 dark:bg-white/15", wide ? "my-0.5 h-px w-5" : "mx-0.5 h-5 w-px")} />
-      <motion.button type="button" variants={item} onClick={onTop} aria-label="Back to top" className={cn(button, "text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:text-white/55 dark:hover:bg-white/10 dark:hover:text-white")}>
+      <motion.button type="button" variants={item} onClick={onTop} aria-label="Back to top" className={cn(button, "text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white")}>
         <ArrowUp aria-hidden className="relative size-[18px] transition-transform group-hover:-translate-y-0.5" />
         <span aria-hidden className={tip}>Back to top</span>
       </motion.button>
@@ -755,7 +755,7 @@ function chain(levels: LevelBand[]) {
 }
 
 const levelPill = (on: boolean) => cn("inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
-  on ? "bg-[#1c171d] text-white ring-[#1c171d] dark:bg-white dark:text-[#1c171d] dark:ring-white" : "bg-white/70 text-slate-600 ring-slate-200 hover:ring-brand-300 dark:bg-white/5 dark:text-white/70 dark:ring-white/10");
+  on ? "bg-[#1c171d] text-white ring-[#1c171d] dark:bg-white dark:text-[#1c171d] dark:ring-white" : "bg-white/70 text-slate-600 ring-slate-200 hover:ring-brand-300 dark:bg-white/5 dark:text-slate-500 dark:ring-white/10");
 
 /** The levels one ad hires for. One level keeps the classic fields; two or more get their own ranges and scorecards. */
 function LevelsField({ brief, onChange }: { brief: Brief; onChange: (values: Partial<Brief>) => void }) {
@@ -810,7 +810,7 @@ function LevelBands({ brief, onChange }: { brief: Brief; onChange: (values: Part
             <span className="flex items-baseline justify-between gap-2 text-xs font-medium text-slate-600">Years of experience{linked && <span className="font-normal text-slate-400">Starts where {levelLabel(levels[index - 1].level)} ends</span>}</span>
             <div className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
               <input aria-label={`${name} from (years)`} inputMode="numeric" readOnly={linked} value={startKnown ? band.min_years : ""} placeholder={linked ? "–" : "0"}
-                onChange={e => set(index, { min_years: years(e.target.value) ?? 0 })} className={cn(field, linked && "cursor-default bg-slate-100/80 text-slate-500 dark:bg-white/[0.03] dark:text-white/50")} />
+                onChange={e => set(index, { min_years: years(e.target.value) ?? 0 })} className={cn(field, linked && "cursor-default bg-slate-100/80 text-slate-500 dark:bg-white/[0.03] dark:text-slate-400")} />
               <span className="text-xs text-slate-400">to</span>
               <input aria-label={`${name} to (years)`} inputMode="numeric" required={!last} aria-invalid={Boolean(problem)} value={band.max_years ?? ""} placeholder={last ? "And above" : "Required"}
                 onChange={e => set(index, { max_years: years(e.target.value) })} className={cn(field, problem && "ring-2 ring-rose-300 dark:ring-rose-400/50")} />
@@ -835,7 +835,7 @@ function LevelBands({ brief, onChange }: { brief: Brief; onChange: (values: Part
 
 /** One labelled role attribute (level, employment type); an empty value shows as a warning. */
 function MetaChip({ icon: Icon, label, value, missing, plain }: { icon: LucideIcon; label: string; value: string; missing: string; plain?: boolean }) {
-  return <li className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset", value ? "bg-surface text-slate-700 ring-slate-200" : "bg-amber-50 text-amber-800 ring-amber-200/70")}>
+  return <li className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset", value ? "bg-surface text-slate-700 ring-slate-200 dark:bg-label-neutral" : "bg-amber-50 text-amber-800 ring-amber-200/70 dark:bg-label-warning")}>
     <Icon aria-hidden className={cn("size-3.5", value ? "text-brand-500" : "")} />
     <span className="text-slate-500">{label}</span>
     <span className={plain ? "" : "capitalize"}>{value || missing}</span>
@@ -908,10 +908,7 @@ function VacancyType({ vacancy, busy, dirty, onChange }: { vacancy: Vacancy; bus
   const reason = dirty ? "Save your changes first" : plan && !plan.allowed ? plan.reason : null;
   const archived = vacancy.status === "archived";
   return <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-brand-200/80">
-      {vacancy.is_external ? <ExternalLink aria-hidden className="size-3.5" /> : <Building2 aria-hidden className="size-3.5" />}
-      {vacancy.is_external ? "External" : "Internal"}
-    </span>
+    <Badge>{vacancy.is_external ? "External" : "Internal"}</Badge>
     {plan && !archived && <button type="button" disabled={busy || Boolean(reason)} onClick={onChange}
       aria-describedby={reason ? `type-reason-${vacancy.id}` : undefined}
       className="rounded-full px-1 text-xs font-medium text-brand-700 underline decoration-brand-300 underline-offset-4 transition hover:text-brand-900 hover:decoration-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline">Change</button>}

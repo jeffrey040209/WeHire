@@ -123,7 +123,7 @@ function Tabs({ mobile, current, go }: { mobile: boolean; current: Section | nul
   </nav>;
   return <nav aria-label="Primary" className="-mx-1 mt-5 min-h-0 flex-1 overflow-y-auto px-1 [scrollbar-width:thin] [[data-sidebar=rail]_&]:[scrollbar-width:none] [@media(max-height:820px)]:mt-3">
     {groups.map((group, index) => <div key={group.name ?? index} className={cn(index > 0 && "mt-4 [@media(max-height:820px)]:mt-2")}>
-      {group.name && <p className="mb-1 whitespace-nowrap px-3 text-[12.5px] font-medium text-slate-400 [[data-sidebar=rail]_&]:hidden [@media(max-height:820px)]:mb-0.5 dark:text-white/40">{group.name}</p>}
+      {group.name && <p className="mb-1 whitespace-nowrap px-3 text-[12.5px] font-medium text-slate-400 [[data-sidebar=rail]_&]:hidden [@media(max-height:820px)]:mb-0.5 dark:text-slate-400">{group.name}</p>}
       {/* In the rail, a short rule stands in for the group's name. */}
       {group.name && <span aria-hidden className="mx-auto mb-2 hidden h-px w-6 bg-slate-200 [[data-sidebar=rail]_&]:block dark:bg-white/10" />}
       <ul className="space-y-0.5">{group.items.map(item => <li key={item.href}><SideLink item={item} onClick={e => go(e, item.href)} />

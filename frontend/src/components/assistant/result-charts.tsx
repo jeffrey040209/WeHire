@@ -47,7 +47,7 @@ function Disc({ value }: { value: SavedDisc }) {
       <LevelGraph difference title="Overall profile" caption="Most minus least choices" graph={graph} />
       <ul className="space-y-1.5">{graph.map(item => <li key={item.factor} className="flex items-center gap-2.5 rounded-lg bg-slate-50/80 px-3 py-2 text-sm dark:bg-white/[0.04]">
         <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: COLORS[item.factor] }} />
-        <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-white/80">{item.name}</span>
+        <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-600">{item.name}</span>
         <span className="font-semibold tabular-nums text-slate-900 dark:text-white">Level {item.level}</span>
         <span className="shrink-0 text-xs text-slate-500">{standing(item.level)}</span>
       </li>)}</ul>
@@ -55,7 +55,7 @@ function Disc({ value }: { value: SavedDisc }) {
       <Pie scores={scores} />
       <ul className="space-y-1.5">{scores.factors.map(item => <li key={item.factor} className="flex items-center gap-2.5 rounded-lg bg-slate-50/80 px-3 py-2 text-sm dark:bg-white/[0.04]">
         <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: COLORS[item.factor] }} />
-        <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-white/80">{item.name}</span>
+        <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-600">{item.name}</span>
         <span className="font-semibold tabular-nums text-slate-900 dark:text-white">{item.percentage}%</span>
       </li>)}</ul>
     </div>}
@@ -68,7 +68,7 @@ function Iq({ value }: { value: SavedIq }) {
   return <>
     <div className="flex items-end gap-4">
       <p className="text-5xl font-semibold leading-none tracking-tight text-brand-700 tabular-nums dark:text-[#ddd3ff]" style={{ fontFamily: 'Georgia, "Times New Roman", ui-serif, serif' }}>{result.iq}</p>
-      <p className="pb-0.5 text-sm leading-5 text-slate-600 dark:text-white/70"><span className="font-semibold text-slate-900 dark:text-white">{ordinal(shownPercentile(result.percentile))} percentile</span><br />{result.correct} of {result.questions} correct · {result.score}/{result.max_score} points · {clockText(result.duration_seconds)}</p>
+      <p className="pb-0.5 text-sm leading-5 text-slate-600 dark:text-slate-500"><span className="font-semibold text-slate-900 dark:text-white">{ordinal(shownPercentile(result.percentile))} percentile</span><br />{result.correct} of {result.questions} correct · {result.score}/{result.max_score} points · {clockText(result.duration_seconds)}</p>
     </div>
     <div className="mt-3"><BellCurve compact value={result} /></div>
     <p className="mt-1 text-xs leading-5 text-slate-500">{value.reused ? "Reused from the candidate's other application. " : ""}Indicative result on WeHire&apos;s provisional scale (mean {result.mean}, SD {result.standard_deviation}). Not evidence of job suitability.</p>

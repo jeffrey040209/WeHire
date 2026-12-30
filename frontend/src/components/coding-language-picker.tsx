@@ -6,7 +6,7 @@ import { Check, ChevronDown, Code, Database } from "lucide-react";
 import { buttonClass, cn } from "@/components/ui/styles";
 import { CODING_LANGUAGE_GROUPS, CODING_LANGUAGES, findCodingLanguage, type CodingLanguageOption } from "@/lib/coding-languages";
 
-const muted = "text-slate-500 dark:text-[#a9a3b5]";
+const muted = "text-slate-500 dark:text-slate-500";
 
 /** The logo alone, in a fixed square. Each SVG's viewBox is cropped to its drawing, so every logo's longest side
  * fills the square and they all read the same size. Lucide icons carry their own padding, so they get a larger box. */
@@ -51,7 +51,7 @@ export function CodingLanguagePicker({ value, onChange, disabled, label }: {
   const pick = (next: string) => { onChange(next); setOpen(false); button.current?.focus(); };
   const tile = (on: boolean) => cn("flex w-full items-center gap-2.5 rounded-2xl border px-3 py-2 text-left text-[13px] font-semibold transition outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5]",
     on ? "border-[#6d4ae0] bg-[#f0ebff] text-[#4c2fb8] dark:border-[#a594ff] dark:bg-[#a594ff]/15 dark:text-[#e4ddff]"
-      : "border-[#e7e1f3] bg-white text-slate-800 hover:border-[#b9a6f5] dark:border-white/10 dark:bg-white/[0.04] dark:text-[#ece8f3] dark:hover:border-[#a594ff]/50");
+      : "border-[#e7e1f3] bg-white text-slate-800 hover:border-[#b9a6f5] dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-800 dark:hover:border-[#a594ff]/50");
 
   return <div ref={root} className="relative">
     <button ref={button} type="button" disabled={disabled} onClick={() => {
@@ -64,9 +64,9 @@ export function CodingLanguagePicker({ value, onChange, disabled, label }: {
       setOther(chosen ? "" : typed); setOpen(o => !o);
     }}
       aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? panelId : undefined} aria-label={`${label}: ${chosen?.name ?? (typed || "any language")}`}
-      className="flex h-9 max-w-[13rem] items-center gap-2 rounded-full border border-[#e7e1f3] bg-white pr-2.5 pl-1.5 text-[13px] text-slate-500 outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-[#26232e] dark:text-[#a9a3b5]">
+      className="flex h-9 max-w-[13rem] items-center gap-2 rounded-full border border-[#e7e1f3] bg-white pr-2.5 pl-1.5 text-[13px] text-slate-500 outline-none focus-visible:ring-2 focus-visible:ring-[#b9a6f5] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-[#26232e] dark:text-slate-500">
       <Logo option={chosen} size="sm" />
-      <span className={cn("truncate font-semibold", typed ? "text-slate-900 dark:text-[#ece8f3]" : "font-normal")}>{chosen?.name ?? (typed || "any language")}</span>
+      <span className={cn("truncate font-semibold", typed ? "text-slate-900 dark:text-slate-800" : "font-normal")}>{chosen?.name ?? (typed || "any language")}</span>
       <ChevronDown aria-hidden className={cn("size-4 shrink-0 transition", open && "rotate-180")} />
     </button>
 
@@ -89,7 +89,7 @@ export function CodingLanguagePicker({ value, onChange, disabled, label }: {
       <form className="mt-3 flex items-center gap-2 border-t border-[#e7e1f3] pt-3 dark:border-white/10"
         onSubmit={e => { e.preventDefault(); if (other.trim()) pick(other.trim().replace(/\s+/g, " ")); }}>
         <input value={other} onChange={e => setOther(e.target.value)} maxLength={100} placeholder="Other, e.g. Rust or VBA" aria-label="Other language"
-          className="h-9 min-w-0 flex-1 rounded-full border border-[#e7e1f3] bg-white px-3.5 text-[13px] text-slate-900 outline-none placeholder:text-slate-400 focus-visible:ring-2 focus-visible:ring-[#b9a6f5] dark:border-white/10 dark:bg-[#1d1b22] dark:text-[#ece8f3] dark:placeholder:text-[#8c84a0]" />
+          className="h-9 min-w-0 flex-1 rounded-full border border-[#e7e1f3] bg-white px-3.5 text-[13px] text-slate-900 outline-none placeholder:text-slate-400 focus-visible:ring-2 focus-visible:ring-[#b9a6f5] dark:border-white/10 dark:bg-[#1d1b22] dark:text-slate-800 dark:placeholder:text-slate-400" />
         <button type="submit" disabled={!other.trim()} className={buttonClass({ variant: "lavender", size: "sm", className: "h-9" })}>Use</button>
       </form>
     </div>}

@@ -85,7 +85,7 @@ export function WelcomeScreen() {
       </motion.div>
     </div>
 
-    <motion.p className="relative pb-7 text-center text-xs text-white/40" {...rise(reveal + 0.9)}>
+    <motion.p className="relative pb-7 text-center text-xs text-white/90 dark:text-slate-400" {...rise(reveal + 0.9)}>
       Staff accounts are created by your company administrator.
     </motion.p>
   </main>;

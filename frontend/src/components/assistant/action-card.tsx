@@ -65,7 +65,7 @@ function Controls({ action, edits, set, disabled }: { action: AssistantAction; e
         const selected = edits.outcome === option.value;
         return <button key={option.value} type="button" role="radio" aria-checked={selected} disabled={disabled} onClick={() => set("outcome", option.value)}
           className={cn("relative h-9 rounded-xl text-[14px] font-semibold transition-colors disabled:opacity-60",
-            selected ? "text-white" : "text-slate-600 hover:text-slate-900 dark:text-white/70")}>
+            selected ? "text-white" : "text-slate-600 hover:text-slate-900 dark:text-slate-500")}>
           {selected && <motion.span layoutId={`outcome-${action.id}`} transition={{ type: "spring", stiffness: 500, damping: 38 }}
             className="absolute inset-0 rounded-xl bg-[linear-gradient(135deg,#8b5cf6,#5b21b6)] shadow-[0_8px_18px_-10px_rgb(91_33_182/0.9),inset_0_1px_0_rgb(255_255_255/0.18)]" />}
           <span className="relative">{option.label}</span>
@@ -160,7 +160,7 @@ const score = (value: string | null | undefined) => value == null ? "—" : Numb
 
 /** Generated questions, numbered; the first five show, the rest expand. */
 function QuestionsResult({ value }: { value: NonNullable<ActionProgress["questions"]> }) {
-  const item = (q: { question: string; topic: string }, i: number) => <li key={i} className="flex gap-2.5 text-[13.5px] leading-5 text-slate-700 dark:text-white/80">
+  const item = (q: { question: string; topic: string }, i: number) => <li key={i} className="flex gap-2.5 text-[13.5px] leading-5 text-slate-700 dark:text-slate-600">
     <span aria-hidden className="mt-0.5 grid size-[1.1rem] shrink-0 place-items-center rounded-full bg-white text-[11px] font-semibold tabular-nums text-brand-700 ring-1 ring-inset ring-brand-100 dark:bg-[#a78bfa]/20 dark:text-[#ddd6fe] dark:ring-[#a78bfa]/30">{i + 1}</span>
     <span className="min-w-0">{q.question}{q.topic && <span className="ml-1.5 whitespace-nowrap text-[11.5px] text-slate-400">· {q.topic}</span>}</span>
   </li>;
@@ -176,13 +176,13 @@ function QuestionsResult({ value }: { value: NonNullable<ActionProgress["questio
 function VacancyResult({ value }: { value: NonNullable<ActionProgress["vacancy"]> }) {
   const list = (label: string, items: string[], total: number) => items.length > 0 && <div className="mt-2.5">
     <p className="text-[11.5px] font-medium text-slate-500">{label}</p>
-    <ul className="mt-1 space-y-1">{items.map((text, i) => <li key={i} className="flex gap-2 text-[13px] leading-5 text-slate-700 dark:text-white/80"><span aria-hidden className="mt-[0.55rem] size-1 shrink-0 rounded-full bg-brand-400" />{text}</li>)}</ul>
+    <ul className="mt-1 space-y-1">{items.map((text, i) => <li key={i} className="flex gap-2 text-[13px] leading-5 text-slate-700 dark:text-slate-600"><span aria-hidden className="mt-[0.55rem] size-1 shrink-0 rounded-full bg-brand-400" />{text}</li>)}</ul>
     {total > items.length && <p className="mt-1 text-[12px] text-slate-400">+{total - items.length} more</p>}
   </div>;
   return <div className={panel}>
     <p className={eyebrow}>Revised draft · not applied</p>
     <p className="mt-0.5 text-[14px] font-semibold text-slate-900 dark:text-white">{value.title}</p>
-    {value.about && <p className="mt-1 text-[13px] leading-5 text-slate-600 dark:text-white/70">{value.about}</p>}
+    {value.about && <p className="mt-1 text-[13px] leading-5 text-slate-600 dark:text-slate-500">{value.about}</p>}
     {list("Responsibilities", value.responsibilities, value.responsibility_count)}
     {list("Essential requirements", value.requirements, value.requirement_count)}
     <p className="mt-2.5 text-[12.5px] text-slate-500">Compare and apply it in the vacancy studio.</p>
@@ -193,7 +193,7 @@ function RecommendationResult({ value }: { value: NonNullable<ActionProgress["re
   return <div className={panel}>
     <p className={eyebrow}>New AI recommendation · needs your review</p>
     <p className="mt-0.5 text-[16px] font-semibold text-slate-900 dark:text-white">{REVIEW[value.category ?? ""] ?? "Recommendation ready"}</p>
-    {value.rationale && <p className="mt-1 text-[13px] leading-5 text-slate-600 dark:text-white/70"><EmphasizedText text={value.rationale} /></p>}
+    {value.rationale && <p className="mt-1 text-[13px] leading-5 text-slate-600 dark:text-slate-500"><EmphasizedText text={value.rationale} /></p>}
     <p className="mt-2 text-[12.5px] text-slate-500">{value.strengths} {value.strengths === 1 ? "strength" : "strengths"} · {value.gaps} {value.gaps === 1 ? "gap" : "gaps"} cited</p>
   </div>;
 }
@@ -208,14 +208,14 @@ function MatchingResult({ value }: { value: NonNullable<ActionProgress["matching
 }
 
 function CandidatesResult({ value }: { value: NonNullable<ActionProgress["candidates"]> }) {
-  if (value.evaluated === 0) return <div className="mx-4 mt-3 rounded-2xl bg-slate-50/80 px-3.5 py-3 text-[13.5px] leading-5 text-slate-600 ring-1 ring-inset ring-slate-200/60 dark:bg-white/[0.03] dark:text-white/70 dark:ring-white/10">
+  if (value.evaluated === 0) return <div className="mx-4 mt-3 rounded-2xl bg-slate-50/80 px-3.5 py-3 text-[13.5px] leading-5 text-slate-600 ring-1 ring-inset ring-slate-200/60 dark:bg-white/[0.03] dark:text-slate-500 dark:ring-white/10">
     No past applicants with comparable evidence were evaluated for this vacancy.</div>;
   return <div className={panel}>
     <p className={eyebrow}>{value.evaluated} of {value.total} past applicants evaluated</p>
     <div className="mt-1.5 flex flex-wrap gap-1.5">{Object.entries(value.counts).filter(([, n]) => n > 0).map(([key, n]) =>
-      <span key={key} className="rounded-full bg-white px-2 py-0.5 text-[12px] font-medium text-slate-700 ring-1 ring-inset ring-slate-200/80 dark:bg-white/10 dark:text-white/80 dark:ring-white/10">{FIT[key] ?? key} <span className="tabular-nums text-slate-400">{n}</span></span>)}</div>
+      <span key={key} className="rounded-full bg-white px-2 py-0.5 text-[12px] font-medium text-slate-700 ring-1 ring-inset ring-slate-200/80 dark:bg-label-neutral dark:text-slate-600 dark:ring-white/10">{FIT[key] ?? key} <span className="tabular-nums text-slate-400">{n}</span></span>)}</div>
     <ol className="mt-2.5 space-y-1.5">{value.top.map(row => <li key={row.application_id} className="flex items-center justify-between gap-3 text-[13.5px]">
-      <span className="min-w-0 truncate text-slate-700 dark:text-white/80">Application {row.application_id} <span className="text-[12px] text-slate-400">· {FIT[row.category ?? ""] ?? "Unrated"}</span></span>
+      <span className="min-w-0 truncate text-slate-700 dark:text-slate-600">Application {row.application_id} <span className="text-[12px] text-slate-400">· {FIT[row.category ?? ""] ?? "Unrated"}</span></span>
       <span className="shrink-0 font-semibold tabular-nums text-slate-900 dark:text-white">{score(row.score)}<span className="text-[11.5px] font-normal text-slate-400">/100</span></span>
     </li>)}</ol>
     <p className="mt-2.5 text-[12.5px] text-slate-500">Provisional evidence comparison. Interest and availability are unconfirmed.</p>
@@ -243,8 +243,8 @@ function SalaryResult({ value }: { value: SalaryOutcome }) {
   return <div className={panel}>
     <p className={eyebrow}>Estimated market range · base pay</p>
     <p className="mt-0.5 text-xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">{value.currency} {money(value.minimum)}–{money(value.maximum)}<span className="ml-1 text-xs font-medium text-slate-500">/ {value.period}</span></p>
-    <p className="mt-1 text-[12.5px] text-slate-500 dark:text-white/60">AI estimate from {value.sources} comparable public {value.sources === 1 ? "source" : "sources"}{value.as_of ? ` · ${value.as_of}` : ""}. {value.market ? "For reference only; not linked to a vacancy." : "Review and apply it in the vacancy studio."}</p>
-    {value.summary && <p className="mt-2 text-[13px] leading-5 text-slate-600 dark:text-white/80"><EmphasizedText text={value.summary} /></p>}
+    <p className="mt-1 text-[12.5px] text-slate-500 dark:text-slate-500">AI estimate from {value.sources} comparable public {value.sources === 1 ? "source" : "sources"}{value.as_of ? ` · ${value.as_of}` : ""}. {value.market ? "For reference only; not linked to a vacancy." : "Review and apply it in the vacancy studio."}</p>
+    {value.summary && <p className="mt-2 text-[13px] leading-5 text-slate-600 dark:text-slate-600"><EmphasizedText text={value.summary} /></p>}
     <SalarySources value={value} />
   </div>;
 }
@@ -268,7 +268,7 @@ function SalarySources({ value }: { value: SalaryOutcome }) {
             <span className="truncate">{row.title}</span>
             <ArrowUpRight aria-hidden className="size-3 shrink-0 self-center text-slate-400 group-hover:text-brand-600 dark:text-[#c4b5fd]" />
           </a>
-          <span className="block truncate text-[12px] text-slate-500 dark:text-white/60">{row.site}{band(row) ? ` · ${band(row)} / ${value.period}` : ""}</span>
+          <span className="block truncate text-[12px] text-slate-500 dark:text-slate-500">{row.site}{band(row) ? ` · ${band(row)} / ${value.period}` : ""}</span>
         </span>
       </li>)}
     </ol>
@@ -337,7 +337,7 @@ export function ActionCard({ action, onChange }: { action: AssistantAction; onCh
     {action.details.length > 0 && <dl className="mx-4 grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-2xl bg-slate-50/80 px-3.5 py-3 ring-1 ring-inset ring-slate-200/60 dark:bg-white/[0.03] dark:ring-white/10">
       {action.details.map(item => <div key={item.label} className="min-w-0">
         <dt className="text-[11.5px] font-medium text-slate-500">{item.label}</dt>
-        <dd className="mt-0.5 truncate text-[13.5px] font-semibold text-slate-800 dark:text-white/90" title={item.value}>{item.value}</dd>
+        <dd className="mt-0.5 truncate text-[13.5px] font-semibold text-slate-800 dark:text-slate-800" title={item.value}>{item.value}</dd>
       </div>)}
     </dl>}
 
@@ -354,7 +354,7 @@ export function ActionCard({ action, onChange }: { action: AssistantAction; onCh
       : <motion.div key="closed" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
         {action.progress && <Outcome progress={action.progress} />}
         <div className="flex items-center justify-between gap-3 px-4 pb-4 pt-3">
-        <p role="status" className={cn("flex min-w-0 items-center gap-2 text-[13.5px] leading-5", action.progress?.status === "failed" ? "text-red-700 dark:text-red-300" : "text-slate-600 dark:text-white/70")}>
+        <p role="status" className={cn("flex min-w-0 items-center gap-2 text-[13.5px] leading-5", action.progress?.status === "failed" ? "text-red-700 dark:text-red-300" : "text-slate-600 dark:text-slate-500")}>
           {running && <Spinner />}
           {action.status === "confirmed" ? outcomeSummary(action) : action.status === "expired" ? "This card expired. Ask again for a fresh one." : "Nothing was changed."}
         </p>

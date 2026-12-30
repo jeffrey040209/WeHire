@@ -57,7 +57,7 @@ export function QuestionBank({ initialVacancy }: { initialVacancy?: number }) {
               <span aria-hidden className={cn("mt-[7px] size-2 shrink-0 rounded-full", active && v.status === "approved" ? "bg-brand-300" : DOTS[v.status] ?? DOTS.draft)} />
               <span className="min-w-0 flex-1">
                 <span className={cn("block truncate", active && "font-medium")}>{v.title}</span>
-                <span className={cn("block text-xs tabular-nums", active ? "text-white/70" : "text-slate-400")}>
+                <span className={cn("block text-xs tabular-nums", active ? "text-white dark:text-slate-500" : "text-slate-400")}>
                   {v.technical} technical, {v.behavioural} behavioural</span>
               </span>
               {v.status === "draft" && <span className="sr-only">(draft)</span>}

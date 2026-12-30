@@ -89,7 +89,7 @@ function AttachmentCard({ file }: { file: Attachment }) {
       {busy ? <LoaderCircle aria-label="Loading file" className="size-3.5 animate-spin" /> : <Eye aria-hidden className="size-3.5" />}{image ? "View" : "Preview"}
     </button>}
     <button type="button" disabled={busy} onClick={() => void open(true)} aria-label={`Download original ${file.filename}`} title="Download original"
-      className="grid size-8 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:-translate-y-px hover:border-slate-300 hover:text-slate-900 disabled:opacity-50 dark:border-white/25 dark:bg-white/[0.06] dark:text-white/80 dark:hover:border-white/40 dark:hover:text-white">
+      className="grid size-8 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:-translate-y-px hover:border-slate-300 hover:text-slate-900 disabled:opacity-50 dark:border-white/25 dark:bg-white/[0.06] dark:text-slate-600 dark:hover:border-white/40 dark:hover:text-white">
       {busy && !(image || pdf) ? <LoaderCircle aria-label="Loading file" className="size-3.5 animate-spin" /> : <Download aria-hidden className="size-3.5" />}
     </button>
   </div>;

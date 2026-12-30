@@ -111,7 +111,7 @@ export function ProjectContext({ vacancyId, versionId, revision, locked, onReady
     {items === null && !error && <p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Spinner />Loading project documents…</p>}
 
     {items && (items.length === 0
-      ? <p className="flex items-start gap-2.5 rounded-2xl bg-brand-50/50 px-4 py-3.5 text-sm leading-6 text-slate-600 dark:bg-[#1f1c33]/60 dark:text-[#b9b6d3]">
+      ? <p className="flex items-start gap-2.5 rounded-2xl bg-brand-50/50 px-4 py-3.5 text-sm leading-6 text-slate-600 dark:bg-[#1f1c33]/60 dark:text-slate-500">
           <FileText aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-500 dark:text-[#a78bfa]" />
           No documents yet, so AI drafts from the role details alone. Add the project overview or tech stack in the Knowledge Base to make the draft specific to the real work.
         </p>
@@ -120,11 +120,11 @@ export function ProjectContext({ vacancyId, versionId, revision, locked, onReady
             className={cn("inline-flex max-w-full items-center gap-2 rounded-full py-1.5 pl-2.5 pr-3.5 text-sm ring-1 ring-inset",
               item.state === "ready" ? "bg-white/70 text-slate-800 ring-slate-200/80 dark:bg-[#17152b] dark:text-[#e4e2f3] dark:ring-[#2d2a48]"
                 : item.state === "reading" ? "bg-brand-50/70 text-brand-800 ring-brand-200/70 dark:bg-[#211c3a] dark:text-[#ddd6fe] dark:ring-[#3b3166]"
-                : "bg-slate-50 text-slate-400 ring-slate-200/70 dark:bg-[#151327] dark:text-[#6f6c8a] dark:ring-[#2a2645]")}>
+                : "bg-slate-50 text-slate-400 ring-slate-200/70 dark:bg-[#151327] dark:text-slate-400 dark:ring-[#2a2645]")}>
             <span aria-hidden className={cn("size-2 shrink-0 rounded-full",
               item.state === "ready" ? "bg-emerald-500 dark:bg-[#34d399]" : item.state === "reading" ? "animate-pulse bg-brand-500 motion-reduce:animate-none dark:bg-[#a78bfa]" : "bg-slate-300 dark:bg-[#4b4a63]")} />
             <span className={cn("truncate font-medium", item.state !== "ready" && item.state !== "reading" && "line-through decoration-slate-300 dark:decoration-[#4b4a63]")}>{item.title}</span>
-            <span className="shrink-0 text-xs text-slate-500 dark:text-[#8f8ca8]">{item.state === "ready" ? size(item.size_bytes) : item.state === "reading" ? "Reading…" : why[item.state]}</span>
+            <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{item.state === "ready" ? size(item.size_bytes) : item.state === "reading" ? "Reading…" : why[item.state]}</span>
             <span className="sr-only">{item.state === "ready" ? ", used when drafting" : item.state === "reading" ? ", still being read" : ", not used"}</span>
           </li>)}
         </ul>)}
@@ -146,7 +146,7 @@ export function ProjectContext({ vacancyId, versionId, revision, locked, onReady
               ? <p>A new scorecard that uses <span className="font-semibold">{names(scorecard)}</span> is waiting for review. Apply it on the Scorecard tab.</p>
               : <p>The scorecard doesn&apos;t use <span className="font-semibold">{names(scorecard)}</span> yet.</p>)}
           </>}
-        <p className="text-slate-600 dark:text-[#b9b6d3]">{locked ? `This version is approved, so draft again in a new version to use ${them}.`
+        <p className="text-slate-600 dark:text-slate-500">{locked ? `This version is approved, so draft again in a new version to use ${them}.`
           : descState === "todo" ? `Update both in one go: AI redrafts the description, and once you save it the scorecard regenerates. You review each before anything is saved.`
           : scorecardLine && cardState === "todo" ? `Regenerate the scorecard to include ${them}; you review the result before anything is saved.`
           : writing ? "You can keep working; this updates when it's ready."

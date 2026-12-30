@@ -23,7 +23,7 @@ function strengthTitle(strength: SheetStrength) {
   return bold ? bold.charAt(0).toUpperCase() + bold.slice(1) : "Strength";
 }
 const row = "grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-4 gap-y-1.5 py-5 sm:grid-cols-[1.75rem_minmax(0,15rem)_minmax(0,1fr)] sm:gap-x-8";
-const body = "col-start-2 text-sm leading-6 text-slate-600 sm:col-start-3 dark:text-white/70";
+const body = "col-start-2 text-sm leading-6 text-slate-600 sm:col-start-3 dark:text-slate-500";
 
 /**
  * The AI recommendation as an assessment sheet: the category, a plain count line, the reasoning, then
@@ -43,8 +43,8 @@ export function AssessmentSheet({ category, rationale, strengths, gaps, criterio
   const strengthSlots = (index: number): [RevealSlot, RevealSlot] => [plan[2 + gaps.length + index * 2], plan[3 + gaps.length + index * 2]];
   return <section aria-label="AI recommendation" className="rounded-2xl bg-white/80 p-6 shadow-[0_1px_3px_rgb(33_31_43/0.06)] ring-1 ring-slate-200/70 sm:p-8 dark:bg-white/[0.03] dark:ring-white/10"><RevealScope active={reveal} revealKey={revealKey}>
     <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-slate-200/70 pb-5 dark:border-white/10">
-      <div><p className="text-sm text-slate-500 dark:text-white/55">AI recommendation</p><h4 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950 dark:text-white"><TypedText text={category} slot={plan[0]} /></h4></div>
-      <p className="text-sm text-slate-500 dark:text-white/60">
+      <div><p className="text-sm text-slate-500 dark:text-slate-400">AI recommendation</p><h4 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950 dark:text-white"><TypedText text={category} slot={plan[0]} /></h4></div>
+      <p className="text-sm text-slate-500 dark:text-slate-500">
         <span className="font-semibold tabular-nums text-slate-900 dark:text-white">{strengths.length}</span> {strengths.length === 1 ? "strength" : "strengths"}
         <span aria-hidden className="mx-2.5 text-slate-300 dark:text-white/20">|</span>
         {gaps.length ? <><span className="font-semibold tabular-nums text-amber-700 dark:text-amber-300">{gaps.length}</span> {gaps.length === 1 ? "gap" : "gaps"}</> : "no gaps flagged"}
@@ -52,7 +52,7 @@ export function AssessmentSheet({ category, rationale, strengths, gaps, criterio
         <span className={cn(check.warn && "font-medium text-amber-700 dark:text-amber-300")}>{check.text}</span>
       </p>
     </div>
-    <p className="mt-5 max-w-3xl text-[16px] leading-7 text-slate-600 dark:text-white/75"><TypedText text={rationale} slot={plan[1]} highlights={highlights} /></p>
+    <p className="mt-5 max-w-3xl text-[16px] leading-7 text-slate-600 dark:text-slate-600"><TypedText text={rationale} slot={plan[1]} highlights={highlights} /></p>
     <dl className="mt-7 divide-y divide-slate-200/70 border-y border-slate-200/70 dark:divide-white/10 dark:border-white/10">
       {gaps.map((gap, gapIndex) => <RevealIn key={`gap-${gap.criterion_id}`} at={gapSlot(gapIndex)} className={row}>
         <dt className="row-span-2 sm:row-span-1"><span aria-hidden className="grid size-6 place-items-center rounded-full border-[1.5px] border-[#c2853a] text-[14px] font-semibold text-[#a86a22] dark:border-amber-300/60 dark:text-amber-300">?</span></dt>
